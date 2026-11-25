@@ -269,8 +269,8 @@ textarea { resize: vertical; }
   .top, main { max-width: 56rem; }
 
   .card .body {
-    /* Info centred in rows 2-6 (an absent line takes no height), buttons on the right. */
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr auto auto auto auto auto 1fr;
+    /* Info centred in rows 2-7 (an absent line takes no height), buttons on the right. */
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr auto auto auto auto auto auto 1fr;
     column-gap: 1rem; padding: 0.5rem 0.75rem;
   }
   .card .statuses { display: contents; }
@@ -287,7 +287,7 @@ textarea { resize: vertical; }
   .card { margin-bottom: 0.5rem; }
   .card .who-list { grid-area: 6 / 1; display: flex; flex-wrap: wrap; gap: 0 1rem; margin-top: 0.15rem; }
   .card .who { margin: 0; }
-  .card .note { grid-area: 6 / 1; margin: 0.15rem 0 0; }
+  .card .note { grid-area: 7 / 1; margin: 0.15rem 0 0; } /* below the names a refused rating leaves */
 
   .ticket p { margin: 0 0 0.5rem; }
   .ticket .facts, .ticket .side { min-width: 0; }
