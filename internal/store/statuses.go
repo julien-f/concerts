@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"errors"
-	"fmt"
 )
 
 // Statuses a member can give a concert, in the order buttons show them.
@@ -77,13 +76,9 @@ func (s *Store) SetStatus(ctx context.Context, groupID, concertID, memberID int6
 }
 
 // SetRating records memberID's rating of the group's live concert dated before today; ""
-// clears it. It returns ErrNotRateable unless the member answered « J'y vais » to it.
+// clears it. It returns ErrNotRateable unless the member answered « J'y vais » to it; the
+// schema's CHECK refuses an unknown rating, which web validates first, as for statuses.
 func (s *Store) SetRating(ctx context.Context, groupID, concertID, memberID int64, rating, today string) error {
-	switch rating {
-	case "", Liked, Disliked, Extreme:
-	default:
-		return fmt.Errorf("unknown rating %q", rating)
-	}
 	res, err := s.db.ExecContext(ctx, `UPDATE statuses SET rating = nullif(?5, '')
 		WHERE concert_id = ?1 AND member_id = ?2 AND status = 'going' AND EXISTS (
 			SELECT 1 FROM concerts c WHERE c.id = statuses.concert_id AND c.group_id = ?3 AND c.deleted_at IS NULL AND c.date < ?4)
