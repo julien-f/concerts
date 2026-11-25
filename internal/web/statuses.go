@@ -144,7 +144,8 @@ func (s *server) setRating(w http.ResponseWriter, r *http.Request, gr *groupRequ
 	case "mine":
 		back, target = "mine", fmt.Sprintf("%s?mine=1&past=all#c%d", gr.Base, c.ID)
 	}
-	err := s.store.SetRating(r.Context(), gr.Group.ID, c.ID, gr.Me.ID, rating, s.today())
+	today := s.today() // once, so a refusal at midnight comes with the block of the same day
+	err := s.store.SetRating(r.Context(), gr.Group.ID, c.ID, gr.Me.ID, rating, today)
 	refused := errors.Is(err, store.ErrNotRateable)
 	switch {
 	case refused && !isHTMX(r):
@@ -159,7 +160,7 @@ func (s *server) setRating(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		s.fail(w, r, err)
 		return
 	}
-	b := newStatusBlock(gr, c, ss, back, s.upcoming(c))
+	b := newStatusBlock(gr, c, ss, back, c.Date >= today)
 	if refused {
 		b.Note, b.Refused = notRateable, true
 	}
