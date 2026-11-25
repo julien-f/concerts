@@ -31,7 +31,8 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 		INSERT INTO members (id, group_id, name, name_key, created_at) VALUES (1, 1, 'Léa', 'léa', '2026-01-01T00:00:00Z');
 		INSERT INTO concerts (id, group_id, token, artist, date, venue, created_by, created_at)
 			VALUES (1, 1, '0123456789abcdef01234567', 'A', '2026-03-14', 'V', 1, '2026-01-01T00:00:00Z');
-		INSERT INTO statuses (concert_id, member_id, status) VALUES (1, 1, 'going');
+		INSERT INTO members (id, group_id, name, name_key, created_at) VALUES (2, 1, 'Marc', 'marc', '2026-01-01T00:00:00Z');
+		INSERT INTO statuses (concert_id, member_id, status) VALUES (1, 1, 'going'), (1, 2, 'interested');
 		INSERT INTO concert_revisions (id, concert_id, artist, date, venue, edited_by, edited_at)
 			VALUES (1, 1, 'Before', '2026-03-14', 'V', 1, '2026-01-02T00:00:00Z');
 		INSERT INTO event_details (source, source_id, date, time) VALUES ('src', 'e', '2026-03-14', '20:30');`,
@@ -59,7 +60,8 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 	if d, err := s.EventDetail(ctx, "src", "e"); err != nil || d != (EventDetail{Date: "2026-03-14", Time: "20:30"}) {
 		t.Fatalf("EventDetail = %+v, %v", d, err)
 	}
-	if ss, err := s.Statuses(ctx, g.ID, 1); err != nil || len(ss) != 1 || ss[0].Status != Going {
+	// Existing answers pass the new rating CHECK, unrated.
+	if ss, err := s.Statuses(ctx, g.ID, 1); err != nil || len(ss) != 2 || ss[0].Status != Going || ss[0].Rating != "" || ss[1].Rating != "" {
 		t.Fatalf("Statuses = %+v, %v", ss, err)
 	}
 	// The new columns take values, and an edit records the replaced ones.

@@ -281,6 +281,8 @@ textarea { resize: vertical; }
   .card .mine { grid-area: 1 / 2 / -1; align-self: center; margin: 0; }
   .card .mine [role="group"] { flex-wrap: nowrap; }
   .card .mine button { flex: none; }
+  /* Three ratings, one long: they wrap rather than squeeze the ticket's info. */
+  .card .mine.rating [role="group"] { flex-wrap: wrap; justify-content: flex-end; max-width: 22rem; }
   .card .stub { padding-block: 0.4rem; }
   .card { margin-bottom: 0.5rem; }
   .card .who-list { grid-area: 6 / 1; display: flex; flex-wrap: wrap; gap: 0 1rem; margin-top: 0.15rem; }

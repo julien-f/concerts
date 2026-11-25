@@ -3,6 +3,9 @@
 <symbol id="i-going" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
 <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5z"/></symbol>
 <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></symbol>
+<symbol id="i-liked" viewBox="0 0 24 24"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></symbol>
+<symbol id="i-disliked" viewBox="0 0 24 24"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></symbol>
+<symbol id="i-extreme" viewBox="0 0 24 24"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></symbol>
 <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/></symbol>
 </svg>{{end}}
 
@@ -29,19 +32,20 @@ readers get the full date. */}}
 {{end}}</div>
 {{end}}
 {{- with .Buttons}}
-<form method="post" action="{{$.Base}}/concerts/{{$.ConcertID}}/status" class="mine"
- data-hx-post="{{$.Base}}/concerts/{{$.ConcertID}}/status" data-hx-target="closest .statuses" data-hx-swap="outerHTML">
+<form method="post" action="{{$.Base}}/concerts/{{$.ConcertID}}/{{$.Field}}" class="mine{{if eq $.Field "rating"}} rating{{end}}"
+ data-hx-post="{{$.Base}}/concerts/{{$.ConcertID}}/{{$.Field}}" data-hx-target="closest .statuses" data-hx-swap="outerHTML">
 <input type="hidden" name="back" value="{{$.Back}}">
 {{if eq $.Back "affiche"}}<input type="hidden" name="salle" value="{{$.Salle}}">
 {{end -}}
-<div role="group" aria-label="Ma réponse pour {{$.Artist}}">
-{{- /* The pressed button sends an empty status: tapping it again clears the answer. */}}
-{{range .}}<button id="c{{$.ConcertID}}-{{.Status}}" name="status" value="{{if not .Pressed}}{{.Status}}{{end}}" aria-pressed="{{.Pressed}}"><svg class="icon" aria-hidden="true"><use href="#i-{{.Status}}"/></svg>{{.Label}}</button>
+<div role="group" aria-label="{{$.Group}}">
+{{- /* The pressed button sends an empty value: tapping it again clears the answer or rating. */}}
+{{range .}}<button id="c{{$.ConcertID}}-{{.Status}}" name="{{$.Field}}" value="{{if not .Pressed}}{{.Status}}{{end}}" aria-pressed="{{.Pressed}}"><svg class="icon" aria-hidden="true"><use href="#i-{{.Status}}"/></svg>{{.Label}}</button>
 {{end}}</div>
 </form>
 {{- end}}
 {{- with .Note}}
-<p class="note" role="status">{{.}}</p>{{end}}
+{{- /* A refused rating removed the pressed button: focus moves to the reason, which is read out. */}}
+<p class="note" role="status"{{if $.Refused}} tabindex="-1" autofocus{{end}}>{{.}}</p>{{end}}
 </div>
 {{- with .Said}}
 <p id="affiche-status" data-hx-swap-oob="innerHTML">{{.}}</p>{{end}}{{end}}

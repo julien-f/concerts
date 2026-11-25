@@ -116,7 +116,7 @@ func TestHomePastShown(t *testing.T) {
 	ts.exec(t, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 32)
 		INSERT INTO concerts (id, group_id, token, artist, date, venue, created_at)
 		SELECT i, 1, lower(hex(randomblob(12))), 'A', date('2026-06-01', '-' || i || ' days'), 'V', '2026-01-01T00:00:00Z' FROM n`)
-	ts.exec(t, "INSERT INTO statuses SELECT id, 1, 'going' FROM concerts WHERE id > 1")
+	ts.exec(t, "INSERT INTO statuses (concert_id, member_id, status) SELECT id, 1, 'going' FROM concerts WHERE id > 1")
 	cards := regexp.MustCompile(`id="c\d+"`)
 
 	for _, tc := range []struct {

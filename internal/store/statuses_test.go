@@ -32,7 +32,7 @@ func TestStatuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Upserts keep one row per member; "" clears; names in order.
-	want := fmt.Sprint([]Status{{c1, lea, Going}, {c1, zoe, Going}})
+	want := fmt.Sprint([]Status{{ConcertID: c1, Member: lea, Status: Going}, {ConcertID: c1, Member: zoe, Status: Going}})
 	if fmt.Sprint(got) != want {
 		t.Fatalf("Statuses = %v, want %v", got, want)
 	}
@@ -74,7 +74,7 @@ func TestStatuses(t *testing.T) {
 	if err := s.DeleteMember(ctx, g.ID, "Zoé"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.Statuses(ctx, g.ID, 0); fmt.Sprint(got) != fmt.Sprint([]Status{{c1, lea, Going}}) {
+	if got, _ := s.Statuses(ctx, g.ID, 0); fmt.Sprint(got) != fmt.Sprint([]Status{{ConcertID: c1, Member: lea, Status: Going}}) {
 		t.Errorf("after deleting Zoé: %v", got)
 	}
 }

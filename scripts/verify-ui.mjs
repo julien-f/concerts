@@ -65,6 +65,25 @@ const screens = [
       return null;
     },
   },
+  {
+    // Air (concert 4): Léa went, unrated; Sam rated it. The long third label must not widen the page.
+    name: "rate-htmx",
+    go: async (p) => {
+      await p.click("#c4-liked");
+      await p.waitForSelector('#c4-liked[aria-pressed="true"]');
+      return null;
+    },
+    check: async (p) => {
+      if (!(await focusOn(p, "c4-liked"))) return "focus left the pressed rating button";
+      const lines = await p.$$eval("#c4 .who", (ws) => ws.map((w) => w.textContent));
+      if (!lines.some((l) => l.startsWith("A aimé") && l.includes("Léa"))) return "no « A aimé » line with Léa";
+      await p.setViewportSize({ width: 320, height: 844 });
+      const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+      await p.setViewportSize({ width: 390, height: 844 });
+      return wide ? "at 320 px the page scrolls horizontally" : null;
+    },
+  },
+  { name: "concert-past", go: (p) => p.goto(`${groupURL}/concerts/4`) },
   { name: "mine", go: (p) => p.goto(`${groupURL}?mine=1`) },
   // « À l'affiche »: the demo's imports nobody answered, a long artist, venue and genre among them.
   {
