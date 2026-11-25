@@ -72,17 +72,30 @@ func TestRatingWithHTMX(t *testing.T) {
 		`<use href="#i-extreme"/></svg>`+who("Ultra méga ou yé trop naze", "Léa"))
 	assertLacks(t, body, "affiche-status", "autofocus")
 
-	// A stale tab: the concert moved to the future since. htmx swaps no 4xx, so the refusal
-	// comes as the fresh block (status buttons, no rating) with the reason, focused.
-	ts.exec(t, "UPDATE concerts SET date = '2026-06-10' WHERE id = 1")
-	req = lea.postRequest(t, g+"/concerts/1/rating", url.Values{"rating": {"liked"}, "back": {"list"}})
-	req.Header.Set("HX-Request", "true")
-	resp, body = lea.do(t, req)
-	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(body, `<div class="statuses">`) {
-		t.Fatalf("refused: want the status block, got %d:\n%s", resp.StatusCode, body)
+	// Stale tabs. htmx swaps no 4xx, so a refusal comes as the fresh block with the reason,
+	// focused: the pressed rating button is gone either way.
+	refused := func() string {
+		t.Helper()
+		req := lea.postRequest(t, g+"/concerts/1/rating", url.Values{"rating": {"liked"}, "back": {"list"}})
+		req.Header.Set("HX-Request", "true")
+		resp, body := lea.do(t, req)
+		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(body, `<div class="statuses">`) {
+			t.Fatalf("refused: want the status block, got %d:\n%s", resp.StatusCode, body)
+		}
+		assertContains(t, body, `<p class="note" role="status" tabindex="-1" autofocus>`+html.EscapeString(notRateable)+`</p>`)
+		assertLacks(t, body, `name="rating"`, "ultra méga")
+		return body
 	}
-	assertContains(t, body, `<p class="note" role="status" tabindex="-1" autofocus>`+html.EscapeString(notRateable)+`</p>`, who("Y va", "Léa"), `name="status"`)
-	assertLacks(t, body, `name="rating"`, "ultra méga")
+	// Léa switched to « Ça m'intéresse » since: a past concert, no buttons left at all.
+	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"interested"}})
+	body = refused()
+	assertContains(t, body, who("Intérêt", "Léa"))
+	assertLacks(t, body, `class="mine`, "Y va")
+	// The concert moved to the future since: status buttons, no rating.
+	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
+	ts.exec(t, "UPDATE concerts SET date = '2026-06-10' WHERE id = 1")
+	body = refused()
+	assertContains(t, body, who("Y va", "Léa"), `name="status"`)
 }
 
 func TestRatingRejected(t *testing.T) {
