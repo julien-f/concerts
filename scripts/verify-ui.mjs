@@ -65,6 +65,50 @@ const screens = [
       return null;
     },
   },
+  {
+    // Air (concert 4): Léa went, unrated; Sam rated it. The long third label must not widen the page.
+    name: "rate-htmx",
+    go: async (p) => {
+      await p.click("#c4-liked");
+      await p.waitForSelector('#c4-liked[aria-pressed="true"]');
+      return null;
+    },
+    check: async (p) => {
+      if (!(await focusOn(p, "c4-liked"))) return "focus left the pressed rating button";
+      const lines = await p.$$eval("#c4 .who", (ws) => ws.map((w) => w.textContent));
+      if (!lines.some((l) => l.startsWith("A aimé") && l.includes("Léa"))) return "no « A aimé » line with Léa";
+      await p.setViewportSize({ width: 320, height: 844 });
+      const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+      await p.setViewportSize({ width: 390, height: 844 });
+      return wide ? "at 320 px the page scrolls horizontally" : null;
+    },
+  },
+  { name: "concert-past", go: (p) => p.goto(`${groupURL}/concerts/4`) },
+  {
+    // A stale tab: Léa switched Air to « Ça m'intéresse » elsewhere, then rates. At 768 px the
+    // refusal once overlapped the card's names.
+    name: "rate-refused",
+    go: async (p) => {
+      await p.goto(`${groupURL}?past=all`);
+      await p.evaluate(async (base) => {
+        await fetch(`${base}/concerts/4/status`, { method: "POST", body: new URLSearchParams({ status: "interested" }) });
+      }, new URL(groupURL).pathname);
+      await p.click("#c4-liked");
+      await p.waitForSelector("#c4 .note");
+      return null;
+    },
+    check: async (p) => {
+      if ((await p.evaluate(() => document.activeElement?.className)) !== "note") return "focus is not on the reason";
+      await p.setViewportSize({ width: 768, height: 844 });
+      const overlap = await p.$eval("#c4", (c) => {
+        const a = c.querySelector(".who-list").getBoundingClientRect();
+        const b = c.querySelector(".note").getBoundingClientRect();
+        return a.bottom > b.top && b.bottom > a.top;
+      });
+      await p.setViewportSize({ width: 390, height: 844 });
+      return overlap ? "at 768 px the reason overlaps the names" : null;
+    },
+  },
   { name: "mine", go: (p) => p.goto(`${groupURL}?mine=1`) },
   // « À l'affiche »: the demo's imports nobody answered, a long artist, venue and genre among them.
   {
