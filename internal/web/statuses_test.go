@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestStatusWithoutJS(t *testing.T) {
@@ -130,4 +131,27 @@ func TestStatusRejected(t *testing.T) {
 	if _, body := b.get(t, g); strings.Contains(body, "Y va") {
 		t.Errorf("a rejected answer was recorded")
 	}
+}
+
+// TestStatusPast: a past concert takes « J'y étais » only; an earlier interest still shows.
+func TestStatusPast(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	lea.postRedirect(t, g+"/concerts", validConcert())
+	marc := ts.browser(t)
+	marc.join(t, secret, "Marc")
+	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"interested"}})
+	ts.clock.Advance(31 * 24 * time.Hour)
+
+	_, body := marc.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"list"}})
+	assertContains(t, body, "Passés (1)", "Y était\u202f: Marc", "Intérêt\u202f: Léa",
+		`id="c1-going" name="status" value="" aria-pressed="true"`)
+
+	req := lea.postRequest(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"concert"}})
+	req.Header.Set("HX-Request", "true")
+	_, body = lea.do(t, req)
+	assertContains(t, body, "Y étaient\u202f: ", `id="c1-going" name="status" value="" aria-pressed="true"`, "J&#39;y étais</button>")
+	assertLacks(t, body, "Intérêt", `id="c1-interested"`)
 }

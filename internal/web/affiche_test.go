@@ -99,14 +99,17 @@ func TestAfficheViews(t *testing.T) {
 	_, body := b.get(t, g+"?affiche=1")
 	assertLacks(t, body, "Passés")
 
-	// An answer moves the import to the list; once past, an unanswered one shows nowhere.
+	// An answer adds the import to the list and keeps it « À l'affiche », with its names;
+	// once past, an unanswered one shows nowhere.
 	b.postRedirect(t, g+"/concerts/2/status", url.Values{"status": {"interested"}, "back": {"affiche"}})
 	if _, body := b.get(t, g); cards(body) != "1,2" {
 		t.Errorf("answered import not in « Tous »: cards %s", cards(body))
 	}
-	if _, body := b.get(t, g+"?affiche=1"); cards(body) != "5,3,4" {
-		t.Errorf("answered import still « À l'affiche »: cards %s", cards(body))
+	_, body = b.get(t, g+"?affiche=1")
+	if cards(body) != "5,2,3,4" {
+		t.Errorf("answered import left « À l'affiche »: cards %s", cards(body))
 	}
+	assertContains(t, body, "Intérêt\u202f: Léa")
 	ts.clock.Advance(3 * 24 * time.Hour) // June 4th: 5 is past
 	for _, q := range []string{"", "?affiche=1", "?past=all"} {
 		if _, body := b.get(t, g+q); strings.Contains(body, `id="c5"`) {
@@ -214,6 +217,10 @@ func TestAfficheAfterUnfollow(t *testing.T) {
 	_, body = b.get(t, g+"?affiche=1")
 	assertContains(t, body, `id="c2"`)
 	assertLacks(t, body, "Annoncé par")
+	// Answered, it is still an upcoming import: the link stays.
+	b.postRedirect(t, g+"/concerts/2/status", url.Values{"status": {"going"}})
+	_, body = b.get(t, g)
+	assertContains(t, body, `href="`+g+`?affiche=1">À l'affiche</a>`)
 }
 
 func TestAfficheWithoutVenues(t *testing.T) {
@@ -258,9 +265,11 @@ func TestAfficheToggle(t *testing.T) {
 		// Exclusive: « J'y vais » replaces « Ça m'intéresse ».
 		{"going", "2", "going", b, []string{`id="c2-interested" name="status" value="interested" aria-pressed="false"`,
 			`id="c2-going" name="status" value="" aria-pressed="true"`,
-			said("Importé A\u202f: J&#39;y vais. Ajouté à la liste du groupe.")}},
+			said("Importé A\u202f: J&#39;y vais.")}},
 		{"remove", "2", "", b, []string{`id="c2-going" name="status" value="going" aria-pressed="false"`,
 			said("Retiré de la liste du groupe.")}},
+		// Again, from a stale tab: nothing left the list.
+		{"remove again", "2", "", b, []string{said("Importé A\u202f: pas de réponse.")}},
 		// Another member's answer keeps it in the list.
 		{"remove mine, not Marc's", "3", "", b, []string{`aria-pressed="false"`,
 			said("Complet A\u202f: réponse retirée, toujours dans la liste du groupe.")}},
@@ -272,7 +281,7 @@ func TestAfficheToggle(t *testing.T) {
 	}
 }
 
-// TestAfficheAnswerNoJS: without JS, the answered card leaves « À l'affiche »: back there, at the next card of the same view.
+// TestAfficheAnswerNoJS: without JS, an answer returns to the answered card, in the same view.
 func TestAfficheAnswerNoJS(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
@@ -281,21 +290,16 @@ func TestAfficheAnswerNoJS(t *testing.T) {
 	for _, tc := range []struct {
 		name, id, status, salle, want string
 	}{
-		{"next card", "2", "going", "", g + "?affiche=1#c3"},
-		{"next card of the venue", "5", "interested", "salle-a", g + "?affiche=1&salle=salle-a#c3"},
-		{"last card of the venue", "3", "going", "salle-a", g + "?affiche=1&salle=salle-a"},
-		{"last card", "4", "interested", "", g + "?affiche=1"},
-		{"venue not followed: ignored", "6", "going", "autre", g + "?affiche=1"},
+		{"card", "2", "going", "", g + "?affiche=1#c2"},
+		{"card of the venue", "5", "interested", "salle-a", g + "?affiche=1&salle=salle-a#c5"},
+		{"venue not followed: the page ignores it", "4", "interested", "autre", g + "?affiche=1&salle=autre#c4"},
 	} {
-		if tc.id == "6" {
-			ts.importInto(t, secret, "salle-b", store.Concert{Artist: "Dernier", Date: "2026-09-01", Venue: "Salle B"})
-		}
 		resp, _ := b.post(t, g+"/concerts/"+tc.id+"/status", url.Values{"status": {tc.status}, "back": {"affiche"}, "salle": {tc.salle}})
 		if loc := location(t, resp); loc != tc.want {
 			t.Errorf("%s: Location = %q, want %q", tc.name, loc, tc.want)
 		}
 	}
-	// Clearing it again from a stale page: the card is back, so is the anchor.
+	// Clearing it: the card stays, so does the anchor.
 	resp, _ := b.post(t, g+"/concerts/4/status", url.Values{"status": {""}, "back": {"affiche"}})
 	if loc := location(t, resp); loc != g+"?affiche=1#c4" {
 		t.Errorf("cleared: Location = %q", loc)
@@ -355,8 +359,8 @@ func TestClearLastAnswerHTMX(t *testing.T) {
 		_, body := b.do(t, req)
 		return body
 	}
-	assertContains(t, unanswer("2"), `<p class="note" role="status">Retourné à l&#39;affiche.</p>`)
-	assertLacks(t, unanswer("1"), "Retourné")
+	assertContains(t, unanswer("2"), `<p class="note" role="status">Retiré de la liste du groupe, toujours à l&#39;affiche.</p>`)
+	assertLacks(t, unanswer("1"), "Retiré")
 }
 
 func TestImportConcertPage(t *testing.T) {

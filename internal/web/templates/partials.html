@@ -31,15 +31,15 @@ readers get the full date. */}}
 {{range .}}<p class="who"><svg class="icon" aria-hidden="true"><use href="#i-{{.Status}}"/></svg>{{.Label}} : {{.Names}}</p>
 {{end}}</div>
 {{end}}
-{{- with .Buttons}}
-<form method="post" action="{{$.Base}}/concerts/{{$.ConcertID}}/{{$.Field}}" class="mine{{if eq $.Field "rating"}} rating{{end}}"
- data-hx-post="{{$.Base}}/concerts/{{$.ConcertID}}/{{$.Field}}" data-hx-target="closest .statuses" data-hx-swap="outerHTML">
+{{- range $form := .Forms}}
+<form method="post" action="{{$.Base}}/concerts/{{$.ConcertID}}/{{.Field}}" class="mine{{if eq .Field "rating"}} rating{{end}}"
+ data-hx-post="{{$.Base}}/concerts/{{$.ConcertID}}/{{.Field}}" data-hx-target="closest .statuses" data-hx-swap="outerHTML">
 <input type="hidden" name="back" value="{{$.Back}}">
 {{if eq $.Back "affiche"}}<input type="hidden" name="salle" value="{{$.Salle}}">
 {{end -}}
-<div role="group" aria-label="{{$.Group}}">
+<div role="group" aria-label="{{.Group}}">
 {{- /* The pressed button sends an empty value: tapping it again clears the answer or rating. */}}
-{{range .}}<button id="c{{$.ConcertID}}-{{.Status}}" name="{{$.Field}}" value="{{if not .Pressed}}{{.Status}}{{end}}" aria-pressed="{{.Pressed}}"><svg class="icon" aria-hidden="true"><use href="#i-{{.Status}}"/></svg>{{.Label}}</button>
+{{range .Buttons}}<button id="c{{$.ConcertID}}-{{.Status}}" name="{{$form.Field}}" value="{{if not .Pressed}}{{.Status}}{{end}}" aria-pressed="{{.Pressed}}"><svg class="icon" aria-hidden="true"><use href="#i-{{.Status}}"/></svg>{{.Label}}</button>
 {{end}}</div>
 </form>
 {{- end}}

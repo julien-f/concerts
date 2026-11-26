@@ -51,7 +51,7 @@ func TestRatingWithoutJS(t *testing.T) {
 
 	// The pressed button clears the rating; Léa still went.
 	_, body = lea.postRedirect(t, g+"/concerts/1/rating", url.Values{"rating": {""}, "back": {"concert"}})
-	assertContains(t, body, "<h1>A</h1>", who("Y va", "Léa"), `id="c1-liked" name="rating" value="liked" aria-pressed="false"`)
+	assertContains(t, body, "<h1>A</h1>", who("Y était", "Léa"), `id="c1-liked" name="rating" value="liked" aria-pressed="false"`)
 	assertLacks(t, body, "A aimé")
 }
 
@@ -86,11 +86,11 @@ func TestRatingWithHTMX(t *testing.T) {
 		assertLacks(t, body, `name="rating"`, "ultra méga")
 		return body
 	}
-	// Léa switched to « Ça m'intéresse » since: a past concert, no buttons left at all.
+	// Léa switched to « Ça m'intéresse » since: a past concert, only « J'y étais » left.
 	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"interested"}})
 	body = refused()
-	assertContains(t, body, who("Intérêt", "Léa"))
-	assertLacks(t, body, `class="mine`, "Y va")
+	assertContains(t, body, who("Intérêt", "Léa"), `id="c1-going" name="status" value="going" aria-pressed="false"`)
+	assertLacks(t, body, `class="mine rating`, "Y était")
 	// The concert moved to the future since: status buttons, no rating.
 	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
 	ts.exec(t, "UPDATE concerts SET date = '2026-06-10' WHERE id = 1")
@@ -167,14 +167,16 @@ func TestRatingBlock(t *testing.T) {
 	marc.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"interested"}})
 	marc.postRedirect(t, g+"/concerts/2/status", url.Values{"status": {"interested"}})
 
-	// A going member gets rating buttons on the past card and page; upcoming keeps status buttons.
+	// A going member gets « J'y étais » and rating buttons on the past card and page; upcoming
+	// keeps status buttons.
 	_, body := lea.get(t, g+"?past=all")
-	assertContains(t, body, `id="c1-liked"`, `id="c1-disliked"`, `id="c1-extreme"`, `id="c2-going"`, `id="c2-interested"`)
-	assertLacks(t, body, `id="c1-going"`, `id="c2-liked"`)
+	assertContains(t, body, `id="c1-going"`, `id="c1-liked"`, `id="c1-disliked"`, `id="c1-extreme"`, `id="c2-going"`, `id="c2-interested"`)
+	assertLacks(t, body, `id="c1-interested"`, `id="c2-liked"`)
 	_, body = lea.follow(t, g+"/concerts/1")
 	assertContains(t, body, `id="c1-liked"`, "C&#39;était ultra méga ou yé trop naze")
-	// Neither an interested member nor a visitor without identity can rate.
+	// Neither an interested member (who still gets « J'y étais ») nor a visitor without identity can rate.
 	_, body = marc.get(t, g+"?past=all")
+	assertContains(t, body, `id="c1-going" name="status" value="going"`)
 	assertLacks(t, body, `name="rating"`)
 	_, body = marc.follow(t, g+"/concerts/1")
 	assertLacks(t, body, `name="rating"`)
@@ -182,7 +184,7 @@ func TestRatingBlock(t *testing.T) {
 	assertLacks(t, body, `name="rating"`)
 
 	// Lines on a past concert: ratings first, in button order, count-aware; then the unrated
-	// « Y va », then « Intérêt »; each with its icon.
+	// « Y était », then « Intérêt »; each with its icon.
 	members := map[string]*browser{}
 	for _, n := range []string{"Zoé", "Yan", "Xavier", "Will", "Vera"} {
 		b := ts.browser(t)
@@ -199,7 +201,7 @@ func TestRatingBlock(t *testing.T) {
 		`<use href="#i-liked"/></svg>` + who("Ont aimé", "Léa, Zoé"),
 		`<use href="#i-disliked"/></svg>` + who("N&#39;ont pas aimé", "Xavier, Yan"),
 		`<use href="#i-extreme"/></svg>` + who("Ultra méga ou yé trop naze", "Will"),
-		`<use href="#i-going"/></svg>` + who("Y va", "Vera"),
+		`<use href="#i-going"/></svg>` + who("Y était", "Vera"),
 		`<use href="#i-interested"/></svg>` + who("Intérêt", "Marc"),
 	}
 	last := -1
@@ -211,13 +213,13 @@ func TestRatingBlock(t *testing.T) {
 		last = i
 	}
 
-	// One rater per line, everyone rated: singular labels, no « Y va » line.
+	// One rater per line, everyone rated: singular labels, no « Y était » line.
 	for _, b := range []*browser{lea, marc, members["Xavier"], members["Will"], members["Vera"]} {
 		b.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {""}})
 	}
 	_, body = marc.follow(t, g+"/concerts/1")
 	assertContains(t, body, who("A aimé", "Zoé"), who("N&#39;a pas aimé", "Yan"))
-	assertLacks(t, body, "Y va", "Intérêt", "Ultra méga")
+	assertLacks(t, body, "Y était", "Intérêt", "Ultra méga")
 
 	// Moved to the future, the concert hides its ratings: raters are back under « Y vont ».
 	ts.exec(t, "UPDATE concerts SET date = '2026-06-10' WHERE id = 1")

@@ -43,7 +43,7 @@ const pastShown = 30
 type homePage struct {
 	*groupRequest
 	Mine      bool        // « Mes concerts »: only concerts I answered
-	Affiche   bool        // « À l'affiche »: upcoming imports nobody answered
+	Affiche   bool        // « À l'affiche »: upcoming imports, answered or not
 	Salle     string      // under Affiche, the venue key the cards are limited to, or ""
 	Nouveau   bool        // under Affiche, ?nouveau=1: the « Nouveau » cards only
 	NewCount  int         // under Affiche, the « Nouveau » cards of the view, Nouveau or not
@@ -59,7 +59,7 @@ type homePage struct {
 	Deleted   *store.Concert // banner « Concert supprimé » with « Annuler la suppression »
 	Others    []otherGroup   // « Autres groupes » under the group name
 
-	// AfficheLink: the group follows a venue or has upcoming imports nobody answered (some kept after an unfollow).
+	// AfficheLink: the group follows a venue or has upcoming imports (some kept after an unfollow).
 	AfficheLink bool
 }
 
@@ -127,13 +127,12 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	var upcoming, past []store.Concert
 	for _, c := range cs {
 		st := statuses[c.ID]
-		if !visible(c, st) && c.Date >= today {
+		if c.Source != "" && c.Date >= today {
 			p.AfficheLink = true
 		}
 		switch {
 		case p.Affiche:
-			// Past imports nobody answered show nowhere.
-			if visible(c, st) || c.Date < today || (p.Salle != "" && c.Source != p.Salle) {
+			if c.Source == "" || c.Date < today || (p.Salle != "" && c.Source != p.Salle) {
 				continue
 			}
 			if isNew(c, first, now) {

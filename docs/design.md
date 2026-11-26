@@ -10,7 +10,7 @@ A WhatsApp group of friends (5–30 people) shares concerts and sees who goes to
 
 - A web app opened through one secret link per group: `/g/<secret>`.
 - No account: on the first visit, a member picks their name, which the app remembers (cookie).
-- A daily job imports the agendas of the venues a group follows, shown « À l'affiche » until someone answers (slice 12).
+- A daily job imports the agendas of the venues a group follows, shown « À l'affiche » while upcoming; once someone answers, also in the group's list (slices 12, 14).
 - Anyone holding the link belongs to the group; if the link leaks, the secret is rotated.
 - One can belong to several groups (a member per link); a browser that opened several links lists the others under the group name (slice 13).
 - Go, single binary under systemd on a shared personal server, run by a dedicated user from its home, behind Caddy over a Unix socket ([ADR 0008](decisions/0008-deployment-under-a-home-user.md)).
@@ -115,17 +115,17 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 │ │    ┆                     │ │  flex-wrap
 │ └────┴─────────────────────┘ │
 │ PASSÉS (3)                   │  h2, then a <details>: summary
-│ ▸ Afficher les concerts…     │  « Afficher les concerts passés », names;
+│ ▸ Afficher les concerts…     │  « Afficher les concerts passés »; names, [✓ J'y étais],
 │                              │  rating buttons if I went
 │ [   + Ajouter un concert   ] │  fixed bar, main screen only
 └──────────────────────────────┘
 ```
 
 - « Autres groupes : » under the group name (a `nav`, links in group id order): the other groups whose link this browser opened, from their group cookies (threat model). Main page only, every filter; not the picker.
-- Status lines: « Y va : » / « Y vont : », « Intérêt : » (no gender, count-aware).
-- An import (from a venue's agenda) is in the list (« Tous », « Mes concerts », « Passés ») only while someone answered it, computed in Go from the statuses already loaded; the « À l'affiche » filter shows only for a group following a venue or holding upcoming imports nobody answered (edited ones outlive an unfollow).
+- Status lines: « Y va : » / « Y vont : » (« Y était : » / « Y étaient : » once past), « Intérêt : » (no gender, count-aware).
+- An import (from a venue's agenda) is in the list (« Tous », « Mes concerts », « Passés ») only while someone answered it, computed in Go from the statuses already loaded; the « À l'affiche » filter shows only for a group following a venue or holding upcoming imports (edited ones outlive an unfollow).
 - « Mes concerts » = concerts where I have a status, computed in Go from the statuses already loaded; « Passés » is filtered too; clearing a status under the filter keeps the card until reload.
-- Past cards show names, newest first, under an `h2` « Passés (N) » followed by a `<details>` (« Afficher les concerts passés »); no status buttons, but a member who answered « J'y vais » gets the rating buttons (slice 14). Only the 30 newest are rendered (cards are built for those only), then « Afficher les N concerts passés » (`?past=all`, keeping `mine=1`) lands on the first card not shown so far. N is the total. All are rendered, `open`, with `?past=all` or when an added or restored concert is past. A late answer posted to a past concert is still accepted.
+- Past cards show the names and one button, « J'y étais » (status `going`: who went is worth recording, a past interest is not; an earlier « Intérêt » still shows), then the rating buttons for a member who went (slice 14), newest first, under an `h2` « Passés (N) » followed by a `<details>` (« Afficher les concerts passés »). Only the 30 newest are rendered (cards are built for those only), then « Afficher les N concerts passés » (`?past=all`, keeping `mine=1`) lands on the first card not shown so far. N is the total. All are rendered, `open`, with `?past=all` or when an added or restored concert is past.
 - Empty filter with only past answers: « Aucun concert à venir parmi les tiens. »
 - Empty list: « Aucun concert pour l'instant. Ajoute le premier ! »; empty filter: « Tu n'as encore réagi à aucun concert. »
 - Banners come from the URL but show only while true: `?added=<id>` and `?restored=<id>` if that concert's card is in the current view, `?deleted=<id>` (« Annuler la suppression ») if it is still deleted. An edit returns to the concert page with `?saved=<rev>`, going back to a revision with `?reverted=<rev>` (no `=<rev>` when nothing changed); their « Annuler » shows only while `<rev>` is the concert's newest revision.
@@ -145,17 +145,18 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 │ │  6 ┆ 20 h · La Source    │ │  there; « Nouveau » tag
 │ │déc.┆ Chanson, Folk       │ │
 │ │    ┆ annoncé par La Sour…│ │  meta line, venue's name
-│ │    ┆ [★ Ça m'intéresse]  │ │  no status lines: nobody
-│ │    ┆ [✓ J'y vais]        │ │  answered
+│ │    ┆ ★ Intérêt : Sam     │ │  status lines if answered
+│ │    ┆ [★ Ça m'intéresse]  │ │
+│ │    ┆ [✓ J'y vais]        │ │
 │ └────┴─────────────────────┘ │
 └──────────────────────────────┘
 ```
 
-- Upcoming imports nobody answered (`affiche=1` wins over `mine=1`), on the same ticket cards as « Tous » (one `card` template), plus « annoncé par <Source> » and without status lines (nobody answered); answers exclusive, tapping the pressed one clears it. No past section: a past unanswered import shows nowhere.
+- Upcoming imports, answered or not (`affiche=1` wins over `mine=1`): an answered one is also in the list, which holds every concert members added plus the answered imports. Same ticket cards as « Tous » (one `card` template), plus « annoncé par <Source> »; answers exclusive, tapping the pressed one clears it. No past section: a past unanswered import shows nowhere.
 - `<title>` « À l'affiche · … »; empty: « Rien à l'affiche pour l'instant. », or « Rien à l'affiche pour <Source>. » under a followed venue; any other `salle` is ignored.
 - « Nouveau » (text, styled like « Complet » in the accent color) right after the artist: an import created in the last 7 days (UTC `created_at` against the injected clock), except one created within 24 h of the group's earliest live import from the same venue, since a venue's first sync is not news. Computed in Go from the concerts already loaded; no per-member « seen » state.
 - Under the explanation, « N nouveau(x) cette semaine » links to `?affiche=1&nouveau=1` (with `salle` if set), which lists only those (« Rien de nouveau cette semaine. » once they age out); hidden when N = 0. Under `nouveau=1` the venue links keep it; the link is `aria-current`. A no-JS answer returns to the view without it.
-- The answers post `back=affiche` and the view's `salle`; htmx swaps the status block, as on the list (stable ids `c<id>-interested`, `c<id>-going`, so focus stays) and, out of band, writes « <Artiste> : J'y vais. Ajouté à la liste du groupe. » (or « Ça m'intéresse »), « Retiré de la liste du groupe. », or « <Artiste> : réponse retirée, toujours dans la liste du groupe. » when another member answered, into a visually hidden `role=status` region present before the swap. The card stays until reload, as under « Mes concerts ». Without JS the answered card leaves « À l'affiche »: back to `?affiche=1` (with `salle` if followed) at the next card of that view, no anchor after the last.
+- The answers post `back=affiche` and the view's `salle`; htmx swaps the status block, as on the list (stable ids `c<id>-interested`, `c<id>-going`, so focus stays) and, out of band, writes « <Artiste> : J'y vais. Ajouté à la liste du groupe. » (or « Ça m'intéresse »; without « Ajouté… » when someone had already answered, the statuses read before the write), « Retiré de la liste du groupe. », or « <Artiste> : réponse retirée, toujours dans la liste du groupe. » when another member answered, or « <Artiste> : pas de réponse. » after a clear from a stale tab, into a visually hidden `role=status` region present before the swap. The card stays. Without JS: back to `?affiche=1` (with the posted `salle`, ignored there unless followed) at that card.
 - Venue names come from `web.Config.VenueName` (the compiled-in list); a key no longer listed shows as is.
 
 ### Concert (`/c/<token>`, with the group cookie)
@@ -181,8 +182,8 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 │ modifié par Tom · Voir l'his…│  if edited
 │ [Billetterie ↗] [Partager]   │  the only orange button, if
 │                              │  set; share sheet (ADR 0010)
-│ statuses + my 2 buttons      │  same block as the card;
-│                              │  once past, ratings (slice 14)
+│ statuses + my 2 buttons      │  same block as the card (past:
+│                              │  « J'y étais », then ratings)
 │ ▸ En savoir plus             │  description if set: <details>,
 │                              │  folded; one <p> per line, full
 │                              │  width from 48 rem
@@ -203,7 +204,8 @@ Without identity: statuses shown, buttons and edit/delete replaced by « Choisis
 │ Zénith Paris                 │
 │ Mise en vente : ven. 3 oct.  │  if set
 │ 📅 Ajouter à mon agenda      │
-│ 3 personnes du groupe y vont │  « J'y vais », if any
+│ 3 personnes du groupe y vont │  « J'y vais », if any; « y
+│                              │  étaient » once past
 │ [Billetterie ↗]              │
 │ Tu fais partie du groupe ? … │  open the group link once
 └──────────────────────────────┘
@@ -321,7 +323,7 @@ All under `/g/{secret}` (written `…`) but the first two and the last two; unkn
 |---|---|---|---|
 | GET | `/healthz` | DB ping | text |
 | GET | `/static/{name}` | hashed static file | file |
-| GET | `…` | picker (no identity, optional `next`; the group link's preview) or main list; `?mine=1` filter, `?affiche=1` (`&salle=<key>`, `&nouveau=1`) unanswered imports, `?past=all` every past concert, `?added=<id>` / `?restored=<id>` / `?deleted=<id>` banner | page |
+| GET | `…` | picker (no identity, optional `next`; the group link's preview) or main list; `?mine=1` filter, `?affiche=1` (`&salle=<key>`, `&nouveau=1`) upcoming imports, `?past=all` every past concert, `?added=<id>` / `?restored=<id>` / `?deleted=<id>` banner | page |
 | POST | `…/me` | pick `member_id` or create `name`; sets cookie | 303 `next` (a concert, edit or add-form path) or `…`; 422 picker |
 | POST | `…/logout` | « Ce n'est pas moi »: clears cookie | 303 `…` |
 | GET | `…/concerts/new` | add form; `?url=` pre-fills from the ticket page | page; htmx swaps the form (`hx-select`) |
@@ -335,7 +337,7 @@ All under `/g/{secret}` (written `…`) but the first two and the last two; unkn
 | POST | `…/concerts/{id}/revisions/{rev}/revert` | go back to before that edit (an edit itself) | 303 `…/concerts/{id}?reverted=<rev>`; 422 if a value is no longer valid or the group is full |
 | POST | `…/concerts/{id}/delete` | soft delete | 303 `…?deleted=<id>` |
 | POST | `…/concerts/{id}/restore` | undo delete | 303 `…?restored=<id>#c<id>` (`…?affiche=1&restored=<id>#c<id>` for an upcoming import nobody answered, plain `…` for a past one); 422 if the group is full |
-| POST | `…/concerts/{id}/status` | set `status` (empty clears); `back` = `list`, `mine`, `concert` or `affiche` | htmx: status block fragment (`affiche`: with the status region out of band; « Retourné à l'affiche. » in it when clearing the last answer of an upcoming import from the list); else 303 to `…#c<id>`, `…?mine=1#c<id>`, `…?affiche=1[&salle=<key>]#c<next card>` for `affiche`, `…?affiche=1#c<id>` (on clearing the last answer of an upcoming import from the list; `…` or `…?mine=1` for a past one) or the concert page |
+| POST | `…/concerts/{id}/status` | set `status` (empty clears); `back` = `list`, `mine`, `concert` or `affiche` | htmx: status block fragment (`affiche`: with the status region out of band; « Retiré de la liste du groupe, toujours à l'affiche. » in it when clearing the last answer of an upcoming import from the list); else 303 to `…#c<id>`, `…?mine=1#c<id>`, `…?affiche=1[&salle=<key>]#c<id>` for `affiche`, `…?affiche=1#c<id>` (on clearing the last answer of an upcoming import from the list; `…` or `…?mine=1` for a past one) or the concert page |
 | GET | `/c/{token}` | concert page with the group cookie (`?saved`, `?reverted` banners), else public card | page; 404 plain |
 | GET | `/c/{token}/agenda.ics` | one-event calendar, public | `text/calendar` |
 
@@ -359,7 +361,7 @@ All under `/g/{secret}` (written `…`) but the first two and the last two; unkn
 - **Ratings**: changing or clearing one's status drops one's rating (`SetStatus`); « J'y vais » posted again keeps it. A rated concert whose date moves to the future (an edit, or the sync updating an import) keeps the rating stored but hidden, shown again if the date returns to the past. A refused rating without JS is a plain text 422, with no way back but the browser's.
 - **Double submit**: status and rating writes are idempotent (the form sends the target state, not a toggle); a second create asks first, as for any duplicate concert.
 - **Duplicate concert** (add only): a live concert of the group with the same date and artist (case ignored, as member names) re-renders the form with 422, fields kept: « <artist>, <date>, est déjà dans la liste (<venue>, ajouté par X). Voir ce concert », focus on that link; « Ajouter quand même » (`anyway=1`) comes after « Enregistrer », which stays the button Enter submits. Against an upcoming import nobody answered: « <artist>, <date>, est à l'affiche (annoncé par <Source>), pas encore dans la liste. Réponds-y pour l'ajouter. », without « Ajouter quand même »; a past one is in no view, so it gets the plain warning. A warning, not a constraint: an artist may play twice a day, and two concurrent adds both pass. An edit is not checked.
-- **Venue imports**: a deleted import stays a tombstone and never comes back; a member's edit (even reverted) makes the row the members', no longer updated by the sync, whose own updates leave no revision (the history may say « Aucune modification. » while the venue moved the date). An event gone from a later listing (cancelled) stays until a member deletes it. Answering moves an import to « Tous »; clearing its last answer sends it back « À l'affiche » (htmx: « Retourné à l'affiche. » in its status block); editing does not. A past unanswered import shows nowhere. One concert spelled differently by two sources gives two rows, deleted by hand.
+- **Venue imports**: a deleted import stays a tombstone and never comes back; a member's edit (even reverted) makes the row the members', no longer updated by the sync, whose own updates leave no revision (the history may say « Aucune modification. » while the venue moved the date). An event gone from a later listing (cancelled) stays until a member deletes it. Answering adds an import to « Tous », where it stays while answered, past included; it stays « À l'affiche » while upcoming; clearing its last answer takes it out of the list (htmx: « Retiré de la liste du groupe, toujours à l'affiche. » in its status block); editing does not. A past unanswered import shows nowhere. One concert spelled differently by two sources gives two rows, deleted by hand.
 
 ## Slices
 
@@ -371,7 +373,7 @@ One slice per branch, merged with `--no-ff`. 0–11 shipped as v1.
 3. **Statuses**: interested / going; tapping the active one clears it. A third one, « J'ai mon billet », was merged into « J'y vais » after v1 (migration 0007): members rarely came back to set it once they had bought.
    - One status block (names per status, my buttons) shared by card and concert page; htmx swaps that block only, and buttons keep stable ids so focus survives.
    - The active button submits an empty status, so every POST states the target state: a double tap is harmless.
-4. **Single main screen**: upcoming concerts grouped by month; « Mes concerts » filters the same list; « Passés » (collapsed, newest first, no buttons) from the day after the date; « sam. 14 mars · 20 h », Europe/Paris. « Today » is the Paris date of the injected clock.
+4. **Single main screen**: upcoming concerts grouped by month; « Mes concerts » filters the same list; « Passés » (collapsed, newest first, no buttons; « J'y étais » since slice 14) from the day after the date; « sam. 14 mars · 20 h », Europe/Paris. « Today » is the Paris date of the injected clock.
 5. **Prefill from a ticketing URL** (`internal/prefill`), manual entry on failure.
    - Sources, in order: the page's JSON-LD event, wherever nested; meta tags and `<title>` for the artist, never a date; for venue pages without an event (L'ilyade, La Source, Retour de Scène, La Belle Électrique), a rule per host on the visible text, run only when JSON-LD gave no date and filling only empty fields. How each field is read: comments in `internal/prefill/parse.go` and `sites.go`, fixtures in `testdata/`.
    - Most other French ticketing sites block plain clients (401/403/429 or a challenge), so manual entry is the common path. Shotgun puts a JS challenge on every host and has an organiser-only API; `robots.txt` allowing all does not authorise passing a challenge: no browser User-Agent, challenge solving or proxy.
@@ -413,6 +415,7 @@ One slice per branch, merged with `--no-ff`. 0–11 shipped as v1.
 14. **Ratings**: a member who answered « J'y vais » rates the concert once past: « J'ai aimé », « J'ai pas aimé » or « C'était ultra méga ou yé trop naze » (a joke the group asked for, verbatim); tapping the pressed one clears it. Migration 0015 adds `statuses.rating`.
    - Same status block as the answers (form parameterised by field and label, stable ids `c<id>-<rating>`); on a past concert rated members leave « Y va / Y vont » for their rating's line: « A aimé / Ont aimé », « N'a pas aimé / N'ont pas aimé », « Ultra méga ou yé trop naze », then « Y va », then « Intérêt ». Not on the public card (no names there).
    - Out of scope: rating on the concert's evening (« past » is the day after), rating without having answered « J'y vais », a count of concerts left to rate.
+15. **À l'affiche kept, past answers**: an answered import stays « À l'affiche » while upcoming (it used to leave it), and past concerts take « J'y étais », so the group records who went; the list is unchanged (concerts members added, plus answered imports).
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
 

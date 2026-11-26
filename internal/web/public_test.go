@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestPublicCard: a concert's public link shows outsiders the concert and a count, nothing of the group.
@@ -40,6 +41,9 @@ func TestPublicCard(t *testing.T) {
 	resp, body := outsider.get(t, c+"?saved=1")
 	assertContains(t, body, "2 personnes du groupe y vont")
 	assertLacks(t, body, "Léa", "Tom", "Sam", "Modifications enregistrées")
+	ts.clock.Advance(31 * 24 * time.Hour) // the concert is past
+	_, body = outsider.get(t, c)
+	assertContains(t, body, "2 personnes du groupe y étaient")
 	if got := resp.Header.Get("Vary"); got != "Cookie" {
 		t.Errorf("Vary = %q, want Cookie", got)
 	}

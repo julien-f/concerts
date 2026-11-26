@@ -31,12 +31,21 @@ var ratingLabels = []answer{
 // notRateable answers a rating of a concert not past or not answered « J'y vais ».
 const notRateable = "Pour noter un concert passé, il faut avoir répondu “J'y vais”."
 
+// wentLabel replaces going's labels on a past concert: an interest no longer matters, being there does.
+var wentLabel = answer{store.Going, "J'y étais", "Y était", "Y étaient"}
+
 // statusLine is one line of names; Status (a status or a rating) names its icon.
 type statusLine struct{ Status, Label, Names string }
 
 type statusButton struct {
 	Status, Label string // Status is the value posted: a status or a rating
 	Pressed       bool
+}
+
+// buttonForm is one row of buttons posting to Field (route and field: "status" or "rating").
+type buttonForm struct {
+	Field, Group string // Group: the buttons' group label
+	Buttons      []statusButton
 }
 
 // statusBlock is the names per status (and rating, once past) and, for an identified member,
@@ -48,12 +57,10 @@ type statusBlock struct {
 	Back      string // where a no-JS answer returns: "list", "mine", "concert" or "affiche"
 	Salle     string // under « À l'affiche », the view's venue filter, kept by a no-JS answer
 	Lines     []statusLine
-	Field     string // the buttons' route and field: "status" (upcoming) or "rating" (past)
-	Group     string // the buttons' group label
-	Buttons   []statusButton
-	Note      string // after a swap that sent the import back to « À l'affiche », or refused a rating
-	Refused   bool   // Note says a rating was refused: the pressed button is gone, so it takes the focus
-	Said      string // after a swap under « À l'affiche », written out of band into its status region
+	Forms     []buttonForm // the status buttons, then, past and if I went, the rating buttons
+	Note      string       // after a swap that took the import out of the list, or refused a rating
+	Refused   bool         // Note says a rating was refused: the pressed button is gone, so it takes the focus
+	Said      string       // after a swap under « À l'affiche », written out of band into its status region
 }
 
 // statusOf is memberID's answer among statuses, "" if none.
@@ -72,8 +79,9 @@ func answerOf(statuses []store.Status, memberID int64) store.Status {
 }
 
 // newStatusBlock builds the block. Upcoming: status lines, and status buttons for an identified
-// member. Past: rated members on their rating's line, before the statuses, and rating buttons for
-// a member who answered « J'y vais ». A rating kept on a concert moved to the future is ignored.
+// member. Past: rated members on their rating's line, before « Y était » and « Intérêt »; one
+// status button, « J'y étais » (going), then rating buttons for a member who went. A rating kept on
+// a concert moved to the future is ignored.
 func newStatusBlock(gr *groupRequest, c store.Concert, statuses []store.Status, back string, upcoming bool) statusBlock {
 	b := statusBlock{Base: gr.Base, ConcertID: c.ID, Artist: c.Artist, Back: back}
 	names := map[string][]string{}
@@ -89,7 +97,11 @@ func newStatusBlock(gr *groupRequest, c store.Concert, statuses []store.Status, 
 		order = append(order, ratingLabels...)
 	}
 	for i := len(statusLabels) - 1; i >= 0; i-- {
-		order = append(order, statusLabels[i])
+		l := statusLabels[i]
+		if !upcoming && l.Value == store.Going {
+			l = wentLabel
+		}
+		order = append(order, l)
 	}
 	for _, l := range order {
 		switch n := names[l.Value]; len(n) {
@@ -104,18 +116,23 @@ func newStatusBlock(gr *groupRequest, c store.Concert, statuses []store.Status, 
 		return b
 	}
 	mine := answerOf(statuses, gr.Me.ID)
-	switch {
-	case upcoming:
-		b.Field, b.Group = "status", "Ma réponse pour "+c.Artist
-		for _, l := range statusLabels {
-			b.Buttons = append(b.Buttons, statusButton{l.Value, l.Button, l.Value == mine.Status})
+	status := buttonForm{Field: "status", Group: "Ma réponse pour " + c.Artist}
+	if !upcoming {
+		status.Buttons = []statusButton{{store.Going, wentLabel.Button, mine.Status == store.Going}}
+		b.Forms = append(b.Forms, status)
+		if mine.Status == store.Going {
+			rating := buttonForm{Field: "rating", Group: "Mon avis sur " + c.Artist}
+			for _, l := range ratingLabels {
+				rating.Buttons = append(rating.Buttons, statusButton{l.Value, l.Button, l.Value == mine.Rating})
+			}
+			b.Forms = append(b.Forms, rating)
 		}
-	case mine.Status == store.Going:
-		b.Field, b.Group = "rating", "Mon avis sur "+c.Artist
-		for _, l := range ratingLabels {
-			b.Buttons = append(b.Buttons, statusButton{l.Value, l.Button, l.Value == mine.Rating})
-		}
+		return b
 	}
+	for _, l := range statusLabels {
+		status.Buttons = append(status.Buttons, statusButton{l.Value, l.Button, l.Value == mine.Status})
+	}
+	b.Forms = append(b.Forms, status)
 	return b
 }
 
@@ -188,14 +205,22 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 	case "affiche":
 		back = "affiche"
 	}
-	// Past concerts show no buttons, but a late answer (a tab left open past midnight)
-	// is harmless, so the server still takes it.
-	err := s.store.SetStatus(r.Context(), gr.Group.ID, c.ID, gr.Me.ID, status)
-	// Without JS, clearing an import's answer in the list may send it back to « À l'affiche ».
-	leaving := c.Source != "" && status == "" && (back == "list" || back == "mine")
-	if err == nil && back == "affiche" && !isHTMX(r) {
-		target, err = s.nextCard(r, gr, c, r.PostForm.Get("salle"))
+	var listed bool // under « À l'affiche », whether the import was in the list before this answer
+	if back == "affiche" {
+		if isHTMX(r) {
+			ss, err := s.store.Statuses(r.Context(), gr.Group.ID, c.ID)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			listed = len(ss) > 0
+		} else {
+			target = afficheURL(gr, r.PostForm.Get("salle"), c.ID)
+		}
 	}
+	err := s.store.SetStatus(r.Context(), gr.Group.ID, c.ID, gr.Me.ID, status)
+	// Without JS, clearing an import's answer in the list may take its card out of the list.
+	leaving := c.Source != "" && status == "" && (back == "list" || back == "mine")
 	if err != nil || (!isHTMX(r) && !leaving) {
 		s.done(w, r, gr, err, target)
 		return
@@ -210,7 +235,7 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		switch {
 		case visible(c, ss):
 		case s.upcoming(c):
-			target = afficheURL(gr, c.ID) // its card left the list: follow it
+			target = afficheURL(gr, "", c.ID) // its card left the list: follow it
 		case back == "mine":
 			target = gr.Base + "?mine=1" // past, it is in no view
 		default:
@@ -220,62 +245,46 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 	default:
 		b := newStatusBlock(gr, c, ss, back, s.upcoming(c))
 		if leaving && !visible(c, ss) && s.upcoming(c) {
-			b.Note = "Retourné à l'affiche."
+			b.Note = "Retiré de la liste du groupe, toujours à l'affiche."
 		}
 		if back == "affiche" {
-			b.Salle, b.Said = r.PostForm.Get("salle"), "Retiré de la liste du groupe."
-			mine := statusOf(ss, gr.Me.ID)
-			for _, l := range statusLabels {
-				if l.Value == mine {
-					b.Said = c.Artist + "\u202f: " + l.Button + ". Ajouté à la liste du groupe."
-				}
-			}
-			if mine == "" && len(ss) > 0 {
-				b.Said = c.Artist + "\u202f: réponse retirée, toujours dans la liste du groupe."
-			}
+			b.Salle = r.PostForm.Get("salle")
+			b.Said = afficheSaid(c, ss, gr.Me.ID, listed)
 		}
 		s.fragment(w, r, "statuses", b)
 	}
 }
 
-// nextCard is « À l'affiche », under the venue filter salle if the group follows it, at the
-// first card from c on: the next one once an answer took c out, none past the last.
-func (s *server) nextCard(r *http.Request, gr *groupRequest, c store.Concert, salle string) (string, error) {
-	cs, err := s.store.Concerts(r.Context(), gr.Group.ID)
-	if err != nil {
-		return "", err
+// afficheURL is « À l'affiche », under venue salle unless "", at concert id; the page ignores
+// a venue the group does not follow.
+func afficheURL(gr *groupRequest, salle string, id int64) string {
+	u := gr.Base + "?affiche=1"
+	if salle != "" {
+		u += "&salle=" + url.QueryEscape(salle)
 	}
-	ss, err := s.store.Statuses(r.Context(), gr.Group.ID, 0)
-	if err != nil {
-		return "", err
-	}
-	followed, err := s.store.Followed(r.Context(), gr.Group.ID)
-	if err != nil {
-		return "", err
-	}
-	target := gr.Base + "?affiche=1"
-	if !slices.Contains(followed, salle) {
-		salle = ""
-	} else {
-		target += "&salle=" + url.QueryEscape(salle)
-	}
-	answered := map[int64]bool{}
-	for _, st := range ss {
-		answered[st.ConcertID] = true
-	}
-	today, from := s.today(), false
-	for _, o := range cs {
-		from = from || o.ID == c.ID
-		if from && o.Source != "" && !answered[o.ID] && o.Date >= today && (salle == "" || o.Source == salle) {
-			return fmt.Sprintf("%s#c%d", target, o.ID), nil
-		}
-	}
-	return target, nil
+	return fmt.Sprintf("%s#c%d", u, id)
 }
 
-// afficheURL is « À l'affiche » at concert id.
-func afficheURL(gr *groupRequest, id int64) string {
-	return fmt.Sprintf("%s?affiche=1#c%d", gr.Base, id)
+// afficheSaid is what an answer under « À l'affiche » writes into its status region: the answer,
+// and whether it moved the import into or out of the list (listed: in it before the answer).
+func afficheSaid(c store.Concert, ss []store.Status, me int64, listed bool) string {
+	mine := statusOf(ss, me)
+	for _, l := range statusLabels {
+		if l.Value != mine {
+			continue
+		}
+		if listed {
+			return c.Artist + "\u202f: " + l.Button + "."
+		}
+		return c.Artist + "\u202f: " + l.Button + ". Ajouté à la liste du groupe."
+	}
+	switch {
+	case len(ss) > 0:
+		return c.Artist + "\u202f: réponse retirée, toujours dans la liste du groupe."
+	case listed:
+		return "Retiré de la liste du groupe."
+	}
+	return c.Artist + "\u202f: pas de réponse." // a clear from a stale tab: nothing left the list
 }
 
 // fragment renders one shared template (from partials.html) for htmx to swap in.

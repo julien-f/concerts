@@ -268,7 +268,8 @@ func (s *server) byToken(w http.ResponseWriter, r *http.Request) (groupID int64,
 type publicPage struct {
 	*groupRequest // empty: the layout reads its fields
 	concertFacts
-	Going int // members answering « J'y vais »
+	Going int // members answering « J'y vais », or « J'y étais » once Past
+	Past  bool
 }
 
 // publicConcert is /c/{token}: the full concert page for a member of its group, else the public card.
@@ -293,7 +294,7 @@ func (s *server) publicConcert(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	p := &publicPage{groupRequest: &groupRequest{}, concertFacts: s.facts(c)}
+	p := &publicPage{groupRequest: &groupRequest{}, concertFacts: s.facts(c), Past: !s.upcoming(c)}
 	for _, st := range ss {
 		if st.Status == store.Going {
 			p.Going++
