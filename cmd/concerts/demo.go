@@ -55,14 +55,30 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 		concerts = append(concerts, id)
 	}
 	lea, marc, sam := ids[0], ids[1], ids[2]
+	// Tom only answers Yuksek: kept out of ids, which spread the other concerts and answers.
+	tom, err := st.CreateMember(ctx, g.ID, "Tom")
+	if err != nil {
+		return err
+	}
 	for _, s := range []struct {
 		concert, member int64
 		status          string
 	}{
 		{concerts[0], marc, store.Going}, {concerts[0], sam, store.Going}, {concerts[0], lea, store.Interested},
-		{concerts[1], marc, store.Interested}, {concerts[3], lea, store.Going}, {concerts[3], sam, store.Going},
+		{concerts[1], marc, store.Interested}, {concerts[1], sam, store.Interested}, {concerts[1], tom.ID, store.Going},
+		{concerts[1], lea, store.Going}, {concerts[3], lea, store.Going}, {concerts[3], sam, store.Going},
 	} {
 		if err := st.SetStatus(ctx, g.ID, s.concert, s.member, s.status); err != nil {
+			return err
+		}
+	}
+	// Yuksek's card carries both ticket lines, one with two names; Léa, verify-ui's identity, goes
+	// without spare places, so her spare buttons show (not on concert 1, whose answer verify-ui changes).
+	for _, t := range []struct {
+		member int64
+		ticket string
+	}{{marc, store.Seek}, {sam, store.Seek}, {tom.ID, store.Spare2}} {
+		if err := st.SetTicket(ctx, g.ID, concerts[1], t.member, t.ticket, day(0)); err != nil {
 			return err
 		}
 	}
