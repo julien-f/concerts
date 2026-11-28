@@ -32,8 +32,7 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 		INSERT INTO concerts (id, group_id, token, artist, date, venue, created_by, created_at)
 			VALUES (1, 1, '0123456789abcdef01234567', 'A', '2026-03-14', 'V', 1, '2026-01-01T00:00:00Z');
 		INSERT INTO members (id, group_id, name, name_key, created_at) VALUES (2, 1, 'Marc', 'marc', '2026-01-01T00:00:00Z');
-		INSERT INTO members (id, group_id, name, name_key, created_at) VALUES (3, 1, 'Zoé', 'zoé', '2026-01-01T00:00:00Z');
-		INSERT INTO statuses (concert_id, member_id, status, rating) VALUES (1, 1, 'going', 'extreme'), (1, 2, 'interested', NULL), (1, 3, 'going', 'liked');
+		INSERT INTO statuses (concert_id, member_id, status, rating) VALUES (1, 1, 'going', 'hated'), (1, 2, 'interested', NULL);
 		INSERT INTO concert_revisions (id, concert_id, artist, date, venue, edited_by, edited_at)
 			VALUES (1, 1, 'Before', '2026-03-14', 'V', 1, '2026-01-02T00:00:00Z');
 		INSERT INTO event_details (source, source_id, date, time) VALUES ('src', 'e', '2026-03-14', '20:30');`,
@@ -61,14 +60,27 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 	if d, err := s.EventDetail(ctx, "src", "e"); err != nil || d != (EventDetail{Date: "2026-03-14", Time: "20:30"}) {
 		t.Fatalf("EventDetail = %+v, %v", d, err)
 	}
-	// The joke rating, great or awful, becomes « détesté » (the user's choice); others stay.
-	ss, err := s.Statuses(ctx, g.ID, 1)
-	got := map[string]string{}
-	for _, st := range ss {
-		got[st.Member.Name] = st.Status + "/" + st.Rating
+	// Answers and ratings stay, with no ticket; a going member can then offer places.
+	statuses := func() string {
+		t.Helper()
+		ss, err := s.Statuses(ctx, g.ID, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]string{}
+		for _, st := range ss {
+			got[st.Member.Name] = st.Status + "/" + st.Rating + "/" + st.Ticket
+		}
+		return fmt.Sprint(got)
 	}
-	if err != nil || fmt.Sprint(got) != "map[Léa:going/hated Marc:interested/ Zoé:going/liked]" {
-		t.Fatalf("Statuses = %v, %v", got, err)
+	if got := statuses(); got != "map[Léa:going/hated/ Marc:interested//]" {
+		t.Fatalf("Statuses = %v", got)
+	}
+	if err := s.SetTicket(ctx, g.ID, 1, 1, Spare2, "2026-03-01"); err != nil {
+		t.Fatal(err)
+	}
+	if got := statuses(); got != "map[Léa:going/hated/spare2 Marc:interested//]" {
+		t.Fatalf("after SetTicket: Statuses = %v", got)
 	}
 	// The new columns take values, and an edit records the replaced ones.
 	c.Price, c.Description = "20 €", "Un.\n\nDeux."
