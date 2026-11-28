@@ -14,6 +14,14 @@ Nothing set up yet. Leads:
 
 A status, if the group asks for it: it flags the exception (a sold-out concert, a resale), which members have a reason to set, unlike the dropped « J'ai mon billet ».
 
+## « J'ai des places en trop »
+
+The counterpart of « Je cherche un billet », if the group asks for it: once « J'y vais » is set, an optional « J'ai N places en trop », shown as a mark by the name; best designed together with « Je cherche un billet ». Not a free note: comments are out of scope.
+
+## « Je viens avec N personnes »
+
+If the group asks for it: once « J'y vais » is set, an optional small count of guests, shown by the name and added to « N y vont », the public card's included.
+
 ## A window on « À l'affiche »
 
 The next 3 months, then « Afficher la suite », as `?past=all`, if its cards prove too long a list: at 180 cards over 12 months, desktop Chromium throttled 4× scrolled it at 58 fps (59.6 with the former compact rows); a phone may differ (`make measure-scroll PAGE=affiche`).
