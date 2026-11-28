@@ -113,7 +113,7 @@ func (s *Store) SetRating(ctx context.Context, groupID, concertID, memberID int6
 
 // SetTicket records memberID's ticket for the group's live concert dated today or later;
 // "" clears it. It returns ErrNoTicket unless the member answered it (« J'y vais » for spare
-// places), except when clearing, which is done when there is nothing to clear. The schema's
+// places), except when clearing without an answer, as there is nothing to clear. The schema's
 // CHECK refuses an unknown ticket, which web validates first.
 func (s *Store) SetTicket(ctx context.Context, groupID, concertID, memberID int64, ticket, today string) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE statuses SET ticket = nullif(?5, '')
@@ -125,8 +125,17 @@ func (s *Store) SetTicket(ctx context.Context, groupID, concertID, memberID int6
 		return err
 	}
 	n, err := res.RowsAffected()
-	if err == nil && n == 0 && ticket != "" {
-		err = ErrNoTicket
+	if err != nil || n > 0 {
+		return err
 	}
-	return err
+	if ticket == "" {
+		// A clear that matched nothing is done only if there is no answer at all; else the
+		// concert is past or not the group's, and a hidden ticket would stay.
+		var answered bool
+		if err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM statuses WHERE concert_id = ? AND member_id = ?)",
+			concertID, memberID).Scan(&answered); err != nil || !answered {
+			return err
+		}
+	}
+	return ErrNoTicket
 }

@@ -105,6 +105,16 @@ func TestTickets(t *testing.T) {
 	if got := row(upcoming, lea.ID).Ticket; got != "" {
 		t.Fatalf("after clearing: %q", got)
 	}
+	if err := s.SetTicket(ctx, g.ID, upcoming, zoe.ID, "", testToday); err != nil {
+		t.Errorf("clearing without an answer: %v", err)
+	}
+	// A clear that cannot apply (the concert moved to the past) is refused, not reported done.
+	if _, err := s.db.ExecContext(ctx, "UPDATE statuses SET ticket = 'spare2' WHERE concert_id = ? AND member_id = ?", yesterday, lea.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetTicket(ctx, g.ID, yesterday, lea.ID, "", testToday); !errors.Is(err, ErrNoTicket) {
+		t.Errorf("clearing on a past concert: %v, want ErrNoTicket", err)
+	}
 
 	ticket := func(concert, member int64, tk string) {
 		t.Helper()
