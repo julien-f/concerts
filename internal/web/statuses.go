@@ -21,11 +21,12 @@ var statusLabels = []answer{
 	{store.Going, "J'y vais", "Y va", "Y vont"},
 }
 
-// ratingLabels, in button and line order; the third is a joke the group asked for, verbatim.
+// ratingLabels, in button and line order: four levels, no neutral.
 var ratingLabels = []answer{
+	{store.Loved, "J'ai adoré", "A adoré", "Ont adoré"},
 	{store.Liked, "J'ai aimé", "A aimé", "Ont aimé"},
 	{store.Disliked, "J'ai pas aimé", "N'a pas aimé", "N'ont pas aimé"},
-	{store.Extreme, "C'était ultra méga ou yé trop naze", "Ultra méga ou yé trop naze", "Ultra méga ou yé trop naze"},
+	{store.Hated, "J'ai détesté", "A détesté", "Ont détesté"},
 }
 
 // notRateable answers a rating of a concert not past or not answered « J'y vais ».

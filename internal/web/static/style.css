@@ -281,8 +281,10 @@ textarea { resize: vertical; }
   .card .mine { grid-area: 1 / 2 / -1; align-self: center; margin: 0; }
   .card .mine [role="group"] { flex-wrap: nowrap; }
   .card .mine button { flex: none; }
-  /* Three ratings, one long: they wrap rather than squeeze the ticket's info. */
-  .card .mine.rating [role="group"] { flex-wrap: wrap; justify-content: flex-end; max-width: 22rem; }
+  /* Four ratings, two by two, in their own column: sharing « J'y étais »'s, they overlapped it. */
+  .card .body:has(.mine.rating) { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .card .mine.rating { grid-area: 1 / 3 / -1; }
+  .card .mine.rating [role="group"] { display: grid; grid-template-columns: auto auto; }
   .card .stub { padding-block: 0.4rem; }
   .card { margin-bottom: 0.5rem; }
   .card .who-list { grid-area: 6 / 1; display: flex; flex-wrap: wrap; gap: 0 1rem; margin-top: 0.15rem; }

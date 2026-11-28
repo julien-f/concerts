@@ -13,9 +13,10 @@ const (
 
 // Ratings a member who went can give a past concert, in the order buttons show them.
 const (
+	Loved    = "loved"
 	Liked    = "liked"
 	Disliked = "disliked"
-	Extreme  = "extreme"
+	Hated    = "hated"
 )
 
 // ErrNotRateable is returned when a rating targets a concert that is not past or that the
