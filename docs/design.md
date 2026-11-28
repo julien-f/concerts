@@ -110,6 +110,8 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 │ │    ┆ Post-punk, Rap      │ │  genre if set, its own line
 │ │    ┆ ✓ Y vont : Léa, Marc│ │  SVG icon + text per status,
 │ │    ┆ ★ Intérêt : Sam     │ │  names alphabetical
+│ │    ┆ ⌕ Cherche un billet…│ │  ticket lines, upcoming only
+│ │    ┆ ▭ Places en trop : …│ │  (« Marc (2), Zoé »), no buttons
 │ │    ┆ [★ Ça m'intéresse]  │ │  role=group "Ma réponse",
 │ │    ┆ [✓ J'y vais]        │ │  aria-pressed, stable ids,
 │ │    ┆                     │ │  flex-wrap
@@ -123,6 +125,7 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 
 - « Autres groupes : » under the group name (a `nav`, links in group id order): the other groups whose link this browser opened, from their group cookies (threat model). Main page only, every filter; not the picker.
 - Status lines: « Y va : » / « Y vont : » (« Y était : » / « Y étaient : » once past), « Intérêt : » (no gender, count-aware).
+- Ticket lines (slice 17), upcoming only, after the status lines: « Cherche un billet : » / « Cherchent un billet : », then « Place en trop : » when one place in all, else « Places en trop : Marc (2), Zoé » (the count from 2). Buttons on the concert page only.
 - An import (from a venue's agenda) is in the list (« Tous », « Mes concerts », « Passés ») only while someone answered it, computed in Go from the statuses already loaded; the « À l'affiche » filter shows only for a group following a venue or holding upcoming imports (edited ones outlive an unfollow).
 - « Mes concerts » = concerts where I have a status, computed in Go from the statuses already loaded; « Passés » is filtered too; clearing a status under the filter keeps the card until reload.
 - Past cards show the names and one button, « J'y étais » (status `going`: who went is worth recording, a past interest is not; an earlier « Intérêt » still shows), then the rating buttons for a member who went (slice 14), newest first, under an `h2` « Passés (N) » followed by a `<details>` (« Afficher les concerts passés »). Only the 30 newest are rendered (cards are built for those only), then « Afficher les N concerts passés » (`?past=all`, keeping `mine=1`) lands on the first card not shown so far. N is the total. All are rendered, `open`, with `?past=all` or when an added or restored concert is past.
@@ -184,6 +187,8 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 │                              │  set; share sheet (ADR 0010)
 │ statuses + my 2 buttons      │  same block as the card (past:
 │                              │  « J'y étais », then ratings)
+│ [⌕ Je cherche un billet]     │  upcoming, once I answered;
+│ Places en trop : [1][2][3][4]│  spare places if I go
 │ ▸ En savoir plus             │  description if set: <details>,
 │                              │  folded; one <p> per line, full
 │                              │  width from 48 rem
@@ -192,6 +197,8 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 ```
 
 An import shows « annoncé par <Source> » where « ajouté par » goes; while upcoming and unanswered, its back link is « ← À l'affiche » (`…?affiche=1#c<id>`); past and unanswered, it is in no view, so « ← Tous les concerts » without anchor.
+
+Ticket buttons (slice 17), upcoming and once I answered: « Je cherche un billet » (group « Billet pour <Artiste> »), and if I go, « Places en trop : » shown beside « 1 »…« 4 » from 48 rem, above them below (the group labelled by it, « pour <Artiste> » hidden; each digit named « N place(s) en trop »). Both forms post `ticket`, so one replaces the other; the pressed one clears. Their block always posts `back=concert`.
 
 Without identity: statuses shown, buttons and edit/delete replaced by « Choisis ton nom pour répondre » (picker with `next`, accepted only as `/concerts/<id>`, `/concerts/<id>/edit` or `/concerts/new`), then the page's filled accent button.
 
@@ -267,7 +274,7 @@ After « Relire la billetterie », a differing field (edit form):
 - `system-ui` fonts, fields ≥ 16 px, targets ≥ 44 px on touch screens (36 px answer buttons on cards and the concert page without any touch input), `:focus-visible` outline, `prefers-reduced-motion` respected.
 - « Ajouter un concert »: one link right after the filters in the DOM (so the keyboard reaches it before the cards). Below 48 rem a fixed bar on the main screen only, above the cards (each a stacking context), padded by `env(safe-area-inset-bottom)`; `scroll-padding-bottom` and list padding keep focused and last cards visible. From 48 rem a plain button on the right of the filters.
 - From 48 rem: tickets in one row (info left, answer buttons right, status lines on one wrapping line), so about twice as many concerts per screen; concert page in two columns (facts | actions and statuses); concert form in pairs (Date | Heure, Salle | Adresse, Prix | Genre, Complet | Mise en vente; Artiste, Lien and Description full width), « Enregistrer » right-aligned. One column, not a grid of cards: dates keep reading top to bottom.
-- Icons: inline Lucide SVG (`star`, `check`, `play`, `share`, `calendar`, `thumbs-up`, `thumbs-down`, `zap`), `aria-hidden`; never emoji.
+- Icons: inline Lucide SVG (`star`, `check`, `play`, `share`, `calendar`, `heart`, `thumbs-up`, `thumbs-down`, `heart-crack`, `search` for a ticket sought, `ticket` for spare places; none on the spare digits), `aria-hidden`; never emoji.
 - App icon and preview images: the `ticket` stub filled brick, perforation in paper colour (`icon.svg`; PNGs rendered from `scripts/*.svg` by `scripts/og-image.mjs`).
 
 ## Data model
@@ -296,6 +303,7 @@ statuses (concert_id → concerts ON DELETE CASCADE,
           member_id → members ON DELETE CASCADE,
           status CHECK IN ('interested','going'),
           rating NULL CHECK IN ('loved','liked','disliked','hated'), only with 'going',
+          ticket NULL CHECK IN ('seek','spare1'…'spare4'), spare only with 'going',
           PRIMARY KEY (concert_id, member_id)) WITHOUT ROWID
 concert_revisions (id PK, concert_id → concerts ON DELETE CASCADE,
           artist, date, time NULL, venue, address NULL, ticket_url NULL,
@@ -309,7 +317,7 @@ concert_revisions (id PK, concert_id → concerts ON DELETE CASCADE,
 - Main page = 3 queries per group (live concerts with creator name and source; their statuses with member names; the followed venues), assembled in Go: no N+1.
 - The identity cookie holds the member id; `inGroup` (web) resolves the secret, sets `Cache-Control` and ignores a cookie naming a member of another group or a deleted one (no identity).
 - One accessor `Concert(groupID, id)` filters `group_id` and returns a deleted concert flagged `Deleted`: every route answers 404 for it but restore, which updates only a deleted row of the group, and the deleted banner. Status writes also check the member belongs to the group.
-- Required: artist, date, venue. Optional: time, address, ticket link, on-sale date (a link is often not known yet), price, description, « Complet » (sold out, unticked by default), genre. At most 100 members and 500 upcoming concerts per group (422 beyond; edits and restores included; past ones never lock a group) and 1000 rows with past and deleted ones, so the disk cannot fill: at 1000 rows, a create purges, oldest first and with its statuses (ratings included) and revisions: a past row that is deleted or an unanswered import; another deleted row, except an upcoming import's; a past row; last, an upcoming import's tombstone (only abuse gets there; that import may then come back). Never a live upcoming row. At most 20 revisions per concert, older ones pruned on each edit: worst case ≈ 1000 × 20 × 11 kB (a 2000-rune description is up to 8 kB) ≈ 220 MB per group, bounded since only the operator creates groups. « Today » (Paris) is passed to the store by web.
+- Required: artist, date, venue. Optional: time, address, ticket link, on-sale date (a link is often not known yet), price, description, « Complet » (sold out, unticked by default), genre. At most 100 members and 500 upcoming concerts per group (422 beyond; edits and restores included; past ones never lock a group) and 1000 rows with past and deleted ones, so the disk cannot fill: at 1000 rows, a create purges, oldest first and with its statuses (ratings and tickets included) and revisions: a past row that is deleted or an unanswered import; another deleted row, except an upcoming import's; a past row; last, an upcoming import's tombstone (only abuse gets there; that import may then come back). Never a live upcoming row. At most 20 revisions per concert, older ones pruned on each edit: worst case ≈ 1000 × 20 × 11 kB (a 2000-rune description is up to 8 kB) ≈ 220 MB per group, bounded since only the operator creates groups. « Today » (Paris) is passed to the store by web.
 - An edit that changes something first copies the current values into a revision, in one transaction (`INSERT … SELECT` with NULL-safe `IS NOT`, so a no-op records nothing). Revision lookups join the concert, checking group and liveness in the same statement.
 - Validation (`internal/validate`, also applied to prefilled values; `CleanName` for member names; `parseForm` only caps the body): text trimmed, 1–100 runes (name 1–30), valid UTF-8, no invisible characters (control, format, variation selectors, default-ignorable, braille blank), member names starting with a letter or digit; dates `YYYY-MM-DD`, time `HH:MM`; ticket URL absolute `http`/`https` with an ASCII host and no user part (`fnac.com@evil.example`), ≤ 2000 bytes; price free text ≤ 30 runes; genre free text ≤ 60 runes; description ≤ 2000 runes, line feeds kept (blank-line runs folded into one).
 - Prefill of price and description: schema.org `offers` give a euro range (« 29–32 € », currency inherited, absent = euros, 0 and ≥ 10,000 skipped); every JSON-LD text gets HTML entities decoded (WordPress encodes them); the event's `description` gets other blanks (tabs, braille blank) turned into spaces and invisible characters stripped (the form would reject the whole text; a site rule's description too) and words glued by stripped markup separated (« SNIPERGroupe », « énergie.KENZ »); one longer than 2000 runes is cut at a line or sentence end, else between words, in its second half (else at the limit) with « … ». JSON-LD `genre`, a string or an array, is joined with « , » (blank and repeated items dropped). Open Graph descriptions are never used (Retour de Scène serves its menu there); Retour de Scène's rule reads the price and artist blocks between « Billetterie » and « Lieu ».
@@ -337,6 +345,7 @@ All under `/g/{secret}` (written `…`) but the first two and the last two; unkn
 | POST | `…/concerts/{id}/revisions/{rev}/revert` | go back to before that edit (an edit itself) | 303 `…/concerts/{id}?reverted=<rev>`; 422 if a value is no longer valid or the group is full |
 | POST | `…/concerts/{id}/delete` | soft delete | 303 `…?deleted=<id>` |
 | POST | `…/concerts/{id}/restore` | undo delete | 303 `…?restored=<id>#c<id>` (`…?affiche=1&restored=<id>#c<id>` for an upcoming import nobody answered, plain `…` for a past one); 422 if the group is full |
+| POST | `…/concerts/{id}/ticket` | set my `ticket` (`seek`, `spare1`…`spare4`; empty clears) on an upcoming concert I answered (spare places: « J'y vais ») | htmx: status block fragment, always the concert page's (`back=concert`), also when refused (the reason in its note, focused); else 303 to the concert page; 422 plain text if refused |
 | POST | `…/concerts/{id}/status` | set `status` (empty clears); `back` = `list`, `mine`, `concert` or `affiche` | htmx: status block fragment (`affiche`: with the status region out of band; « Retiré de la liste du groupe, toujours à l'affiche. » in it when clearing the last answer of an upcoming import from the list); else 303 to `…#c<id>`, `…?mine=1#c<id>`, `…?affiche=1[&salle=<key>]#c<id>` for `affiche`, `…?affiche=1#c<id>` (on clearing the last answer of an upcoming import from the list; `…` or `…?mine=1` for a past one) or the concert page |
 | GET | `/c/{token}` | concert page with the group cookie (`?saved`, `?reverted` banners), else public card | page; 404 plain |
 | GET | `/c/{token}/agenda.ics` | one-event calendar, public | `text/calendar` |
@@ -355,11 +364,12 @@ All under `/g/{secret}` (written `…`) but the first two and the last two; unkn
 - **Concert without time**: card and page show the date only; `.ics` becomes an all-day event; sorting puts it before timed concerts the same day.
 - **Past concerts**: a concert moves to « Passés » the day after its date (Europe/Paris), newest first.
 - **Delete and undo**: delete sets `deleted_at`; the main page banner offers « Annuler la suppression » (POST restore). Deleted concerts are hidden everywhere; their pages, edits and status writes 404 (stale tab); statuses kept for undo, until the row cap purges them (Data model).
-- **Deleted member**: their statuses and ratings go (cascade); their concerts stay, shown without « ajouté par ».
+- **Deleted member**: their statuses, ratings and tickets go (cascade); their concerts stay, shown without « ajouté par ».
 - **Ticket URL**: only `http`/`https`; rendered with `rel="noopener noreferrer"`.
 - **Edit history**: going back to a revision is an ordinary edit with its values, so it is recorded and can be undone; they go through today's validation first (a value accepted then but refused now → 422, nothing written). Concurrent edits: last write wins, each recorded. A deleted member's edits stay, as « Ancien membre ». The history page is readable without identity (like the concert page), its buttons are not.
 - **Ratings**: changing or clearing one's status drops one's rating (`SetStatus`); « J'y vais » posted again keeps it. A rated concert whose date moves to the future (an edit, or the sync updating an import) keeps the rating stored but hidden, shown again if the date returns to the past. A refused rating without JS is a plain text 422, with no way back but the browser's.
-- **Double submit**: status and rating writes are idempotent (the form sends the target state, not a toggle); a second create asks first, as for any duplicate concert.
+- **Tickets**: a change of answer other than « J'y vais » drops one's spare places (under htmx, with the note « Places en trop retirées. »), keeps a ticket sought; clearing the answer drops both. A concert moved to the past keeps its tickets stored but hidden, shown again if the date returns to the future. Clearing an absent ticket is not an error. A refused ticket without JS is a plain text 422.
+- **Double submit**: status, rating and ticket writes are idempotent (the form sends the target state, not a toggle); a second create asks first, as for any duplicate concert.
 - **Duplicate concert** (add only): a live concert of the group with the same date and artist (case ignored, as member names) re-renders the form with 422, fields kept: « <artist>, <date>, est déjà dans la liste (<venue>, ajouté par X). Voir ce concert », focus on that link; « Ajouter quand même » (`anyway=1`) comes after « Enregistrer », which stays the button Enter submits. Against an upcoming import nobody answered: « <artist>, <date>, est à l'affiche (annoncé par <Source>), pas encore dans la liste. Réponds-y pour l'ajouter. », without « Ajouter quand même »; a past one is in no view, so it gets the plain warning. A warning, not a constraint: an artist may play twice a day, and two concurrent adds both pass. An edit is not checked.
 - **Venue imports**: a deleted import stays a tombstone and never comes back; a member's edit (even reverted) makes the row the members', no longer updated by the sync, whose own updates leave no revision (the history may say « Aucune modification. » while the venue moved the date). An event gone from a later listing (cancelled) stays until a member deletes it. Answering adds an import to « Tous », where it stays while answered, past included; it stays « À l'affiche » while upcoming; clearing its last answer takes it out of the list (htmx: « Retiré de la liste du groupe, toujours à l'affiche. » in its status block); editing does not. A past unanswered import shows nowhere. One concert spelled differently by two sources gives two rows, deleted by hand.
 
@@ -417,6 +427,8 @@ One slice per branch, merged with `--no-ff`. 0–11 shipped as v1.
    - Out of scope: rating on the concert's evening (« past » is the day after), rating without having answered « J'y vais », a count of concerts left to rate.
 15. **À l'affiche kept, past answers**: an answered import stays « À l'affiche » while upcoming (it used to leave it), and past concerts take « J'y étais », so the group records who went; the list is unchanged (concerts members added, plus answered imports).
 16. **Four ratings**: ratings run from love to hate, no neutral: « J'ai adoré », « J'ai aimé », « J'ai pas aimé », « J'ai détesté » (lines « A adoré / Ont adoré », …, « A détesté / Ont détesté »), in that order, replacing slice 14's three. Migration 0016 rebuilds `statuses` for the new CHECK and turns « ultra méga ou yé trop naze », which meant either end, into « détesté » (the user's choice).
+17. **Tickets**: on an upcoming concert, « Je cherche un billet » for a member who answered (« J'y vais » no longer implies holding one), « J'ai N places en trop » (N from 1 to 4) for one who goes; sold out or not. Lines on cards and the concert page, buttons on the concert page only. Migration 0017 adds `statuses.ticket`, one column since both at once means nothing.
+   - Out of scope: buttons on cards, a count field, restricting « Je cherche » to sold-out concerts, ticket lines on the public card (no names there).
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
 

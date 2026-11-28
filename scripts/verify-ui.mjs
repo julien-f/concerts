@@ -212,6 +212,25 @@ const screens = [
       return null;
     },
   },
+  {
+    // Yuksek (concert 2): Léa goes without spare places; Marc and Sam seek, Tom has 2 spare.
+    name: "ticket-htmx",
+    go: async (p) => {
+      await p.goto(`${groupURL}/concerts/2`);
+      await p.click("#c2-spare2");
+      await p.waitForSelector('#c2-spare2[aria-pressed="true"]');
+      return null;
+    },
+    check: async (p) => {
+      if (!(await focusOn(p, "c2-spare2"))) return "focus left the pressed spare button";
+      const lines = await p.$$eval(".who", (ws) => ws.map((w) => w.textContent));
+      if (!lines.some((l) => l.includes("Léa (2)"))) return "no « Léa (2) » line";
+      await p.setViewportSize({ width: 320, height: 844 });
+      const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+      await p.setViewportSize({ width: 390, height: 844 });
+      return wide ? "at 320 px the page scrolls horizontally" : null;
+    },
+  },
   // Concert 1 is edited twice by the demo (revisions 1 and 2).
   { name: "history", go: (p) => p.goto(`${groupURL}/concerts/1/history`) },
   { name: "saved", go: (p) => p.goto(`${groupURL}/concerts/1?saved=2`) },

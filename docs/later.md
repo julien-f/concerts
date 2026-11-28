@@ -10,13 +10,9 @@ A risk to close, not a feature awaiting a request. Nothing set up yet. Leads:
 - Without an always-on machine: restic to BorgBase or a storage box in append-only mode, pruned from a trusted machine.
 - A periodic restore test (`PRAGMA integrity_check`, `list-groups`) and an alert when the newest snapshot is over 36 h old. The app sends no mail or notification, so the alert comes from the puller (its cron mail) or an outside check service.
 
-## « Je cherche un billet » / « J'ai des places en trop »
-
-One feature, if the group asks for it: either half alone matches nobody. A member flags the exception (a sold-out concert, a resale), which they have a reason to set, unlike the dropped « J'ai mon billet ». Not a free note: comments are out of scope.
-
 ## Carpooling
 
-If the group asks for it: once « J'y vais » is set, an optional « Je propose / Je cherche un covoiturage » on the concert page only (`statuses.carpool CHECK IN ('offer','seek') NULL`), shown as a mark by the name; no seats or departure city, the arranging stays on WhatsApp. Same shape as the ticket flags: reuse their mechanism.
+If the group asks for it: once « J'y vais » is set, an optional « Je propose / Je cherche un covoiturage » on the concert page only (`statuses.carpool CHECK IN ('offer','seek') NULL`), shown as a mark by the name; no seats or departure city, the arranging stays on WhatsApp. Same shape as tickets (slice 17): reuse their mechanism.
 
 ## A window on « À l'affiche »
 
