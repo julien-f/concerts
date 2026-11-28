@@ -30,3 +30,7 @@ Branch: `tickets` (slice 16, merged with `--no-ff`). This plan is committed ther
 - Buttons on cards: the user chose the concert page; lines alone make the match visible in the list.
 - Restricting « Je cherche » to sold-out concerts: « Complet » is rarely ticked on concerts added by hand.
 - Ticket lines on the public card: it shows no names.
+
+## Open questions
+
+- None.
