@@ -228,6 +228,9 @@ textarea { resize: vertical; }
   background: transparent; font-size: 0.875rem;
 }
 .htmx-request.mine button { opacity: 0.7; }
+/* Spare places: the label above its four digits on phones, beside them from 48 rem. */
+.mine .legend { flex: 1 0 100%; align-self: center; font-size: 0.9rem; }
+.mine.spare button { flex: 0 0 auto; min-width: 2.75rem; }
 
 /* « À l'affiche »: the venue filter; its concerts are the list's tickets. */
 .venues { align-items: center; margin: 0.5rem 0; }
@@ -289,6 +292,7 @@ textarea { resize: vertical; }
   .card { margin-bottom: 0.5rem; }
   .card .who-list { grid-area: 6 / 1; display: flex; flex-wrap: wrap; gap: 0 1rem; margin-top: 0.15rem; }
   .card .who { margin: 0; }
+  .mine .legend { flex: none; }
   .card .note { grid-area: 7 / 1; margin: 0.15rem 0 0; } /* below the names a refused rating leaves */
 
   .ticket p { margin: 0 0 0.5rem; }
