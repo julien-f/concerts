@@ -295,7 +295,7 @@ venue_events  (source, source_id, artist, date, time NULL, venue, address NULL,
 statuses (concert_id → concerts ON DELETE CASCADE,
           member_id → members ON DELETE CASCADE,
           status CHECK IN ('interested','going'),
-          rating NULL CHECK IN ('liked','disliked','extreme'), only with 'going',
+          rating NULL CHECK IN ('loved','liked','disliked','hated'), only with 'going',
           PRIMARY KEY (concert_id, member_id)) WITHOUT ROWID
 concert_revisions (id PK, concert_id → concerts ON DELETE CASCADE,
           artist, date, time NULL, venue, address NULL, ticket_url NULL,
@@ -416,6 +416,7 @@ One slice per branch, merged with `--no-ff`. 0–11 shipped as v1.
    - Same status block as the answers (form parameterised by field and label, stable ids `c<id>-<rating>`); on a past concert rated members leave « Y va / Y vont » for their rating's line: « A aimé / Ont aimé », « N'a pas aimé / N'ont pas aimé », « Ultra méga ou yé trop naze », then « Y va », then « Intérêt ». Not on the public card (no names there).
    - Out of scope: rating on the concert's evening (« past » is the day after), rating without having answered « J'y vais », a count of concerts left to rate.
 15. **À l'affiche kept, past answers**: an answered import stays « À l'affiche » while upcoming (it used to leave it), and past concerts take « J'y étais », so the group records who went; the list is unchanged (concerts members added, plus answered imports).
+16. **Four ratings**: ratings run from love to hate, no neutral: « J'ai adoré », « J'ai aimé », « J'ai pas aimé », « J'ai détesté » (lines « A adoré / Ont adoré », …, « A détesté / Ont détesté »), in that order, replacing slice 14's three. Migration 0016 rebuilds `statuses` for the new CHECK and turns « ultra méga ou yé trop naze », which meant either end, into « détesté » (the user's choice).
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
 

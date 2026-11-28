@@ -67,7 +67,7 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 		}
 	}
 	// Sam rated Air; Léa, verify-ui's identity, went unrated, so her rating buttons show.
-	if err := st.SetRating(ctx, g.ID, concerts[3], sam, store.Extreme, day(0)); err != nil {
+	if err := st.SetRating(ctx, g.ID, concerts[3], sam, store.Loved, day(0)); err != nil {
 		return err
 	}
 	// Two edits of the first concert, revisions 1 and 2 (verify-ui relies on them): its history and undo banner.

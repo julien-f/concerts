@@ -47,7 +47,7 @@ func TestRatingWithoutJS(t *testing.T) {
 	}
 	_, body := lea.get(t, g+"?past=all")
 	assertContains(t, body, who("A aimé", "Léa"), `id="c1-liked" name="rating" value="" aria-pressed="true"`,
-		`id="c1-extreme" name="rating" value="extreme" aria-pressed="false"`, `aria-label="Mon avis sur A"`)
+		`id="c1-hated" name="rating" value="hated" aria-pressed="false"`, `aria-label="Mon avis sur A"`)
 
 	// The pressed button clears the rating; Léa still went.
 	_, body = lea.postRedirect(t, g+"/concerts/1/rating", url.Values{"rating": {""}, "back": {"concert"}})
@@ -61,15 +61,15 @@ func TestRatingWithHTMX(t *testing.T) {
 	lea, secret := ratingGroup(t, ts)
 	g := "/g/" + secret
 
-	req := lea.postRequest(t, g+"/concerts/1/rating", url.Values{"rating": {"extreme"}, "back": {"list"}})
+	req := lea.postRequest(t, g+"/concerts/1/rating", url.Values{"rating": {"hated"}, "back": {"list"}})
 	req.Header.Set("HX-Request", "true")
 	resp, body := lea.do(t, req)
 	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(body, `<div class="statuses">`) {
 		t.Fatalf("want the status block, got %d:\n%s", resp.StatusCode, body)
 	}
 	assertContains(t, body, `action="`+g+`/concerts/1/rating" class="mine rating"`, `data-hx-post="`+g+`/concerts/1/rating"`,
-		`name="back" value="list"`, `id="c1-extreme" name="rating" value="" aria-pressed="true"`,
-		`<use href="#i-extreme"/></svg>`+who("Ultra méga ou yé trop naze", "Léa"))
+		`name="back" value="list"`, `id="c1-hated" name="rating" value="" aria-pressed="true"`,
+		`<use href="#i-hated"/></svg>`+who("A détesté", "Léa"))
 	assertLacks(t, body, "affiche-status", "autofocus")
 
 	// Stale tabs. htmx swaps no 4xx, so a refusal comes as the fresh block with the reason,
@@ -83,7 +83,7 @@ func TestRatingWithHTMX(t *testing.T) {
 			t.Fatalf("refused: want the status block, got %d:\n%s", resp.StatusCode, body)
 		}
 		assertContains(t, body, `<p class="note" role="status" tabindex="-1" autofocus>`+html.EscapeString(notRateable)+`</p>`)
-		assertLacks(t, body, `name="rating"`, "ultra méga")
+		assertLacks(t, body, `name="rating"`, "détesté")
 		return body
 	}
 	// Léa switched to « Ça m'intéresse » since: a past concert, only « J'y étais » left.
@@ -170,10 +170,10 @@ func TestRatingBlock(t *testing.T) {
 	// A going member gets « J'y étais » and rating buttons on the past card and page; upcoming
 	// keeps status buttons.
 	_, body := lea.get(t, g+"?past=all")
-	assertContains(t, body, `id="c1-going"`, `id="c1-liked"`, `id="c1-disliked"`, `id="c1-extreme"`, `id="c2-going"`, `id="c2-interested"`)
+	assertContains(t, body, `id="c1-going"`, `id="c1-loved"`, `id="c1-liked"`, `id="c1-disliked"`, `id="c1-hated"`, `id="c2-going"`, `id="c2-interested"`)
 	assertLacks(t, body, `id="c1-interested"`, `id="c2-liked"`)
 	_, body = lea.follow(t, g+"/concerts/1")
-	assertContains(t, body, `id="c1-liked"`, "C&#39;était ultra méga ou yé trop naze")
+	assertContains(t, body, `id="c1-loved"`, "J&#39;ai adoré", "J&#39;ai détesté")
 	// Neither an interested member (who still gets « J'y étais ») nor a visitor without identity can rate.
 	_, body = marc.get(t, g+"?past=all")
 	assertContains(t, body, `id="c1-going" name="status" value="going"`)
@@ -186,21 +186,22 @@ func TestRatingBlock(t *testing.T) {
 	// Lines on a past concert: ratings first, in button order, count-aware; then the unrated
 	// « Y était », then « Intérêt »; each with its icon.
 	members := map[string]*browser{}
-	for _, n := range []string{"Zoé", "Yan", "Xavier", "Will", "Vera"} {
+	for _, n := range []string{"Zoé", "Yan", "Xavier", "Will", "Vera", "Ugo"} {
 		b := ts.browser(t)
 		members[n] = b
 		b.join(t, secret, n)
 		b.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
-		if rating := map[string]string{"Zoé": "liked", "Yan": "disliked", "Xavier": "disliked", "Will": "extreme"}[n]; rating != "" {
+		if rating := map[string]string{"Zoé": "liked", "Yan": "disliked", "Xavier": "disliked", "Will": "hated", "Ugo": "loved"}[n]; rating != "" {
 			b.postRedirect(t, g+"/concerts/1/rating", url.Values{"rating": {rating}})
 		}
 	}
 	lea.postRedirect(t, g+"/concerts/1/rating", url.Values{"rating": {"liked"}})
 	_, body = marc.follow(t, g+"/concerts/1")
 	want := []string{
+		`<use href="#i-loved"/></svg>` + who("A adoré", "Ugo"),
 		`<use href="#i-liked"/></svg>` + who("Ont aimé", "Léa, Zoé"),
 		`<use href="#i-disliked"/></svg>` + who("N&#39;ont pas aimé", "Xavier, Yan"),
-		`<use href="#i-extreme"/></svg>` + who("Ultra méga ou yé trop naze", "Will"),
+		`<use href="#i-hated"/></svg>` + who("A détesté", "Will"),
 		`<use href="#i-going"/></svg>` + who("Y était", "Vera"),
 		`<use href="#i-interested"/></svg>` + who("Intérêt", "Marc"),
 	}
@@ -214,12 +215,12 @@ func TestRatingBlock(t *testing.T) {
 	}
 
 	// One rater per line, everyone rated: singular labels, no « Y était » line.
-	for _, b := range []*browser{lea, marc, members["Xavier"], members["Will"], members["Vera"]} {
+	for _, b := range []*browser{lea, marc, members["Xavier"], members["Will"], members["Vera"], members["Ugo"]} {
 		b.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {""}})
 	}
 	_, body = marc.follow(t, g+"/concerts/1")
 	assertContains(t, body, who("A aimé", "Zoé"), who("N&#39;a pas aimé", "Yan"))
-	assertLacks(t, body, "Y était", "Intérêt", "Ultra méga")
+	assertLacks(t, body, "Y était", "Intérêt", "adoré", "détesté")
 
 	// Moved to the future, the concert hides its ratings: raters are back under « Y vont ».
 	ts.exec(t, "UPDATE concerts SET date = '2026-06-10' WHERE id = 1")

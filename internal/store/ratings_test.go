@@ -106,10 +106,10 @@ func TestRatings(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	rate(Extreme)
+	rate(Hated)
 	set(yesterday, lea.ID, Going)
-	if got := rating(yesterday, lea.ID); got != Extreme {
-		t.Errorf("going again: %q, want extreme", got)
+	if got := rating(yesterday, lea.ID); got != Hated {
+		t.Errorf("going again: %q, want hated", got)
 	}
 	set(yesterday, lea.ID, Interested)
 	set(yesterday, lea.ID, Going)
