@@ -66,7 +66,8 @@ const screens = [
     },
   },
   {
-    // Air (concert 4): Léa went, unrated; Sam rated it. The long third label must not widen the page.
+    // Air (concert 4): Léa went, unrated; Sam rated it. Four ratings must not widen the page, nor
+    // cover « J'y étais » at 768 px (they once shared its grid cell).
     name: "rate-htmx",
     go: async (p) => {
       await p.click("#c4-liked");
@@ -79,8 +80,15 @@ const screens = [
       if (!lines.some((l) => l.startsWith("A aimé") && l.includes("Léa"))) return "no « A aimé » line with Léa";
       await p.setViewportSize({ width: 320, height: 844 });
       const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+      await p.setViewportSize({ width: 768, height: 844 });
+      const covered = await p.$eval("#c4", (c) => {
+        const a = c.querySelector(".mine:not(.rating)").getBoundingClientRect();
+        const b = c.querySelector(".mine.rating").getBoundingClientRect();
+        return a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top;
+      });
       await p.setViewportSize({ width: 390, height: 844 });
-      return wide ? "at 320 px the page scrolls horizontally" : null;
+      if (wide) return "at 320 px the page scrolls horizontally";
+      return covered ? "at 768 px the ratings cover « J'y étais »" : null;
     },
   },
   { name: "concert-past", go: (p) => p.goto(`${groupURL}/concerts/4`) },
