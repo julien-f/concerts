@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"concerts/internal/store"
 )
@@ -179,6 +180,18 @@ func TestTicketStatusChange(t *testing.T) {
 
 	body = htmxPost(t, sam, status, url.Values{"status": {""}, "back": {"concert"}})
 	assertLacks(t, body, "Cherche un billet", `name="ticket"`, `class="note"`)
+}
+
+// TestTicketNoteWhenPast: a past concert hides its tickets, so dropping one says nothing.
+func TestTicketNoteWhenPast(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := ticketGroup(t, ts)
+	g := "/g/" + secret
+	lea.postRedirect(t, g+"/concerts/1/ticket", url.Values{"ticket": {"spare2"}})
+	ts.clock.Advance(31 * 24 * time.Hour)
+	body := htmxPost(t, lea, g+"/concerts/1/status", url.Values{"status": {"interested"}, "back": {"concert"}})
+	assertLacks(t, body, "Places en trop retirées.")
 }
 
 // TestTicketBlock checks how ticket lines read and who sees ticket buttons where.

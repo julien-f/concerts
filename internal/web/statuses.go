@@ -334,7 +334,7 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 	// Under htmx, the answers before this one: whether the import was in the list (« À l'affiche »)
 	// and whether this answer drops my spare places.
 	var before []store.Status
-	if isHTMX(r) {
+	if isHTMX(r) && (back == "affiche" || status == store.Interested && s.upcoming(c)) {
 		var err error
 		if before, err = s.store.Statuses(r.Context(), gr.Group.ID, c.ID); err != nil {
 			s.fail(w, r, err)
@@ -370,7 +370,7 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		switch {
 		case leaving && !visible(c, ss) && s.upcoming(c):
 			b.Note = "Retiré de la liste du groupe, toujours à l'affiche."
-		case status == store.Interested && spareCount(answerOf(before, gr.Me.ID).Ticket) > 0:
+		case status == store.Interested && s.upcoming(c) && spareCount(answerOf(before, gr.Me.ID).Ticket) > 0:
 			b.Note = "Places en trop retirées."
 		}
 		if back == "affiche" {
