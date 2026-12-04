@@ -37,3 +37,7 @@ Chosen (mockup « B · Bande détachable », 2026-12-04, https://claude.ai/artif
 - Shorter labels (« Intéressé·e »): copy churn across tests and docs; only if item 2's fallback looks wrong.
 - Venue filter on « Tous »: hand-added concerts have no followed-venue key.
 - Merging `?affiche=1` with `?mine=1`: no need voiced.
+
+## Open questions
+
+- None.
