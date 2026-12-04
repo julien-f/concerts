@@ -238,8 +238,7 @@ textarea { resize: vertical; }
 .mine .legend { flex: 1 0 100%; align-self: center; font-size: 0.9rem; }
 .mine.spare button { flex: 0 0 auto; min-width: 2.75rem; }
 
-/* A card's status lines on one wrapping line, then the strip: my answers, unframed until pressed
-   (the pressed pill is a cue beyond colour), at the foot under a perforation. */
+/* Card: status lines share lines; answers in a foot strip, unframed until pressed (a pill: a cue beyond colour). */
 .card .who-list { display: flex; flex-wrap: wrap; gap: 0 1rem; margin-top: 0.15rem; }
 .card .who { margin: 0; }
 .card .strip {
@@ -256,10 +255,10 @@ textarea { resize: vertical; }
 .card .mine button[aria-pressed="true"] { color: var(--bg); border-color: var(--ink); }
 .card .rating button { min-width: 2.75rem; padding: 0; }
 .card .rating .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* « Billets » beside the price, above the card-wide link; the padding widens its target, the margin keeps the line's height. */
+/* « Billets », above the card-wide link: padding makes a 44 px target, negative margins keep the line's height. */
 .card .tickets {
   position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 0.25rem;
-  padding: 0.6rem 0.4rem; margin: -0.6rem -0.4rem -0.6rem -0.15rem; font-weight: 600; white-space: nowrap;
+  padding: 0.7rem 0.4rem; margin: -0.7rem -0.4rem -0.7rem -0.15rem; font-weight: 600; white-space: nowrap;
 }
 
 /* Sub-filters: the « nouveaux » toggle, styled like the « Nouveau » tag, then the venues. */
@@ -276,7 +275,7 @@ textarea { resize: vertical; }
   display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.8rem; border: 1px solid var(--accent);
   border-radius: 999px; color: var(--accent); font-size: 0.9rem; font-weight: 700; text-decoration: none;
 }
-.new-count[aria-current] { background: var(--accent); color: var(--on-accent); }
+.new-count.on { background: var(--accent); color: var(--on-accent); }
 
 .ticket { background: var(--paper); border-radius: 0.75rem; padding: 0 1rem 0.5rem; }
 /* « Écouter » pills, one per artist; the rest of their look is the filters'. */

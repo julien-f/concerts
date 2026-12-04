@@ -33,22 +33,26 @@ func TestCardTicketLink(t *testing.T) {
 	}
 	b.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
 
-	_, body := b.get(t, g)
-	assertContains(t, body, link("1", "Ce soir"), link("2", "Complet"))
-	assertLacks(t, body, "https://t.example/4", "https://t.example/5")
-	if n := strings.Count(body, `class="tickets"`); n != 2 {
-		t.Errorf("%d ticket links on « Tous », want 2 (none for « Sans »)", n)
+	for _, tc := range []struct {
+		name, path string
+		links      int // « Billets » links on the page
+		want       []string
+	}{
+		{"all: today and sold out, not without a link nor past", g, 2, []string{link("1", "Ce soir"), link("2", "Complet")}},
+		{"mine", g + "?mine=1", 1, []string{link("1", "Ce soir")}},
+		{"affiche", g + "?affiche=1", 1, []string{link("5", "Importé")}},
+		{"concert page", g + "/concerts/2", 0, nil},
+	} {
+		_, body := b.follow(t, tc.path)
+		if n := strings.Count(body, `class="tickets"`); n != tc.links {
+			t.Errorf("%s: %d ticket links, want %d", tc.name, n, tc.links)
+		}
+		assertContains(t, body, tc.want...)
 	}
-	_, body = b.get(t, g+"?mine=1")
-	assertContains(t, body, link("1", "Ce soir"))
-	_, body = b.get(t, g+"?affiche=1")
-	assertContains(t, body, link("5", "Importé"))
-	_, body = b.follow(t, g+"/concerts/2")
-	assertLacks(t, body, `class="tickets"`)
 
 	req := b.postRequest(t, g+"/concerts/2/status", url.Values{"status": {"interested"}, "back": {"list"}})
 	req.Header.Set("HX-Request", "true")
-	_, body = b.do(t, req)
+	_, body := b.do(t, req)
 	// The link sits in the meta line, which an answer's swap leaves alone.
 	assertContains(t, body, `<div class="strip">`)
 	assertLacks(t, body, `class="tickets"`)

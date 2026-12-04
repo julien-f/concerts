@@ -74,9 +74,7 @@ const screens = [
     },
   },
   {
-    // Air (concert 4): Léa went, unrated; Sam rated it. Four ratings must not widen the page, and share
-    // « J'y étais »'s line at 390 px without covering it (they once shared its grid cell); the pressed one
-    // is told by its fill, not its colour alone.
+    // Air (4): Léa went, Sam rated; ratings share « J'y étais »'s line uncovered (they once overlapped), pressed one filled.
     name: "rate-htmx",
     go: async (p) => {
       await p.click("#c4-liked");
@@ -104,8 +102,7 @@ const screens = [
   },
   { name: "concert-past", go: (p) => p.goto(`${groupURL}/concerts/4`) },
   {
-    // A stale tab: Léa switched Air to « Ça m'intéresse » elsewhere, then rates. The refusal once
-    // overlapped the card's names at 768 px; it goes below the strip at every width.
+    // A stale tab rates Air after « Ça m'intéresse » elsewhere: the refusal (once over the names) goes below the strip.
     name: "rate-refused",
     go: async (p) => {
       await p.goto(`${groupURL}?past=all`);
@@ -161,7 +158,7 @@ const screens = [
     name: "affiche-nouveau",
     go: (p) => submit(p, ".new-count"),
     check: async (p) => {
-      if ((await p.getAttribute(".new-count", "aria-current")) !== "true") return "the count chip is not on";
+      if (!(await p.$(".new-count.on"))) return "the count chip is not on";
       const tags = await p.$$eval(".card", (cs) => cs.map((c) => !!c.querySelector(".new")));
       return tags.length && tags.every(Boolean) ? null : "lists a ticket that is not « Nouveau »";
     },
@@ -376,7 +373,7 @@ const screens = [
 
 mkdirSync(htmlDir, { recursive: true });
 const browser = await chromium.launch();
-const context = await browser.newContext({ viewport: { width: 390, height: 844 }, bypassCSP: true });
+const context = await browser.newContext({ viewport: { width: 390, height: 844 }, bypassCSP: true, hasTouch: true });
 const page = await context.newPage();
 let failures = 0;
 
