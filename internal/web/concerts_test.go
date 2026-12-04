@@ -110,15 +110,15 @@ func TestConcertListenLink(t *testing.T) {
 	b.postRedirect(t, g+"/concerts", concertValues("Simon & Garfunkel", "2026-06-13", "", "L'Olympia", "", ""))
 	_, body := b.follow(t, g+"/concerts/1")
 	assertContains(t, body,
-		`href="https://www.youtube.com/results?search_query=Simon&#43;%26&#43;Garfunkel" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Écouter<span class="visually-hidden"> sur YouTube</span></a>`)
+		`href="https://www.youtube.com/results?search_query=Simon&#43;%26&#43;Garfunkel" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Écouter <span class="platform"><span class="visually-hidden">sur </span>YouTube</span></a>`)
 
 	// Several artists: one link each, named; « AC/DC » is not split.
 	b.postRedirect(t, g+"/concerts", concertValues("Les Hiboux + AC/DC /  Zaz +", "2026-06-14", "", "L'Olympia", "", ""))
 	_, body = b.follow(t, g+"/concerts/2")
 	assertContains(t, body,
-		`href="https://www.youtube.com/results?search_query=Les&#43;Hiboux" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span class="visually-hidden">Écouter </span>Les Hiboux<span class="visually-hidden"> sur YouTube</span></a>`,
-		`href="https://www.youtube.com/results?search_query=AC%2FDC" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span class="visually-hidden">Écouter </span>AC/DC<span class="visually-hidden"> sur YouTube</span></a>`,
-		`href="https://www.youtube.com/results?search_query=Zaz" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span class="visually-hidden">Écouter </span>Zaz<span class="visually-hidden"> sur YouTube</span></a>`)
+		`href="https://www.youtube.com/results?search_query=Les&#43;Hiboux" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span class="visually-hidden">Écouter </span>Les Hiboux <span class="platform"><span class="visually-hidden">sur </span>YouTube</span></a>`,
+		`href="https://www.youtube.com/results?search_query=AC%2FDC" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span class="visually-hidden">Écouter </span>AC/DC <span class="platform"><span class="visually-hidden">sur </span>YouTube</span></a>`,
+		`href="https://www.youtube.com/results?search_query=Zaz" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span class="visually-hidden">Écouter </span>Zaz <span class="platform"><span class="visually-hidden">sur </span>YouTube</span></a>`)
 }
 
 func TestConcertDescriptionPrice(t *testing.T) {

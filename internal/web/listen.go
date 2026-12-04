@@ -1,0 +1,103 @@
+package web
+
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"concerts/internal/store"
+	"concerts/internal/validate"
+)
+
+// listenLink is an « Écouter » pill: the artist's own link, else a YouTube search; Name is ""
+// when the concert has a single artist.
+type listenLink struct{ Name, URL, Platform string }
+
+// listenLinks gives one link per artist of the line-up (validate.Lineup).
+func listenLinks(c store.Concert) []listenLink {
+	own := listenByArtist(c.Listen)
+	var links []listenLink
+	for _, a := range validate.Lineup(c.Artist) {
+		l := listenLink{a, own[strings.ToLower(a)], ""}
+		if l.Platform = validate.Platform(l.URL); l.Platform == "" {
+			l.URL, l.Platform = "https://www.youtube.com/results?search_query="+url.QueryEscape(a), "YouTube"
+		}
+		links = append(links, l)
+	}
+	if len(links) == 1 {
+		links[0].Name = ""
+	}
+	return links
+}
+
+// listenByArtist maps lowercased artist names to their link in store.Concert.Listen.
+func listenByArtist(listen string) map[string]string {
+	m := map[string]string{}
+	for _, l := range validate.ParseListen(listen) {
+		m[strings.ToLower(l.Artist)] = l.URL
+	}
+	return m
+}
+
+// listenInput is one artist's link in the form's « Liens d'écoute ».
+type listenInput struct {
+	N             int // the artist's place in the line-up, from 1
+	Artist, Value string
+	Error         string
+	Autofocus     bool
+}
+
+// listenInputs gives one input per artist of c's line-up, with its link and its error in errs.
+func listenInputs(c store.Concert, errs map[string]string) []listenInput {
+	own := listenByArtist(c.Listen)
+	var in []listenInput
+	for i, a := range validate.Lineup(c.Artist) {
+		n := i + 1
+		in = append(in, listenInput{N: n, Artist: strings.ToValidUTF8(a, "\uFFFD"), Value: strings.ToValidUTF8(own[strings.ToLower(a)], "\uFFFD"),
+			Error: errs[fmt.Sprintf("listen-%d", n)]})
+	}
+	return in
+}
+
+// fillListen gives the form's artists left without a link their link in src (as
+// store.Concert.Listen), and reports whether any got one.
+func fillListen(f *concertForm, src string) bool {
+	theirs := listenByArtist(src)
+	got := false
+	for i := range f.Listen {
+		if l := &f.Listen[i]; l.Value == "" && theirs[strings.ToLower(l.Artist)] != "" {
+			l.Value, got = theirs[strings.ToLower(l.Artist)], true
+		}
+	}
+	return got
+}
+
+// formListen reads the form's « Liens d'écoute » as store.Concert.Listen, empty links left out.
+// Whitespace is dropped from links, as browsers do in url inputs: a tab or line feed would break the lines.
+func formListen(f url.Values) string {
+	artists, links := f["listen_artist"], f["listen"]
+	var ls []validate.Listen
+	for i := range min(len(artists), len(links)) {
+		if u := strings.Join(strings.Fields(links[i]), ""); u != "" {
+			ls = append(ls, validate.Listen{Artist: strings.Join(strings.Fields(artists[i]), " "), URL: u})
+		}
+	}
+	return validate.JoinListen(ls)
+}
+
+// listenText is store.Concert.Listen as the history shows it.
+func listenText(listen string) string {
+	var parts []string
+	for _, l := range validate.ParseListen(listen) {
+		parts = append(parts, l.Artist+" : "+l.URL)
+	}
+	return strings.Join(parts, " ; ")
+}
+
+// listenFields is the add and edit form as it would be with ?artist=, whose « Liens d'écoute »
+// htmx swaps in when « Artiste » changes: one input per artist, the links typed kept by name.
+func (s *server) listenFields(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
+	q := r.URL.Query()
+	s.render(w, r, http.StatusOK, "form", newConcertForm(gr, store.Concert{Artist: q.Get("artist"), Listen: formListen(q)}, nil))
+}

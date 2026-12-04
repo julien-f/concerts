@@ -89,6 +89,7 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 	// Two edits of the first concert, revisions 1 and 2 (verify-ui relies on them): its history and undo banner.
 	first := seed[0]
 	first.OnSaleDate = day(-30)
+	first.Listen = "Fontaines D.C.\thttps://open.spotify.com/artist/5S5ZoCXCnLQGvVxLeUMXgi" // Kneecap keeps the YouTube search
 	if _, err := st.UpdateConcert(ctx, g.ID, marc, concerts[0], first, day(0)); err != nil {
 		return err
 	}

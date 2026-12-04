@@ -88,6 +88,7 @@ func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.C
 		v.Set("ticket_url", u) // checked above
 	}
 	c, _ = parseConcert(v)
+	c.Listen = validate.AssignListen(c.Artist, res.Listen)
 	found := c
 	found.TicketURL = "" // a link alone is no concert found
 	if found == (store.Concert{}) {

@@ -6,6 +6,22 @@
 {{- if or .Error .DescribedBy}} aria-describedby="{{if .Error}}{{.Name}}-error{{if .DescribedBy}} {{end}}{{end}}{{.DescribedBy}}"{{end}}
 {{- if .Autofocus}} autofocus{{end}}
 {{- end}}
+{{- /* listenFields: one link per artist of the line-up, each beside its name (a hidden
+listen_artist), so the pairs survive any re-render; htmx swaps the div when « Artiste » changes. */}}
+{{define "listenFields"}}<div id="listen-fields">
+{{- with .Listen}}
+<fieldset class="listen-fields">
+<legend>Liens d'écoute <span class="hint">(facultatif : Spotify, YouTube, SoundCloud, Bandcamp, Deezer, Apple Music)</span></legend>
+{{range .}}{{$l := .}}<div class="field">
+<input type="hidden" name="listen_artist" value="{{.Artist}}">
+<label for="listen-{{.N}}">{{.Artist}}</label>
+<input id="listen-{{.N}}" name="listen" type="url" value="{{.Value}}" maxlength="2000" inputmode="url"
+{{- if .Error}} aria-invalid="true" aria-describedby="listen-{{.N}}-error"{{end}}{{if .Autofocus}} autofocus{{end}}>
+{{with .Error}}<p id="listen-{{$l.N}}-error" class="error">{{.}}</p>{{end}}
+</div>
+{{end}}<p class="hint">Sans lien : une recherche YouTube.</p>
+</fieldset>
+{{end}}</div>{{end}}
 {{define "content"}}
 <p><a class="back" href="{{.Base}}{{with .ID}}/concerts/{{.}}{{end}}">← Annuler</a></p>
 <h1>{{if .ID}}Modifier le concert{{else}}Ajouter un concert{{end}}</h1>
@@ -42,7 +58,9 @@
 {{- else}}<label for="{{.Name}}">{{.Label}}{{if .Optional}} <span class="hint">(facultatif)</span>{{end}}</label>
 {{- /* No line break after <textarea>: the parser drops one, so a value starting with one would lose it. */}}
 {{if eq .Type "textarea"}}<textarea id="{{.Name}}" name="{{.Name}}" rows="6"{{template "fieldAttrs" .}}>{{.Value}}</textarea>
-{{- else}}<input id="{{.Name}}" name="{{.Name}}" type="{{.Type}}" value="{{.Value}}"{{template "fieldAttrs" .}}>{{end}}{{end}}
+{{- else}}<input id="{{.Name}}" name="{{.Name}}" type="{{.Type}}" value="{{.Value}}"{{template "fieldAttrs" .}}
+{{- if eq .Name "artist"}} data-hx-get="{{$.Base}}/concerts/listen" data-hx-trigger="change" data-hx-include="#listen-fields"
+ data-hx-target="#listen-fields" data-hx-select="#listen-fields" data-hx-swap="outerHTML"{{end}}>{{end}}{{end}}
 {{with .Error}}<p id="{{$f.Name}}-error" class="error">{{.}}</p>{{end}}
 {{- if .Offered}}
 <input type="hidden" name="source_{{.Name}}" value="{{.Source}}">
@@ -52,6 +70,7 @@
  data-hx-sync="closest form:drop">Utiliser<span class="visually-hidden"> pour {{.Label}}</span></button></p>
 {{- end}}
 </div>
+{{if eq .Name "artist"}}{{template "listenFields" $}}{{end}}
 {{end}}
 <div class="submit">
 <button class="big">Enregistrer</button>

@@ -41,6 +41,7 @@ type concertForm struct {
 	Summary      string         // above the form, once « Relire la billetterie » offered values
 	Duplicate    *store.Concert // live concert with the same artist and date (add form only)
 	OnAffiche    bool           // Duplicate is an import nobody answered: answering it adds it, not « Ajouter quand même »
+	Listen       []listenInput  // « Liens d'écoute », one per artist of the line-up, under « Artiste »
 }
 
 // Offers reports whether a field offers the source's value.
@@ -61,14 +62,22 @@ func newConcertForm(gr *groupRequest, c store.Concert, errs map[string]string) *
 		{Name: "sold_out", Label: "Complet", Hint: "plus de billets en vente", Type: "checkbox", Value: checked(c.SoldOut), Optional: true},
 		{Name: "on_sale_date", Label: "Mise en vente", Type: "date", Value: c.OnSaleDate, Optional: true},
 		{Name: "description", Label: "Description", Type: "textarea", Value: c.Description, Max: validate.MaxDescriptionRunes, Optional: true},
-	}}
+	}, Listen: listenInputs(c, errs)}
 	focused := false
+	focus := func(err string, autofocus *bool) {
+		if err != "" && !focused {
+			*autofocus, focused = true, true
+		}
+	}
 	for i := range f.Fields {
 		fd := &f.Fields[i]
 		fd.Value = strings.ToValidUTF8(fd.Value, "\uFFFD") // a rejected value comes back as typed, the page stays UTF-8
 		fd.Error = errs[fd.Name]
-		if fd.Error != "" && !focused {
-			fd.Autofocus, focused = true, true
+		focus(fd.Error, &fd.Autofocus)
+		if fd.Name == "artist" { // the links follow it
+			for j := range f.Listen {
+				focus(f.Listen[j].Error, &f.Listen[j].Autofocus)
+			}
 		}
 	}
 	if len(errs) > 0 {
@@ -89,7 +98,8 @@ func checked(b bool) string {
 func parseConcert(f url.Values) (store.Concert, map[string]string) {
 	return validate.Concert(store.Concert{Artist: f.Get("artist"), Date: f.Get("date"), Time: f.Get("time"),
 		Venue: f.Get("venue"), Address: f.Get("address"), TicketURL: f.Get("ticket_url"), OnSaleDate: f.Get("on_sale_date"),
-		Price: f.Get("price"), Description: f.Get("description"), Genre: f.Get("genre"), SoldOut: f.Get("sold_out") != ""})
+		Price: f.Get("price"), Description: f.Get("description"), Genre: f.Get("genre"), SoldOut: f.Get("sold_out") != "",
+		Listen: formListen(f)})
 }
 
 // pathID parses the {id} path value; it answers 404 and returns false if invalid.
@@ -209,28 +219,13 @@ type concertPage struct {
 // concertFacts is what the member page and the public card both show of a concert.
 type concertFacts struct {
 	store.Concert
-	URL    string // absolute page URL, for Open Graph
-	Map    string // OpenStreetMap search for the venue, "" without an address
-	Listen []listenLink
+	URL       string // absolute page URL, for Open Graph
+	Map       string // OpenStreetMap search for the venue, "" without an address
+	Listening []listenLink
 }
 
 func (s *server) facts(c store.Concert) concertFacts {
-	return concertFacts{Concert: c, URL: s.pageURL(c), Map: mapURL(c), Listen: listenLinks(c.Artist)}
-}
-
-// listenLink is an « Écouter » YouTube search; Name is "" when the concert has a single artist.
-type listenLink struct{ Name, URL string }
-
-// listenLinks gives one link per artist of the line-up (validate.Lineup).
-func listenLinks(artist string) []listenLink {
-	var links []listenLink
-	for _, a := range validate.Lineup(artist) {
-		links = append(links, listenLink{a, "https://www.youtube.com/results?search_query=" + url.QueryEscape(a)})
-	}
-	if len(links) == 1 {
-		links[0].Name = ""
-	}
-	return links
+	return concertFacts{Concert: c, URL: s.pageURL(c), Map: mapURL(c), Listening: listenLinks(c)}
 }
 
 // redirectToConcert redirects to the public link, banner query kept, so the address bar never shows the secret.
@@ -443,6 +438,9 @@ func (s *server) refreshConcert(w http.ResponseWriter, r *http.Request, gr *grou
 			}
 			filled = append(filled, fd.Label)
 		}
+	}
+	if fillListen(f, src.Listen) {
+		filled = append(filled, "Liens d'écoute")
 	}
 	diffs := s.offer(f, values, true) // focus on the first difference, if any
 	switch {
