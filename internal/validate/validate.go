@@ -4,6 +4,8 @@ package validate
 import (
 	"fmt"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 	_ "time/tzdata" // Europe/Paris must not depend on the host's zoneinfo
@@ -84,6 +86,73 @@ func Concert(c store.Concert) (store.Concert, map[string]string) {
 	return c, errs
 }
 
+// Lenient is Concert for what a page or a venue's listing gave: the form's prefill and the sync
+// share it, so the same page gives the same concert. An artist, venue, address or genre too long
+// is cut with « … », a description cut by FitParagraphs; any other field Concert refuses is
+// dropped (a listening link alone, not the line-up's others), required ones too (callers decide
+// what a missing one means), and so is an on-sale date after a valid concert date.
+func Lenient(c store.Concert) store.Concert {
+	c.Artist, c.Venue, c.Address = clip(c.Artist, MaxTextRunes), clip(c.Venue, MaxTextRunes), clip(c.Address, MaxTextRunes)
+	c.Genre = clip(c.Genre, MaxGenreRunes)
+	c.Description = FitParagraphs(c.Description, MaxDescriptionRunes)
+	c, errs := Concert(c)
+	lineup := Lineup(c.Artist) // what listen-N counts in, before the artist may go
+	for name := range errs {
+		if !drop(&c, name, lineup) {
+			return store.Concert{} // a field drop does not know: nothing rather than an invalid value (TestLenientKnowsEveryField)
+		}
+	}
+	if c.Date != "" && c.OnSaleDate > c.Date {
+		c.OnSaleDate = ""
+	}
+	return c
+}
+
+// drop empties the field of c that Concert's error key name refuses: for listen-N, the link of
+// the line-up's Nth artist alone. It reports false for a key it does not know.
+func drop(c *store.Concert, name string, lineup []string) bool {
+	switch name {
+	case "artist":
+		c.Artist = ""
+	case "date":
+		c.Date = ""
+	case "time":
+		c.Time = ""
+	case "venue":
+		c.Venue = ""
+	case "address":
+		c.Address = ""
+	case "ticket_url":
+		c.TicketURL = ""
+	case "on_sale_date":
+		c.OnSaleDate = ""
+	case "price":
+		c.Price = ""
+	case "genre":
+		c.Genre = ""
+	case "description":
+		c.Description = ""
+	default:
+		n, ok := strings.CutPrefix(name, "listen-")
+		i, err := strconv.Atoi(n)
+		if !ok || err != nil || i < 1 || i > len(lineup) {
+			return false
+		}
+		c.Listen = JoinListen(slices.DeleteFunc(ParseListen(c.Listen), func(l Listen) bool { return l.Artist == lineup[i-1] }))
+	}
+	return true
+}
+
+// clip collapses s's whitespace and cuts it to n runes, ending with « … » when cut.
+func clip(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	r := []rune(s)
+	return strings.TrimSpace(string(r[:n-1])) + "…"
+}
+
 // Date reports whether s is a YYYY-MM-DD date of this century.
 func Date(s string) bool {
 	d, err := time.Parse(time.DateOnly, s)
@@ -134,4 +203,23 @@ func FoldParagraphs(v string) string {
 func valid(v string, maxRunes int) (string, bool) {
 	return v, utf8.ValidString(v) && v != "" && utf8.RuneCountInString(v) <= maxRunes &&
 		!strings.ContainsFunc(v, func(r rune) bool { return r != '\n' && prefill.Invisible(r) })
+}
+
+// FitParagraphs normalizes v as Paragraphs does and, if longer than maxRunes, cuts it
+// at the last line or sentence end, else word end, in the second half of what fits (else at the limit), with « … ».
+func FitParagraphs(v string, maxRunes int) string {
+	v = FoldParagraphs(v)
+	if utf8.RuneCountInString(v) <= maxRunes {
+		return v
+	}
+	rs := []rune(v)
+	win := string(rs[:maxRunes]) // one rune past the cut, telling whether the cut ends a line, sentence or word
+	cut := win[:len(win)-utf8.RuneLen(rs[maxRunes-1])]
+	late := func(i int) bool { return i > 0 && utf8.RuneCountInString(win[:i]) > maxRunes/2 } // in the second half
+	if i := max(strings.LastIndex(win, "\n"), strings.LastIndex(win, ". ")+1); late(i) {
+		cut = win[:i]
+	} else if i := strings.LastIndexAny(win, " \n"); late(i) {
+		cut = win[:i]
+	}
+	return strings.TrimSpace(cut) + "…"
 }

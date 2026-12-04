@@ -16,7 +16,7 @@ type Venue struct {
 	Ticketing []string // further domains a ticket link may point to, subdomains included
 	Delay     time.Duration
 	MaxPages  int  // listing pages per run
-	Details   bool // each event's page is read once, with prefill, for what the listing lacks (time, price, ticket link…)
+	Details   bool // each event's page is read once, with prefill and the ticketing page it names, for what the listing lacks (time, price, ticket link…)
 	Promoter  bool // lists other halls' concerts, so syncs after them: their copy wins the dedup
 	parse     parser
 	timeout   time.Duration // 0: venueTimeout
@@ -43,11 +43,13 @@ var Venues = []Venue{
 	},
 	{
 		Key: "belle-electrique", Name: "La Belle Électrique",
-		// robots.txt: Crawl-delay: 10. Prices and ticket links are on the event pages only: the 8
-		// listing pages take 80 s, the timeout leaves about 10 event pages a run.
+		// robots.txt: Crawl-delay: 10, the billetterie's too (/agenda/ allowed, checked 2026-12-04).
+		// Prices and ticket links are on the event pages only, descriptions on the billetterie: the
+		// 8 listing pages take 80 s, the timeout leaves about 10 event pages a run.
 		Listings: []string{"https://www.la-belle-electrique.com/fr/programmation"},
-		Format:   "text/html", Site: []string{"www.la-belle-electrique.com"}, Ticketing: []string{"la-belle-electrique.com"},
-		Delay: 10 * time.Second, MaxPages: 8, Details: true, timeout: 3 * time.Minute, parse: belle,
+		Format:   "text/html", Site: []string{"www.la-belle-electrique.com", "billetterie.la-belle-electrique.com"},
+		Ticketing: []string{"la-belle-electrique.com"},
+		Delay:     10 * time.Second, MaxPages: 8, Details: true, timeout: 3 * time.Minute, parse: belle,
 	},
 	{
 		Key: "lilyade", Name: "L'ilyade",
@@ -65,10 +67,12 @@ var Venues = []Venue{
 	},
 	{
 		Key: "la-source", Name: "La Source",
-		// robots.txt allows all.
+		// robots.txt allows all; its billetterie's: Crawl-delay: 10, /agenda/ allowed (checked
+		// 2026-12-04), so the delay, one for all its hosts.
 		Listings: []string{"https://lasource-fontaine.fr/programme/"},
-		Format:   "text/html", Site: []string{"lasource-fontaine.fr"}, Ticketing: []string{"lasource-fontaine.fr"},
-		MaxPages: 1, Details: true, parse: laSource,
+		Format:   "text/html", Site: []string{"lasource-fontaine.fr", "billetterie.lasource-fontaine.fr"},
+		Ticketing: []string{"lasource-fontaine.fr"},
+		Delay:     10 * time.Second, MaxPages: 1, Details: true, parse: laSource,
 	},
 	{
 		Key: "retour-de-scene", Name: "Retour de Scène",
@@ -92,4 +96,5 @@ type listed struct {
 	full                  bool   // « Complet »
 	genre                 string // genre(…) of the listing's labels
 	listen                string // store.Concert.Listen, from the event's page
+	description, onSale   string // from the event pages only: cut to fit, a YYYY-MM-DD date
 }

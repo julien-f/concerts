@@ -172,16 +172,6 @@ func listingDate(s, today string) string {
 	return ""
 }
 
-// clip cuts s to n runes, ending with « … » when cut.
-func clip(s string, n int) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if utf8.RuneCountInString(s) <= n {
-		return s
-	}
-	r := []rune(s)
-	return strings.TrimSpace(string(r[:n-1])) + "…"
-}
-
 // accents restores the accents of genre words that listings write in capitals without them.
 var accents = map[string]string{
 	"cine": "ciné", "electro": "électro", "electronique": "électronique", "electroniques": "électroniques",
@@ -216,35 +206,28 @@ func genre(labels ...string) string {
 	return strings.Join(parts, ", ")
 }
 
-// event cleans and validates what a listing gave; false if the concert form would refuse it.
-// A price, address or genre the form would refuse is dropped, never the event.
+// event cleans and validates what a listing gave through validate.Lenient, as the form's
+// prefill does; false without an artist, a date or an id the store accepts.
 func (v *Venue) event(l listed) (store.Event, bool) {
-	price, ok := validate.Text(l.price, validate.MaxPriceRunes)
-	if !ok {
-		price = ""
-	}
-	address, ok := validate.Text(clip(l.address, validate.MaxTextRunes), validate.MaxTextRunes)
-	if !ok {
-		address = ""
-	}
-	g, ok := validate.Text(clip(l.genre, validate.MaxGenreRunes), validate.MaxGenreRunes)
-	if !ok {
-		g = ""
-	}
-	c, errs := validate.Concert(store.Concert{
-		Artist:    clip(l.artist, validate.MaxTextRunes),
-		Date:      l.date,
-		Time:      l.time,
-		Venue:     clip(cmp.Or(l.venue, v.Name), validate.MaxTextRunes),
-		Address:   address,
-		TicketURL: v.ticketLink(l),
-		Price:     price,
-		Genre:     g,
-		Listen:    l.listen,
-		SoldOut:   l.full,
+	c := validate.Lenient(store.Concert{
+		Artist:      l.artist,
+		Date:        l.date,
+		Time:        l.time,
+		Venue:       cmp.Or(l.venue, v.Name),
+		Address:     l.address,
+		TicketURL:   v.ticketLink(l),
+		OnSaleDate:  l.onSale,
+		Price:       l.price,
+		Description: l.description,
+		Genre:       l.genre,
+		Listen:      l.listen,
+		SoldOut:     l.full,
 	})
+	if c.Venue == "" { // another hall Lenient refused: the venue's own, the hall's address with it
+		c.Venue, c.Address = v.Name, ""
+	}
 	id, ok := store.CleanSourceID(l.id)
-	return store.Event{SourceID: id, Concert: c}, ok && len(errs) == 0
+	return store.Event{SourceID: id, Concert: c}, ok && c.Artist != "" && c.Date != ""
 }
 
 // ticketLink is the listing's ticket link if it points to the venue or a ticketing site it

@@ -6,8 +6,63 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 )
+
+// TestMigrateEventDetailsMore: migration 0019 marks every event page to read again, a date-only
+// row too, and keeps what each gave.
+func TestMigrateEventDetailsMore(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	ms, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(ms, func(m migration) bool { return m.name == "0019_event_details_more.sql" })
+	if i < 0 {
+		t.Fatal("no migration 0019_event_details_more.sql")
+	}
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "old.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := migrate(ctx, db, ms[:i]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO event_details (source, source_id, date, time, price, ticket_url, address, listen, read_at)
+			VALUES ('src', 'full', '2026-03-14', '20:30', '9 €', 'https://example.com/t', '1 rue X', 'A	https://a.bandcamp.com', '2026-01-01T00:00:00Z'),
+			('src', 'gone', '2026-03-15', NULL, NULL, NULL, NULL, NULL, '2026-01-01T00:00:00Z');`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, db, ms[:i+1]); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.QueryContext(ctx, `SELECT source_id, coalesce(time, ''), coalesce(price, ''), coalesce(ticket_url, ''),
+		coalesce(address, ''), coalesce(listen, ''), read_at IS NULL FROM event_details ORDER BY source_id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var got []string
+	for rows.Next() {
+		var id, tm, price, link, address, listen string
+		var unread bool
+		if err := rows.Scan(&id, &tm, &price, &link, &address, &listen, &unread); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, fmt.Sprintf("%s|%s|%s|%s|%s|%s|%v", id, tm, price, link, address, listen, unread))
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"full|20:30|9 €|https://example.com/t|1 rue X|A\thttps://a.bandcamp.com|true", "gone||||||true"}
+	if !slices.Equal(got, want) {
+		t.Errorf("event_details = %q, want %q", got, want)
+	}
+}
 
 // TestMigrateFromPreviousSlice builds a database as the previous slice left it,
 // with data, then checks Open migrates it and the data survives.
@@ -35,7 +90,10 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 		INSERT INTO statuses (concert_id, member_id, status, rating) VALUES (1, 1, 'going', 'hated'), (1, 2, 'interested', NULL);
 		INSERT INTO concert_revisions (id, concert_id, artist, date, venue, edited_by, edited_at)
 			VALUES (1, 1, 'Before', '2026-03-14', 'V', 1, '2026-01-02T00:00:00Z');
-		INSERT INTO event_details (source, source_id, date, time, read_at) VALUES ('src', 'e', '2026-03-14', '20:30', '2026-03-01T00:00:00Z');`,
+		INSERT INTO event_details (source, source_id, date, time, description, read_at)
+			VALUES ('src', 'e', '2026-03-14', '20:30', 'Un.', '2026-01-01T00:00:00Z');
+		INSERT INTO venue_events (source, source_id, artist, date, venue, sold_out, seen_at)
+			VALUES ('src', 'e', 'A', '2026-03-14', 'V', 0, '2026-01-01T00:00:00Z');`,
 		hashSecret("old")); err != nil {
 		t.Fatal(err)
 	}
@@ -56,8 +114,12 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 	if err != nil || c.AddedBy != "Léa" || c.Price != "" || c.Description != "" || c.Source != "" || c.LastRevID != 1 || c.Token != "0123456789abcdef01234567" {
 		t.Fatalf("Concert = %+v, %v", c, err)
 	}
-	// A page already read keeps what it gave, marked unread so its links are read.
-	if d, err := s.EventDetail(ctx, "src", "e"); err != nil || d != (EventDetail{Date: "2026-03-14", Time: "20:30"}) {
+	// The venues' agenda is gone; what event pages gave stays, read.
+	var tables int
+	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE name = 'venue_events'").Scan(&tables); err != nil || tables != 0 {
+		t.Errorf("venue_events: %d tables, %v", tables, err)
+	}
+	if d, err := s.EventDetail(ctx, "src", "e"); err != nil || d.Time != "20:30" || d.Description != "Un." || d.ReadAt.IsZero() {
 		t.Fatalf("EventDetail = %+v, %v", d, err)
 	}
 	// Answers and ratings stay, with no ticket; a going member can then offer places.

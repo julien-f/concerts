@@ -5,10 +5,8 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"concerts/internal/prefill"
 	"concerts/internal/store"
@@ -56,16 +54,17 @@ func (l *fetchLimiter) acquire(group int64, now time.Time) (release func(), ok b
 	}, true
 }
 
-// prefill reads the ticketing page u. It returns the concert found (only values the
-// form itself accepts), and when nothing was found, why and whether the link itself is wrong.
-func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.Concert, problem string, badLink bool) {
+// prefill reads the ticketing page u. It returns the concert found (only values the form
+// itself accepts), whether the page told if it is sold out (c.SoldOut), and when nothing was
+// found, why and whether the link itself is wrong.
+func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.Concert, soldOutKnown bool, problem string, badLink bool) {
 	if _, errs := parseConcert(url.Values{"ticket_url": {u}}); errs["ticket_url"] != "" {
-		return store.Concert{}, errs["ticket_url"], true
+		return store.Concert{}, false, errs["ticket_url"], true
 	}
 	c.TicketURL = u
 	release, ok := s.fetches.acquire(gr.Group.ID, s.now())
 	if !ok {
-		return c, "Trop de lectures en cours : réessaie dans une minute, ou remplis à la main.", false
+		return c, false, "Trop de lectures en cours : réessaie dans une minute, ou remplis à la main.", false
 	}
 	defer release()
 	res, hopErr, err := prefill.Fetch(r.Context(), s.fetch, u, s.now().In(validate.Paris))
@@ -74,44 +73,21 @@ func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.C
 	}
 	if err != nil {
 		s.log.InfoContext(r.Context(), "prefill failed", "err", err)
-		return c, "Impossible de lire cette page : essaie le lien de la salle ou de l'organisateur, ou remplis à la main.", false
+		return c, false, "Impossible de lire cette page : essaie le lien de la salle ou de l'organisateur, ou remplis à la main.", false
 	}
-	// The page is untrusted input: run it through the form's validation and drop what fails.
-	v := url.Values{"artist": {res.Artist}, "date": {res.Date}, "time": {res.Time},
-		"venue": {res.Venue}, "address": {res.Address}, "ticket_url": {cmp.Or(res.TicketURL, u)}, "on_sale_date": {res.OnSaleDate},
-		"price": {res.Price}, "genre": {res.Genre}, "description": {fitParagraphs(res.Description, validate.MaxDescriptionRunes)}}
-	_, errs := parseConcert(v)
-	for name := range errs {
-		v.Del(name)
-	}
-	if errs["ticket_url"] != "" {
-		v.Set("ticket_url", u) // checked above
-	}
-	c, _ = parseConcert(v)
+	// The page is untrusted input: the sync's rule, then the link pasted if the page's is refused.
+	c = validate.Lenient(store.Concert{Artist: res.Artist, Date: res.Date, Time: res.Time, Venue: res.Venue,
+		Address: res.Address, TicketURL: cmp.Or(res.TicketURL, u), OnSaleDate: res.OnSaleDate, Price: res.Price,
+		Genre: res.Genre, Description: res.Description})
+	c.TicketURL = cmp.Or(c.TicketURL, u) // checked above
 	c.Listen = validate.AssignListen(c.Artist, res.Listen)
 	found := c
 	found.TicketURL = "" // a link alone is no concert found
 	if found == (store.Concert{}) {
-		return c, "Rien trouvé sur cette page : remplis à la main.", false
+		return c, false, "Rien trouvé sur cette page : remplis à la main.", false
 	}
-	return c, "", false
-}
-
-// fitParagraphs normalizes v as validate.Paragraphs does and, if longer than maxRunes, cuts it
-// at the last line or sentence end, else word end, in the second half of what fits (else at the limit), with « … ».
-func fitParagraphs(v string, maxRunes int) string {
-	v = validate.FoldParagraphs(v)
-	if utf8.RuneCountInString(v) <= maxRunes {
-		return v
+	if res.SoldOut != nil {
+		c.SoldOut = *res.SoldOut
 	}
-	rs := []rune(v)
-	win := string(rs[:maxRunes]) // one rune past the cut, telling whether the cut ends a line, sentence or word
-	cut := win[:len(win)-utf8.RuneLen(rs[maxRunes-1])]
-	late := func(i int) bool { return i > 0 && utf8.RuneCountInString(win[:i]) > maxRunes/2 } // in the second half
-	if i := max(strings.LastIndex(win, "\n"), strings.LastIndex(win, ". ")+1); late(i) {
-		cut = win[:i]
-	} else if i := strings.LastIndexAny(win, " \n"); late(i) {
-		cut = win[:i]
-	}
-	return strings.TrimSpace(cut) + "…"
+	return c, res.SoldOut != nil, "", false
 }

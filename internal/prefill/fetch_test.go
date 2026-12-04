@@ -164,7 +164,7 @@ func TestFetchHop(t *testing.T) {
 			_, _ = w.Write([]byte(ticket))
 		}, Result{Artist: "Collectif Exemple : Soirée Test", Date: "2027-04-23", Time: "20:00",
 			Venue: "La Salle Électrique Exemple", Address: "12, esplanade Exemple, 38000 Grenoble", Price: "26–29 €",
-			Description: "Une soirée, cinq figures du collectif.\nL'une d’elles chante.", TicketURL: agenda}, ""},
+			Description: "Une soirée, cinq figures du collectif.\nL'une d’elles chante.", TicketURL: agenda, SoldOut: new(false)}, ""},
 		{"billetterie missing", http.NotFound, venueOnly, "status 404"},
 		{"no date there", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<title>Billetterie</title>")) },
 			venueOnly, "no event date"},
@@ -203,6 +203,35 @@ func TestFetchHop(t *testing.T) {
 				t.Errorf("hop error leaks the URL: %v", hopErr)
 			}
 		})
+	}
+}
+
+// TestHop: the ticketing page wins field by field, the venue page fills its gaps, and the
+// rebuilt link stays, listening links of both pages kept once each, the venue page's first; a page off the pinned host or without a date is refused.
+func TestHop(t *testing.T) {
+	t.Parallel()
+	const link = "https://billetterie.example/agenda/1-x?session=1"
+	page := Result{Artist: "Venue Artist", Date: "2027-01-01", Time: "20:00", Price: "10 €", Genre: "Rock", TicketURL: link,
+		Listen: []Link{{"https://a.bandcamp.com/", false}}, SoldOut: new(true)}
+	ticket := Result{Artist: "Ticket Artist", Date: "2027-01-02", Description: "Texte.", OnSaleDate: "2026-12-01",
+		Listen: []Link{{"https://www.youtube.com/watch?v=dQw4w9WgXcQ", true}, {"https://a.bandcamp.com/", false}}}
+	got, err := Hop(page, ticket, "Billetterie.Example")
+	want := Result{Artist: "Ticket Artist", Date: "2027-01-02", Time: "20:00", Price: "10 €", Genre: "Rock",
+		Description: "Texte.", OnSaleDate: "2026-12-01", TicketURL: link,
+		Listen: []Link{{"https://a.bandcamp.com/", false}, {"https://www.youtube.com/watch?v=dQw4w9WgXcQ", true}}, SoldOut: new(true)}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Hop = %+v, %v\nwant  %+v", got, err, want)
+	}
+	ticket.SoldOut, want.SoldOut = new(false), new(false) // the ticketing page's wins
+	if got, err = Hop(page, ticket, "billetterie.example"); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Hop = %+v, %v\nwant  %+v", got, err, want)
+	}
+	if _, err := Hop(page, ticket, "evil.example"); err == nil || !strings.Contains(err.Error(), "redirected to evil.example") {
+		t.Errorf("Hop off the pinned host: %v", err)
+	}
+	ticket.Date = ""
+	if _, err := Hop(page, ticket, "billetterie.example"); err == nil {
+		t.Error("Hop without a date: no error")
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"concerts/internal/store"
 )
@@ -43,6 +44,80 @@ func TestConcert(t *testing.T) {
 	}
 }
 
+// TestLenient: a field Concert refuses is dropped alone, the rest kept; long text is cut.
+func TestLenient(t *testing.T) {
+	t.Parallel()
+	full := store.Concert{Artist: "Zaz", Date: "2027-03-14", Time: "20:00", Venue: "La Source", Address: "1 rue X",
+		TicketURL: "https://example.com/x", OnSaleDate: "2027-01-01", Price: "29 €", Genre: "Jazz", Description: "Un.",
+		Listen: "Zaz\thttps://zaz.bandcamp.com", SoldOut: true}
+	with := func(edit func(*store.Concert)) store.Concert {
+		c := full
+		edit(&c)
+		return c
+	}
+	for _, tt := range []struct {
+		name     string
+		in, want store.Concert
+	}{
+		{"all valid", full, full},
+		{"artist refused", with(func(c *store.Concert) { c.Artist = "Z\x07az" }), with(func(c *store.Concert) { c.Artist, c.Listen = "", "" })},
+		{"artist too long: cut", with(func(c *store.Concert) { c.Artist = strings.Repeat("a", 120) }),
+			with(func(c *store.Concert) { c.Artist, c.Listen = strings.Repeat("a", 99)+"…", "" })},
+		{"venue too long: cut", with(func(c *store.Concert) { c.Venue = strings.Repeat("v ", 60) }),
+			with(func(c *store.Concert) { c.Venue = strings.TrimSpace(strings.Repeat("v ", 50)) + "…" })},
+		{"address too long: cut", with(func(c *store.Concert) { c.Address = strings.Repeat("a", 101) }),
+			with(func(c *store.Concert) { c.Address = strings.Repeat("a", 99) + "…" })},
+		{"genre too long: cut", with(func(c *store.Concert) { c.Genre = strings.Repeat("g", 61) }),
+			with(func(c *store.Concert) { c.Genre = strings.Repeat("g", 59) + "…" })},
+		{"description too long: cut", with(func(c *store.Concert) { c.Description = strings.Repeat("Un mot. ", 300) }),
+			with(func(c *store.Concert) {
+				c.Description = FitParagraphs(strings.Repeat("Un mot. ", 300), MaxDescriptionRunes)
+			})},
+		{"invalid date dropped, on-sale date kept", with(func(c *store.Concert) { c.Date = "2027-13-01" }),
+			with(func(c *store.Concert) { c.Date = "" })},
+		{"no date: on-sale date kept", with(func(c *store.Concert) { c.Date = "" }), with(func(c *store.Concert) { c.Date = "" })},
+		{"time refused", with(func(c *store.Concert) { c.Time = "25:00" }), with(func(c *store.Concert) { c.Time = "" })},
+		{"venue refused", with(func(c *store.Concert) { c.Venue = "\x07" }), with(func(c *store.Concert) { c.Venue = "" })},
+		{"address refused", with(func(c *store.Concert) { c.Address = "1 \x07" }), with(func(c *store.Concert) { c.Address = "" })},
+		{"ticket link refused", with(func(c *store.Concert) { c.TicketURL = "javascript:alert(1)" }), with(func(c *store.Concert) { c.TicketURL = "" })},
+		{"on-sale date refused", with(func(c *store.Concert) { c.OnSaleDate = "1999-12-31" }), with(func(c *store.Concert) { c.OnSaleDate = "" })},
+		{"on-sale date on the concert's kept", with(func(c *store.Concert) { c.OnSaleDate = c.Date }), with(func(c *store.Concert) { c.OnSaleDate = c.Date })},
+		{"on-sale date after the concert dropped", with(func(c *store.Concert) { c.OnSaleDate = "2027-03-15" }), with(func(c *store.Concert) { c.OnSaleDate = "" })},
+		{"price too long: dropped", with(func(c *store.Concert) { c.Price = strings.Repeat("€", 31) }), with(func(c *store.Concert) { c.Price = "" })},
+		{"genre refused", with(func(c *store.Concert) { c.Genre = "J\x07azz" }), with(func(c *store.Concert) { c.Genre = "" })},
+		{"description refused", with(func(c *store.Concert) { c.Description = "Un\x07." }), with(func(c *store.Concert) { c.Description = "" })},
+		{"listening link refused", with(func(c *store.Concert) { c.Listen = "Zaz\tjavascript:alert(1)" }), with(func(c *store.Concert) { c.Listen = "" })},
+		{"one listening link refused: the others kept", with(func(c *store.Concert) {
+			c.Artist, c.Listen = "Zaz + Nova + Lune", "Zaz\thttps://zaz.bandcamp.com\nNova\tjavascript:alert(1)\nLune\thttps://lune.bandcamp.com"
+		}), with(func(c *store.Concert) {
+			c.Artist, c.Listen = "Zaz + Nova + Lune", "Zaz\thttps://zaz.bandcamp.com\nLune\thttps://lune.bandcamp.com"
+		})},
+	} {
+		if got := Lenient(tt.in); got != tt.want {
+			t.Errorf("%s: Lenient = %+v\nwant %+v", tt.name, got, tt.want)
+		}
+	}
+}
+
+// TestLenientKnowsEveryField: every field Concert can refuse is one Lenient drops; one it did
+// not know would empty the whole concert.
+func TestLenientKnowsEveryField(t *testing.T) {
+	t.Parallel()
+	for _, in := range []store.Concert{
+		{Artist: "\x07", Date: "x", Time: "x", Venue: "\x07", Address: "\x07", TicketURL: "x", OnSaleDate: "x", Price: "\x07",
+			Genre: "\x07", Description: "\x07"},
+		{Artist: "Zaz", Listen: "Zaz\tx"},
+	} {
+		c, errs := Concert(in)
+		lineup := Lineup(c.Artist)
+		for name := range errs {
+			if !drop(&c, name, lineup) {
+				t.Errorf("Lenient does not know field %q", name)
+			}
+		}
+	}
+}
+
 func TestParagraphs(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -68,5 +143,28 @@ func TestParagraphs(t *testing.T) {
 				t.Errorf("Paragraphs(%q) = %q, %v; want %q, %v", tt.in, got, ok, tt.want, tt.ok)
 			}
 		})
+	}
+}
+
+// TestFitParagraphsCut: a long description is cut at a line or sentence end, else between words,
+// either in the second half of what fits; else at the limit.
+func TestFitParagraphsCut(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		in, want string
+		max      int
+	}{
+		{strings.Repeat("motus ", 400), strings.Repeat("motus ", 332) + "motus…", 2000},                  // the cut falls inside a word
+		{strings.Repeat("mot ", 600), strings.Repeat("mot ", 499) + "mot…", 2000},                        // the cut ends a word: kept
+		{"aaaa bbbb\ncc", "aaaa bbbb…", 10},                                                              // ended by a line feed too
+		{"Un. Deux trois quatre\nfin", "Un. Deux trois quatre…", 22},                                     // a whole line, not the sentence before it
+		{"Concert\n" + strings.Repeat("mot ", 30), "Concert\n" + strings.Repeat("mot ", 7) + "mot…", 40}, // a line end too early: between words
+		{"Concert\n" + strings.Repeat("x", 60), "Concert\n" + strings.Repeat("x", 31) + "…", 40},         // nothing in the second half: at the limit
+		{strings.Repeat("a", 22) + "\n" + strings.Repeat("é ", 20), strings.Repeat("a", 22) + "…", 40},   // past half in runes, not in bytes
+	} {
+		if got := FitParagraphs(tt.in, tt.max); got != tt.want {
+			tail := func(s string) string { r := []rune(s); return string(r[max(0, len(r)-8):]) }
+			t.Errorf("FitParagraphs: %d runes ending %q, want %d ending %q", utf8.RuneCountInString(got), tail(got), utf8.RuneCountInString(tt.want), tail(tt.want))
+		}
 	}
 }

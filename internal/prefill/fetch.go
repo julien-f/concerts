@@ -1,6 +1,7 @@
 package prefill
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,8 @@ import (
 	"net/http"
 	"net/netip"
 	neturl "net/url"
+	"slices"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -116,23 +119,39 @@ func Fetch(ctx context.Context, client *http.Client, url string, now time.Time) 
 		return res, nil, nil
 	}
 	ticket, host, err := fetch(ctx, client, res.TicketURL, now)
-	switch want := hostname(res.TicketURL); {
-	case err != nil:
-	case host != want: // a redirect away from the pinned host
-		err = fmt.Errorf("redirected to %s", host)
-	case ticket.Date == "":
-		err = errors.New("no event date")
+	if err == nil {
+		ticket, err = Hop(res, ticket, host)
 	}
 	if err != nil {
 		hopErr, res.TicketURL = hostOnly(res.TicketURL, err), ""
 		return res, hopErr, nil
 	}
-	ticket.TicketURL = res.TicketURL  // the rebuilt https link, not where redirects led
-	for _, l := range ticket.Listen { // the venue's page names the artists' links more often
-		res.Listen = addLink(res.Listen, l.URL, l.Embed)
-	}
-	ticket.Listen = res.Listen
 	return ticket, nil, nil
+}
+
+// Hop merges a venue page's result with that of the ticketing page it names (page.TicketURL),
+// read from finalHost after redirects: the ticketing page wins field by field, the venue page
+// fills what it left empty, Listen has the venue page's links then the ticketing page's, and TicketURL stays the rebuilt https link, not where redirects led.
+// It refuses a ticketing page read off the host the site rule pinned, or without a date.
+// Callers fetch both pages themselves.
+func Hop(page, ticket Result, finalHost string) (Result, error) {
+	switch {
+	case !strings.EqualFold(finalHost, hostname(page.TicketURL)): // a redirect away from the pinned host
+		return Result{}, fmt.Errorf("redirected to %s", finalHost)
+	case ticket.Date == "":
+		return Result{}, errors.New("no event date")
+	}
+	listen := slices.Clone(page.Listen)
+	for _, l := range ticket.Listen { // the venue's page names the artists' links more often
+		listen = addLink(listen, l.URL, l.Embed)
+	}
+	return Result{
+		Artist: cmp.Or(ticket.Artist, page.Artist), Date: ticket.Date, Time: cmp.Or(ticket.Time, page.Time),
+		Venue: cmp.Or(ticket.Venue, page.Venue), Address: cmp.Or(ticket.Address, page.Address),
+		OnSaleDate: cmp.Or(ticket.OnSaleDate, page.OnSaleDate), Price: cmp.Or(ticket.Price, page.Price),
+		Description: cmp.Or(ticket.Description, page.Description), Genre: cmp.Or(ticket.Genre, page.Genre),
+		TicketURL: page.TicketURL, Listen: listen, SoldOut: cmp.Or(ticket.SoldOut, page.SoldOut),
+	}, nil
 }
 
 // hostOnly names the host of url in err, never its path or query.
