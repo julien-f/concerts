@@ -20,7 +20,7 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 - `internal/validate/`: concert validation shared by the form and the sync; Paris `Today`.
 - `deploy/`: templates of the systemd units (app, backup and sync) and Caddy site (`@NAME@`, `@PROXY_USER@`, `@HOST@`: nothing server-specific), `install.sh`/`uninstall.sh` (root) with `lib.sh`, and `admin` (run on the server as the service user).
 - `docs/`: design, later ideas, operations and ADRs.
-- `scripts/`: dev and ops tooling (`admin`: runs `bin/admin` on `DEPLOY_HOST`; `verify-ui` and `measure-scroll`, sharing `ui-lib.sh`; `measure`, `og-image` for the preview PNGs).
+- `scripts/`: dev and ops tooling (`admin`: runs `bin/admin` on `DEPLOY_HOST`; `prod-query`: read-only SQL on the production database; `verify-ui` and `measure-scroll`, sharing `ui-lib.sh`; `measure`, `og-image` for the preview PNGs).
 - No interface without a second implementation, no speculative layers.
 
 ## Conventions
