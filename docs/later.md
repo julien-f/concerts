@@ -18,6 +18,10 @@ Seen once (2026-12-04): prefill gave 19:00 for a 20:00 concert on an MC2 event p
 
 When imports are seen missing a description or on-sale date because their billetterie failed during the sync (5xx, reset, timeout): today such a hop is stored as read and never retried, « Relire la billetterie » covering the member who cares. A retry would need a cap (a count of failures per row, say) so a page broken for good isn't fetched every run.
 
+## Prefill: a pasted Shotgun link found among the imports
+
+When members keep pasting Shotgun links of concerts a followed venue already imported (slice 20): today they get the Shotgun message and no field, then the duplicate warning at save. The pasted link matched exactly against the group's upcoming imports' `ticket_url` (one query, nothing fetched) could open the existing concert instead, with « Voir ce concert ». Only helps for venues the group follows.
+
 ## Filters on the lists
 
 When a list gets long to scan: beyond « Mes concerts » and the venue filter of « À l'affiche », criteria to settle, e.g. venue, genre (free text today, so loose matching), who goes or is interested, and the [kind of event](#other-kinds-of-events) if added. Filters live in the query string, like `mine=1` and `salle`. Another answer to the long list than [a window on « À l'affiche »](#a-window-on--à-laffiche-).
