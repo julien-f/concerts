@@ -39,3 +39,7 @@ If the group asks for it: once « J'y vais » is set, an optional small count of
 ## Other kinds of events
 
 When the group wants to share plays, exhibitions or festivals: the schema, wording (« concert », « Artiste ») and venue parsers assume concerts; a `kind` column and neutral labels would be the start, the kind then a [filter](#filters-on-the-lists).
+
+## A public API
+
+When another service is to be built on this one (a calendar feed, a bot, another front end): a documented, stable and versioned API (JSON, error format, pagination) rather than scraping the HTML. Settle first what it exposes and how it authenticates: the group secret ([ADR 0002](decisions/0002-secret-link-identity.md)) would give full access to the group, so a read-only token per group may be the start.
