@@ -326,6 +326,32 @@ func TestNotifyReminders(t *testing.T) {
 	want(t, "10:05 next day", e.run(), "Demain : Zaz (20\u00a0h\u00a030, La Cigale) → /c/"+e.token(zaz))
 }
 
+// « Ça m'intéresse » gets a « tu y vas ? » 7 days before, with « Demain » in the same message.
+func TestNotifyInterested(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	pomme := e.concert(e.lea, "Pomme", "2027-03-08")
+	e.answer(e.lea, pomme, store.Interested)
+	e.answer(e.lea, e.concert(e.lea, "Zaz", "2027-03-08"), store.Going)
+	e.answer(e.lea, e.concert(e.lea, "Yael", "2027-03-07"), store.Interested)
+	e.at("2027-03-01 10:05")
+	want(t, "7 days before", e.run(), "Dans 7 jours : Pomme (La Source). Tu y vas ? → /c/"+e.token(pomme))
+	e.at("2027-03-01 10:20")
+	want(t, "once", e.run())
+
+	e.answer(e.lea, e.concert(e.lea, "Iliona", "2027-03-03"), store.Going)
+	e.answer(e.lea, e.concert(e.lea, "Oete", "2027-03-09"), store.Interested)
+	e.answer(e.tom, pomme, store.Going)
+	e.kinds(KindAnswers, KindReminders)
+	e.at("2027-03-02 10:05")
+	want(t, "with Demain and news", e.run(), "Demain : Iliona (La Source). Dans 7 jours : Oete (La Source). Tu y vas ? Tom va à Pomme → /n/1")
+
+	e.kinds(KindAdded)
+	e.answer(e.lea, e.concert(e.lea, "Ben", "2027-03-10"), store.Interested)
+	e.at("2027-03-03 10:05")
+	want(t, "kind off", e.run())
+}
+
 func TestNotifyMerged(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
