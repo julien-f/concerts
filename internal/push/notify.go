@@ -36,7 +36,12 @@ const (
 	quietUntil = 8              // …until this one
 	remindFrom = 10             // Paris hour from which « La veille » reminders go
 	maxBody    = 2 << 10        // bytes of body text, so the payload stays in one record
+	maxNamed   = 3              // added concerts or answers named one by one; more are counted
 )
+
+// NewAtVenues is the group page's query for « À l'affiche » limited to its new imports: a
+// notification of those only opens /n/<group id>?NewAtVenues, which keeps it.
+const NewAtVenues = "affiche=1&nouveau=1"
 
 // nnbsp is the narrow no-break space French typography puts before « : ».
 const nnbsp = "\xe2\x80\xaf"
@@ -46,7 +51,6 @@ type Payload struct {
 	Title string `json:"title"`
 	Body  string `json:"body"`
 	URL   string `json:"url"` // path on this site: the concert, or /n/<group id> for the group page
-	Tag   string `json:"tag"` // one notification per group: a newer one replaces it
 }
 
 // Notify sends each subscription, in one message, what happened in its group since the last run.
@@ -212,18 +216,32 @@ func (m *message) empty() bool {
 func (m *message) payload(group string) Payload {
 	var news []string
 	switch n := len(m.added); {
-	case n == 1:
-		news = append(news, m.added[0].Member+" a ajouté "+m.added[0].Artist)
-	case n > 1:
+	case n > maxNamed:
 		news = append(news, strconv.Itoa(n)+" concerts ajoutés")
+	case n > 0:
+		var members []string
+		byMember := map[string][]string{}
+		for _, e := range m.added {
+			if byMember[e.Member] == nil {
+				members = append(members, e.Member)
+			}
+			byMember[e.Member] = append(byMember[e.Member], e.Artist)
+		}
+		for _, name := range members {
+			news = append(news, name+" a ajouté "+frList(byMember[name]))
+		}
 	}
 	switch n := len(m.answers); {
-	case n == 1 && m.answers[0].Status == store.Going:
-		news = append(news, m.answers[0].Member+" va à "+m.answers[0].Artist)
-	case n == 1:
-		news = append(news, m.answers[0].Artist+" intéresse "+m.answers[0].Member)
-	case n > 1:
+	case n > maxNamed:
 		news = append(news, strconv.Itoa(n)+" réponses")
+	default:
+		for _, e := range m.answers {
+			if e.Status == store.Going {
+				news = append(news, e.Member+" va à "+e.Artist)
+			} else {
+				news = append(news, e.Artist+" intéresse "+e.Member)
+			}
+		}
 	}
 	switch m.affiche {
 	case 0:
@@ -237,11 +255,15 @@ func (m *message) payload(group string) Payload {
 		body = fmt.Sprintf("%d nouveautés%s: %s", n, nnbsp, body)
 	}
 	if len(m.reminders) > 0 {
-		artists := make([]string, len(m.reminders))
+		concerts := make([]string, len(m.reminders))
 		for i, e := range m.reminders {
-			artists[i] = e.Artist
+			where := e.Venue
+			if e.Time != "" {
+				where = validate.FrTime(e.Time) + ", " + where
+			}
+			concerts[i] = e.Artist + " (" + where + ")"
 		}
-		reminder := "Demain" + nnbsp + ": " + strings.Join(artists, ", ")
+		reminder := "Demain" + nnbsp + ": " + strings.Join(concerts, ", ")
 		if body == "" {
 			body = reminder
 		} else {
@@ -256,12 +278,23 @@ func (m *message) payload(group string) Payload {
 			tokens[e.Token] = true
 		}
 	}
-	if len(tokens) == 1 && m.affiche == 0 {
+	switch {
+	case len(tokens) == 1 && m.affiche == 0:
 		for t := range tokens {
 			url = "/c/" + t
 		}
+	case len(tokens) == 0:
+		url += "?" + NewAtVenues
 	}
-	return Payload{Title: group, Body: cut(body, maxBody), URL: url, Tag: "g" + strconv.FormatInt(m.group, 10)}
+	return Payload{Title: group, Body: cut(body, maxBody), URL: url}
+}
+
+// frList joins items the French way: « A », « A et B », « A, B et C ».
+func frList(items []string) string {
+	if len(items) < 2 {
+		return strings.Join(items, "")
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " et " + items[len(items)-1]
 }
 
 // cut shortens s to at most n bytes, on a UTF-8 boundary, ending with « … » when it cut.

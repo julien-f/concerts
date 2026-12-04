@@ -1,7 +1,7 @@
 // Shows the server's push messages and opens their page; no caching, no offline mode.
 "use strict";
 
-const fallback = { title: "Concerts", body: "Du nouveau dans ton groupe.", url: "", tag: "concerts" };
+const fallback = { title: "Concerts", body: "Du nouveau dans ton groupe.", url: "" };
 
 // A path of this site that a notification may open: a concert, a group, or a group by id.
 function safeURL(url) {
@@ -24,8 +24,6 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(String(m.title), {
       body: String(m.body),
-      tag: String(m.tag),
-      renotify: true,
       lang: "fr",
       icon: "@ICON@",
       badge: "@BADGE@",

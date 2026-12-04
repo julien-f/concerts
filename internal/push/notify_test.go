@@ -119,7 +119,7 @@ func (e *notifyEnv) run() []string {
 	defer e.mu.Unlock()
 	var got []string
 	for _, p := range e.received {
-		if p.Title != "Potes" || p.Tag != "g1" {
+		if p.Title != "Potes" {
 			e.t.Errorf("payload %+v", p)
 		}
 		got = append(got, p.Body+" → "+p.URL)
@@ -189,7 +189,22 @@ func TestNotifyAdded(t *testing.T) {
 	}
 	e.concert(e.tom, "Yael", "2027-04-05")
 	e.at("2027-03-01 09:30")
-	want(t, "several, past and deleted left out", e.run(), "2 concerts ajoutés → /n/1")
+	want(t, "several, past and deleted left out", e.run(), "Tom a ajouté Zaz et Yael → /n/1")
+
+	ana, err := e.st.CreateMember(e.ctx, e.group, "Ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.concert(e.tom, "Iliona", "2027-04-06")
+	e.concert(ana.ID, "Oete", "2027-04-07")
+	e.at("2027-03-01 09:45")
+	want(t, "by two members", e.run(), "2 nouveautés\u202f: Tom a ajouté Iliona, Ana a ajouté Oete → /n/1")
+
+	for _, artist := range []string{"A", "B", "C", "D"} {
+		e.concert(e.tom, artist, "2027-04-08")
+	}
+	e.at("2027-03-01 10:00")
+	want(t, "more than named", e.run(), "4 concerts ajoutés → /n/1")
 }
 
 func TestNotifyAnswers(t *testing.T) {
@@ -282,30 +297,33 @@ func TestNotifyAffiche(t *testing.T) {
 	e.at("2027-03-03 09:00")
 	imports("4")
 	e.at("2027-03-03 09:15")
-	want(t, "one new", e.run(), "1 nouveau à l'affiche → /n/1")
+	want(t, "one new", e.run(), "1 nouveau à l'affiche → /n/1?affiche=1&nouveau=1")
 	e.at("2027-03-04 09:00")
 	imports("5", "6")
 	e.at("2027-03-04 09:15")
-	want(t, "two new", e.run(), "2 nouveaux à l'affiche → /n/1")
+	want(t, "two new", e.run(), "2 nouveaux à l'affiche → /n/1?affiche=1&nouveau=1")
 }
 
 func TestNotifyReminders(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
 	pomme := e.concert(e.tom, "Pomme", "2027-03-02")
-	zaz := e.concert(e.tom, "Zaz", "2027-03-03")
+	zaz, err := e.st.CreateConcert(e.ctx, e.group, e.tom, store.Concert{Artist: "Zaz", Date: "2027-03-03", Time: "20:30", Venue: "La Cigale"}, validate.Today(e.now))
+	if err != nil {
+		t.Fatal(err)
+	}
 	e.answer(e.lea, pomme, store.Going)
 	e.answer(e.lea, zaz, store.Going)
 	e.at("2027-03-01 09:50")
-	want(t, "added, before 10:00", e.run(), "2 concerts ajoutés → /n/1")
+	want(t, "added, before 10:00", e.run(), "Tom a ajouté Pomme et Zaz → /n/1")
 	e.at("2027-03-01 10:05")
-	want(t, "10:05", e.run(), "Demain : Pomme → /c/"+e.token(pomme))
+	want(t, "10:05", e.run(), "Demain : Pomme (La Source) → /c/"+e.token(pomme))
 	e.at("2027-03-01 10:20")
 	want(t, "10:20, already reminded", e.run())
 	e.at("2027-03-02 09:50")
 	want(t, "09:50 next day", e.run())
 	e.at("2027-03-02 10:05")
-	want(t, "10:05 next day", e.run(), "Demain : Zaz → /c/"+e.token(zaz))
+	want(t, "10:05 next day", e.run(), "Demain : Zaz (20\u00a0h\u00a030, La Cigale) → /c/"+e.token(zaz))
 }
 
 func TestNotifyMerged(t *testing.T) {
@@ -318,7 +336,7 @@ func TestNotifyMerged(t *testing.T) {
 	e.concert(e.tom, "Zaz", "2027-04-01")
 	e.concert(e.tom, "Yael", "2027-04-02")
 	e.at("2027-03-01 10:05")
-	want(t, "merged", e.run(), "Demain : Pomme. 3 nouveautés : 2 concerts ajoutés, Tom va à Pomme → /n/1")
+	want(t, "merged", e.run(), "Demain : Pomme (La Source). 3 nouveautés : Tom a ajouté Zaz et Yael, Tom va à Pomme → /n/1")
 }
 
 func TestNotifyQuietHours(t *testing.T) {
@@ -429,7 +447,7 @@ func TestNotifyReminderRetried(t *testing.T) {
 	pomme := e.concert(e.lea, "Pomme", "2027-03-02")
 	e.answer(e.lea, pomme, store.Going)
 	e.at("2027-03-01 10:05")
-	want(t, "10:05", e.run(), "Demain\u202f: Pomme → /c/"+e.token(pomme))
+	want(t, "10:05", e.run(), "Demain\u202f: Pomme (La Source) → /c/"+e.token(pomme))
 	subs, err := e.st.Subscriptions(e.ctx)
 	if err != nil || len(subs) != 2 || subs[1].RemindedOn != "" {
 		t.Fatalf("after a failed reminder: %+v, %v; want Léa not marked reminded", subs, err)

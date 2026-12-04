@@ -171,12 +171,12 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 
 Web Push ([ADR 0013](decisions/0013-web-push.md)), revealed by `push.js` where the browser has it (no JS, no control):
 
-- Off: « Activer »; the tap asks the permission, registers `/sw.js` and subscribes. Permission granted but no subscription: « Activer » again.
-- On: « Me prévenir pour » with the member's kinds as checkboxes (« Concerts ajoutés », « Réponses des amis », « Nouveaux à l'affiche » where the group follows a venue, « La veille d'un concert où je vais »), saved on change (htmx); « Désactiver ».
+- Off: « Activer »; the tap asks the permission, registers `/sw.js` and subscribes, then shows a first notification at once (« Notifications activées sur ce téléphone. »), proof the phone displays them. Permission granted but no subscription: « Activer » again.
+- On: « Me prévenir pour » with the member's kinds as checkboxes (« Concerts ajoutés », « Réponses des amis », « Nouveaux à l'affiche » where the group follows a venue, « La veille d'un concert où je vais »), saved on change (htmx), then « Enregistré. » (« Non enregistré : réessaie. » on a failure); « Désactiver ».
 - Blocked: « Notifications bloquées : réactive-les dans les réglages du téléphone (iPhone : Réglages → Notifications → Concerts). »
 - iPhone Safari outside the home-screen app: « Sur iPhone : depuis cette page, ⋯ → Partager → Sur l'écran d'accueil, puis ouvre l'appli et retouche ton nom. »
 - Each load re-posts an existing subscription, refreshing only a row this group has (it follows the member picked on this phone; a phone subscribed for another group, or turned off here, stays off here); « Ce n'est pas moi » first deletes it, and the browser drops it once no other group uses it.
-- A notification: the group name as title, one line merging the run's events (« Léa va à Pomme », « Demain : Pomme. 3 nouveautés : 2 concerts ajoutés, Tom va à Pomme »); a tap opens the concert, or the group (`/n/<group id>`).
+- A notification: the group name as title, one line merging the run's events (« Léa va à Pomme », « Demain : Pomme (20 h, La Cigale). 2 nouveautés : Tom a ajouté Zaz, Léa va à Pomme »; past 3 added concerts or answers, a count: « 4 concerts ajoutés »); a tap opens the concert, « À l'affiche » limited to « Nouveau » when only new imports are told, or the group (`/n/<group id>`).
 
 ### Concert (`/c/<token>`, with the group cookie)
 
@@ -380,7 +380,7 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c` and push
 | POST | `…/push/delete` | delete this group's row for `endpoint` | JSON `{"elsewhere": bool}`: another group still uses it |
 | POST | `…/push/kinds` | my notification kinds (`kind`, repeated) | htmx: 204; else 303 `…` |
 | GET | `/sw.js` | service worker (not hashed: its URL must stay) | JS, `no-cache` |
-| GET | `/n/{group}` | a notification's group link: the group cookie gives the secret | 303 `/g/<secret>`; 404 plain |
+| GET | `/n/{group}` | a notification's group link: the group cookie gives the secret | 303 `/g/<secret>`, keeping only `?affiche=1&nouveau=1` (a notification of new imports only); 404 plain |
 
 - Every GET under `…` refreshes the group cookie (threat model, public concert link).
 - Routes needing an identity (all but the picker, `/me`, logout, the old concert URL, the concert page and history) redirect to `…` (303) without a valid member cookie.

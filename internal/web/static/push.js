@@ -55,6 +55,15 @@ function enable() {
       const res = await post("/push", sub);
       if (res.status !== 204) return show("off", res.redirected ? messages.failed : await res.text());
       show("on", "Notifications activées.");
+      // Shows at once what they look like, and that this phone displays them.
+      const group = document.querySelector(".brand");
+      await reg
+        .showNotification(group ? group.textContent.trim() : "Concerts", {
+          body: "Notifications activées sur ce téléphone.",
+          lang: "fr",
+          icon: box.dataset.icon,
+        })
+        .catch(() => {});
     })
     .catch(() => show("off", messages.failed));
 }
@@ -82,6 +91,14 @@ document.addEventListener("click", (event) => {
   if (event.target.closest("[data-push-on]")) enable();
   else if (event.target.closest("[data-push-off]")) disable().catch(() => show("off", messages.failed));
 });
+
+// The kinds save on change (htmx, 204): say so, since nothing else on the page changes.
+if (box) {
+  box.addEventListener("htmx:afterRequest", (event) => {
+    if (!event.target.matches("[data-push-kinds]")) return;
+    box.querySelector("[role=status]").textContent = event.detail.successful ? "Enregistré." : "Non enregistré : réessaie.";
+  });
+}
 
 // « Ce n'est pas moi »: the next person on this phone must not get the previous one's notifications.
 if (supported && logout) {
