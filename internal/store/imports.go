@@ -64,7 +64,7 @@ func sameBill(a, b string) bool {
 
 // ApplyImports applies a venue's events to the group in one transaction, none if the group no
 // longer follows the venue (Unfollowed): a new event is
-// inserted unless the group has the same bill that day from elsewhere; a row the import owns
+// inserted unless the group has the same bill or ticket link that day from elsewhere; a row the import owns
 // (live, never edited) is updated in place without a revision; a deleted or edited row is left
 // as is. Inserts and moves into the future stop at MaxConcerts-memberReserve upcoming concerts.
 func (s *Store) ApplyImports(ctx context.Context, groupID int64, source string, events []Event, today string) (ImportCounts, error) {
@@ -161,14 +161,15 @@ func (s *Store) ApplyImports(ctx context.Context, groupID int64, source string, 
 }
 
 // hasBill reports whether the group has a concert on c's date, live or deleted, from another
-// source or added by hand, with the same bill: a source's own rows are its other shows that day.
+// source or added by hand, with the same bill or the same ticket link: a source's own rows are
+// its other shows that day.
 func hasBill(ctx context.Context, tx *sql.Tx, groupID int64, source string, c Concert) (bool, error) {
 	cs, err := concertsOn(ctx, tx, groupID, c.Date)
 	if err != nil {
 		return false, err
 	}
 	for _, o := range cs {
-		if o.Source != source && sameBill(o.Artist, c.Artist) {
+		if o.Source != source && (sameBill(o.Artist, c.Artist) || (c.TicketURL != "" && o.TicketURL == c.TicketURL)) {
 			return true, nil
 		}
 	}

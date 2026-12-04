@@ -193,9 +193,10 @@ func TestRefreshConcert(t *testing.T) {
 	site, hits := ticketSite(t)
 	b, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
-	zenith := site.URL + "/zenith.html"                                                                                      // Nova Test, 2027-01-24 20:00, Arène Exemple, with an address
-	b.postRedirect(t, g+"/concerts", concertValues("Mine", "2027-01-25", "", "V", zenith, ""))                               // 1
-	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Importé", Date: "2027-01-25", Venue: "V", TicketURL: zenith}) // 2
+	zenith := site.URL + "/zenith.html"                                                        // Nova Test, 2027-01-24 20:00, Arène Exemple, with an address
+	b.postRedirect(t, g+"/concerts", concertValues("Mine", "2027-01-25", "", "V", zenith, "")) // 1
+	// Another link: with 1's the same day, the import would be 1's duplicate; refreshes read the posted one.
+	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Importé", Date: "2027-01-25", Venue: "V", TicketURL: site.URL + "/empty"}) // 2
 	// The same posted form gives the same answer for a concert added by hand (1) and an import (2).
 	for _, id := range []string{"1", "2"} {
 
