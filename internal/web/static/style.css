@@ -40,7 +40,7 @@ body {
 }
 .brand { font-size: 1.25rem; font-weight: 700; margin: 0; color: var(--ink); text-decoration: none; }
 a.brand { display: inline-flex; align-items: center; min-height: 2.75rem; }
-.me { display: flex; align-items: center; gap: 0.25rem; color: var(--muted); }
+.me { display: flex; align-items: center; }
 .bell { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; color: var(--ink); }
 .bell .icon { width: 1.4rem; height: 1.4rem; }
 /* The border stays in forced colors, where the background goes. */
@@ -49,6 +49,12 @@ a.brand { display: inline-flex; align-items: center; min-height: 2.75rem; }
   border: 2px solid var(--bg); border-radius: 50%; background: var(--accent);
 }
 .bell .dot[hidden] { display: none; }
+/* The name is the « Ce n'est pas moi » button; the arrows show it can be tapped. */
+.switch {
+  display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.75rem; padding: 0 0.5rem;
+  border: 0; background: none; color: var(--muted);
+}
+.switch .icon { color: var(--accent); }
 .others { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; color: var(--muted); font-size: 0.9rem; }
 .foot { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-top: 2rem; padding-bottom: 1rem; font-size: 0.9rem; }
 .foot a { display: inline-flex; align-items: center; min-height: 1.5rem; color: var(--muted); }

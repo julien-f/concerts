@@ -17,6 +17,7 @@ Left from the review of [Web Push](decisions/0013-web-push.md) (2026-12-04), mos
 - Offer notifications where they pay off, after « J'y vais » (« Te rappeler la veille ? Activer »); since slice 23 they sit behind the bell, first on « Quoi de neuf » while off. Plus a one-off message in the WhatsApp group, nothing to build. Brought on if subscriptions stay rare.
 - « Quelqu'un te rejoint », on by default: an answer on a concert I go to or added, without the noise of « Réponses des amis ».
 - An on-sale reminder would help little: 1 concert of 170 had an on-sale date.
+- Spare places (slice 17) in the notifications: today neither « Place en trop » nor « Cherche un billet » notifies. A member offering spare places is worth telling whoever answered « Ça m'intéresse » or seeks a ticket on that concert (« Léa a une place en trop pour Pomme »), and a ticket sought to those with spare places; settle whether it is a kind of its own or part of « Réponses des amis ».
 - A followed concert sold out, deleted or moved: 12 upcoming concerts of 170 were « Complet ».
 - iPhone: preselect the member in the home-screen app (its start URL), so one needn't pick a name again there; unverified whether Safari keeps the URL as given.
 
@@ -62,6 +63,12 @@ When a list gets long to scan: beyond « Mes concerts » and the venue filter of
 Wanted: answering once for a concert present in several groups, the answer shared with all of them. Friends, colleagues: each link gives an independent member, possibly under another name, and no group sees anything of another. Beyond switching between them ([design.md, slice 13](design.md#slices)):
 - Shared answers: venue imports give one row per group, so this needs a person linking members, against [ADR 0002](decisions/0002-secret-link-identity.md), and a cross-group match of concerts (the import's same-bill rule works within one group); a wrong propagation would show colleagues a concert one goes to with friends.
 - A « Tous mes concerts » view across one's groups, as a personal agenda: read-only, since answering needs a group. Its length meets the same limit as « À l'affiche ».
+- Concerts shared between groups: one row seen by every group instead of one per group, so an import or an edit is done once. Each group keeps its own answers; the shared fields (date, links, price) then change for all groups at once, so who may edit them needs deciding.
+- My other groups see which concerts I go to: the same person link as shared answers, plus a per-member choice of which groups may see it, off by default (it breaks « no group sees anything of another »).
+
+## Comments on a concert
+
+Wanted: comments on a concert, private to the group (never on the public `/c/{token}` card). Out of scope so far ([design.md](design.md)): the group already talks in WhatsApp, so first check what a comment would add there (a note that stays with the concert: meeting place, who has the tickets). Needs moderation (delete one's own; a deleted member takes theirs) and, once [notifications](#notifications) are on, whether a comment notifies.
 
 ## A window on « À l'affiche »
 
@@ -71,9 +78,11 @@ The next 3 months, then « Afficher la suite », as `?past=all`, if its cards pr
 
 If the group asks for it: once « J'y vais » is set, an optional « Je propose / Je cherche un covoiturage » on the concert page only (`statuses.carpool CHECK IN ('offer','seek') NULL`), shown as a mark by the name; no seats or departure city, the arranging stays on WhatsApp. Same shape as tickets (slice 17): reuse their mechanism.
 
-## « Je viens avec N personnes »
+## « Je viens avec … »: guests
 
 If the group asks for it: once « J'y vais » is set, an optional small count of guests, shown by the name and added to « N y vont », the public card's included. Unlikely to be kept up to date (nothing prompts it), and ambiguous next to spare tickets (three tickets: two guests, or two spare?): settle that first.
+
+Asked 2026-12-04: name the guests who aren't in the group, « Je viens avec Amara et Kenji », rather than a bare count. Free-text names shown by mine, counted in « N y vont »; whether the public `/c/{token}` card shows the names or only the count is to settle (names of people who never joined the group).
 
 ## Other kinds of events
 

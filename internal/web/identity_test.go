@@ -64,7 +64,7 @@ func TestJoinWithoutJS(t *testing.T) {
 	secret := ts.newGroup(t, "g")
 
 	body := ts.browser(t).join(t, secret, "Léa")
-	for _, s := range []string{"<!doctype html>", "Léa", "Ce n'est pas moi", "Aucun concert"} {
+	for _, s := range []string{"<!doctype html>", "Léa", "ce n'est pas moi", "Aucun concert"} {
 		if !strings.Contains(body, s) {
 			t.Errorf("page after joining lacks %q", s)
 		}
@@ -77,7 +77,7 @@ func TestJoinWithoutJS(t *testing.T) {
 		t.Fatalf("picker lacks Léa:\n%s", picker)
 	}
 	_, body = b.postRedirect(t, "/g/"+secret+"/me", url.Values{"member_id": {"1"}})
-	if !strings.Contains(body, "Ce n'est pas moi") {
+	if !strings.Contains(body, "ce n'est pas moi") {
 		t.Fatalf("picking Léa did not restore the identity:\n%s", body)
 	}
 
@@ -115,7 +115,7 @@ func TestIdentityCookie(t *testing.T) {
 				t.Fatalf("status = %d, want 200", resp.StatusCode)
 			}
 			// The header names the member only with an identity; the picker shows otherwise.
-			if got := strings.Contains(body, "Ce n'est pas moi"); got != tt.identified {
+			if got := strings.Contains(body, "ce n'est pas moi"); got != tt.identified {
 				t.Fatalf("identified = %v, want %v", got, tt.identified)
 			}
 			if picker := strings.Contains(body, "Qui es-tu"); picker == tt.identified {
