@@ -65,7 +65,7 @@ A WhatsApp group of friends (5–30 people) shares concerts and sees who goes to
 
 ## Screens
 
-Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and tablets: a portrait iPad is exactly 48 rem) the column is 56 rem and the main screen, concert page and form use the width (below). Landmarks `<header>`, `<main>`, `<nav aria-label="Filtre">`. Header on every group page: group name, « <Nom> » and a « Ce n'est pas moi » button (POST form, 44 px target). `<title>` starts with the banner or « Erreur » when there is one, so no-JS screen-reader users hear it after a redirect.
+Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and tablets: a portrait iPad is exactly 48 rem) the column is 56 rem and the main screen, concert page and form use the width (below). Landmarks `<header>`, `<main>`, `<nav aria-label="Filtre">`. Header on every group page: group name and « <Nom> ⇄ », a button named « <Nom>, ce n'est pas moi » (POST form, 44 px target). `<title>` starts with the banner or « Erreur » when there is one, so no-JS screen-reader users hear it after a redirect.
 
 ### Picker (`/g/<secret>` without identity)
 
@@ -96,8 +96,8 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 
 ```
 ┌──────────────────────────────┐
-│ Les copains   Léa · Ce n'est │
-│ du concert          pas moi  │
+│ Les copains           Léa ⇄  │
+│ du concert                   │
 │ Autres groupes : Collègues   │  other groups opened here, if any
 │ ✓ Concert ajouté [Partager]  │  banner after add / delete
 │ or [Annuler la suppression]  │

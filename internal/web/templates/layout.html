@@ -18,8 +18,7 @@
 <header class="top">
 {{block "brand" .}}<a class="brand" href="{{.Base}}">{{.Group.Name}}</a>{{end}}
 {{with .Me}}<form method="post" action="{{$.Base}}/logout" class="me">
-<span>{{.Name}}</span>
-<button class="link">Ce n'est pas moi</button>
+<button class="switch">{{.Name}}<svg class="icon" aria-hidden="true"><use href="#i-switch"/></svg><span class="visually-hidden">, ce n'est pas moi</span></button>
 </form>{{end}}
 </header>
 <main>
