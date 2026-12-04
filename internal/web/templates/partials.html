@@ -9,6 +9,7 @@
 <symbol id="i-hated" viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="m12 13-1-1 2-2-3-3 2-2"/></symbol>
 <symbol id="i-seek" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
 <symbol id="i-spare" viewBox="0 0 24 24"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2M13 17v2M13 11v2"/></symbol>
+<symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
 <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/></symbol>
 </svg>{{end}}
 
@@ -34,7 +35,8 @@ readers get the full date. */}}
 {{range .}}<p class="who"><svg class="icon" aria-hidden="true"><use href="#i-{{.Icon}}"/></svg>{{.Label}} : {{.Names}}</p>
 {{end}}</div>
 {{end}}
-{{- range $form := .Forms}}
+{{- with .Forms}}<div class="strip">
+{{- range $form := .}}
 <form method="post" action="{{$.Base}}/concerts/{{$.ConcertID}}/{{.Field}}" class="mine{{with .Class}} {{.}}{{end}}"
  data-hx-post="{{$.Base}}/concerts/{{$.ConcertID}}/{{.Field}}" data-hx-target="closest .statuses" data-hx-swap="outerHTML">
 <input type="hidden" name="back" value="{{$.Back}}">
@@ -42,11 +44,14 @@ readers get the full date. */}}
 {{end -}}
 {{if .Legend}}<div role="group" aria-labelledby="c{{$.ConcertID}}-{{.Class}}-label"><span id="c{{$.ConcertID}}-{{.Class}}-label" class="legend">{{.Group}}<span class="visually-hidden"> pour {{$.Artist}}</span> :</span>
 {{- else}}<div role="group" aria-label="{{.Group}}">{{end}}
-{{- /* The pressed button sends an empty value: tapping it again clears the answer, rating or ticket. */}}
-{{range .Buttons}}<button id="c{{$.ConcertID}}-{{.Status}}" name="{{$form.Field}}" value="{{if not .Pressed}}{{.Status}}{{end}}" aria-pressed="{{.Pressed}}"{{with .Name}} aria-label="{{.}}"{{end}}>{{with .Icon}}<svg class="icon" aria-hidden="true"><use href="#i-{{.}}"/></svg>{{end}}{{.Label}}</button>
+{{- /* Pressed sends empty, so a tap clears; a card's ratings hide their label but for screen readers and a tooltip. */}}
+{{range .Buttons}}<button id="c{{$.ConcertID}}-{{.Status}}" name="{{$form.Field}}" value="{{if not .Pressed}}{{.Status}}{{end}}" aria-pressed="{{.Pressed}}"{{with .Name}} aria-label="{{.}}"{{end}}
+{{- if and (eq $form.Class "rating") (ne $.Back "concert")}} title="{{.Label}}"{{end}}>{{with .Icon}}<svg class="icon" aria-hidden="true"><use href="#i-{{.}}"/></svg>{{end}}
+{{- if eq $form.Class "rating"}}<span class="label">{{.Label}}</span>{{else}}{{.Label}}{{end}}</button>
 {{end}}</div>
 </form>
 {{- end}}
+</div>{{end}}
 {{- with .Note}}
 {{- /* A refusal may have removed the pressed button: focus moves to the reason, which is read out. */}}
 <p class="note" role="status"{{if $.Refused}} tabindex="-1" autofocus{{end}}>{{.}}</p>{{end}}
@@ -60,7 +65,9 @@ readers get the full date. */}}
 <div class="body">
 <h3 class="artist"><a href="/c/{{.Token}}">{{.Artist}}</a>{{if .New}} <span class="new">Nouveau</span>{{end}}</h3>
 {{- /* The stub shows the date: here it is for screen readers only. */}}
-<p class="meta"><time datetime="{{datetime .Concert}}"><span class="visually-hidden">{{frdate .Date}} · </span>{{with .Time}}{{frtime .}}{{end}}</time>{{if .Time}} · {{end}}{{.Venue}}{{with .Price}} <span class="price">· {{.}}</span>{{end}}{{if .SoldOut}} <span class="sold">Complet</span>{{end}}</p>
+<p class="meta"><time datetime="{{datetime .Concert}}"><span class="visually-hidden">{{frdate .Date}} · </span>{{with .Time}}{{frtime .}}{{end}}</time>{{if .Time}} · {{end}}{{.Venue}}{{with .Price}} <span class="price">· {{.}}</span>{{end}}{{if .SoldOut}} <span class="sold">Complet</span>{{end}}
+{{- /* Beside the price: the ticketing site in one tap, while it still matters. */}}
+{{- if .Upcoming}}{{with .TicketURL}} <a class="tickets" href="{{.}}" rel="noopener noreferrer">Billets<span class="visually-hidden"> pour {{$.Artist}}</span><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>{{end}}{{end}}</p>
 {{with .Genre}}<p class="meta genre">{{.}}</p>
 {{end -}}
 {{with .Announced}}<p class="meta announced">annoncé par {{.}}</p>

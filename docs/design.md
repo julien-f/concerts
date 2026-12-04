@@ -105,17 +105,18 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 │ ┌────┬─────────────────────┐ │
 │ │sam.┆ Fontaines D.C.      │ │  h3 linking to the concert;
 │ │ 14 ┆ 20 h · Zénith Paris │ │  stub aria-hidden, so <time>
-│ │mars┆ · 29–32 €           │ │  keeps the date visually hidden;
+│ │mars┆ · 29–32 € Billets ↗ │ │  keeps the date visually hidden;
 │ │    ┆                     │ │  price if set, nowrap with « · »;
-│ │    ┆                     │ │  « Complet » tag if sold out
+│ │    ┆                     │ │  « Complet » tag if sold out;
+│ │    ┆                     │ │  « Billets ↗ » if upcoming+link
 │ │    ┆ Post-punk, Rap      │ │  genre if set, its own line
 │ │    ┆ ✓ Y vont : Léa, Marc│ │  SVG icon + text per status,
-│ │    ┆ ★ Intérêt : Sam     │ │  names alphabetical
-│ │    ┆ ⌕ Cherche un billet…│ │  ticket lines, upcoming only
-│ │    ┆ ▭ Places en trop : …│ │  (« Marc (2), Zoé »), no buttons
-│ │    ┆ [★ Ça m'intéresse]  │ │  role=group "Ma réponse",
-│ │    ┆ [✓ J'y vais]        │ │  aria-pressed, stable ids,
-│ │    ┆                     │ │  flex-wrap
+│ │    ┆ ★ Intérêt : Sam     │ │  on shared wrapping lines, names
+│ │    ┆ ⌕ Cherche un billet…│ │  alphabetical; ticket lines,
+│ │    ┆ ▭ Places en trop : …│ │  upcoming only, no buttons
+│ │    ┆┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄│ │  strip under a perforation:
+│ │    ┆ (★ Ça m'intéresse) ✓│ │  role=group "Ma réponse",
+│ │    ┆                     │ │  aria-pressed, stable ids
 │ └────┴─────────────────────┘ │
 │ PASSÉS (3)                   │  h2, then a <details>: summary
 │ ▸ Afficher les concerts…     │  « Afficher les concerts passés »; names, [✓ J'y étais],
@@ -125,6 +126,8 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 ```
 
 - « Autres groupes : » under the group name (a `nav`, links in group id order): the other groups whose link this browser opened, from their group cookies (threat model). Main page only, every filter; not the picker.
+- « Billets ↗ » (`.tickets`) closes the meta line of an upcoming concert with a ticket link, sold out included (resale), in every filter; « Billets » here, « Billetterie » on the concert page on purpose: short in a line. Its accessible name adds « pour <artiste> »; above the card-wide link, its target widened by padding. Not in the answers' strip: it needed 304 px of a 276 px strip at 390 px.
+- The answers sit in a strip at the foot of the card, under a dashed perforation, at every width: unpressed answers unframed, the pressed one a filled pill; the strip covers its gaps above the card-wide link, so a tap between buttons does not open the concert. A past card's ratings show their icon only (label kept in the button for screen readers, `title` for a mouse; the concert page keeps labelled ratings), on « J'y étais »'s line.
 - Status lines: « Y va : » / « Y vont : » (« Y était : » / « Y étaient : » once past), « Intérêt : » (no gender, count-aware).
 - Ticket lines (slice 17), upcoming only, after the status lines: « Cherche un billet : » / « Cherchent un billet : », then « Place en trop : » when one place in all, else « Places en trop : Marc (2), Zoé » (the count from 2). Buttons on the concert page only.
 - An import (from a venue's agenda) is in the list (« Tous », « Mes concerts », « Passés ») only while someone answered it, computed in Go from the statuses already loaded; the « À l'affiche » filter shows only for a group following a venue or holding upcoming imports (edited ones outlive an unfollow).
@@ -141,7 +144,7 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 │ (Tous) (Mes concerts) (À l'… │  « À l'affiche » aria-current
 │ Concerts annoncés par les    │  explanation, after a visually
 │ salles suivies. Réponds…     │  hidden h2 « À l'affiche »
-│ 2 nouveaux cette semaine     │  link to &nouveau=1, if any
+│ (2 nouveaux cette semaine)   │  toggle chip for &nouveau=1
 │ Annoncé par (MC2) (La Source)│  nav, &salle=<key>, aria-current
 │ DÉCEMBRE 2026                │  h2 per month
 │ ┌────┬─────────────────────┐ │  the list's ticket card;
@@ -150,16 +153,16 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 │ │déc.┆ Chanson, Folk       │ │
 │ │    ┆ annoncé par La Sour…│ │  meta line, venue's name
 │ │    ┆ ★ Intérêt : Sam     │ │  status lines if answered
-│ │    ┆ [★ Ça m'intéresse]  │ │
-│ │    ┆ [✓ J'y vais]        │ │
+│ │    ┆┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄│ │  the list's strip
+│ │    ┆ ★ Ça m'intéresse  ✓…│ │
 │ └────┴─────────────────────┘ │
 └──────────────────────────────┘
 ```
 
-- Upcoming imports, answered or not (`affiche=1` wins over `mine=1`): an answered one is also in the list, which holds every concert members added plus the answered imports. Same ticket cards as « Tous » (one `card` template), plus « annoncé par <Source> »; answers exclusive, tapping the pressed one clears it. No past section: a past unanswered import shows nowhere.
+- Upcoming imports, answered or not (`affiche=1` wins over `mine=1`): an answered one is also in the list, which holds every concert members added plus the answered imports. Same page as « Tous », a filter with its own explanation and sub-filters (one list in `group.html`, one `card` template), plus « annoncé par <Source> »; answers exclusive, tapping the pressed one clears it. No past section: a past unanswered import shows nowhere.
 - `<title>` « À l'affiche · … »; empty: « Rien à l'affiche pour l'instant. », or « Rien à l'affiche pour <Source>. » under a followed venue; any other `salle` is ignored.
 - « Nouveau » (text, styled like « Complet » in the accent color) right after the artist: an import created in the last 7 days (UTC `created_at` against the injected clock), except one created within 24 h of the group's earliest live import from the same venue, since a venue's first sync is not news. Computed in Go from the concerts already loaded; no per-member « seen » state.
-- Under the explanation, « N nouveau(x) cette semaine » links to `?affiche=1&nouveau=1` (with `salle` if set), which lists only those (« Rien de nouveau cette semaine. » once they age out); hidden when N = 0. Under `nouveau=1` the venue links keep it; the link is `aria-current`. A no-JS answer returns to the view without it.
+- Under the explanation, the chip « N nouveau(x) cette semaine », before the venues, toggles `?affiche=1&nouveau=1` (with `salle` if set), which lists only those (« Rien de nouveau cette semaine. » once they age out): on, it is `aria-current="true"` (the venue keeps `page`) and links back without `nouveau`; hidden when N = 0 unless on, so one can leave it. « Annoncé par » shows only with a followed venue. Under `nouveau=1` the venue links keep it. A no-JS answer returns to the view without it.
 - The answers post `back=affiche` and the view's `salle`; htmx swaps the status block, as on the list (stable ids `c<id>-interested`, `c<id>-going`, so focus stays) and, out of band, writes « <Artiste> : J'y vais. Ajouté à la liste du groupe. » (or « Ça m'intéresse »; without « Ajouté… » when someone had already answered, the statuses read before the write), « Retiré de la liste du groupe. », or « <Artiste> : réponse retirée, toujours dans la liste du groupe. » when another member answered, or « <Artiste> : pas de réponse. » after a clear from a stale tab, into a visually hidden `role=status` region present before the swap. The card stays. Without JS: back to `?affiche=1` (with the posted `salle`, ignored there unless followed) at that card.
 - Venue names come from `web.Config.VenueName` (the compiled-in list); a key no longer listed shows as is.
 
@@ -276,11 +279,11 @@ After « Relire la billetterie », a differing field (edit form):
 - Palette: background `#f4efe6` / paper `#fffdf8` (cards, date labels) / ink `#1f1a17` / brick accent `#b4361d`; dark: `#17140f` / `#24201a` / `#f1ebe1` / `#ff8a65`. AA contrast checked by axe.
 - A filled accent button marks a screen's main action (« Billetterie », « Ajouter un concert », form submits); banner buttons (« Partager », « Annuler ») are secondary.
 - Month headings: small monospace caps in the accent color.
-- Pressed status = filled ink button + icon + `aria-pressed`; never color alone.
+- Pressed status = filled ink button + icon + `aria-pressed`; never color alone. On a card, unpressed answers are unframed text in the strip.
 - `system-ui` fonts, fields ≥ 16 px, targets ≥ 44 px on touch screens (36 px answer buttons on cards and the concert page without any touch input), `:focus-visible` outline, `prefers-reduced-motion` respected.
 - « Ajouter un concert »: one link right after the filters in the DOM (so the keyboard reaches it before the cards). Below 48 rem a fixed bar on the main screen only, above the cards (each a stacking context), padded by `env(safe-area-inset-bottom)`; `scroll-padding-bottom` and list padding keep focused and last cards visible. From 48 rem a plain button on the right of the filters.
-- From 48 rem: tickets in one row (info left, answer buttons right, status lines on one wrapping line), so about twice as many concerts per screen; concert page in two columns (facts | actions and statuses); concert form in pairs (Date | Heure, Salle | Adresse, Prix | Genre, Complet | Mise en vente; Artiste, Lien and Description full width), « Enregistrer » right-aligned. One column, not a grid of cards: dates keep reading top to bottom.
-- Icons: inline Lucide SVG (`star`, `check`, `play`, `share`, `calendar`, `heart`, `thumbs-up`, `thumbs-down`, `heart-crack`, `search` for a ticket sought, `ticket` for spare places; none on the spare digits), `aria-hidden`; never emoji.
+- From 48 rem: tickets laid out as on phones (info, status lines on shared wrapping lines, the answers' strip at the foot), the column wider; concert page in two columns (facts | actions and statuses); concert form in pairs (Date | Heure, Salle | Adresse, Prix | Genre, Complet | Mise en vente; Artiste, Lien and Description full width), « Enregistrer » right-aligned. One column, not a grid of cards: dates keep reading top to bottom.
+- Icons: inline Lucide SVG (`star`, `check`, `play`, `share`, `calendar`, `heart`, `thumbs-up`, `thumbs-down`, `heart-crack`, `search` for a ticket sought, `ticket` for spare places, `external-link` for « Billets »; none on the spare digits), `aria-hidden`; never emoji.
 - App icon and preview images: the `ticket` stub filled brick, perforation in paper colour (`icon.svg`; PNGs rendered from `scripts/*.svg` by `scripts/og-image.mjs`).
 
 ## Data model
@@ -405,7 +408,7 @@ One slice per branch, merged with `--no-ff`. 0–11 shipped as v1.
    - Concert page: `og:title` (artist), `og:description` (date · venue); picker: `og:title` (group name) and a generic `og:description`, no member name. Both: `og:url` (from `CONCERTS_BASE_URL`), `og:site_name`, `og:type`, `twitter:card` (Discord's large layout), shared in partial `ogCommon`.
    - One static `og:image` for every page (1200×630, no text, stub in the central square that WhatsApp's thumbnail keeps) and a 180×180 `apple-touch-icon` (iMessage and Signal fall back to it; no SVG support). A per-concert image would need a font and a new dependency to repeat `og:title`.
    - Previewers need the https base URL and must not be blocked: never add a disallow-all `robots.txt`. A preview travels with the message, so a change never reaches links already sent.
-8. **Desktop layout**: the 48 rem layout of « Visual direction »; `verify-ui` also runs at 768 px (overflow, axe, buttons beside the info).
+8. **Desktop layout**: the 48 rem layout of « Visual direction »; `verify-ui` also runs at 768 px (overflow, axe). Answers beside the info gave way to the card's strip (« Lighter cards »).
 9. **Edit history**: every edit is traceable and reversible, without accounts or roles (ADR 0002 kept).
    - « modifié par X · Voir l'historique » on the concert page; the banner after an edit offers « Annuler ».
    - History page: one entry per edit (« Tom · mar. 3 mars à 18 h 05 », Paris time), only the fields it changed as « Salle : V → W » (reads aloud, no `<mark>`), and « Revenir avant cette modification » (also undoes newer edits; « Rétablir » names undelete); « Aucune modification. » if never edited.
@@ -442,6 +445,7 @@ One slice per branch, merged with `--no-ff`. 0–11 shipped as v1.
    - Form: « Liens d'écoute » under « Artiste », one input per artist (posted beside a hidden `listen_artist`, so pairs survive any re-render); with htmx, a change of « Artiste » GETs `/g/<secret>/concerts/listen` and swaps them, links kept by artist. History, revert, prefill and « Relire la billetterie » (empty links only) handle them as other fields.
    - From pages (prefill, and the sync's event pages, venue's site only): `<a href>` and players (`<iframe>`, YouTube `/embed/` turned into its video's page; tarteaucitron's consent-held `youtube_player`) on a listening site. A link goes to the artist a path segment (or Bandcamp subdomain) names, folded: equal, containing the name (4 characters or more), or within it (5 or more, site words such as `watch` or `artist` excepted); a single artist left without one takes the first player, never a plain link, which may be the site's own channel.
    - Out of scope: MC2's event pages (only MC2's own channel, an hour off), playing in the page (iframes: tracking).
+19. **Lighter cards**: the answers move to a strip at the foot of the card, under a perforation, unframed until pressed (filled pill), at every width; a card's ratings show their icon only, on « J'y étais »'s line; status lines share wrapping lines; « Billets ↗ » closes the meta line of an upcoming concert with a ticket link. « Tous » and « À l'affiche » share one list in `group.html`; « N nouveaux » becomes a toggle chip. Mockup choice (2026-12-04): a strip, over icon-only answers or one « Répondre » menu.
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
 
