@@ -63,8 +63,9 @@ type server struct {
 	fetch     *http.Client // ticketing pages, for prefill
 	fetches   *fetchLimiter
 	venueName func(key string) string
-	pushKey   string // VAPID public key, for push.js
-	sw        string // the service worker's script
+	pushKey   string       // VAPID public key, for push.js
+	pusher    *push.Sender // the « M'envoyer un essai » notification
+	sw        string       // the service worker's script
 }
 
 // Config is what the app takes from its environment.
@@ -78,6 +79,7 @@ type Config struct {
 	// VenueName gives a followed venue's display name from its key; nil, or "" for a key no
 	// longer known, shows the key itself.
 	VenueName func(key string) string
+	Push      *http.Client // for push services; push.NewClient() if nil
 }
 
 // ParseBaseURL accepts only http(s)://host[:port], optionally with a trailing slash: absolute
@@ -123,6 +125,9 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	if cfg.Fetch == nil {
 		cfg.Fetch = prefill.NewClient()
 	}
+	if cfg.Push == nil {
+		cfg.Push = push.NewClient()
+	}
 	static, err := loadStatic()
 	if err != nil {
 		return nil, err
@@ -139,7 +144,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &server{pushKey: key.Public(), sw: strings.NewReplacer("@BADGE@", badge, "@ICON@", icon).Replace(serviceWorkerJS),
+	s := &server{pushKey: key.Public(), pusher: &push.Sender{Client: cfg.Push, Key: key, Subject: strings.TrimSuffix(cfg.BaseURL, "/"), Now: cfg.Now}, sw: strings.NewReplacer("@BADGE@", badge, "@ICON@", icon).Replace(serviceWorkerJS),
 		store: st, log: log, static: static,
 		secure: u.Scheme == "https", baseURL: strings.TrimSuffix(cfg.BaseURL, "/"), contact: cfg.ContactURL, now: cfg.Now,
 		fetch: cfg.Fetch, fetches: newFetchLimiter(), venueName: cfg.VenueName}
@@ -172,6 +177,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	mux.HandleFunc("POST /g/{secret}/push", s.inGroup(requireMe(s.subscribe)))
 	mux.HandleFunc("POST /g/{secret}/push/delete", s.inGroup(requireMe(s.unsubscribe)))
 	mux.HandleFunc("POST /g/{secret}/push/kinds", s.inGroup(requireMe(s.setPushKinds)))
+	mux.HandleFunc("POST /g/{secret}/push/test", s.inGroup(requireMe(s.testPush)))
 	mux.HandleFunc("GET /g/{secret}", s.inGroup(s.home))
 	mux.HandleFunc("GET /g/{secret}/news", s.inGroup(requireMe(s.news)))
 	mux.HandleFunc("POST /g/{secret}/me", s.inGroup(s.join))

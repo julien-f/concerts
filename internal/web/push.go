@@ -138,6 +138,51 @@ func (s *server) unsubscribe(w http.ResponseWriter, r *http.Request, gr *groupRe
 	_ = json.NewEncoder(w).Encode(map[string]bool{"elsewhere": elsewhere})
 }
 
+// notSubscribed answers a test for a subscription the group no longer has.
+const notSubscribed = "Ce téléphone n'est plus abonné : touche « Activer »."
+
+// testPush sends this browser's subscription, as the group stored it, a notification through
+// its push service: the path the real ones take, which the one shown on « Activer » skips.
+func (s *server) testPush(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
+	if !parseForm(w, r) {
+		return
+	}
+	sub, err := s.store.GroupSubscription(r.Context(), gr.Group.ID, r.PostForm.Get("endpoint"))
+	if errors.Is(err, store.ErrNotFound) {
+		http.Error(w, notSubscribed, http.StatusGone)
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	payload, err := json.Marshal(push.Payload{
+		Title: gr.Group.Name,
+		Body:  "Essai réussi\u202f: les notifications arrivent sur ce téléphone.",
+		URL:   "/n/" + strconv.FormatInt(gr.Group.ID, 10),
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	outcome, err := s.pusher.Send(r.Context(), sub.Endpoint, sub.P256dh, sub.Auth, payload)
+	if err != nil {
+		s.log.Warn("test push", "group", gr.Group.ID, "err", err)
+	}
+	switch outcome {
+	case push.Sent:
+		w.WriteHeader(http.StatusNoContent)
+	case push.Gone:
+		if err := s.store.DeleteSubscription(r.Context(), sub.ID); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		http.Error(w, notSubscribed, http.StatusGone)
+	default:
+		http.Error(w, "Le service de notifications n'a pas pris l'essai : réessaie plus tard.", http.StatusBadGateway)
+	}
+}
+
 // setPushKinds saves the member's kinds: 204 for htmx, else back to « Quoi de neuf », which has the settings.
 func (s *server) setPushKinds(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	if !parseForm(w, r) {

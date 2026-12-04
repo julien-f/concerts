@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"strings"
 	"time"
 )
@@ -89,6 +91,17 @@ func (s *Store) Unsubscribe(ctx context.Context, groupID int64, endpoint string)
 	}
 	err = s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM push_subscriptions WHERE endpoint = ?)", endpoint).Scan(&elsewhere)
 	return elsewhere, err
+}
+
+// GroupSubscription returns the group's row for endpoint (ID and keys only), or ErrNotFound.
+func (s *Store) GroupSubscription(ctx context.Context, groupID int64, endpoint string) (Subscription, error) {
+	sub := Subscription{GroupID: groupID, Endpoint: endpoint}
+	err := s.db.QueryRowContext(ctx, "SELECT id, p256dh, auth FROM push_subscriptions WHERE group_id = ? AND endpoint = ?",
+		groupID, endpoint).Scan(&sub.ID, &sub.P256dh, &sub.Auth)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return sub, err
 }
 
 // SetPushKinds replaces memberID's event kinds, which web validates.

@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -154,6 +156,54 @@ func TestSubscribe(t *testing.T) {
 		if strings.TrimSpace(body) != want {
 			t.Errorf("delete: %s, want %s", body, want)
 		}
+	}
+}
+
+// « M'envoyer un essai » pushes through the stored subscription's push service and tells the outcome.
+func TestTestPush(t *testing.T) {
+	t.Parallel()
+	var status atomic.Int64
+	var got atomic.Pointer[http.Request]
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got.Store(r)
+		w.WriteHeader(int(status.Load()))
+	}))
+	t.Cleanup(service.Close)
+	ts := newTestServerWith(t, Config{BaseURL: "http://example.test", Push: service.Client()})
+	b, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	form := subscription(t, service.URL+"/sub")
+	p256dh, _ := base64.RawURLEncoding.DecodeString(form.Get("p256dh"))
+	// Stored directly: the form's check accepts only the real push services' hosts.
+	if err := ts.store.Subscribe(t.Context(), 1, 1, form.Get("endpoint"), p256dh, make([]byte, 16), false); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		service, want int
+		body          string
+	}{
+		{http.StatusCreated, http.StatusNoContent, ""},
+		{http.StatusTooManyRequests, http.StatusBadGateway, "réessaie plus tard"},
+		{http.StatusBadRequest, http.StatusBadGateway, "réessaie plus tard"},
+		{http.StatusGone, http.StatusGone, "touche « Activer »"},
+		{http.StatusCreated, http.StatusGone, "touche « Activer »"}, // the row went with the 410
+	} {
+		status.Store(int64(tc.service))
+		got.Store(nil)
+		resp, body := b.post(t, g+"/push/test", url.Values{"endpoint": {form.Get("endpoint")}})
+		if resp.StatusCode != tc.want || !strings.Contains(body, tc.body) {
+			t.Errorf("service %d: %d %q, want %d %q", tc.service, resp.StatusCode, body, tc.want, tc.body)
+		}
+		if r := got.Load(); tc.want != http.StatusGone || tc.service == http.StatusGone {
+			if r == nil || r.Header.Get("Content-Encoding") != "aes128gcm" || !strings.HasPrefix(r.Header.Get("Authorization"), "vapid ") {
+				t.Errorf("service %d: push request %v", tc.service, r)
+			}
+		} else if r != nil {
+			t.Errorf("service %d: pushed without a subscription", tc.service)
+		}
+	}
+	if resp, _ := ts.browser(t).post(t, g+"/push/test", url.Values{"endpoint": {form.Get("endpoint")}}); location(t, resp) != g {
+		t.Errorf("no identity: to %s, want the picker", resp.Header.Get("Location"))
 	}
 }
 
