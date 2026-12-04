@@ -105,6 +105,9 @@ func (s *Sender) Send(ctx context.Context, endpoint string, p256dh, auth, payloa
 	host := u.Host
 	salt, eph := s.randomness()
 	body, err := encrypt(payload, p256dh, auth, salt, eph)
+	if errors.Is(err, errTooLarge) {
+		return Rejected, fmt.Errorf("push to %s: %w", host, err)
+	}
 	if err != nil {
 		return Gone, fmt.Errorf("push to %s: %w", host, err) // keys that never worked
 	}

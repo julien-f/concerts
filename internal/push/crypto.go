@@ -71,7 +71,7 @@ func encrypt(plaintext, uaPublic, authSecret, salt []byte, asPrivate *ecdh.Priva
 		return nil, err
 	}
 	if len(plaintext)+1+gcm.Overhead() > recordSize-headerSize {
-		return nil, fmt.Errorf("payload of %d bytes too large", len(plaintext))
+		return nil, fmt.Errorf("%w: %d bytes", errTooLarge, len(plaintext))
 	}
 
 	out := make([]byte, 0, headerSize+len(plaintext)+1+gcm.Overhead())
@@ -82,6 +82,9 @@ func encrypt(plaintext, uaPublic, authSecret, salt []byte, asPrivate *ecdh.Priva
 	record := append(append([]byte{}, plaintext...), 0x02) // last record, no padding
 	return gcm.Seal(out, nonce, record, nil), nil
 }
+
+// errTooLarge is a payload over one record: a message to drop, not a subscription.
+var errTooLarge = errors.New("payload too large")
 
 // headerSize is the aes128gcm header's: salt, record size, key id length, P-256 public key.
 const headerSize = 16 + 4 + 1 + 65

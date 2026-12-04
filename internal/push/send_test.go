@@ -149,8 +149,8 @@ func TestSendOutcomes(t *testing.T) {
 
 	// A payload over one record is refused before any request.
 	out, err = testSender(t, http.DefaultClient).Send(context.Background(), url, sub.p256dh(), sub.auth, make([]byte, recordSize))
-	if out != Gone || err == nil {
-		t.Errorf("oversized payload: Send = %v, %v", out, err)
+	if out != Rejected || err == nil {
+		t.Errorf("oversized payload: Send = %v, %v; want Rejected (the message dropped, not the subscription)", out, err)
 	}
 }
 
