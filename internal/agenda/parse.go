@@ -240,6 +240,7 @@ func (v *Venue) event(l listed) (store.Event, bool) {
 		TicketURL: v.ticketLink(l),
 		Price:     price,
 		Genre:     g,
+		Listen:    l.listen,
 		SoldOut:   l.full,
 	})
 	id, ok := store.CleanSourceID(l.id)

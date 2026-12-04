@@ -91,4 +91,5 @@ type listed struct {
 	page, ticket          string // the event's page on the venue's site; a ticket link or ""
 	full                  bool   // « Complet »
 	genre                 string // genre(…) of the listing's labels
+	listen                string // store.Concert.Listen, from the event's page
 }

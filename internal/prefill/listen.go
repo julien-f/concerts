@@ -2,7 +2,11 @@ package prefill
 
 import (
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
+
+	"golang.org/x/net/html"
 )
 
 // platforms are the listening sites « Écouter » may lead to, by host or any of its subdomains.
@@ -34,6 +38,28 @@ type Link struct {
 
 // maxLinks bounds the listening links kept of a page: a line-up needs a few.
 const maxLinks = 50
+
+// youtubeID matches a YouTube video id.
+var youtubeID = regexp.MustCompile(`^[A-Za-z0-9_-]{6,20}$`)
+
+// consentPlayer appends the video of a YouTube player that tarteaucitron, a consent manager
+// French sites use (La Belle Électrique), loads only once accepted: an element of class
+// youtube_player with a videoID attribute.
+func consentPlayer(links []Link, t html.Token) []Link {
+	var class, id string
+	for _, a := range t.Attr {
+		switch a.Key { // the tokenizer lowercases attribute names
+		case "class":
+			class = a.Val
+		case "videoid":
+			id = a.Val
+		}
+	}
+	if youtubeID.MatchString(id) && slices.Contains(strings.Fields(class), "youtube_player") {
+		return addLink(links, "https://www.youtube.com/watch?v="+id, true)
+	}
+	return links
+}
 
 // addLink appends v to links as a listening link, unless it is none or already there: a
 // YouTube player (youtube-nocookie.com included) becomes its video's page.

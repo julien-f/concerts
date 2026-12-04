@@ -104,6 +104,7 @@ func scan(r io.Reader, withTexts bool) page {
 					*d++
 				}
 			}
+			p.listen = consentPlayer(p.listen, t)
 			switch t.Data {
 			case "a":
 				for _, a := range t.Attr {

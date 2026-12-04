@@ -361,6 +361,43 @@ func TestSyncPageFields(t *testing.T) {
 	}
 }
 
+// TestSyncListen: an event page's listening links go to the artists they name, once read; a
+// page for another date gives none.
+func TestSyncListen(t *testing.T) {
+	t.Parallel()
+	page, err := os.ReadFile("../prefill/testdata/belle-electrique-listen.html") // 28.11.26 / 20h
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := newSyncEnv(t, map[string]string{
+		"/l":   "a|Nova Test live + Les Hiboux|2026-11-28|20:00|/e/a\nb|Nova Test live|2026-11-29|20:00|/e/b\n",
+		"/e/a": string(page),
+		"/e/b": string(page),
+	})
+	g := env.group("g", "belle")
+	v := syncVenue("belle", "/l", true, false)
+	v.Site, v.Ticketing = []string{"www.la-belle-electrique.com"}, []string{"la-belle-electrique.com"}
+	v.Listings = []string{"https://www.la-belle-electrique.com/l"}
+	want := map[string]string{
+		"Nova Test live + Les Hiboux": "Nova Test live\thttps://www.youtube.com/@novatest\nLes Hiboux\thttps://www.youtube.com/@LesHibouxOfficiel",
+		"Nova Test live":              "",
+	}
+	for run := range 2 { // the second from what the first kept
+		if logs, err := env.sync([]Venue{v}); err != nil {
+			t.Fatalf("run %d: %v\n%s", run+1, err, logs)
+		}
+		cs, err := env.st.Concerts(context.Background(), g)
+		if err != nil || len(cs) != 2 {
+			t.Fatalf("run %d: %d concerts, %v", run+1, len(cs), err)
+		}
+		for _, c := range cs {
+			if c.Listen != want[c.Artist] {
+				t.Errorf("run %d: %s: Listen = %q, want %q", run+1, c.Artist, c.Listen, want[c.Artist])
+			}
+		}
+	}
+}
+
 // TestSyncDetailDeadline: a venue whose deadline passes while reading event pages applies its
 // listing without failing; the pages left wait for the next run.
 func TestSyncDetailDeadline(t *testing.T) {

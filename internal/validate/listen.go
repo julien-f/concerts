@@ -3,6 +3,7 @@ package validate
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -89,9 +90,10 @@ func cleanListen(artist, listen string, errs map[string]string) string {
 
 // AssignListen gives each artist of the line-up the first of links naming them: a path segment
 // (« youtube.com/@kneecap », « music.apple.com/fr/artist/kneecap/1 ») or Bandcamp subdomain that,
-// folded, equals the folded name or, for a name of 4 characters or more, contains it. A single
-// artist left without one then takes the first player on the page, likely a clip: a plain link
-// may be the site's own channel. Links ListenURL refuses are skipped.
+// folded, equals the folded name, contains it if 4 characters or more (« @kasbahofficiel » for
+// Kasbah), or is contained in it if 5 or more and no site word (« @acidarab » for Acid Arab live).
+// A single artist left without one then takes the first player on the page, likely a clip: a
+// plain link may be the site's own channel. Links ListenURL refuses are skipped.
 func AssignListen(artist string, links []prefill.Link) string {
 	lineup := Lineup(artist)
 	var ls []Listen
@@ -126,12 +128,17 @@ func names(link, name string) bool {
 		parts = append(parts, strings.TrimSuffix(h, ".bandcamp.com"))
 	}
 	for _, p := range parts {
-		if p = fold(p); p == name || len([]rune(name)) >= 4 && strings.Contains(p, name) {
+		p = fold(p)
+		if p == name || len([]rune(name)) >= 4 && strings.Contains(p, name) ||
+			len([]rune(p)) >= 5 && !slices.Contains(pathWords, p) && strings.Contains(name, p) {
 			return true
 		}
 	}
 	return false
 }
+
+// pathWords are the path segments of listening sites that are no name, yet could be part of one.
+var pathWords = []string{"album", "artist", "channel", "embed", "music", "playlist", "results", "shorts", "track", "videos", "watch"}
 
 // unaccent maps the accented Latin letters of artist names to their base letter.
 var unaccent = strings.NewReplacer(

@@ -102,7 +102,7 @@ func (v *Venue) host() string {
 }
 
 // read returns v's upcoming events, at most maxEvents, cleaned and validated; with v.Details,
-// what the listing lacks (time, price, ticket link, address) comes from the event pages, read
+// what the listing lacks (time, price, ticket link, address, listening links) comes from the event pages, read
 // once ever (store.EventDetail) within the run's budget. The events read are returned even
 // with an error.
 func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today string, now func() time.Time,
@@ -143,7 +143,7 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events []listed, now func() time.Time,
 	budget *int, log *slog.Logger,
 ) (fetched, undated, left int, err error) {
-	var unread [3][]*listed // no row and no time, no row, a row from before migration 0014
+	var unread [3][]*listed // no row and no time, no row, a row from before migration 0014 or 0018
 	for i := range events {
 		l := &events[i]
 		if l.date == "" {
@@ -203,6 +203,7 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 		d := store.EventDetail{Date: l.date}
 		if res.Date == l.date { // what was read beside another date is not this event's
 			d.Time, d.Price, d.TicketURL, d.Address = res.Time, res.Price, res.TicketURL, res.Address
+			d.Listen = validate.AssignListen(l.artist, res.Listen)
 		}
 		fill(l, d)
 		if err := st.PutEventDetail(ctx, v.Key, l.id, d); err != nil {
@@ -221,6 +222,7 @@ func fill(l *listed, d store.EventDetail) {
 	l.time = cmp.Or(l.time, d.Time)
 	l.price = cmp.Or(l.price, d.Price)
 	l.ticket = cmp.Or(l.ticket, d.TicketURL)
+	l.listen = cmp.Or(l.listen, d.Listen)
 	if l.venue != "" {
 		l.address = cmp.Or(l.address, d.Address)
 	}

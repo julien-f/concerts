@@ -74,6 +74,18 @@ func TestParseFixtures(t *testing.T) {
 		{"lasource.html", "lasource-fontaine.fr", Result{Artist: "Nova Test", Date: "2027-05-12", Time: "20:30",
 			Venue: "La Source", Address: "1 avenue de l’Exemple, 38600 Fontaine", Price: "26–28 €",
 			TicketURL: "https://billetterie.lasource-fontaine.fr/agenda/1-NOVA-TEST?session=1"}},
+		// Listening links, as the venues serve them (trimmed from live pages, 2026-12-04): the artists'
+		// channels, and tarteaucitron's players held until consent; La Source embeds a clip.
+		{"belle-electrique-listen.html", "www.la-belle-electrique.com", Result{Artist: "Nova Test live + Les Hiboux",
+			Date: "2026-11-28", Time: "20:00",
+			TicketURL: "https://billetterie.la-belle-electrique.com/agenda/748-Nova-Test?session=748",
+			Listen: []Link{{"https://www.youtube.com/@novatest", false}, {"https://www.youtube.com/@LesHibouxOfficiel", false},
+				{"https://soundcloud.com/leshiboux", false}, {"https://www.youtube.com/watch?v=tmVUQQjCVeY", true},
+				{"https://www.youtube.com/watch?v=6yMCZbOLhLo", true}}}},
+		{"lasource-listen.html", "lasource-fontaine.fr", Result{Artist: "Nova Test", Date: "2027-05-12", Time: "20:30",
+			Venue: "La Source", Address: "1 avenue de l’Exemple, 38600 Fontaine", Price: "26–28 €",
+			TicketURL: "https://billetterie.lasource-fontaine.fr/agenda/1-NOVA-TEST?session=1",
+			Listen:    []Link{{"https://www.youtube.com/channel/UCexe3iro9fSnuZLjsX4TNfw", false}, {"https://www.youtube.com/watch?v=TDZJEh6wxd8", true}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.file+"@"+tt.host, func(t *testing.T) {

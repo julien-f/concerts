@@ -111,6 +111,13 @@ func TestAssignListen(t *testing.T) {
 			[]prefill.Link{a("https://www.youtube.com/@labelleelectrique"), a("https://soundcloud.com/kneecap-official"),
 				a("https://www.youtube.com/@FontainesDC"), a("https://open.spotify.com/artist/fontainesdc")},
 			"Fontaines D.C.\thttps://www.youtube.com/@FontainesDC\nKneecap\thttps://soundcloud.com/kneecap-official"},
+		// As La Belle Électrique lists them (2026-12-04).
+		{"segment within the name, or the name within it", "Acid Arab live + Kasbah + Kbira",
+			[]prefill.Link{a("https://www.youtube.com/@acidarab"), a("https://www.youtube.com/@KASBAHofficiel"),
+				a("https://www.youtube.com/@Kbira-artist")},
+			"Acid Arab live\thttps://www.youtube.com/@acidarab\nKasbah\thttps://www.youtube.com/@KASBAHofficiel\nKbira\thttps://www.youtube.com/@Kbira-artist"},
+		{"site words never name an artist", "Watch Music Videos", []prefill.Link{a("https://www.youtube.com/watch?v=x"),
+			a("https://music.apple.com/fr/artist/other/1"), a("https://www.youtube.com/c/x/videos")}, ""},
 		{"accents and escapes", "Björk", []prefill.Link{a("https://music.apple.com/fr/artist/bj%C3%B6rk/1")},
 			"Björk\thttps://music.apple.com/fr/artist/bj%C3%B6rk/1"},
 		{"Bandcamp subdomain", "La Femme", []prefill.Link{a("https://lafemme.bandcamp.com/album/x")},
