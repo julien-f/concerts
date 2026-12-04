@@ -316,6 +316,8 @@ func TestEvent(t *testing.T) {
 			"x | " + strings.Repeat("a", 99) + "… | 2026-12-01 | La Salle, | https://www.example.com/e/x |"},
 		{"another hall", func(l *listed) { l.venue, l.address = "L'Aquarium", "Grenoble" },
 			"x | Les Hiboux | 2026-12-01 | L'Aquarium, Grenoble | https://www.example.com/e/x |"},
+		{"invalid hall: the venue's own, without the hall's address", func(l *listed) { l.venue, l.address = "L'Aqua\x07rium", "Grenoble" },
+			"x | Les Hiboux | 2026-12-01 | La Salle, | https://www.example.com/e/x |"},
 		{"no artist", func(l *listed) { l.artist = " " }, "invalid"},
 		{"no date", func(l *listed) { l.date = "" }, "invalid"},
 		{"no id", func(l *listed) { l.id = "" }, "invalid"},

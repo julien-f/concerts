@@ -223,8 +223,11 @@ func (v *Venue) event(l listed) (store.Event, bool) {
 		Listen:      l.listen,
 		SoldOut:     l.full,
 	})
+	if c.Venue == "" { // another hall Lenient refused: the venue's own, the hall's address with it
+		c.Venue, c.Address = v.Name, ""
+	}
 	id, ok := store.CleanSourceID(l.id)
-	return store.Event{SourceID: id, Concert: c}, ok && c.Artist != "" && c.Date != "" && c.Venue != ""
+	return store.Event{SourceID: id, Concert: c}, ok && c.Artist != "" && c.Date != ""
 }
 
 // ticketLink is the listing's ticket link if it points to the venue or a ticketing site it
