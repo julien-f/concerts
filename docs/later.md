@@ -18,6 +18,7 @@ Left from the review of [Web Push](decisions/0013-web-push.md) (2026-12-04), mos
 - Offer notifications where they pay off, after « J'y vais » (« Te rappeler la veille ? Activer »); they sit unseen in the footer. Plus a one-off message in the WhatsApp group, nothing to build. Brought on if subscriptions stay rare.
 - « Quelqu'un te rejoint », on by default: an answer on a concert I go to or added, without the noise of « Réponses des amis ».
 - An on-sale reminder would help little: 1 concert of 170 had an on-sale date.
+- Spare places (slice 17) in the notifications: today neither « Place en trop » nor « Cherche un billet » notifies. A member offering spare places is worth telling whoever answered « Ça m'intéresse » or seeks a ticket on that concert (« Léa a une place en trop pour Pomme »), and a ticket sought to those with spare places; settle whether it is a kind of its own or part of « Réponses des amis ».
 - A followed concert sold out, deleted or moved: 12 upcoming concerts of 170 were « Complet ».
 - iPhone: preselect the member in the home-screen app (its start URL), so one needn't pick a name again there; unverified whether Safari keeps the URL as given.
 
@@ -78,9 +79,11 @@ The next 3 months, then « Afficher la suite », as `?past=all`, if its cards pr
 
 If the group asks for it: once « J'y vais » is set, an optional « Je propose / Je cherche un covoiturage » on the concert page only (`statuses.carpool CHECK IN ('offer','seek') NULL`), shown as a mark by the name; no seats or departure city, the arranging stays on WhatsApp. Same shape as tickets (slice 17): reuse their mechanism.
 
-## « Je viens avec N personnes »
+## « Je viens avec … »: guests
 
 If the group asks for it: once « J'y vais » is set, an optional small count of guests, shown by the name and added to « N y vont », the public card's included. Unlikely to be kept up to date (nothing prompts it), and ambiguous next to spare tickets (three tickets: two guests, or two spare?): settle that first.
+
+Asked 2026-12-04: name the guests who aren't in the group, « Je viens avec Amara et Kenji », rather than a bare count. Free-text names shown by mine, counted in « N y vont »; whether the public `/c/{token}` card shows the names or only the count is to settle (names of people who never joined the group).
 
 ## Other kinds of events
 
