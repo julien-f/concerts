@@ -233,9 +233,7 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 			d.Address = cmp.Or(res.Address, d.Address)
 			d.Listen = cmp.Or(validate.AssignListen(l.artist, res.Listen), d.Listen)
 			d.Description = cmp.Or(validate.FitParagraphs(res.Description, validate.MaxDescriptionRunes), d.Description)
-			if validate.Date(res.OnSaleDate) {
-				d.OnSaleDate = res.OnSaleDate
-			}
+			d.OnSaleDate = cmp.Or(res.OnSaleDate, d.OnSaleDate) // checked by event, as every field
 		}
 		if dead != "" { // kept from a read before the hop
 			if d.TicketURL == dead {

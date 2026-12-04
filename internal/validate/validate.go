@@ -84,6 +84,58 @@ func Concert(c store.Concert) (store.Concert, map[string]string) {
 	return c, errs
 }
 
+// Lenient is Concert for what a page or a venue's listing gave: the form's prefill and the sync
+// share it, so the same page gives the same concert. An artist, venue, address or genre too long
+// is cut with « … », a description cut by FitParagraphs; any other field Concert refuses is
+// dropped, required ones too (callers decide what a missing one means), and so is an on-sale
+// date after a valid concert date.
+func Lenient(c store.Concert) store.Concert {
+	c.Artist, c.Venue, c.Address = clip(c.Artist, MaxTextRunes), clip(c.Venue, MaxTextRunes), clip(c.Address, MaxTextRunes)
+	c.Genre = clip(c.Genre, MaxGenreRunes)
+	c.Description = FitParagraphs(c.Description, MaxDescriptionRunes)
+	c, errs := Concert(c)
+	for name := range errs {
+		switch name {
+		case "artist":
+			c.Artist = ""
+		case "date":
+			c.Date = ""
+		case "time":
+			c.Time = ""
+		case "venue":
+			c.Venue = ""
+		case "address":
+			c.Address = ""
+		case "ticket_url":
+			c.TicketURL = ""
+		case "on_sale_date":
+			c.OnSaleDate = ""
+		case "price":
+			c.Price = ""
+		case "genre":
+			c.Genre = ""
+		case "description":
+			c.Description = ""
+		default: // listen-N
+			c.Listen = ""
+		}
+	}
+	if c.Date != "" && c.OnSaleDate > c.Date {
+		c.OnSaleDate = ""
+	}
+	return c
+}
+
+// clip collapses s's whitespace and cuts it to n runes, ending with « … » when cut.
+func clip(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	r := []rune(s)
+	return strings.TrimSpace(string(r[:n-1])) + "…"
+}
+
 // Date reports whether s is a YYYY-MM-DD date of this century.
 func Date(s string) bool {
 	d, err := time.Parse(time.DateOnly, s)

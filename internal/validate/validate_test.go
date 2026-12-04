@@ -44,6 +44,56 @@ func TestConcert(t *testing.T) {
 	}
 }
 
+// TestLenient: a field Concert refuses is dropped alone, the rest kept; long text is cut.
+func TestLenient(t *testing.T) {
+	t.Parallel()
+	full := store.Concert{Artist: "Zaz", Date: "2027-03-14", Time: "20:00", Venue: "La Source", Address: "1 rue X",
+		TicketURL: "https://example.com/x", OnSaleDate: "2027-01-01", Price: "29 €", Genre: "Jazz", Description: "Un.",
+		Listen: "Zaz\thttps://zaz.bandcamp.com", SoldOut: true}
+	with := func(edit func(*store.Concert)) store.Concert {
+		c := full
+		edit(&c)
+		return c
+	}
+	for _, tt := range []struct {
+		name     string
+		in, want store.Concert
+	}{
+		{"all valid", full, full},
+		{"artist refused", with(func(c *store.Concert) { c.Artist = "Z\x07az" }), with(func(c *store.Concert) { c.Artist, c.Listen = "", "" })},
+		{"artist too long: cut", with(func(c *store.Concert) { c.Artist = strings.Repeat("a", 120) }),
+			with(func(c *store.Concert) { c.Artist, c.Listen = strings.Repeat("a", 99)+"…", "" })},
+		{"venue too long: cut", with(func(c *store.Concert) { c.Venue = strings.Repeat("v ", 60) }),
+			with(func(c *store.Concert) { c.Venue = strings.TrimSpace(strings.Repeat("v ", 50)) + "…" })},
+		{"address too long: cut", with(func(c *store.Concert) { c.Address = strings.Repeat("a", 101) }),
+			with(func(c *store.Concert) { c.Address = strings.Repeat("a", 99) + "…" })},
+		{"genre too long: cut", with(func(c *store.Concert) { c.Genre = strings.Repeat("g", 61) }),
+			with(func(c *store.Concert) { c.Genre = strings.Repeat("g", 59) + "…" })},
+		{"description too long: cut", with(func(c *store.Concert) { c.Description = strings.Repeat("Un mot. ", 300) }),
+			with(func(c *store.Concert) {
+				c.Description = FitParagraphs(strings.Repeat("Un mot. ", 300), MaxDescriptionRunes)
+			})},
+		{"invalid date dropped, on-sale date kept", with(func(c *store.Concert) { c.Date = "2027-13-01" }),
+			with(func(c *store.Concert) { c.Date = "" })},
+		{"no date: on-sale date kept", with(func(c *store.Concert) { c.Date = "" }), with(func(c *store.Concert) { c.Date = "" })},
+		{"time refused", with(func(c *store.Concert) { c.Time = "25:00" }), with(func(c *store.Concert) { c.Time = "" })},
+		{"venue refused", with(func(c *store.Concert) { c.Venue = "\x07" }), with(func(c *store.Concert) { c.Venue = "" })},
+		{"address refused", with(func(c *store.Concert) { c.Address = "1 \x07" }), with(func(c *store.Concert) { c.Address = "" })},
+		{"ticket link refused", with(func(c *store.Concert) { c.TicketURL = "javascript:alert(1)" }), with(func(c *store.Concert) { c.TicketURL = "" })},
+		{"on-sale date refused", with(func(c *store.Concert) { c.OnSaleDate = "1999-12-31" }), with(func(c *store.Concert) { c.OnSaleDate = "" })},
+		{"on-sale date on the concert's kept", with(func(c *store.Concert) { c.OnSaleDate = c.Date }), with(func(c *store.Concert) { c.OnSaleDate = c.Date })},
+		{"on-sale date after the concert dropped", with(func(c *store.Concert) { c.OnSaleDate = "2027-03-15" }), with(func(c *store.Concert) { c.OnSaleDate = "" })},
+		{"price too long: dropped", with(func(c *store.Concert) { c.Price = strings.Repeat("€", 31) }), with(func(c *store.Concert) { c.Price = "" })},
+		{"genre refused", with(func(c *store.Concert) { c.Genre = "J\x07azz" }), with(func(c *store.Concert) { c.Genre = "" })},
+		{"description refused", with(func(c *store.Concert) { c.Description = "Un\x07." }), with(func(c *store.Concert) { c.Description = "" })},
+		{"listening link refused", with(func(c *store.Concert) { c.Listen = "Zaz\tjavascript:alert(1)" }), with(func(c *store.Concert) { c.Listen = "" })},
+	} {
+		if got := Lenient(tt.in); got != tt.want {
+			t.Errorf("%s: Lenient = %+v\nwant %+v", tt.name, got, tt.want)
+		}
+	}
+}
+
 func TestParagraphs(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

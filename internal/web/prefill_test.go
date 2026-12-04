@@ -41,7 +41,10 @@ func ticketSite(t *testing.T) *httptest.Server {
 			_, _ = w.Write([]byte(`<script type="application/ld+json">{"@type":"MusicEvent","name":"Mine","startDate":"2027-01-25T21:00",
 "location":{"name":"V"},"offers":{"availability":"https://schema.org/SoldOut"}}</script>`))
 		case "/rejected": // something found, but nothing the form accepts
-			_, _ = w.Write([]byte("<title>" + strings.Repeat("Concert ", 20) + "</title>"))
+			_, _ = w.Write([]byte(`<script type="application/ld+json">{"@type":"MusicEvent","startDate":"1999-12-31"}</script>`))
+		case "/late-sale": // on sale after the concert
+			_, _ = w.Write([]byte(`<script type="application/ld+json">{"@type":"MusicEvent","name":"A","startDate":"2027-01-01T20:00",
+"offers":{"validFrom":"2027-02-01T10:00"}}</script>`))
 		case "/long":
 			_, _ = w.Write([]byte(`<script type="application/ld+json">{"@type":"MusicEvent","name":"Long","description":"` +
 				strings.Repeat("Une phrase de vingt-neuf car. ", 70) + `"}</script>`))
@@ -118,9 +121,12 @@ func TestPrefill(t *testing.T) {
 		{"sold out: « Complet » ticked", site.URL + "/soldout", []string{`id="sold_out" name="sold_out" type="checkbox" value="1" checked`}},
 		{"nothing found", site.URL + "/empty", []string{"Rien trouvé sur cette page\u202f: remplis", `aria-describedby="prefill-msg" autofocus`}},
 		{"nothing acceptable", site.URL + "/rejected", []string{"Rien trouvé sur cette page"}},
-		// Too long: dropped; an invisible character: stripped by prefill, the rest kept.
-		{"hostile values dropped", site.URL + "/hostile", []string{`id="artist" name="artist" type="text" value=""`, `id="venue" name="venue" type="text" value="Salle"`, `id="address" name="address" type="text" value=""`, `value="2026-07-01"`,
-			`id="genre" name="genre" type="text" value=""`}},
+		// Too long: cut as the sync cuts it; an invisible character: stripped by prefill, the rest kept.
+		{"hostile values cut", site.URL + "/hostile", []string{`id="artist" name="artist" type="text" value="` + strings.Repeat("x", 99) + `…"`,
+			`id="venue" name="venue" type="text" value="Salle"`, `id="address" name="address" type="text" value="` + strings.Repeat("x", 99) + `…"`,
+			`value="2026-07-01"`, `id="genre" name="genre" type="text" value="` + strings.Repeat("x", 59) + `…"`}},
+		{"on-sale date after the concert dropped", site.URL + "/late-sale", []string{`value="2027-01-01"`,
+			`id="on_sale_date" name="on_sale_date" type="date" value=""`}},
 		{"not a web link", "javascript:alert(1)", []string{"Lien invalide\u202f: il doit",
 			`id="url" name="url" type="url" value="javascript:alert(1)" maxlength="2000" inputmode="url" aria-invalid="true" aria-describedby="prefill-msg" autofocus`}},
 	}

@@ -75,18 +75,11 @@ func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.C
 		s.log.InfoContext(r.Context(), "prefill failed", "err", err)
 		return c, false, "Impossible de lire cette page : essaie le lien de la salle ou de l'organisateur, ou remplis à la main.", false
 	}
-	// The page is untrusted input: run it through the form's validation and drop what fails.
-	v := url.Values{"artist": {res.Artist}, "date": {res.Date}, "time": {res.Time},
-		"venue": {res.Venue}, "address": {res.Address}, "ticket_url": {cmp.Or(res.TicketURL, u)}, "on_sale_date": {res.OnSaleDate},
-		"price": {res.Price}, "genre": {res.Genre}, "description": {validate.FitParagraphs(res.Description, validate.MaxDescriptionRunes)}}
-	_, errs := parseConcert(v)
-	for name := range errs {
-		v.Del(name)
-	}
-	if errs["ticket_url"] != "" {
-		v.Set("ticket_url", u) // checked above
-	}
-	c, _ = parseConcert(v)
+	// The page is untrusted input: the sync's rule, then the link pasted if the page's is refused.
+	c = validate.Lenient(store.Concert{Artist: res.Artist, Date: res.Date, Time: res.Time, Venue: res.Venue,
+		Address: res.Address, TicketURL: cmp.Or(res.TicketURL, u), OnSaleDate: res.OnSaleDate, Price: res.Price,
+		Genre: res.Genre, Description: res.Description})
+	c.TicketURL = cmp.Or(c.TicketURL, u) // checked above
 	c.Listen = validate.AssignListen(c.Artist, res.Listen)
 	found := c
 	found.TicketURL = "" // a link alone is no concert found
