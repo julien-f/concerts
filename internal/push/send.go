@@ -136,7 +136,9 @@ func (s *Sender) Send(ctx context.Context, endpoint string, p256dh, auth, payloa
 	switch c := resp.StatusCode; {
 	case c >= 200 && c < 300: // 201 Created, in practice
 		return Sent, nil
-	case c == http.StatusNotFound || c == http.StatusGone || c == http.StatusForbidden:
+	// Not 403: Apple and FCM also send it for this server's VAPID token (a clock or claim fault),
+	// which would delete every subscription in one run.
+	case c == http.StatusNotFound || c == http.StatusGone:
 		return Gone, fmt.Errorf("push to %s: status %d", host, c)
 	case c == http.StatusTooManyRequests || c >= 500:
 		return Retry, fmt.Errorf("push to %s: status %d", host, c)

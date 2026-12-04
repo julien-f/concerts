@@ -122,7 +122,7 @@ func TestSendOutcomes(t *testing.T) {
 		status int
 		want   Outcome
 	}{
-		{201, Sent}, {404, Gone}, {410, Gone}, {403, Gone}, {400, Rejected}, {413, Rejected},
+		{201, Sent}, {404, Gone}, {410, Gone}, {403, Rejected}, {400, Rejected}, {413, Rejected},
 		{429, Retry}, {500, Retry}, {503, Retry}, {301, Rejected},
 	} {
 		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
