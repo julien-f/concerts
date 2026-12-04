@@ -199,7 +199,9 @@ func demoImports(ctx context.Context, st *store.Store, groupID, marc int64, day 
 
 // demoFetch is `concerts serve-demo`'s client for ticketing pages: the demo's venue ticket links
 // get a page of what their agenda says (Lysistrata sold out since), any other link a 404 or, off
-// example.com, an error: the demo never reaches the network.
+// example.com, an error: the demo never reaches the network. Its pages are dated from now, the
+// stored imports from the day `concerts demo` ran: on an older database « Relire » offers other
+// dates (make demo always recreates it).
 func demoFetch(now time.Time) *http.Client {
 	day := func(offset int) string { return now.AddDate(0, 0, offset).Format(time.DateOnly) }
 	agendas, late := demoAgendas(day)

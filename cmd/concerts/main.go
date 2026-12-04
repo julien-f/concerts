@@ -35,7 +35,8 @@ const usage = `usage:
   concerts unfollow-venue <group-id> <venue-key> stop; deletes its imported concerts nobody answered or edited
   concerts sync                                  import the followed venues' concerts (run daily by a timer)
   concerts demo                                  add a demo group (development)
-  concerts serve-demo                            serve, its ticketing pages answered by the demo's (development)
+  concerts serve-demo                            serve, its ticketing pages answered by the demo's, dated from
+                                                 today: needs a database « concerts demo » filled today (development)
 
 environment:
   CONCERTS_ADDR      listen address (default 127.0.0.1:8080); serve uses the socket
