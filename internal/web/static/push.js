@@ -107,15 +107,17 @@ function first(state) {
 
 if (box && navigator.standalone === false) {
   first("ios"); // iPhone Safari: push only works in the home-screen app
-} else if (box && supported) {
-  // Re-posted on each load: moves this group's row to whoever is now picked on this phone. Only
-  // refreshed: a subscription made for another group, or turned off here, stays off here.
+} else if (supported) {
+  // Re-posted on each member page, settings shown or not: moves this group's row to whoever is now
+  // picked on this phone. Only refreshed: a subscription made for another group, or turned off here, stays off here.
   current()
     .then(async (sub) => {
-      if (sub && (await post("/push", sub, { refresh: "1" })).status === 204) return show("on");
+      const on = sub && (await post("/push", sub, { refresh: "1" })).status === 204;
+      if (!box) return;
+      if (on) return show("on");
       first(Notification.permission === "denied" ? "denied" : "off");
     })
-    .catch(() => first("off"));
+    .catch(() => box && first("off"));
 }
 
 document.addEventListener("click", (event) => {

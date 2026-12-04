@@ -135,13 +135,20 @@ const screens = [
       await p.waitForSelector('#push [role=status]:text-is("Enregistré.")');
       await p.goto(`${groupURL}/news`);
       await p.waitForSelector("[data-push-off]:visible");
-      return (await p.isChecked('#push input[value="added"]')) ? "the unticked kind was not saved" : null;
+      if (await p.isChecked('#push input[value="added"]')) return "the unticked kind was not saved";
+      // The main screen, without the settings, still re-posts the subscription for whoever is picked here.
+      const refresh = p
+        .waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/push") && r.postData()?.includes("refresh=1"), { timeout: 2000 })
+        .then(() => true, () => false);
+      await p.goto(groupURL);
+      return (await refresh) ? null : "the main screen does not re-post the subscription";
     },
   },
   {
     name: "push-denied",
     go: async (p) => {
       await p.evaluate(() => localStorage.setItem("pushStub", "denied"));
+      await p.goto(`${groupURL}/news`);
       await p.click("[data-push-off]");
       await p.waitForSelector('#push [role=status]:has-text("désactivées")');
       await p.goto(`${groupURL}/news`);
