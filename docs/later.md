@@ -10,6 +10,17 @@ A risk to close, not a feature awaiting a request. Nothing set up yet. Leads:
 - Without an always-on machine: restic to BorgBase or a storage box in append-only mode, pruned from a trusted machine.
 - A periodic restore test (`PRAGMA integrity_check`, `list-groups`) and an alert when the newest snapshot is over 36 h old. The app sends no mail or notification, so the alert comes from the puller (its cron mail) or an outside check service, unless [Notifications](#notifications) bring a mail sender.
 
+## Left from the production data review (2026-12-04)
+
+The review found duplicates, venue spellings, tracking links and bare prices (now prevented at the form and the import). Left, most worth doing first:
+- `scripts/admin logs week` fails in production (« sudo: il est nécessaire de saisir un mot de passe »): `deploy/install.sh`'s sudoers grant lacks `journalctl -S -7d …`, the command `deploy/admin` runs. Add it, then rerun the install as root.
+- La Belle Électrique descriptions glue a heading to its paragraph (« LémanLéman sait… », « Independent Music LiveUne soirée »): the parser drops the break between them. Fix from a fixture showing it; prefill and sync share it.
+- A check of the production data after each sync, logging what this review found by hand (two rows with one ticket link the same day, a venue spelled two ways, tracking parameters, glued words), so a regression shows in `admin logs` instead of a review.
+- The venue's address from the compiled venue list when the event page gives none: MC2 and L'Ampérage never read event pages, La Belle Électrique and La Source fill theirs over several runs; L'ilyade's reads « Seyssinet-Pariset » only.
+- Genres mapped to one list at import (« Electro », « Soirées Electro » → « Électro »), once filters by genre exist ([Filters on the lists](#filters-on-the-lists)).
+- Product questions, not bugs: MC2 imports humour, dance and theatre too, one card per date of a run; L'Ampérage's club nights read « ven. 04 déc. 00h00 – 06h00 », shown on the day after the evening one goes out.
+- Rows saved before these rules keep their spelling, links and prices until edited (or re-imported, for rows the import owns).
+
 ## Prefill: an hour off on MC2 pages?
 
 Seen once (2026-12-04): prefill gave 19:00 for a 20:00 concert on an MC2 event page. Not reproduced the same day on three live pages (winter and summer offsets, a recurring date: `startDate` carries the right offset, read as 20:00; fixture `internal/prefill/testdata/mc2.html`). If seen again, keep the page's URL and its `startDate`. MC2's pages aren't read by the sync.
