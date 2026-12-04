@@ -489,3 +489,18 @@ func TestCut(t *testing.T) {
 		t.Errorf("cut: %d bytes, %q", len(got), got[len(got)-8:])
 	}
 }
+
+func TestDescribe(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		status, want string
+	}{
+		{"", "Tom a ajouté Pomme"},
+		{store.Going, "Tom va à Pomme"},
+		{store.Interested, "Pomme intéresse Tom"},
+	} {
+		if got := Describe(store.PushEvent{Artist: "Pomme", Member: "Tom", Status: tc.status}); got != tc.want {
+			t.Errorf("Describe(%q) = %q, want %q", tc.status, got, tc.want)
+		}
+	}
+}

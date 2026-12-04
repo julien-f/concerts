@@ -242,11 +242,7 @@ func (m *message) payload(group string) Payload {
 		news = append(news, strconv.Itoa(n)+" réponses")
 	default:
 		for _, e := range m.answers {
-			if e.Status == store.Going {
-				news = append(news, e.Member+" va à "+e.Artist)
-			} else {
-				news = append(news, e.Artist+" intéresse "+e.Member)
-			}
+			news = append(news, Describe(e))
 		}
 	}
 	switch m.affiche {
@@ -297,6 +293,17 @@ func (m *message) payload(group string) Payload {
 		url += "?" + NewAtVenues
 	}
 	return Payload{Title: group, Body: cut(body, maxBody), URL: url}
+}
+
+// Describe phrases one added concert or answer, as notifications and « Quoi de neuf » show it.
+func Describe(e store.PushEvent) string {
+	switch e.Status {
+	case store.Going:
+		return e.Member + " va à " + e.Artist
+	case store.Interested:
+		return e.Artist + " intéresse " + e.Member
+	}
+	return e.Member + " a ajouté " + e.Artist
 }
 
 // concertList names each concert with its time and venue: « Pomme (20 h, La Cigale), Zaz (La Source) ».
