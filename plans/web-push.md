@@ -41,7 +41,11 @@ Branch: `web-push` (merged with `--no-ff`).
 - Kinds per subscription: the page can't tell which endpoint is this browser's to render them (W5).
 - A 30 min timer to cut log volume: quiet logging (item 7) does it without the delay.
 
+## Decisions (2026-12-04, the user)
+
+- Encryption and VAPID on the standard library (`crypto/ecdh`, `crypto/hkdf`, `crypto/aes`, `crypto/ecdsa`), tested on RFC 8291's vector; rejected: `github.com/SherClockHolmes/webpush-go` (a dependency needing approval, more govulncheck surface).
+- « Réponses des amis » covers every answer by another member on an upcoming concert (off by default); rejected: only concerts I added or answered (misses a friend going to a concert I hadn't seen).
+
 ## Open questions
 
-- Encryption and VAPID: about 200 lines on the standard library (`crypto/ecdh`, `crypto/hkdf`, `crypto/aes`, `crypto/ecdsa`; Go 1.26), tested on RFC 8291's vector, as `.ics` and the SSRF guard were hand-written — every reviewer's pick; or the `github.com/SherClockHolmes/webpush-go` dependency (needs approval, ADR 0004, more govulncheck surface).
-- « Réponses des amis »: every answer by another member on an upcoming concert, or only on concerts I added or answered (U4: less noise, but misses « Léa va à X » on a concert I hadn't seen)?
+- None.
