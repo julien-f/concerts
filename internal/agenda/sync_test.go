@@ -364,8 +364,10 @@ func TestSyncPageFields(t *testing.T) {
 		if err != nil || len(cs) != 2 {
 			t.Fatalf("run %d: %d concerts, %v", run+1, len(cs), err)
 		}
+		// The billetterie is off this venue's site: the hop fails and the event page is the link.
+		links := map[string]string{"Les Hiboux": "/e/a", "Nova": "/e/b"}
 		for _, c := range cs {
-			if c.Price != "27–32 €" || c.TicketURL != "https://billetterie.la-belle-electrique.com/agenda/747-Les-Hiboux?session=747" {
+			if c.Price != "27–32 €" || c.TicketURL != "https://www.la-belle-electrique.com"+links[c.Artist] {
 				t.Errorf("run %d: %s: price %q, ticket %q", run+1, c.Artist, c.Price, c.TicketURL)
 			}
 		}
@@ -538,26 +540,29 @@ func belleVenue() Venue {
 }
 
 // TestSyncHop: an event page naming its billetterie is read with it, the billetterie winning;
-// a hop failing for good keeps the page's result as read, one cut short keeps it to read again.
+// a hop failing for good keeps the page's result as read and the event page as the link (as
+// prefill.Fetch does), one cut short keeps it to read again.
 func TestSyncHop(t *testing.T) {
 	t.Parallel()
 	const agenda = belleTickets + "/agenda/1-A"
-	pageOnly := "20:00 27 € " + belleHop(1)
+	pageOnly := "20:00 27 € https://" + belleWWW + "/e/a"
 	for _, tc := range []struct {
 		name   string
 		ticket string // the billetterie page, "" for none
 		status int    // served by the billetterie instead
 		site   bool   // the billetterie is on the venue's site
+		before bool   // a row read before the hop existed holds the billetterie link
 		want   string // the concert's time, price and link
 		unread bool   // the row is to read again
 		busy   bool   // the venue fails as busy
 	}{
-		{"billetterie read", ticketPage("2026-11-28T20:30:00+01:00"), 0, true, "20:30 25 € " + belleHop(1), false, false},
-		{"billetterie gone", "", http.StatusNotFound, true, pageOnly, false, false},
-		{"another date", ticketPage("2026-12-05T20:30:00+01:00"), 0, true, pageOnly, false, false},
-		{"billetterie failing", ticketPage("2026-11-28T20:30:00+01:00"), http.StatusInternalServerError, true, pageOnly, false, false},
-		{"billetterie off the site", ticketPage("2026-11-28T20:30:00+01:00"), 0, false, pageOnly, false, false},
-		{"billetterie busy", ticketPage("2026-11-28T20:30:00+01:00"), http.StatusServiceUnavailable, true, pageOnly, true, true},
+		{"billetterie read", ticketPage("2026-11-28T20:30:00+01:00"), 0, true, false, "20:30 25 € " + belleHop(1), false, false},
+		{"billetterie gone", "", http.StatusNotFound, true, false, pageOnly, false, false},
+		{"billetterie gone, read before", "", http.StatusNotFound, true, true, pageOnly, false, false},
+		{"another date", ticketPage("2026-12-05T20:30:00+01:00"), 0, true, false, pageOnly, false, false},
+		{"billetterie failing", ticketPage("2026-11-28T20:30:00+01:00"), http.StatusInternalServerError, true, false, pageOnly, false, false},
+		{"billetterie off the site", ticketPage("2026-11-28T20:30:00+01:00"), 0, false, false, pageOnly, false, false},
+		{"billetterie busy", ticketPage("2026-11-28T20:30:00+01:00"), http.StatusServiceUnavailable, true, false, "20:00 27 € " + belleHop(1), true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -565,6 +570,12 @@ func TestSyncHop(t *testing.T) {
 				"/l":   "a|A|2026-11-28||/e/a\n",
 				"/e/a": bellePage("28.11.26", "27 €", 1),
 			})
+			if tc.before {
+				d := store.EventDetail{Date: "2026-11-28", Time: "20:00", TicketURL: belleHop(1)}
+				if err := env.st.PutEventDetail(context.Background(), "belle", "a", d, true); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if tc.ticket != "" {
 				env.site.pages[agenda] = tc.ticket
 			}
@@ -585,7 +596,7 @@ func TestSyncHop(t *testing.T) {
 			if got := cs[0].Time + " " + cs[0].Price + " " + cs[0].TicketURL; got != tc.want {
 				t.Errorf("concert = %q, want %q", got, tc.want)
 			}
-			if hopped := tc.want != pageOnly; hopped != (cs[0].Description == "Une soirée." && cs[0].OnSaleDate == "2026-11-25") {
+			if hopped := !tc.unread && tc.want != pageOnly; hopped != (cs[0].Description == "Une soirée." && cs[0].OnSaleDate == "2026-11-25") {
 				t.Errorf("description %q, on sale %q; want the billetterie's: %v", cs[0].Description, cs[0].OnSaleDate, hopped)
 			}
 			d, err := env.st.EventDetail(context.Background(), "belle", "a")

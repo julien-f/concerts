@@ -145,8 +145,8 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 // gone (404, 410) is kept empty; a row read again keeps what the new read leaves out. A hop cut
 // short (budget, deadline, 429 or 503) keeps the page's result to read both again next run, so a
 // venue busy run after run costs 2 units per such event each run; a hop failing otherwise keeps
-// the page's result as read. It stops at a 429 or 503, and fails when it read pages and none had
-// a date: prefill no longer reads them.
+// the page's result as read, with the event page as the link. It stops at a 429 or 503, and
+// fails when it read pages and none had a date: prefill no longer reads them.
 func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events []listed, now func() time.Time,
 	budget *int, log *slog.Logger,
 ) (fetched, undated, left int, err error) {
@@ -209,7 +209,8 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 			log.WarnContext(ctx, "event page without date", "venue", v.Key, "host", hostname(final))
 			continue
 		}
-		var cut error // why the hop was cut short: both pages are read again next run
+		var cut error   // why the hop was cut short: both pages are read again next run
+		var dead string // the ticketing link of a failed hop: the event page is the link, as in prefill.Fetch
 		if res.TicketURL != "" {
 			var hopped prefill.Result
 			hopped, cut, err = f.hop(ctx, v, res, now, budget)
@@ -219,8 +220,11 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 				return fetched, undated, left, ctx.Err()
 			case err != nil:
 				log.WarnContext(ctx, "ticketing page unread", "venue", v.Key, "host", hostname(final), "err", err)
-			case hopped.Date == l.date: // else the event page's result alone
+				dead, res.TicketURL = res.TicketURL, ""
+			case hopped.Date == l.date:
 				res = hopped
+			default: // the event page's result alone
+				dead, res.TicketURL = res.TicketURL, ""
 			}
 		}
 		d := cmp.Or(kept[l], store.EventDetail{Date: l.date})
@@ -231,6 +235,14 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 			d.Description = cmp.Or(validate.FitParagraphs(res.Description, validate.MaxDescriptionRunes), d.Description)
 			if validate.Date(res.OnSaleDate) {
 				d.OnSaleDate = res.OnSaleDate
+			}
+		}
+		if dead != "" { // kept from a read before the hop
+			if d.TicketURL == dead {
+				d.TicketURL = ""
+			}
+			if l.ticket == dead {
+				l.ticket = ""
 			}
 		}
 		fill(l, d)
