@@ -15,7 +15,7 @@ CONCERTS_BASE_URL=http://localhost:8080 go run ./cmd/concerts new-group "Gig bud
 make demo                                                  # or: a fresh demo.db with sample data, served on :8080 (all interfaces, so the LAN too)
 ```
 
-Environment: `CONCERTS_ADDR` (default `127.0.0.1:8080`; ignored when systemd passes a socket), `CONCERTS_DB` (default `concerts.db`), `CONCERTS_BASE_URL` (public URL; required by `serve`, `new-group`, `rotate-secret`, `demo`), `CONCERTS_CONTACT_URL` (optional footer link for ideas and bugs: `mailto:` or `https://`). `concerts` without arguments lists the subcommands (`list-groups`, `rotate-secret`, `delete-member`, `backup`…).
+Environment: `CONCERTS_ADDR` (default `127.0.0.1:8080`; ignored when systemd passes a socket), `CONCERTS_DB` (default `concerts.db`), `CONCERTS_BASE_URL` (public URL; required by `serve`, `new-group`, `rotate-secret`, `demo`). `CONTACT_URL` in `local.mk` (`mailto:` or `https://`) compiles a footer link for ideas and bugs into `make build`. `concerts` without arguments lists the subcommands (`list-groups`, `rotate-secret`, `delete-member`, `backup`…).
 
 ## Test
 

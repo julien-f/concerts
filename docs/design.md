@@ -12,7 +12,7 @@ A WhatsApp group of friends (5–30 people) shares concerts and sees who goes to
 - No account: on the first visit, a member picks their name, which the app remembers (cookie).
 - A daily job imports the agendas of the venues a group follows, shown « À l'affiche » while upcoming; once someone answers, also in the group's list (slices 12, 14).
 - Anyone holding the link belongs to the group; if the link leaks, the secret is rotated.
-- Members see a footer: « Code source » (the repository) and, when the deployment sets a contact, « Une idée, un bug ? » (`mailto:` or `https://`, e.g. `wa.me`); members rarely have a GitHub account. The public concert page has no footer.
+- Members see a footer: « Code source » (the repository) and, when `local.mk` sets `CONTACT_URL` (compiled in: no root, nothing in the repository), « Une idée, un bug ? » (`mailto:` or `https://`, e.g. `wa.me`); members rarely have a GitHub account. The public concert page has no footer.
 - One can belong to several groups (a member per link); a browser that opened several links lists the others under the group name (slice 13).
 - Go, single binary under systemd on a shared personal server, run by a dedicated user from its home, behind Caddy over a Unix socket ([ADR 0008](decisions/0008-deployment-under-a-home-user.md)).
 - Public repository on GitHub. The pre-commit hook is the safeguard (what it runs: [CLAUDE.md](../CLAUDE.md#commands)); a GitHub workflow reruns `make check` on pushes to `main` and on pull requests, a backstop for contributors who skip the hook, never the only place a check runs. `make deploy` runs govulncheck first, so a vulnerability published since, or newly reached by a code change, still blocks a deploy.

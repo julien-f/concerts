@@ -67,7 +67,7 @@ type server struct {
 type Config struct {
 	BaseURL string // public URL, e.g. https://concerts.example.com
 	// ContactURL is where members send ideas and bugs: a mailto: or https URL, or "" for no link.
-	// Set per deployment, so the maintainer's address stays out of the public repository.
+	// Compiled in at build time, so the maintainer's address stays out of the public repository.
 	ContactURL string
 	Now        func() time.Time
 	Fetch      *http.Client // for ticketing pages; prefill.NewClient() if nil

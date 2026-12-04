@@ -11,8 +11,7 @@ ExecStart=/home/@NAME@/bin/concerts serve
 User=@NAME@
 Group=@NAME@
 WorkingDirectory=/home/@NAME@/data
-# CONCERTS_BASE_URL comes from @NAME@.service.d/base-url.conf, and CONCERTS_CONTACT_URL from
-# contact.conf when set, both written by install.sh.
+# CONCERTS_BASE_URL comes from @NAME@.service.d/base-url.conf, written by install.sh.
 Environment=CONCERTS_DB=/home/@NAME@/data/concerts.db GOMEMLIMIT=160MiB
 Restart=on-failure
 RestartSec=1s
