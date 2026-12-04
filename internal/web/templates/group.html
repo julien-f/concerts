@@ -2,7 +2,7 @@
 {{define "meta"}}<link rel="manifest" href="{{.Base}}/manifest.webmanifest">
 {{if .Added}}<script src="{{static "share.js"}}" defer></script>{{end}}{{end}}
 {{- /* Revealed by push.js where the browser has Web Push; no JS, no notifications. */}}
-{{define "push"}}<section id="push" class="push" hidden data-key="{{pushKey}}" aria-labelledby="push-title">
+{{define "push"}}<section id="push" class="push" hidden data-key="{{pushKey}}" data-icon="{{static "icon-192.png"}}" aria-labelledby="push-title">
 <h2 id="push-title">Notifications sur ce téléphone</h2>
 <p role="status"></p>
 <button type="button" class="link" data-push-on hidden>Activer</button>

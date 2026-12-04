@@ -72,13 +72,19 @@ const screens = [
     go: async (p) => {
       await p.click("[data-push-on]");
       await p.waitForSelector('#push [role=status]:has-text("Notifications activées")');
+      // A first notification shows at once, as proof this phone displays them.
+      await p.waitForFunction(async () => {
+        const reg = await navigator.serviceWorker.getRegistration("/");
+        return (await reg.getNotifications()).some((n) => n.body === "Notifications activées sur ce téléphone.");
+      });
       return null;
     },
-    // Unticking a kind saves it (htmx), as the reloaded page shows.
+    // Unticking a kind saves it (htmx), says so, and the reloaded page shows it.
     check: async (p) => {
       const saved = p.waitForResponse((r) => r.url().endsWith("/push/kinds") && r.status() === 204);
       await p.uncheck('#push input[value="added"]');
       await saved;
+      await p.waitForSelector('#push [role=status]:text-is("Enregistré.")');
       await p.reload();
       await p.waitForSelector("[data-push-off]:visible");
       return (await p.isChecked('#push input[value="added"]')) ? "the unticked kind was not saved" : null;
