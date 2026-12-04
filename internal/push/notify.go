@@ -36,6 +36,7 @@ const (
 	quietUntil = 8              // …until this one
 	remindFrom = 10             // Paris hour from which « La veille » reminders go
 	maxBody    = 2 << 10        // bytes of body text, so the payload stays in one record
+	maxNamed   = 3              // added concerts or answers named one by one; more are counted
 )
 
 // nnbsp is the narrow no-break space French typography puts before « : ».
@@ -212,18 +213,32 @@ func (m *message) empty() bool {
 func (m *message) payload(group string) Payload {
 	var news []string
 	switch n := len(m.added); {
-	case n == 1:
-		news = append(news, m.added[0].Member+" a ajouté "+m.added[0].Artist)
-	case n > 1:
+	case n > maxNamed:
 		news = append(news, strconv.Itoa(n)+" concerts ajoutés")
+	case n > 0:
+		var members []string
+		byMember := map[string][]string{}
+		for _, e := range m.added {
+			if byMember[e.Member] == nil {
+				members = append(members, e.Member)
+			}
+			byMember[e.Member] = append(byMember[e.Member], e.Artist)
+		}
+		for _, name := range members {
+			news = append(news, name+" a ajouté "+frList(byMember[name]))
+		}
 	}
 	switch n := len(m.answers); {
-	case n == 1 && m.answers[0].Status == store.Going:
-		news = append(news, m.answers[0].Member+" va à "+m.answers[0].Artist)
-	case n == 1:
-		news = append(news, m.answers[0].Artist+" intéresse "+m.answers[0].Member)
-	case n > 1:
+	case n > maxNamed:
 		news = append(news, strconv.Itoa(n)+" réponses")
+	default:
+		for _, e := range m.answers {
+			if e.Status == store.Going {
+				news = append(news, e.Member+" va à "+e.Artist)
+			} else {
+				news = append(news, e.Artist+" intéresse "+e.Member)
+			}
+		}
 	}
 	switch m.affiche {
 	case 0:
@@ -266,6 +281,14 @@ func (m *message) payload(group string) Payload {
 		}
 	}
 	return Payload{Title: group, Body: cut(body, maxBody), URL: url, Tag: "g" + strconv.FormatInt(m.group, 10)}
+}
+
+// frList joins items the French way: « A », « A et B », « A, B et C ».
+func frList(items []string) string {
+	if len(items) < 2 {
+		return strings.Join(items, "")
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " et " + items[len(items)-1]
 }
 
 // cut shortens s to at most n bytes, on a UTF-8 boundary, ending with « … » when it cut.
