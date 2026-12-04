@@ -23,4 +23,4 @@ Environment: `CONCERTS_ADDR` (default `127.0.0.1:8080`; ignored when systemd pas
 make check
 ```
 
-Enable the pre-commit hook once per clone: `git config core.hooksPath .githooks`. What each target and the hook run: [CLAUDE.md, Commands](CLAUDE.md#commands).
+Any `make` target enables the pre-commit hook (`git config core.hooksPath .githooks`). What each target and the hook run: [CLAUDE.md, Commands](CLAUDE.md#commands).
