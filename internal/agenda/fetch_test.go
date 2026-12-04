@@ -190,16 +190,37 @@ func TestDelay(t *testing.T) {
 	}
 }
 
-// TestDelaySince: a request waits only what is left of the delay since its host's last request.
+// TestDelaySince: a request waits only what is left of the delay since its host last answered,
+// with a page or an error.
 func TestDelaySince(t *testing.T) {
 	t.Parallel()
-	client := testSite(t, func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("Content-Type", "text/html") })
+	var mu sync.Mutex // the clock moves in the handler too
 	clock := fixedNow()
+	advance := func(d time.Duration) {
+		mu.Lock()
+		defer mu.Unlock()
+		clock = clock.Add(d)
+	}
+	client := testSite(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/slow" || r.URL.Path == "/fail" {
+			advance(5 * time.Second) // answering takes 5 s
+		}
+		if r.URL.Path == "/fail" {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+	})
 	var slept []time.Duration
-	f := &fetcher{client: client, now: func() time.Time { return clock }, last: map[string]time.Time{},
+	f := &fetcher{client: client, last: map[string]time.Time{},
+		now: func() time.Time {
+			mu.Lock()
+			defer mu.Unlock()
+			return clock
+		},
 		sleep: func(_ context.Context, d time.Duration) error {
 			slept = append(slept, d)
-			clock = clock.Add(d)
+			advance(d)
 			return nil
 		}}
 	v := testVenue()
@@ -213,13 +234,17 @@ func TestDelaySince(t *testing.T) {
 		{"https://tickets.example.com/b", 3 * time.Second}, // another host: no wait
 		{"https://www.example.com/c", 3 * time.Second},     // 6 s since /a: 4 s left
 		{"https://www.example.com/d", 10 * time.Second},    // the whole delay passed: no wait
+		{"https://www.example.com/slow", 10 * time.Second}, // no wait; answered 5 s later
+		{"https://www.example.com/e", 0},                   // the whole delay since that answer
+		{"https://www.example.com/fail", 10 * time.Second}, // no wait; fails 5 s later
+		{"https://www.example.com/f", 0},                   // the whole delay since that error
 	} {
-		clock = clock.Add(step.elapsed)
-		if _, _, err := f.get(context.Background(), v, mustURL(t, step.url), "text/html"); err != nil {
-			t.Fatal(err)
+		advance(step.elapsed)
+		if _, _, err := f.get(context.Background(), v, mustURL(t, step.url), "text/html"); (err != nil) != strings.HasSuffix(step.url, "/fail") {
+			t.Fatalf("get(%s): %v", step.url, err)
 		}
 	}
-	if want := []time.Duration{4 * time.Second}; !slices.Equal(slept, want) {
+	if want := []time.Duration{4 * time.Second, 10 * time.Second, 10 * time.Second}; !slices.Equal(slept, want) {
 		t.Errorf("sleeps %v, want %v", slept, want)
 	}
 }
