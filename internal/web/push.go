@@ -181,8 +181,11 @@ func (s *server) openGroup(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.Header().Set("Cache-Control", "no-store")
 		to := gr.Base
-		if r.URL.RawQuery == push.NewAtVenues {
+		switch r.URL.RawQuery {
+		case push.NewAtVenues:
 			to += "?" + push.NewAtVenues
+		case push.News:
+			to += "/news"
 		}
 		seeOther(w, r, to)
 	}

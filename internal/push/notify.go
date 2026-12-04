@@ -44,6 +44,10 @@ const (
 // notification of those only opens /n/<group id>?NewAtVenues, which keeps it.
 const NewAtVenues = "affiche=1&nouveau=1"
 
+// News is the query of a notification merging several events: /n/<group id>?News opens
+// « Quoi de neuf », where a swiped notification's events are found again.
+const News = "news"
+
 // nnbsp is the narrow no-break space French typography puts before « : ».
 const nnbsp = "\xe2\x80\xaf"
 
@@ -291,6 +295,8 @@ func (m *message) payload(group string) Payload {
 		}
 	case len(tokens) == 0:
 		url += "?" + NewAtVenues
+	default:
+		url += "?" + News
 	}
 	return Payload{Title: group, Body: cut(body, maxBody), URL: url}
 }

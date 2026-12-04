@@ -185,7 +185,7 @@ Web Push ([ADR 0013](decisions/0013-web-push.md)), revealed by `push.js` where t
 - Blocked: « Notifications bloquées : réactive-les dans les réglages du téléphone (iPhone : Réglages → Notifications → Concerts). »
 - iPhone Safari outside the home-screen app: « Sur iPhone : depuis cette page, ⋯ → Partager → Sur l'écran d'accueil, puis ouvre l'appli et retouche ton nom. »
 - Each load re-posts an existing subscription, refreshing only a row this group has (it follows the member picked on this phone; a phone subscribed for another group, or turned off here, stays off here); « Ce n'est pas moi » first deletes it, and the browser drops it once no other group uses it.
-- A notification: the group name as title, one line merging the run's events (« Léa va à Pomme », « Demain : Pomme (20 h, La Cigale). 2 nouveautés : Tom a ajouté Zaz, Léa va à Pomme »; past 3 added concerts or answers, a count: « 4 concerts ajoutés »; 7 days before a concert I answered « Ça m'intéresse », after 10:00: « Dans 7 jours : Pomme (20 h, La Cigale). Tu y vas ? », so one thinks of tickets while there are some); a tap opens the concert, « À l'affiche » limited to « Nouveau » when only new imports are told, or the group (`/n/<group id>`).
+- A notification: the group name as title, one line merging the run's events (« Léa va à Pomme », « Demain : Pomme (20 h, La Cigale). 2 nouveautés : Tom a ajouté Zaz, Léa va à Pomme »; past 3 added concerts or answers, a count: « 4 concerts ajoutés »; 7 days before a concert I answered « Ça m'intéresse », after 10:00: « Dans 7 jours : Pomme (20 h, La Cigale). Tu y vas ? », so one thinks of tickets while there are some); a tap opens the concert, « À l'affiche » limited to « Nouveau » when only new imports are told, or « Quoi de neuf » when it merges several events (`/n/<group id>?news`), where a swiped one's events are found again.
 
 ### Concert (`/c/<token>`, with the group cookie)
 
@@ -390,7 +390,7 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c` and push
 | POST | `…/push/delete` | delete this group's row for `endpoint` | JSON `{"elsewhere": bool}`: another group still uses it |
 | POST | `…/push/kinds` | my notification kinds (`kind`, repeated) | htmx: 204; else 303 `…/news` |
 | GET | `/sw.js` | service worker (not hashed: its URL must stay) | JS, `no-cache` |
-| GET | `/n/{group}` | a notification's group link: the group cookie gives the secret | 303 `/g/<secret>`, keeping only `?affiche=1&nouveau=1` (a notification of new imports only); 404 plain |
+| GET | `/n/{group}` | a notification's group link: the group cookie gives the secret | 303 `/g/<secret>`, keeping only `?affiche=1&nouveau=1` (a notification of new imports only), `?news` to `…/news` (several events); 404 plain |
 
 - Every GET under `…` refreshes the group cookie (threat model, public concert link).
 - Routes needing an identity (all but the picker, `/me`, logout, the old concert URL, the concert page and history) redirect to `…` (303) without a valid member cookie.

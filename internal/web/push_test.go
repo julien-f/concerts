@@ -196,6 +196,9 @@ func TestOpenGroup(t *testing.T) {
 	if resp, _ := b.get(t, "/n/1?affiche=1&nouveau=1"); location(t, resp) != "/g/"+secret+"?affiche=1&nouveau=1" {
 		t.Errorf("new at venues: to %s", resp.Header.Get("Location"))
 	}
+	if resp, _ := b.get(t, "/n/1?news"); location(t, resp) != "/g/"+secret+"/news" {
+		t.Errorf("news: to %s", resp.Header.Get("Location"))
+	}
 	if resp, _ := b.get(t, "/n/1?mine=1"); location(t, resp) != "/g/"+secret {
 		t.Errorf("other query: to %s", resp.Header.Get("Location"))
 	}
