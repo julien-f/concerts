@@ -70,7 +70,8 @@ $(GOLANGCI_LINT):
 # Deployment: docs/operations.md. No default host, so nothing goes to a machine by accident.
 # install/uninstall run deploy/*.sh as root (ADMIN_HOST: an account with sudo);
 # deploy/rollback log in as the service user (DEPLOY_HOST=<name>@<server>) and need no root.
-NAME ?= concerts
+# The service user is DEPLOY_HOST's, so install can't set up a second instance under another name.
+NAME ?= $(or $(if $(findstring @,$(DEPLOY_HOST)),$(firstword $(subst @, ,$(DEPLOY_HOST)))),concerts)
 ifneq ($(filter deploy rollback,$(MAKECMDGOALS)),)
 ifeq ($(DEPLOY_HOST),)
 $(error DEPLOY_HOST is required: set it in local.mk, see docs/operations.md)

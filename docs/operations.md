@@ -5,7 +5,7 @@ A system user `<name>` (default `concerts`; the examples below use it) holds eve
 The commands below read their settings from a git-ignored `local.mk` at the root of the main checkout (git worktrees read it too; the environment and the command line still override it). Comments go on their own line: make keeps the spaces before a trailing one in the value, which breaks `make install`.
 
 ```make
-# The service user, and its units' and socket's name (default concerts).
+# The service user, and its units' and socket's name (default: DEPLOY_HOST's user, else concerts).
 #NAME ?= concerts
 # <name>@<server>: deploys and admin commands.
 DEPLOY_HOST ?= concerts@server
