@@ -17,6 +17,7 @@ const messages = {
 function show(state, message = messages[state] || "") {
   box.querySelector("[data-push-on]").hidden = state !== "off";
   box.querySelector("[data-push-off]").hidden = state !== "on";
+  box.querySelector("[data-push-test]").hidden = state !== "on";
   box.querySelector("[data-push-kinds]").hidden = state !== "on";
   box.querySelector("[role=status]").textContent = message;
   box.hidden = false;
@@ -66,6 +67,20 @@ function enable() {
         .catch(() => {});
     })
     .catch(() => show("off", messages.failed));
+}
+
+// test asks the server for a real push to this phone: the notification itself is the proof.
+async function test(button) {
+  const sub = await current();
+  if (!sub) return show("off");
+  button.disabled = true;
+  try {
+    const res = await post("/push/test", sub);
+    if (res.status === 204) show("on", "Essai envoyé : la notification arrive d'ici quelques secondes. Sinon, vérifie les réglages de notifications du téléphone.");
+    else show(res.status === 410 ? "off" : "on", res.redirected ? messages.failed : await res.text());
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function disable() {
@@ -122,6 +137,7 @@ if (box && navigator.standalone === false) {
 
 document.addEventListener("click", (event) => {
   if (event.target.closest("[data-push-on]")) enable();
+  else if (event.target.closest("[data-push-test]")) test(event.target.closest("[data-push-test]")).catch(() => show("on", messages.failed));
   else if (event.target.closest("[data-push-off]")) disable().catch(() => show("off", messages.failed));
 });
 
