@@ -80,8 +80,10 @@ func cleanListen(artist, listen string, errs map[string]string) string {
 			continue
 		}
 		delete(byName, k) // an artist named twice has one link
-		if !ListenURL(u) {
+		if u = StripTracking(u); !ListenURL(u) {
 			errs[fmt.Sprintf("listen-%d", i+1)] = ListenError
+		} else if rest, ok := strings.CutPrefix(u, "http://"); ok {
+			u = "https://" + rest // every listening site serves https
 		}
 		ls = append(ls, Listen{a, u})
 	}

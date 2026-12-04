@@ -62,7 +62,7 @@ func Concert(c store.Concert) (store.Concert, map[string]string) {
 	} else if c.Address, ok = Text(c.Address, MaxTextRunes); !ok {
 		errs["address"] = fmt.Sprintf("Adresse invalide (%d caractères au plus).", MaxTextRunes)
 	}
-	if c.TicketURL = strings.TrimSpace(c.TicketURL); c.TicketURL != "" && !TicketURL(c.TicketURL) {
+	if c.TicketURL = StripTracking(strings.TrimSpace(c.TicketURL)); c.TicketURL != "" && !TicketURL(c.TicketURL) {
 		errs["ticket_url"] = "Lien invalide : il doit commencer par http:// ou https://."
 	}
 	if c.OnSaleDate != "" && !Date(c.OnSaleDate) {
@@ -166,6 +166,32 @@ func TicketURL(s string) bool {
 	}
 	u, err := url.Parse(s)
 	return err == nil && HTTPURL(u) && !strings.ContainsFunc(u.Host, func(r rune) bool { return r > '~' })
+}
+
+// StripTracking drops from s's query the parameters that only tell a site where a click came
+// from (utm_*, fbclid…), keeping the others as written; s is returned as is without any.
+func StripTracking(s string) string {
+	rest, frag, hasFrag := strings.Cut(s, "#")
+	base, query, ok := strings.Cut(rest, "?")
+	if !ok {
+		return s
+	}
+	params := strings.Split(query, "&")
+	kept := slices.DeleteFunc(slices.Clone(params), func(p string) bool {
+		name, _, _ := strings.Cut(p, "=")
+		name = strings.ToLower(name)
+		return strings.HasPrefix(name, "utm_") || slices.Contains([]string{"fbclid", "gclid", "igshid", "mc_cid", "mc_eid"}, name)
+	})
+	if len(kept) == len(params) {
+		return s
+	}
+	if len(kept) > 0 {
+		base += "?" + strings.Join(kept, "&")
+	}
+	if hasFrag {
+		base += "#" + frag
+	}
+	return base
 }
 
 // HTTPURL: absolute http(s), a host name, no user part; the rule base URLs and ticket links share.

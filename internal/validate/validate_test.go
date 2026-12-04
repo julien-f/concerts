@@ -24,6 +24,9 @@ func TestConcert(t *testing.T) {
 			Address: "  ", TicketURL: " https://example.com/x ", Price: " 29 € ", Genre: " Jazz,  Soul ", Description: "Un\r\n\n\nDeux"},
 			store.Concert{Artist: "Zaz live", Date: "2027-03-14", Time: "09:05", Venue: "La Source",
 				TicketURL: "https://example.com/x", Price: "29 €", Genre: "Jazz, Soul", Description: "Un\n\nDeux"}, nil},
+		{"ticket link without tracking", store.Concert{Artist: "Zaz", Date: "2027-03-14", Venue: "La Source",
+			TicketURL: "https://t.example/a?session=863&fbclid=Iw&UTM_Source=x#top"},
+			store.Concert{Artist: "Zaz", Date: "2027-03-14", Venue: "La Source", TicketURL: "https://t.example/a?session=863#top"}, nil},
 		{"invalid", store.Concert{Artist: " ", Date: "14/03/2027", Time: "25:00", Venue: strings.Repeat("a", 101),
 			TicketURL: "javascript:alert(1)", OnSaleDate: "1999-12-31", Price: strings.Repeat("€", 31), Genre: strings.Repeat("é", 61)},
 			store.Concert{Date: "14/03/2027", Time: "25:00", Venue: strings.Repeat("a", 101),
@@ -45,6 +48,22 @@ func TestConcert(t *testing.T) {
 }
 
 // TestLenient: a field Concert refuses is dropped alone, the rest kept; long text is cut.
+func TestStripTracking(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"https://t.example/a": "https://t.example/a",
+		"https://t.example/a?utm_source=ig&utm_medium=social": "https://t.example/a",
+		"https://t.example/a?b=1&gclid=x&c=%20d":              "https://t.example/a?b=1&c=%20d",
+		"https://t.example/a?fbclid=x#f":                      "https://t.example/a#f",
+		"https://t.example/a?utm=1&clid=2":                    "https://t.example/a?utm=1&clid=2",
+		"https://t.example/a#x?fbclid=y":                      "https://t.example/a#x?fbclid=y",
+	} {
+		if got := StripTracking(in); got != want {
+			t.Errorf("StripTracking(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestLenient(t *testing.T) {
 	t.Parallel()
 	full := store.Concert{Artist: "Zaz", Date: "2027-03-14", Time: "20:00", Venue: "La Source", Address: "1 rue X",

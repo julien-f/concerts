@@ -145,7 +145,7 @@ func (s *server) done(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 
 // newConcert is the add form; with ?url= it first reads that ticketing page.
 func (s *server) newConcert(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
-	u := strings.TrimSpace(r.URL.Query().Get("url"))
+	u := validate.StripTracking(strings.TrimSpace(r.URL.Query().Get("url"))) // as the form keeps it, so c.TicketURL compares
 	if u == "" {
 		s.render(w, r, http.StatusOK, "form", newConcertForm(gr, store.Concert{}, nil))
 		return
