@@ -87,20 +87,26 @@ func ticketLink(p page) string {
 	return "https://" + host + "/agenda/" + id + "-" + slug + "?session=" + id
 }
 
-// belleDate is the venue page's « 18.11.26 / 20h ».
-var belleDate = regexp.MustCompile(`^(\d\d\.\d\d\.\d\d) / (.+)$`)
+// belleDate is the venue page's « 18.11.26 / 20h », or « Du 05.02.27 / 20h au 06.02.27 / 1h »
+// for an event over two days: the start.
+var belleDate = regexp.MustCompile(`^(?:Du )?(\d\d\.\d\d\.\d\d) / (.+)$`)
 
-// belleElectrique reads the `date-xl` date and time, the price between it and « Billetterie »
-// (not the hero tag before it, nor related events after), and the billetterie link.
+// belleElectrique reads the first date and time (`date-xl`, or `date-m` for an event over two
+// days; related events after it have both), the price between it and « Billetterie » (not the
+// hero tag before it, nor related events after), and the billetterie link.
 func belleElectrique(p page) Result {
 	res := Result{TicketURL: ticketLink(p)}
 	texts := p.texts
-	i := slices.IndexFunc(texts, func(t text) bool { return slices.Contains(strings.Fields(t.class), "date-xl") })
+	var m []string
+	i := slices.IndexFunc(texts, func(t text) bool {
+		f := strings.Fields(t.class)
+		if !slices.Contains(f, "date-xl") && !slices.Contains(f, "date-m") {
+			return false
+		}
+		m = belleDate.FindStringSubmatch(t.s) // a month heading (« février 2027 ») is `date-m` too
+		return m != nil
+	})
 	if i < 0 {
-		return res
-	}
-	m := belleDate.FindStringSubmatch(texts[i].s)
-	if m == nil {
 		return res
 	}
 	d, err := time.Parse("02.01.06", m[1])

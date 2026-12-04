@@ -61,6 +61,10 @@ func TestParseFixtures(t *testing.T) {
 			Date: "2026-11-28", Time: "20:00", Price: "27–32 €",
 			TicketURL: "https://billetterie.la-belle-electrique.com/agenda/747-Les-Hiboux?session=747"}},
 		{"belle-electrique-site.html", "example.com", Result{Artist: "Les Hiboux + Nova Test"}},
+		// Venue page of an event over two days (trimmed from a live page, 2026-12-04): its date
+		// is `date-m` « Du … au … », and the related events' `date-xl` dates after it are not taken.
+		{"belle-electrique-range.html", "www.la-belle-electrique.com", Result{Artist: "Les Hiboux + Nova Test",
+			Date: "2027-02-05", Time: "20:00", Price: "22–27 €"}},
 		// No Event in JSON-LD: visible info list; the svg, noscript and script dates, and the related event, are not taken.
 		{"lilyade.html", "www.lilyade.fr", Result{Artist: "Les Hiboux + Nova Test", Date: "2026-12-05", Time: "20:00", Venue: "L'Exemple", Address: "Villefictive"}},
 		{"lilyade.html", "example.com", Result{Artist: "Les Hiboux + Nova Test"}},

@@ -13,7 +13,6 @@ A risk to close, not a feature awaiting a request. Nothing set up yet. Leads:
 ## Prefill: wrong date or hour on two venues' pages
 
 Bugs seen on live pages (2026-12-04), to fix when a member pastes such a link or before reading those pages in the sync; each needs a fixture trimmed from a live page:
-- La Belle Électrique, an event over two days (« Du 05.02.27 / 20h au 06.02.27 / 1h »): prefill gives today's date. The sync is safe (it drops a page whose date differs from the listing's).
 - MC2 event pages: prefill gives the hour one off (19:00 for a 20:00 concert), likely a time zone read wrong; its artist comes out as « Organization ». MC2's pages aren't read by the sync.
 
 ## Filters on the lists
