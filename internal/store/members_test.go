@@ -6,8 +6,63 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 )
+
+// TestMigrateEventDetailsMore: migration 0019 marks every event page to read again, a date-only
+// row too, and keeps what each gave.
+func TestMigrateEventDetailsMore(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	ms, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(ms, func(m migration) bool { return m.name == "0019_event_details_more.sql" })
+	if i < 0 {
+		t.Fatal("no migration 0019_event_details_more.sql")
+	}
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "old.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := migrate(ctx, db, ms[:i]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO event_details (source, source_id, date, time, price, ticket_url, address, listen, read_at)
+			VALUES ('src', 'full', '2026-03-14', '20:30', '9 €', 'https://example.com/t', '1 rue X', 'A	https://a.bandcamp.com', '2026-01-01T00:00:00Z'),
+			('src', 'gone', '2026-03-15', NULL, NULL, NULL, NULL, NULL, '2026-01-01T00:00:00Z');`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, db, ms[:i+1]); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.QueryContext(ctx, `SELECT source_id, coalesce(time, ''), coalesce(price, ''), coalesce(ticket_url, ''),
+		coalesce(address, ''), coalesce(listen, ''), read_at IS NULL FROM event_details ORDER BY source_id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var got []string
+	for rows.Next() {
+		var id, tm, price, link, address, listen string
+		var unread bool
+		if err := rows.Scan(&id, &tm, &price, &link, &address, &listen, &unread); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, fmt.Sprintf("%s|%s|%s|%s|%s|%s|%v", id, tm, price, link, address, listen, unread))
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"full|20:30|9 €|https://example.com/t|1 rue X|A\thttps://a.bandcamp.com|true", "gone||||||true"}
+	if !slices.Equal(got, want) {
+		t.Errorf("event_details = %q, want %q", got, want)
+	}
+}
 
 // TestMigrateFromPreviousSlice builds a database as the previous slice left it,
 // with data, then checks Open migrates it and the data survives.
