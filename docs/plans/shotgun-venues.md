@@ -1,44 +1,51 @@
 # Shotgun events through the venues' pages: plan
 
-Branch `shotgun-prefill`; this file is deleted before the merge, what lasts goes into `docs/design.md` (slice 20, slice 12's venue list and out-of-scope line) and ADR 0012 (accepted).
+Branch `shotgun-prefill`; this file is deleted before the merge, what lasts goes into `docs/design.md` (slice 20, slice 12's venue list and out-of-scope line, the « Relire » lines) and ADR 0012 (accepted).
 
-ADR 0012 (chosen 2026-12-04): Shotgun is never read (slice 5). L'Ampérage sells through Shotgun: its 22 imports have no price and the venue page as the link. Austra Rocks (Neyrpic) sells through Shotgun and is not a venue. Sample prefill rate 12/30; target 22/30.
+ADR 0012 (chosen 2026-12-04): Shotgun is never read (slice 5). L'Ampérage sells through Shotgun: its imports have no price and the venue page as the link. Austra Rocks (Neyrpic) sells through Shotgun and is not a venue. Sample prefill rate 12/30; target 22/30.
+
+Reviewed once (prefill F, sync S, members U); amendments tagged.
 
 ## Items
 
-1. **Never read, kept as a link**: `prefill.Unreadable(url) bool`, true for `shotgun.live` and its subdomains: the one list of hosts that block plain clients and whose link is still kept.
-   Proven by: table test in `internal/prefill/fetch_test.go` (host, subdomain, look-alike `shotgun.live.example`, http, other host).
-2. **`prefill.Fetch` on an unreadable link**: a pasted one is not requested, `err` wraps `prefill.ErrUnreadable`; a venue page naming one: no hop, `res` returned with that `TicketURL` and no `hopErr`, so the form replaces the pasted link by it, as for a hop.
-   Proven by: `fetch_test.go` cases with a test server counting requests: pasted Shotgun link → `ErrUnreadable`, zero requests; venue page naming a Shotgun link → its result with `TicketURL`, one request.
-3. **Form message**: on `ErrUnreadable`, « Shotgun ne laisse pas lire ses pages : colle le lien de la page de la salle, ou remplis à la main. », in « Pré-remplir » and « Relire la billetterie »; the pasted link kept in the field.
-   Proven by: `newTestServer` table case in `internal/web` for both routes.
-4. **Site rules get `now`**: `page` carries the Paris `now` that `Parse` already has; `agenda.listingDate`'s year inference moves to `prefill.FrenchDateNear(s, today)`, used by both (stated once).
-   Proven by: `listingDate`'s existing tests moved to prefill and passing unchanged; `go test ./internal/agenda` green.
-5. **Abbreviated months**: `FrenchDate` reads « janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc. », dot optional.
-   Proven by: table cases in `parse_test.go` (« 18 déc 2026 », « 3 sept. 2027 », « 1 juil 2027 »), and a non-month « dé 2026 » refused.
-6. **Shotgun event link on a page**: `shotgunLink(p)`: the one distinct `https://shotgun.live/[lang/]events/<slug>` link; `…/venues/…` ignored; two distinct event links: none.
-   Proven by: cases in `parse_test.go`: Ampérage fixture (venue link in the header + event button), two-event page → "", none → "".
-7. **L'Ampérage rule** (`amperage.fr`): date and time from `p.date-heure`, price from `p.tarif` through `textPrice`, ticket link `shotgunLink`.
-   Proven by: real fixture `internal/prefill/testdata/amperage.html` (Basement #8): 2026-12-18, 23:00, « 5–10 € », `https://shotgun.live/events/basement-8`; seen failing first.
-8. **Austra Rocks rule** (`austrarocks.com`): first text after « Partager sur facebook »: date (« Mercredi 9 décembre », year optional via `FrenchDateNear`, cut at « – » or « | »), time if any, `shotgunLink`; venue « Austra Rocks ».
-   Proven by: real fixtures `austrarocks.html` (MAMACITA: 2026-12-11, 22:00, Shotgun link) and `austrarocks-noyear.html` (MADAM: 2026-12-09, no time).
-9. **Sync keeps an unreadable link without hop**: in `details` (`internal/agenda/sync.go`), the page's result kept with its `TicketURL`, which `ticketLink` keeps when the venue lists `shotgun.live` in `Ticketing`.
-   Proven by: `sync_test.go`: an Ampérage listing and event page served by a test server give price and the Shotgun link, no request to the Shotgun host.
-10. **L'Ampérage reads event pages**: `Details: true`, `Ticketing: shotgun.live`; existing owned imports updated by the usual rule, edited ones untouched.
-    Proven by: `TestVenues` with `amperage.html` as its event-page fixture (ticket link allowed by `Ticketing`); the sync test of item 9.
-11. **Austra Rocks venue** (`austra-rocks`, « Austra Rocks »): listing `https://www.austrarocks.com/villes/grenoble/` (robots.txt `/wp-admin/` only, checked 2026-12-04), items `li.splide__slide`: link, `h3` title, `.event-booking` date (`FrenchDateNear`); id the `/evenements/<slug>/` slug; titles with « comedy », « humour », « stand-up », « stand up » skipped. `Details: true`, `Ticketing: shotgun.live`, `timeout: 1 * time.Minute`; MC2 to `1 * time.Minute` too (3 JSON pages, no event pages) so the venues' sum stays at 13.5 min.
-    Proven by: `parsers_test.go` on real listing fixture `testdata/austrarocks.html` (6 items, Brako Comedy Club skipped, past ones dated in 2026); `TestVenues` (sum, event-page fixture).
-12. **Measure**: `scripts/prod-copy`, a local `concerts sync` of `prod.db` with the group following `austra-rocks`, the sample's fields counted.
-    Proven by: query output on `prod.db` for the five sample events, before 12/30, target 22/30; numbers in the merge body.
-13. **Docs**: design.md slice 20 and slice 12 lines, ADR 0012 accepted; this file deleted.
-    Proven by: `grep` of design.md for « Austra Rocks » and « Shotgun »; `make check` green.
+1. **Never read, kept as a link**: `prefill.Unreadable(url) bool`, true for https/http `shotgun.live` and its subdomains (case and trailing dot aside): the one list of hosts that block plain clients and whose link is still kept.
+   Proven by: table test in `internal/prefill/fetch_test.go`: host, `www.shotgun.live`, `SHOTGUN.LIVE.`, look-alike `shotgun.live.example`, other host (U6, F8).
+2. **`prefill.Fetch` on an unreadable link**: a pasted one is not requested, `err` wraps `prefill.ErrUnreadable`; a venue page naming one: no hop, `res` returned with that `TicketURL` and no `hopErr`, so the form replaces the pasted link by it, as for a hop. Doc comments of `Fetch` and `Result.TicketURL` say a ticket link may be kept unread (F8).
+   Proven by: `fetch_test.go` with a test server counting requests: pasted Shotgun link → `ErrUnreadable`, zero requests; venue page naming a Shotgun link → its result with `TicketURL`, one request.
+3. **Form messages**: `Unreadable` checked in `s.prefill` before the limiter (`internal/web/prefill.go:65`), so it costs no slot (U4, F8). « Pré-remplir »: « Shotgun ne laisse pas lire ses pages : essaie la page du concert sur le site de la salle, ou remplis à la main. »; « Relire la billetterie »: « Shotgun ne laisse pas lire ses pages : complète à la main. » (U1), U+202F before « : »; the pasted link kept.
+   Proven by: `newTestServer` cases: exact strings with ` ` for both routes; a Shotgun paste with the limiter full still gets the Shotgun message; Relire keeps focus on the button and the ticket field unchanged; an Ampérage page pasted (test server) gives « Lien de billetterie trouvé… », the Shotgun link and the price (U6).
+4. **Site rules get `now`**: `page` carries the Paris `now` that `Parse` has; `listingDate`'s year inference moves to `prefill.FrenchDateNear(s, today)` (no-year dates only); the « Du … au … » range cut stays in `agenda.listingDate` with its tests (F3). With a weekday, only a year whose weekday matches is accepted, else "" (S3).
+   Proven by: year cases moved to `parse_test.go` and passing; new cases: weekday mismatch → "", stale « Samedi 21 novembre » with today 2027-09-20 → "" (S3); agenda range cases unchanged.
+5. **Abbreviated months**: `FrenchDate` reads « janv. févr. fév. mars avr. mai juin juil. juill. août sept. oct. nov. déc. », dot optional (F10).
+   Proven by: `parse_test.go` cases « 18 déc 2026 », « 3 sept. 2027 », « 1 juill. 2027 », and « dé 2026 » refused.
+6. **Shotgun event link on a page**: `shotgunLink(p)`: from links `https://[www.]shotgun.live/[lang/]events/<slug>` (slug `[a-z0-9-]{1,200}`), rebuilt as `https://shotgun.live/events/<slug>`, query dropped; `…/venues/…` ignored; two distinct slugs: none (U5, F4).
+   Proven by: `parse_test.go`: same slug with and without `/fr/` → one link; query dropped; two slugs → ""; none → ""; Ampérage fixture (venue link in the header + event button).
+7. **L'Ampérage rule** (`amperage.fr`): date from `p.date-heure` (« 18 déc 2026 »), time `HH:MM` read in the rule (F2); price: `p.tarif` split on « / », parts starting « Pass » dropped, amounts directly followed by « € », as a range (F1); venue « L'Ampérage »; ticket link `shotgunLink`. The form's artist: the rule reads the `h1` (the title is « L'Ampérage — BASEMENT #8 », venue first), and `Parse` takes a site rule's artist before the title's (F7).
+   Proven by: trimmed real fixtures: Basement 2026-12-18 23:00 « 5–10 € » `https://shotgun.live/events/basement-8`; Nuits « 12,30–15 € »; Avaland « 17–20 € »; empty `p.tarif` → no price; a page without a Shotgun button → no ticket link (U6); artist « BASEMENT #8 »; existing rules' cases unchanged (they set no artist).
+8. **Austra Rocks rule** (`austrarocks.com`): date from the page's `.event-booking` text (« Mercredi 9 decembre », `FrenchDateNear`, weekday checked); time `FrenchTime` on the parts after « | » of the first text after « Partager sur facebook » only (F6); `shotgunLink`; venue « Austra Rocks ».
+   Proven by: trimmed real fixtures: MAMACITA 2026-12-11 22:00 + link; MADAM 2026-12-09, no time, `/fr/events/` link rebuilt; a page without `.event-booking` → `Result{}` (no venue); a non-date `.event-booking` → `Result{}` (F6).
+9. **Sync keeps an unreadable link without hop**: in `details` (`internal/agenda/sync.go:226`), `prefill.Unreadable(res.TicketURL)` skips `hop` and `dead`; the link kept, then `ticketLink` keeps it when the venue lists `shotgun.live` in `Ticketing` (S1, F9).
+   Proven by: `sync_test.go`, seen failing first: an Ampérage listing and event page give an import whose ticket link is the Shotgun one and whose price is filled, and `event_details.ticket_url` holds it; an event page dated otherwise than the listing → no Shotgun link kept (S1).
+10. **L'Ampérage reads event pages**: `Details: true`, `Ticketing: shotgun.live`. Upcoming owned imports (12 on 2026-12-04) are updated in place (same `data-event-id`), edited ones untouched (S5).
+    Proven by: `TestVenues`: `amperage` and `austra-rocks` in `eventPages`, its assertion `!v.site(u) && !(prefill.Unreadable(s) && v.ticketing(u))` (S2); a sync test where an edited Ampérage import keeps its venue link (U6).
+11. **Austra Rocks venue** (`austra-rocks`, « Austra Rocks »): listing `https://www.austrarocks.com/villes/grenoble/` (robots.txt `/wp-admin/` only, checked 2026-12-04), items `li.splide__slide` with an `/evenements/<slug>/` link (image slides skipped), `h3` title, `.event-booking` date (`FrenchDateNear`); id the slug; titles with « comedy », « humour », « stand-up », « stand up » skipped; club nights kept (slice 12: « club nights included »). `Details: true`, `Ticketing: shotgun.live`, `timeout: 1 * time.Minute`.
+    Proven by: `parsers_test.go` on the real listing: 6 events, 5 image slides skipped, Brako Comedy Club skipped, « 9 decembre » read, past ones dated 2026 (S7, F5); `TestVenues`.
+12. **Measure**: the sample's fields from the parsed events (listing + pages through the sync's code on the live sites, not `prod.db` rows: MADAM is a duplicate there, S6).
+    Proven by: a test-only or `concerts`-free script output for the five sample events: before 12/30, target 22/30; numbers in the merge body.
+13. **Docs**: design.md slice 20, slice 12 venue list and out-of-scope line, line 47 and slice 5 « Relire » lines (an import whose link is Shotgun: no reading) (U2); ADR 0012 accepted, its consequence corrected to « upcoming owned imports » (S5) and its year rule « from the weekday » matched with item 4 (U7); operations.md's per-venue minutes; this file deleted.
+    Proven by: `grep` of design.md and the ADR for « Shotgun », « Austra Rocks »; `make check` green.
+14. **Listing health** (S, F; U proposed a per-venue flag): a venue fails when its parser found no item at all, past and skipped ones included, not when none is upcoming: a listing of past or skipped events is no breakage. `read` counts the parsed items before the upcoming filter.
+    Proven by: `sync_test.go`: listing with only past items → no failure, zero imports; empty listing → failure; one past item only → no failure.
+15. **Time budget** (S4): MC2 kept at 2 min (no measured duration; a page may take 20 s); `TimeoutStartSec` 15 → 17 min in `deploy/concerts-sync.service`, so the sum (14.5 min) keeps `TestVenues`' 9/10 margin; `make install` needed once (operations.md).
+    Proven by: `TestVenues` green with the new sum.
 
 ## Dropped
 
 - A per-venue « don't read the ticket link » flag: the same host for every venue and the form; one host list instead.
 - Reading Austra Rocks' prices: its pages give none.
-- Looking up a pasted Shotgun link among imports: not in the ADR's decision; later if pasted Shotgun links keep coming.
+- MC2 halved to 1 min (S4): no measured duration.
+- Looking up a pasted Shotgun link among the group's imports (U3): not in the ADR's decision; asked to the user with the open choices at the end.
 
 ## Open questions
 
-- Austra Rocks lists few events: a month with no upcoming music would fail the sync (« no upcoming concert »), as for any venue. Accepted unless a reviewer proposes better.
+- None blocking.
