@@ -441,6 +441,10 @@ func first(v any) any {
 	return v
 }
 
+// performerTypes are schema.org types some sites write as the performer's name: The Events
+// Calendar (MC2) writes « "performer":"Organization" » for an event without one.
+var performerTypes = []string{"Organization", "Person", "PerformingGroup", "MusicGroup"}
+
 // performers joins the performers' names with « + », a separator the concert page splits on.
 func performers(v any) string {
 	a, ok := v.([]any)
@@ -449,7 +453,7 @@ func performers(v any) string {
 	}
 	var names []string
 	for _, p := range a {
-		if n := clean(nameOf(p)); n != "" && !slices.Contains(names, n) {
+		if n := clean(nameOf(p)); n != "" && !slices.Contains(performerTypes, n) && !slices.Contains(names, n) {
 			names = append(names, n)
 		}
 	}

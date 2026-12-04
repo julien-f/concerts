@@ -49,6 +49,9 @@ func TestParseFixtures(t *testing.T) {
 		// ComedyEvent, EventVenue, milliseconds; past validFrom skipped, nested future one kept; broken block skipped;
 		// AggregateOffer without currency (euros), and the nested offer counted in the price range.
 		{"fnac.html", "www.fnacspectacles.com", Result{Artist: "Marc Essai", Date: "2027-11-04", Time: "20:00", Venue: "Théâtre Exemple", OnSaleDate: "2027-02-14", Price: "55–64 €"}},
+		// MC2 (The Events Calendar, trimmed from a live page, 2026-12-04): performer the bare type name
+		// « Organization », so the event's name; a winter offset (+01:00), an address without fields.
+		{"mc2.html", "www.mc2grenoble.fr", Result{Artist: "Nova Test – Oratorio Exemple", Date: "2026-12-17", Time: "20:00", Venue: "Auditorium", Price: "60 €"}},
 		// No JSON-LD: og:title written with name=.
 		{"accor.html", "www.accorarena.com", Result{Artist: "Duo Fictif"}},
 		// Top-level array, local time without offset, validFrom null, performer object; description with

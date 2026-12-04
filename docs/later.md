@@ -10,10 +10,9 @@ A risk to close, not a feature awaiting a request. Nothing set up yet. Leads:
 - Without an always-on machine: restic to BorgBase or a storage box in append-only mode, pruned from a trusted machine.
 - A periodic restore test (`PRAGMA integrity_check`, `list-groups`) and an alert when the newest snapshot is over 36 h old. The app sends no mail or notification, so the alert comes from the puller (its cron mail) or an outside check service, unless [Notifications](#notifications) bring a mail sender.
 
-## Prefill: wrong date or hour on two venues' pages
+## Prefill: an hour off on MC2 pages?
 
-Bugs seen on live pages (2026-12-04), to fix when a member pastes such a link or before reading those pages in the sync; each needs a fixture trimmed from a live page:
-- MC2 event pages: prefill gives the hour one off (19:00 for a 20:00 concert), likely a time zone read wrong; its artist comes out as « Organization ». MC2's pages aren't read by the sync.
+Seen once (2026-12-04): prefill gave 19:00 for a 20:00 concert on an MC2 event page. Not reproduced the same day on three live pages (winter and summer offsets, a recurring date: `startDate` carries the right offset, read as 20:00; fixture `internal/prefill/testdata/mc2.html`). If seen again, keep the page's URL and its `startDate`. MC2's pages aren't read by the sync.
 
 ## Filters on the lists
 
