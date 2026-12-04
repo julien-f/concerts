@@ -72,7 +72,8 @@ func TestListenFieldsSwap(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
 	b, secret := ts.member(t, "Léa")
-	q := url.Values{"artist": {"Zaz + Kneecap"}, "listen_artist": {"Fontaines D.C.", "kneecap"},
+	// Repeated spaces, as typed: the links are still found by name.
+	q := url.Values{"artist": {"Zaz  +  Kneecap"}, "listen_artist": {"Fontaines D.C.", "kneecap"},
 		"listen": {"https://youtu.be/f", "https://youtu.be/k"}}
 	resp, body := b.get(t, "/g/"+secret+"/concerts/listen?"+q.Encode())
 	if resp.StatusCode != http.StatusOK {
@@ -113,6 +114,16 @@ func TestListenAddedAnyway(t *testing.T) {
 
 // listenRefresh is the form of a concert matching /listen's page, its link left empty.
 func listenRefresh(page string) url.Values { return listenTyped(page, "") }
+
+// useArtist is « Utiliser » on Artiste, offering another line-up.
+func useArtist() url.Values {
+	f := concertValues("Mine", "2027-01-25", "", "V", "https://example.com/x", "")
+	f.Add("listen_artist", "Mine")
+	f.Add("listen", "https://youtu.be/mine")
+	f.Set("use", "artist")
+	f.Set("source_artist", "Nova Test + Les Hiboux")
+	return f
+}
 
 // listenTyped is listenRefresh with link typed.
 func listenTyped(page, link string) url.Values {

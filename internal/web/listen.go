@@ -46,6 +46,7 @@ type listenInput struct {
 	Artist, Value string
 	Error         string
 	Autofocus     bool
+	DescribedBy   string // the prefill outcome
 }
 
 // listenInputs gives one input per artist of c's line-up, with its link and its error in errs.
@@ -61,16 +62,19 @@ func listenInputs(c store.Concert, errs map[string]string) []listenInput {
 }
 
 // fillListen gives the form's artists left without a link their link in src (as
-// store.Concert.Listen), and reports whether any got one.
-func fillListen(f *concertForm, src string) bool {
+// store.Concert.Listen); it returns the first input filled, -1 if none.
+func fillListen(f *concertForm, src string) int {
 	theirs := listenByArtist(src)
-	got := false
+	first := -1
 	for i := range f.Listen {
 		if l := &f.Listen[i]; l.Value == "" && theirs[strings.ToLower(l.Artist)] != "" {
-			l.Value, got = theirs[strings.ToLower(l.Artist)], true
+			l.Value = theirs[strings.ToLower(l.Artist)]
+			if first < 0 {
+				first = i
+			}
 		}
 	}
-	return got
+	return first
 }
 
 // formListen reads the form's « Liens d'écoute » as store.Concert.Listen, empty links left out.
@@ -99,5 +103,7 @@ func listenText(listen string) string {
 // htmx swaps in when « Artiste » changes: one input per artist, the links typed kept by name.
 func (s *server) listenFields(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	q := r.URL.Query()
-	s.render(w, r, http.StatusOK, "form", newConcertForm(gr, store.Concert{Artist: q.Get("artist"), Listen: formListen(q)}, nil))
+	// Whitespace collapsed as formListen does, so links are found by name.
+	artist := strings.Join(strings.Fields(q.Get("artist")), " ")
+	s.render(w, r, http.StatusOK, "form", newConcertForm(gr, store.Concert{Artist: artist, Listen: formListen(q)}, nil))
 }

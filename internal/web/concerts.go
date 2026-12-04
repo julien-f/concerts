@@ -387,6 +387,9 @@ func (s *server) refreshConcert(w http.ResponseWriter, r *http.Request, gr *grou
 				fd.Value, fd.Autofocus, fd.DescribedBy, used = src[use], true, "refresh-summary", fd.Label
 			}
 		}
+		if used != "" && use == "artist" { // the links follow the new line-up, as htmx does on a change
+			f.Listen = listenInputs(store.Concert{Artist: src[use], Listen: c.Listen}, nil)
+		}
 		diffs := s.offer(f, src, used == "")
 		if used != "" {
 			f.Summary = used + " : valeur de la billetterie reprise. "
@@ -439,7 +442,8 @@ func (s *server) refreshConcert(w http.ResponseWriter, r *http.Request, gr *grou
 			filled = append(filled, fd.Label)
 		}
 	}
-	if fillListen(f, src.Listen) {
+	firstLink := fillListen(f, src.Listen)
+	if firstLink >= 0 {
 		filled = append(filled, "Liens d'écoute")
 	}
 	diffs := s.offer(f, values, true) // focus on the first difference, if any
@@ -453,7 +457,11 @@ func (s *server) refreshConcert(w http.ResponseWriter, r *http.Request, gr *grou
 		f.PrefillMsg, f.RefreshFocus = "Rien de nouveau sur la billetterie.", true
 	default:
 		f.PrefillMsg = "Complété depuis la billetterie : " + strings.Join(filled, ", ") + ". Vérifie puis enregistre."
-		f.Fields[firstFilled].Autofocus, f.Fields[firstFilled].DescribedBy = true, "prefill-msg"
+		if firstLink >= 0 && (len(filled) == 1 || firstFilled > 0) { // the links come right after « Artiste »
+			f.Listen[firstLink].Autofocus, f.Listen[firstLink].DescribedBy = true, "prefill-msg"
+		} else {
+			f.Fields[firstFilled].Autofocus, f.Fields[firstFilled].DescribedBy = true, "prefill-msg"
+		}
 	}
 	s.render(w, r, http.StatusOK, "form", f)
 }

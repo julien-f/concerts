@@ -16,7 +16,8 @@ listen_artist), so the pairs survive any re-render; htmx swaps the div when « A
 <input type="hidden" name="listen_artist" value="{{.Artist}}">
 <label for="listen-{{.N}}">{{.Artist}}</label>
 <input id="listen-{{.N}}" name="listen" type="url" value="{{.Value}}" maxlength="2000" inputmode="url"
-{{- if .Error}} aria-invalid="true" aria-describedby="listen-{{.N}}-error"{{end}}{{if .Autofocus}} autofocus{{end}}>
+{{- if .Error}} aria-invalid="true"{{end}}
+{{- if or .Error .DescribedBy}} aria-describedby="{{if .Error}}listen-{{.N}}-error{{if .DescribedBy}} {{end}}{{end}}{{.DescribedBy}}"{{end}}{{if .Autofocus}} autofocus{{end}}>
 {{with .Error}}<p id="listen-{{$l.N}}-error" class="error">{{.}}</p>{{end}}
 </div>
 {{end}}<p class="hint">Sans lien : une recherche YouTube.</p>

@@ -211,7 +211,10 @@ func TestRefreshConcert(t *testing.T) {
 			"Adresse, Lien de billetterie, Prix, Description.", `id="ticket_url" name="ticket_url" type="url" value="` + belleAgenda + `"`}, nil},
 		{"empty link filled", listenRefresh(site.URL + "/listen"), []string{
 			"Liens d&#39;écoute. Vérifie puis enregistre.",
-			`<input id="listen-1" name="listen" type="url" value="https://soundcloud.com/kneecap"`}, nil},
+			// Focus on the link filled, described by the message.
+			`<input id="listen-1" name="listen" type="url" value="https://soundcloud.com/kneecap" maxlength="2000" inputmode="url" aria-describedby="prefill-msg" autofocus>`}, nil},
+		{"Utiliser on Artiste: the links follow the line-up", useArtist(), []string{
+			`<label for="listen-1">Nova Test</label>`, `<label for="listen-2">Les Hiboux</label>`}, []string{`<label for="listen-1">Mine</label>`}},
 		{"typed link kept", listenTyped(site.URL+"/listen", "https://youtu.be/mine"), []string{
 			"Rien de nouveau sur la billetterie.", `<input id="listen-1" name="listen" type="url" value="https://youtu.be/mine"`},
 			[]string{"soundcloud.com/kneecap"}},
