@@ -1,0 +1,35 @@
+{{define "title"}}Quoi de neuf · {{.Group.Name}} · Concerts{{end}}
+{{define "meta"}}<link rel="manifest" href="{{.Base}}/manifest.webmanifest">
+{{end}}
+{{define "content"}}
+<h1>Quoi de neuf</h1>
+{{with .Soon}}<section aria-labelledby="soon-title">
+<h2 id="soon-title">Bientôt</h2>
+<ul class="news" role="list">
+{{range .}}<li><a href="/c/{{.Token}}">{{.Text}}</a>{{with .TicketURL}} <a href="{{.}}" rel="noopener noreferrer">Billetterie ↗</a>{{end}}{{if .SoldOut}} <span class="sold">Complet</span>{{end}}</li>
+{{end}}</ul>
+</section>{{end}}
+<section aria-labelledby="week-title">
+<h2 id="week-title">Cette semaine</h2>
+{{with .NewCount}}<p><a href="{{$.Base}}?affiche=1&amp;nouveau=1">{{.}} {{if eq . 1}}nouveau{{else}}nouveaux{{end}} à l'affiche cette semaine</a></p>{{end}}
+{{range .Days}}<h3>{{.Label}}</h3>
+<ul class="news" role="list">
+{{range .Items}}<li><a href="/c/{{.Token}}">{{.Text}}</a>
+<p class="meta">{{.When}}{{if .SoldOut}} <span class="sold">Complet</span>{{end}}</p></li>
+{{end}}</ul>
+{{else}}{{if not .NewCount}}<p class="empty">Rien de neuf cette semaine.</p>{{end}}
+{{end}}</section>
+{{- /* Revealed by push.js where the browser has Web Push; no JS, no notifications. Moved first while off. */}}
+<section id="push" class="push" hidden data-key="{{pushKey}}" data-icon="{{static "icon-192.png"}}" aria-labelledby="push-title">
+<h2 id="push-title">Notifications sur ce téléphone</h2>
+<p role="status"></p>
+<button type="button" class="link" data-push-on hidden>Activer</button>
+<form method="post" action="{{.Base}}/push/kinds" data-hx-post="{{.Base}}/push/kinds" data-hx-trigger="change" data-hx-swap="none" data-push-kinds hidden>
+<fieldset><legend>Me prévenir pour</legend>
+{{range pushKinds .Me .AfficheLink}}{{if .Shown}}<label class="check"><input type="checkbox" name="kind" value="{{.Value}}"{{if .Checked}} checked{{end}}> {{.Label}}</label>
+{{else if .Checked}}<input type="hidden" name="kind" value="{{.Value}}">
+{{end}}{{end}}</fieldset>
+</form>
+<button type="button" class="link" data-push-off hidden>Désactiver</button>
+</section>
+{{end}}

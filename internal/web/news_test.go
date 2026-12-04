@@ -1,0 +1,159 @@
+package web
+
+import (
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"concerts/internal/store"
+)
+
+const nbsp = "\xc2\xa0" // in « 20 h »
+
+// newsItems lists the day headings and concert links of a page part, in order.
+func newsItems(body string) []string {
+	var items []string
+	for _, m := range regexp.MustCompile(`<h3>([^<]+)</h3>|<a href="/c/[0-9a-f]+">([^<]+)</a>`).FindAllStringSubmatch(body, -1) {
+		items = append(items, m[1]+m[2])
+	}
+	return items
+}
+
+func TestNews(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t) // 2026-06-01 20:00 UTC
+	at := func(s string) {
+		t.Helper()
+		to, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ts.clock.Advance(to.Sub(ts.clock.Now()))
+	}
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	tom := ts.browser(t)
+	tom.join(t, secret, "Tom")
+	answer := func(b *browser, id, status string) {
+		t.Helper()
+		b.postRedirect(t, g+"/concerts/"+id+"/status", url.Values{"status": {status}, "back": {"list"}})
+	}
+
+	// Léa's own concerts, for « Bientôt » once today is 2026-06-09.
+	demain := concertValues("Demain", "2026-06-10", "20:00", "La Cigale", "https://billets.example/demain", "")
+	demain.Set("sold_out", "1")
+	for _, c := range []url.Values{
+		concertValues("Ce soir", "2026-06-09", "", "V", "", ""), // 1
+		demain, // 2
+		concertValues("Dans sept jours", "2026-06-16", "", "V", "", ""), // 3
+		concertValues("Dans huit jours", "2026-06-17", "", "V", "", ""), // 4
+		concertValues("Certain", "2026-06-12", "", "V", "", ""),         // 5
+	} {
+		lea.postRedirect(t, g+"/concerts", c)
+	}
+	for _, id := range []string{"1", "2", "3", "4"} {
+		answer(lea, id, "interested")
+	}
+	answer(lea, "5", "going")
+
+	at("2026-06-01T22:30:00Z")
+	tom.postRedirect(t, g+"/concerts", concertValues("Vieux", "2026-07-01", "", "V", "", "")) // 6: exactly 7 days old at the end
+	at("2026-06-01T22:30:01Z")
+	pomme := concertValues("Pomme", "2026-07-02", "20:00", "La Cigale", "", "")
+	pomme.Set("sold_out", "1")
+	tom.postRedirect(t, g+"/concerts", pomme) // 7
+	answer(tom, "7", "interested")
+	tom.postRedirect(t, g+"/concerts", concertValues("Passé", "2026-06-05", "", "V", "", "")) // 8
+	lea.postRedirect(t, g+"/concerts", concertValues("Mien", "2026-07-03", "", "V", "", ""))  // 9: her own
+	answer(lea, "7", "going")
+	at("2026-06-08T21:30:00Z") // 23:30 in Paris
+	answer(tom, "6", "going")
+	at("2026-06-08T22:15:00Z")                                                                 // 00:15 in Paris, 2026-06-09
+	tom.postRedirect(t, g+"/concerts", concertValues("Récent", "2026-07-04", "", "V", "", "")) // 10
+	at("2026-06-08T22:30:00Z")
+
+	resp, body := lea.get(t, g+"/news")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+	if got := strings.Join(headings(body), " | "); got != "Bientôt | Cette semaine | Notifications sur ce téléphone" {
+		t.Errorf("headings = %q", got)
+	}
+	soon, week, _ := strings.Cut(body, "Cette semaine</h2>")
+	_, soon, _ = strings.Cut(soon, "Bientôt</h2>")
+	assertContains(t, body, "<h1>Quoi de neuf</h1>", `<link rel="manifest" href="`+g+`/manifest.webmanifest">`,
+		`<section id="push" class="push" hidden`)
+	if got, want := strings.Join(newsItems(soon), " | "), strings.Join([]string{
+		"Demain · mer. 10 juin · 20" + nbsp + "h, La Cigale" + nnbsp + ": tu y vas" + nnbsp + "?",
+		"Dans sept jours · mar. 16 juin, V" + nnbsp + ": tu y vas" + nnbsp + "?",
+	}, " | "); got != want {
+		t.Errorf("Bientôt = %q, want %q", got, want)
+	}
+	assertContains(t, soon, `<a href="https://billets.example/demain" rel="noopener noreferrer">Billetterie ↗</a> <span class="sold">Complet</span>`)
+	if got, want := strings.Join(newsItems(week), " | "), strings.Join([]string{
+		"Aujourd&#39;hui", "Tom a ajouté Récent",
+		"Hier", "Tom va à Vieux",
+		"mar. 2 juin", "Pomme intéresse Tom", "Tom a ajouté Pomme",
+	}, " | "); got != want {
+		t.Errorf("Cette semaine = %q, want %q", got, want)
+	}
+	assertContains(t, week, `<p class="meta">jeu. 2 juil. · 20`+nbsp+`h, La Cigale <span class="sold">Complet</span></p>`)
+	assertLacks(t, body, "Rien de neuf", "Passé", "Mien", "nouveau=1", `value="affiche"`)
+
+	// The settings left the main screen for this one.
+	_, home := lea.get(t, g)
+	assertLacks(t, home, `id="push"`)
+
+	// Nothing in the week: an empty state; « Bientôt » is gone when empty.
+	at("2026-06-17T00:00:00Z")
+	_, body = lea.get(t, g+"/news")
+	assertContains(t, body, `<p class="empty">Rien de neuf cette semaine.</p>`)
+	assertLacks(t, body, "Bientôt")
+}
+
+func TestNewsAffiche(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	b, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	line := func(text string) string {
+		return `<p><a href="` + g + `?affiche=1&amp;nouveau=1">` + text + `</a></p>`
+	}
+	_, body := b.get(t, g+"/news")
+	assertLacks(t, body, "nouveau=1", `value="affiche"`)
+
+	// Followed, nothing new yet (a venue's first import only shows it was followed).
+	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Premier", Date: "2026-07-01", Venue: "Salle A"})
+	_, body = b.get(t, g+"/news")
+	assertContains(t, body, `value="affiche"`, "Rien de neuf cette semaine.")
+	assertLacks(t, body, "nouveau=1")
+
+	ts.clock.Advance(24 * time.Hour)
+	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Neuf", Date: "2026-07-02", Venue: "Salle A"})
+	_, body = b.get(t, g+"/news")
+	assertContains(t, body, line("1 nouveau à l'affiche cette semaine"))
+	assertLacks(t, body, "Rien de neuf")
+	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Neuf 2", Date: "2026-07-03", Venue: "Salle A"})
+	_, body = b.get(t, g+"/news")
+	assertContains(t, body, line("2 nouveaux à l'affiche cette semaine"))
+}
+
+func TestNewsIdentity(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	secret := ts.newGroup(t, "g")
+	g := "/g/" + secret
+	b := ts.browser(t)
+	if resp, _ := b.get(t, g+"/news"); location(t, resp) != g+"?next=/news" {
+		t.Errorf("without identity: to %s", resp.Header.Get("Location"))
+	}
+	if resp, _ := b.post(t, g+"/me", url.Values{"name": {"Léa"}, "next": {"/news"}}); location(t, resp) != g+"/news" {
+		t.Errorf("after joining: to %s", resp.Header.Get("Location"))
+	}
+	if resp, _ := b.get(t, "/g/"+NewSecret()+"/news"); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("unknown secret: %d, want 404", resp.StatusCode)
+	}
+}

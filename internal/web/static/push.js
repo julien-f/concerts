@@ -74,17 +74,23 @@ async function disable() {
   show("off", "Notifications désactivées.");
 }
 
+// first shows the settings above the news while this phone gets no notifications: they are what to do here.
+function first(state) {
+  show(state);
+  document.querySelector("main h1").after(box);
+}
+
 if (box && navigator.standalone === false) {
-  show("ios"); // iPhone Safari: push only works in the home-screen app
+  first("ios"); // iPhone Safari: push only works in the home-screen app
 } else if (box && supported) {
   // Re-posted on each load: moves this group's row to whoever is now picked on this phone. Only
   // refreshed: a subscription made for another group, or turned off here, stays off here.
   current()
     .then(async (sub) => {
       if (sub && (await post("/push", sub, { refresh: "1" })).status === 204) return show("on");
-      show(Notification.permission === "denied" ? "denied" : "off");
+      first(Notification.permission === "denied" ? "denied" : "off");
     })
-    .catch(() => show("off"));
+    .catch(() => first("off"));
 }
 
 document.addEventListener("click", (event) => {

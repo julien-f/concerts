@@ -162,7 +162,7 @@ func TestPushKinds(t *testing.T) {
 	ts := newTestServer(t)
 	b, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
-	_, body := b.get(t, g)
+	_, body := b.get(t, g+"/news")
 	assertContains(t, body, `<section id="push" class="push" hidden`,
 		`value="added" checked>`, `value="answers">`, `value="reminders" checked>`)
 	assertLacks(t, body, `value="affiche"`) // the group follows no venue
@@ -174,11 +174,11 @@ func TestPushKinds(t *testing.T) {
 	if resp, _ := b.do(t, req); resp.StatusCode != http.StatusNoContent {
 		t.Errorf("htmx: %d, want 204", resp.StatusCode)
 	}
-	_, body = b.get(t, g)
+	_, body = b.get(t, g+"/news")
 	assertContains(t, body, `value="added">`, `value="answers">`, `value="reminders">`)
 	// A kind the page hides (no venue followed) stays as chosen through a save.
 	b.postRedirect(t, g+"/push/kinds", url.Values{"kind": {"affiche", "added"}})
-	_, body = b.get(t, g)
+	_, body = b.get(t, g+"/news")
 	assertContains(t, body, `<input type="hidden" name="kind" value="affiche">`)
 	if resp, _ := b.post(t, g+"/push/kinds", url.Values{"kind": {"everything"}}); resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("unknown kind: %d, want 400", resp.StatusCode)

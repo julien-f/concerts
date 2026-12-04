@@ -44,8 +44,11 @@ a.brand { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .others { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; color: var(--muted); font-size: 0.9rem; }
 .foot { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-top: 2rem; padding-bottom: 1rem; font-size: 0.9rem; }
 .foot a { display: inline-flex; align-items: center; min-height: 1.5rem; color: var(--muted); }
-.push { flex-basis: 100%; color: var(--muted); }
-.push h2 { font-size: 0.9rem; margin: 0 0 0.25rem; }
+/* « Quoi de neuf »: lines with their details below; day headings under « Cette semaine ». */
+.news { list-style: none; margin: 0; padding: 0; }
+.news li { padding: 0.25rem 0; }
+.news a { display: inline-block; min-height: 1.5rem; }
+section > h3 { font-size: 1rem; margin: 1rem 0 0.25rem; color: var(--muted); }
 .push p:empty { display: none; }
 .push p { margin: 0.25rem 0; }
 .push fieldset { display: flex; flex-direction: column; border: 0; margin: 0; padding: 0; }
