@@ -87,14 +87,20 @@ const screens = [
       // Back to the main screen, its cached page included: no dot.
       await p.goBack();
       if (await bellDot(p)) return "dot still shown after « Quoi de neuf » and back";
-      // Another member answers, in a browser of their own: the dot is back.
+      // Another member answers an upcoming concert, in a browser of their own: the dot is back.
+      const id = await p.$$eval(".card", (cs) => cs.find((c) => !c.closest(".past"))?.id.slice(1));
+      if (!id) return "no upcoming card on the main screen";
       const marc = await browser.newContext();
       const mp = await marc.newPage();
       await mp.goto(groupURL);
       await submit(mp, 'button:has-text("Marc")');
-      const base = new URL(groupURL).pathname;
-      await mp.evaluate((base) => fetch(`${base}/concerts/3/status`, { method: "POST", body: new URLSearchParams({ status: "interested" }) }), base);
+      const path = `${new URL(groupURL).pathname}/concerts/${id}/status`;
+      const answered = await mp.evaluate(
+        (path) => fetch(path, { method: "POST", body: new URLSearchParams({ status: "interested" }) }).then((r) => r.ok),
+        path,
+      );
       await marc.close();
+      if (!answered) return `Marc's answer to concert ${id} failed`;
       await p.goto(groupURL);
       const back = await bellDot(p);
       await p.goto(`${groupURL}/news`);
