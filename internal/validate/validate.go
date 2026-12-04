@@ -4,6 +4,8 @@ package validate
 import (
 	"fmt"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 	_ "time/tzdata" // Europe/Paris must not depend on the host's zoneinfo
@@ -87,43 +89,58 @@ func Concert(c store.Concert) (store.Concert, map[string]string) {
 // Lenient is Concert for what a page or a venue's listing gave: the form's prefill and the sync
 // share it, so the same page gives the same concert. An artist, venue, address or genre too long
 // is cut with « … », a description cut by FitParagraphs; any other field Concert refuses is
-// dropped, required ones too (callers decide what a missing one means), and so is an on-sale
-// date after a valid concert date.
+// dropped (a listening link alone, not the line-up's others), required ones too (callers decide
+// what a missing one means), and so is an on-sale date after a valid concert date.
 func Lenient(c store.Concert) store.Concert {
 	c.Artist, c.Venue, c.Address = clip(c.Artist, MaxTextRunes), clip(c.Venue, MaxTextRunes), clip(c.Address, MaxTextRunes)
 	c.Genre = clip(c.Genre, MaxGenreRunes)
 	c.Description = FitParagraphs(c.Description, MaxDescriptionRunes)
 	c, errs := Concert(c)
+	lineup := Lineup(c.Artist) // what listen-N counts in, before the artist may go
 	for name := range errs {
-		switch name {
-		case "artist":
-			c.Artist = ""
-		case "date":
-			c.Date = ""
-		case "time":
-			c.Time = ""
-		case "venue":
-			c.Venue = ""
-		case "address":
-			c.Address = ""
-		case "ticket_url":
-			c.TicketURL = ""
-		case "on_sale_date":
-			c.OnSaleDate = ""
-		case "price":
-			c.Price = ""
-		case "genre":
-			c.Genre = ""
-		case "description":
-			c.Description = ""
-		default: // listen-N
-			c.Listen = ""
+		if !drop(&c, name, lineup) {
+			return store.Concert{} // a field drop does not know: nothing rather than an invalid value (TestLenientKnowsEveryField)
 		}
 	}
 	if c.Date != "" && c.OnSaleDate > c.Date {
 		c.OnSaleDate = ""
 	}
 	return c
+}
+
+// drop empties the field of c that Concert's error key name refuses: for listen-N, the link of
+// the line-up's Nth artist alone. It reports false for a key it does not know.
+func drop(c *store.Concert, name string, lineup []string) bool {
+	switch name {
+	case "artist":
+		c.Artist = ""
+	case "date":
+		c.Date = ""
+	case "time":
+		c.Time = ""
+	case "venue":
+		c.Venue = ""
+	case "address":
+		c.Address = ""
+	case "ticket_url":
+		c.TicketURL = ""
+	case "on_sale_date":
+		c.OnSaleDate = ""
+	case "price":
+		c.Price = ""
+	case "genre":
+		c.Genre = ""
+	case "description":
+		c.Description = ""
+	default:
+		n, ok := strings.CutPrefix(name, "listen-")
+		i, err := strconv.Atoi(n)
+		if !ok || err != nil || i < 1 || i > len(lineup) {
+			return false
+		}
+		c.Listen = JoinListen(slices.DeleteFunc(ParseListen(c.Listen), func(l Listen) bool { return l.Artist == lineup[i-1] }))
+	}
+	return true
 }
 
 // clip collapses s's whitespace and cuts it to n runes, ending with « … » when cut.

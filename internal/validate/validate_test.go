@@ -87,9 +87,33 @@ func TestLenient(t *testing.T) {
 		{"genre refused", with(func(c *store.Concert) { c.Genre = "J\x07azz" }), with(func(c *store.Concert) { c.Genre = "" })},
 		{"description refused", with(func(c *store.Concert) { c.Description = "Un\x07." }), with(func(c *store.Concert) { c.Description = "" })},
 		{"listening link refused", with(func(c *store.Concert) { c.Listen = "Zaz\tjavascript:alert(1)" }), with(func(c *store.Concert) { c.Listen = "" })},
+		{"one listening link refused: the others kept", with(func(c *store.Concert) {
+			c.Artist, c.Listen = "Zaz + Nova + Lune", "Zaz\thttps://zaz.bandcamp.com\nNova\tjavascript:alert(1)\nLune\thttps://lune.bandcamp.com"
+		}), with(func(c *store.Concert) {
+			c.Artist, c.Listen = "Zaz + Nova + Lune", "Zaz\thttps://zaz.bandcamp.com\nLune\thttps://lune.bandcamp.com"
+		})},
 	} {
 		if got := Lenient(tt.in); got != tt.want {
 			t.Errorf("%s: Lenient = %+v\nwant %+v", tt.name, got, tt.want)
+		}
+	}
+}
+
+// TestLenientKnowsEveryField: every field Concert can refuse is one Lenient drops; one it did
+// not know would empty the whole concert.
+func TestLenientKnowsEveryField(t *testing.T) {
+	t.Parallel()
+	for _, in := range []store.Concert{
+		{Artist: "\x07", Date: "x", Time: "x", Venue: "\x07", Address: "\x07", TicketURL: "x", OnSaleDate: "x", Price: "\x07",
+			Genre: "\x07", Description: "\x07"},
+		{Artist: "Zaz", Listen: "Zaz\tx"},
+	} {
+		c, errs := Concert(in)
+		lineup := Lineup(c.Artist)
+		for name := range errs {
+			if !drop(&c, name, lineup) {
+				t.Errorf("Lenient does not know field %q", name)
+			}
 		}
 	}
 }
