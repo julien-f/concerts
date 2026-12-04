@@ -117,6 +117,15 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 	if err := demoImports(ctx, st, g.ID, marc, day, clock); err != nil {
 		return err
 	}
+	// « Bientôt » on « Quoi de neuf »: Léa, verify-ui's identity, is interested in a concert in 3 days.
+	soon, err := st.CreateConcert(ctx, g.ID, sam, store.Concert{Artist: "Pomme", Date: day(3), Time: "20:00", Venue: "La Cigale",
+		TicketURL: "https://example.com/billets/pomme", SoldOut: true}, day(0))
+	if err != nil {
+		return err
+	}
+	if err := st.SetStatus(ctx, g.ID, soon, lea, store.Interested); err != nil {
+		return err
+	}
 	// Léa's colleagues, printed second (scripts use the first link): « Autres groupes ».
 	other, err := newGroup(ctx, st, baseURL, "Les collègues")
 	if err != nil {
