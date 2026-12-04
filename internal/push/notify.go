@@ -237,11 +237,15 @@ func (m *message) payload(group string) Payload {
 		body = fmt.Sprintf("%d nouveautés%s: %s", n, nnbsp, body)
 	}
 	if len(m.reminders) > 0 {
-		artists := make([]string, len(m.reminders))
+		concerts := make([]string, len(m.reminders))
 		for i, e := range m.reminders {
-			artists[i] = e.Artist
+			where := e.Venue
+			if e.Time != "" {
+				where = validate.FrTime(e.Time) + ", " + where
+			}
+			concerts[i] = e.Artist + " (" + where + ")"
 		}
-		reminder := "Demain" + nnbsp + ": " + strings.Join(artists, ", ")
+		reminder := "Demain" + nnbsp + ": " + strings.Join(concerts, ", ")
 		if body == "" {
 			body = reminder
 		} else {

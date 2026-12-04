@@ -151,7 +151,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 		"ticketDate": s.ticketDate,
 		"when":       s.when,
 		"frdate":     s.frDate,
-		"frtime":     frTime,
+		"frtime":     validate.FrTime,
 		"datetime":   datetime,
 		"lines":      lines,
 		"venue":      s.venue,

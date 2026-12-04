@@ -1,7 +1,6 @@
 package web
 
 import (
-	"fmt"
 	"strconv"
 	"time"
 
@@ -61,23 +60,11 @@ func (s *server) frDate(date string) string {
 	return out
 }
 
-// frTime formats HH:MM as « 20 h » or « 20 h 30 », with no-break spaces.
-func frTime(hm string) string {
-	t, err := time.Parse("15:04", hm)
-	if err != nil {
-		return hm
-	}
-	if t.Minute() == 0 {
-		return fmt.Sprintf("%d h", t.Hour())
-	}
-	return fmt.Sprintf("%d h %02d", t.Hour(), t.Minute())
-}
-
 // when is a concert's date and optional time: « sam. 14 mars · 20 h ».
 func (s *server) when(c store.Concert) string {
 	out := s.frDate(c.Date)
 	if c.Time != "" {
-		out += " · " + frTime(c.Time)
+		out += " · " + validate.FrTime(c.Time)
 	}
 	return out
 }
@@ -86,7 +73,7 @@ func (s *server) when(c store.Concert) string {
 func (s *server) ticketDate(c store.Concert) stub {
 	t := stubOf(c.Date)
 	if c.Time != "" {
-		t.Time = frTime(c.Time)
+		t.Time = validate.FrTime(c.Time)
 	}
 	if d, err := time.Parse(time.DateOnly, c.Date); err == nil {
 		t.Year = s.otherYear(d)

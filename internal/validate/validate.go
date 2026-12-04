@@ -276,3 +276,15 @@ func KnownVenue(v string, known []string) string {
 	}
 	return v
 }
+
+// FrTime formats HH:MM as « 20 h » or « 20 h 30 », with no-break spaces.
+func FrTime(hm string) string {
+	t, err := time.Parse("15:04", hm)
+	if err != nil {
+		return hm
+	}
+	if t.Minute() == 0 {
+		return fmt.Sprintf("%d h", t.Hour())
+	}
+	return fmt.Sprintf("%d h %02d", t.Hour(), t.Minute())
+}

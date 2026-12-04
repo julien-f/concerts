@@ -160,6 +160,7 @@ func (s *Store) SetReminded(ctx context.Context, memberID int64, date string) er
 // or an answer.
 type PushEvent struct {
 	Token, Artist string // the concert
+	Time, Venue   string // the concert's, for reminders; Time "" when unknown
 	Member        string // who added or answered
 	Status        string // Going or Interested, "" for an added concert
 }
@@ -168,7 +169,7 @@ type PushEvent struct {
 // dated today or later, oldest first.
 func (s *Store) Added(ctx context.Context, groupID, memberID int64, from, to time.Time, today string) ([]PushEvent, error) {
 	return queryAll(ctx, s.db, pushEventFields, `
-		SELECT c.token, c.artist, m.name, '' FROM concerts c JOIN members m ON m.id = c.created_by
+		SELECT c.token, c.artist, coalesce(c.time, ''), c.venue, m.name, '' FROM concerts c JOIN members m ON m.id = c.created_by
 		WHERE c.group_id = ? AND c.source IS NULL AND c.deleted_at IS NULL AND c.date >= ?
 			AND c.created_by <> ? AND c.created_at > ? AND c.created_at <= ?
 		ORDER BY c.created_at, c.id`, groupID, today, memberID, utc(from), utc(to))
@@ -178,7 +179,7 @@ func (s *Store) Added(ctx context.Context, groupID, memberID int64, from, to tim
 // concerts dated today or later, oldest first; an answer cleared since is gone with its row.
 func (s *Store) Answers(ctx context.Context, groupID, memberID int64, from, to time.Time, today string) ([]PushEvent, error) {
 	return queryAll(ctx, s.db, pushEventFields, `
-		SELECT c.token, c.artist, m.name, s.status FROM statuses s
+		SELECT c.token, c.artist, coalesce(c.time, ''), c.venue, m.name, s.status FROM statuses s
 		JOIN concerts c ON c.id = s.concert_id JOIN members m ON m.id = s.member_id
 		WHERE c.group_id = ? AND c.deleted_at IS NULL AND c.date >= ?
 			AND s.member_id <> ? AND s.answered_at > ? AND s.answered_at <= ?
@@ -188,11 +189,13 @@ func (s *Store) Answers(ctx context.Context, groupID, memberID int64, from, to t
 // Going lists the group's live concerts dated date that memberID answered « J'y vais », by time.
 func (s *Store) Going(ctx context.Context, groupID, memberID int64, date string) ([]PushEvent, error) {
 	return queryAll(ctx, s.db, pushEventFields, `
-		SELECT c.token, c.artist, '', s.status FROM statuses s JOIN concerts c ON c.id = s.concert_id
+		SELECT c.token, c.artist, coalesce(c.time, ''), c.venue, '', s.status FROM statuses s JOIN concerts c ON c.id = s.concert_id
 		WHERE c.group_id = ? AND c.deleted_at IS NULL AND c.date = ? AND s.member_id = ? AND s.status = 'going'
 		ORDER BY c.time IS NOT NULL, c.time, c.id`, groupID, date, memberID)
 }
 
-func pushEventFields(e *PushEvent) []any { return []any{&e.Token, &e.Artist, &e.Member, &e.Status} }
+func pushEventFields(e *PushEvent) []any {
+	return []any{&e.Token, &e.Artist, &e.Time, &e.Venue, &e.Member, &e.Status}
+}
 
 func utc(t time.Time) string { return t.UTC().Format(time.RFC3339) }

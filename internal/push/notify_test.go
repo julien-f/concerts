@@ -293,19 +293,22 @@ func TestNotifyReminders(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
 	pomme := e.concert(e.tom, "Pomme", "2027-03-02")
-	zaz := e.concert(e.tom, "Zaz", "2027-03-03")
+	zaz, err := e.st.CreateConcert(e.ctx, e.group, e.tom, store.Concert{Artist: "Zaz", Date: "2027-03-03", Time: "20:30", Venue: "La Cigale"}, validate.Today(e.now))
+	if err != nil {
+		t.Fatal(err)
+	}
 	e.answer(e.lea, pomme, store.Going)
 	e.answer(e.lea, zaz, store.Going)
 	e.at("2027-03-01 09:50")
 	want(t, "added, before 10:00", e.run(), "2 concerts ajoutés → /n/1")
 	e.at("2027-03-01 10:05")
-	want(t, "10:05", e.run(), "Demain : Pomme → /c/"+e.token(pomme))
+	want(t, "10:05", e.run(), "Demain : Pomme (La Source) → /c/"+e.token(pomme))
 	e.at("2027-03-01 10:20")
 	want(t, "10:20, already reminded", e.run())
 	e.at("2027-03-02 09:50")
 	want(t, "09:50 next day", e.run())
 	e.at("2027-03-02 10:05")
-	want(t, "10:05 next day", e.run(), "Demain : Zaz → /c/"+e.token(zaz))
+	want(t, "10:05 next day", e.run(), "Demain : Zaz (20\u00a0h\u00a030, La Cigale) → /c/"+e.token(zaz))
 }
 
 func TestNotifyMerged(t *testing.T) {
@@ -318,7 +321,7 @@ func TestNotifyMerged(t *testing.T) {
 	e.concert(e.tom, "Zaz", "2027-04-01")
 	e.concert(e.tom, "Yael", "2027-04-02")
 	e.at("2027-03-01 10:05")
-	want(t, "merged", e.run(), "Demain : Pomme. 3 nouveautés : 2 concerts ajoutés, Tom va à Pomme → /n/1")
+	want(t, "merged", e.run(), "Demain : Pomme (La Source). 3 nouveautés : 2 concerts ajoutés, Tom va à Pomme → /n/1")
 }
 
 func TestNotifyQuietHours(t *testing.T) {
@@ -429,7 +432,7 @@ func TestNotifyReminderRetried(t *testing.T) {
 	pomme := e.concert(e.lea, "Pomme", "2027-03-02")
 	e.answer(e.lea, pomme, store.Going)
 	e.at("2027-03-01 10:05")
-	want(t, "10:05", e.run(), "Demain\u202f: Pomme → /c/"+e.token(pomme))
+	want(t, "10:05", e.run(), "Demain\u202f: Pomme (La Source) → /c/"+e.token(pomme))
 	subs, err := e.st.Subscriptions(e.ctx)
 	if err != nil || len(subs) != 2 || subs[1].RemindedOn != "" {
 		t.Fatalf("after a failed reminder: %+v, %v; want Léa not marked reminded", subs, err)

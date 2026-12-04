@@ -42,7 +42,7 @@ func (s *server) showHistory(w http.ResponseWriter, r *http.Request, gr *groupRe
 	for _, rev := range rs {
 		at := rev.EditedAt.In(validate.Paris)
 		p.Edits = append(p.Edits, edit{RevID: rev.ID, By: rev.EditedBy,
-			At:      s.frDate(at.Format(time.DateOnly)) + " à " + frTime(at.Format("15:04")),
+			At:      s.frDate(at.Format(time.DateOnly)) + " à " + validate.FrTime(at.Format("15:04")),
 			Changes: s.changes(rev.Concert, after)})
 		after = rev.Concert
 	}
@@ -76,7 +76,7 @@ func (s *server) fieldText(name, v string) string {
 	case name == "date" || name == "on_sale_date":
 		return s.frDate(v)
 	case name == "time":
-		return frTime(v)
+		return validate.FrTime(v)
 	}
 	return v
 }
