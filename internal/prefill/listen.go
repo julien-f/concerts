@@ -62,16 +62,23 @@ func consentPlayer(links []Link, t html.Token) []Link {
 }
 
 // addLink appends v to links as a listening link, unless it is none or already there: a
-// YouTube player (youtube-nocookie.com included) becomes its video's page.
+// YouTube player (youtube-nocookie.com included) becomes its video's page, and one of no single
+// video (a playlist, a live stream) is skipped. A scheme-relative v (« //youtube.com/… ») is https.
 func addLink(links []Link, v string, embed bool) []Link {
-	u, err := url.Parse(strings.TrimSpace(v))
-	if err != nil || len(links) >= maxLinks {
+	v = strings.TrimSpace(v)
+	if strings.HasPrefix(v, "//") {
+		v = "https:" + v
+	}
+	u, err := url.Parse(v)
+	if err != nil || len(links) >= maxLinks || u.Scheme != "http" && u.Scheme != "https" {
 		return links
 	}
 	h := strings.ToLower(u.Hostname())
-	nocookie := h == "youtube-nocookie.com" || strings.HasSuffix(h, ".youtube-nocookie.com")
-	if id, ok := strings.CutPrefix(u.Path, "/embed/"); ok && id != "" && !strings.Contains(id, "/") &&
-		(nocookie || Platform(u) == "YouTube") && (u.Scheme == "http" || u.Scheme == "https") {
+	youtube := Platform(u) == "YouTube" || h == "youtube-nocookie.com" || strings.HasSuffix(h, ".youtube-nocookie.com")
+	if id, ok := strings.CutPrefix(u.Path, "/embed/"); ok && youtube {
+		if !youtubeID.MatchString(id) || id == "videoseries" || id == "live_stream" {
+			return links
+		}
 		u = &url.URL{Scheme: "https", Host: "www.youtube.com", Path: "/watch", RawQuery: url.Values{"v": {id}}.Encode()}
 	} else if Platform(u) == "" {
 		return links
