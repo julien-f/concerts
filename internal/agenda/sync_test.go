@@ -402,7 +402,7 @@ func TestSyncListen(t *testing.T) {
 }
 
 // TestSyncRereadsMarkedPages: a page read before migration 0018 (read_at NULL) is read once
-// more, for its links.
+// more, for its links, keeping what it no longer gives.
 func TestSyncRereadsMarkedPages(t *testing.T) {
 	t.Parallel()
 	page, err := os.ReadFile("../prefill/testdata/belle-electrique-listen.html") // 28.11.26 / 20h
@@ -414,7 +414,7 @@ func TestSyncRereadsMarkedPages(t *testing.T) {
 	v := syncVenue("belle", "/l", true, false)
 	v.Site, v.Ticketing = []string{"www.la-belle-electrique.com"}, []string{"la-belle-electrique.com"}
 	v.Listings = []string{"https://www.la-belle-electrique.com/l"}
-	if err := env.st.PutEventDetail(context.Background(), "belle", "a", store.EventDetail{Date: "2026-11-28", Time: "19:30"}); err != nil {
+	if err := env.st.PutEventDetail(context.Background(), "belle", "a", store.EventDetail{Date: "2026-11-28", Time: "19:30", Price: "9 €"}); err != nil {
 		t.Fatal(err)
 	}
 	db, err := sql.Open("sqlite", env.db)
@@ -431,6 +431,10 @@ func TestSyncRereadsMarkedPages(t *testing.T) {
 	cs, err := env.st.Concerts(context.Background(), g)
 	if err != nil || len(cs) != 1 || cs[0].Listen == "" {
 		t.Fatalf("%+v, %v; want the page read again, with its links", cs, err)
+	}
+	// The page gives no price now: the one read before stays.
+	if d, err := env.st.EventDetail(context.Background(), "belle", "a"); err != nil || d.Price != "9 €" || d.Listen == "" || d.ReadAt.IsZero() {
+		t.Errorf("EventDetail = %+v, %v; want the old price kept, the links added, read", d, err)
 	}
 }
 

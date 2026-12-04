@@ -138,12 +138,13 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 // pages never read (or read before they gave more than a time) while the budget and the venue's
 // deadline last, events lacking a time first; it returns how many pages it read, how many had no
 // date, and how many it left for a later run. A page without a date, or unread, is read again
-// next run, but one gone (404, 410) is kept empty. It stops at a 429 or 503, and fails when it
+// next run, but one gone (404, 410) is kept empty; a row read again keeps what the new read leaves out. It stops at a 429 or 503, and fails when it
 // read pages and none had a date: prefill no longer reads them.
 func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events []listed, now func() time.Time,
 	budget *int, log *slog.Logger,
 ) (fetched, undated, left int, err error) {
-	var unread [3][]*listed // no row and no time, no row, a row from before migration 0014 or 0018
+	var unread [3][]*listed                 // no row and no time, no row, a row from before migration 0014 or 0018
+	kept := map[*listed]store.EventDetail{} // the rows read again: what a new read leaves out stays
 	for i := range events {
 		l := &events[i]
 		if l.date == "" {
@@ -166,6 +167,7 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 		fill(l, d)
 		if d.ReadAt.IsZero() {
 			unread[2] = append(unread[2], l)
+			kept[l] = d
 		}
 	}
 	queue := slices.Concat(unread[:]...)
@@ -185,7 +187,7 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 		case errors.Is(err, errBusy) || ctx.Err() != nil:
 			return fetched, undated, left, err
 		case errors.Is(err, errGone):
-			if err := st.PutEventDetail(ctx, v.Key, l.id, store.EventDetail{Date: l.date}); err != nil {
+			if err := st.PutEventDetail(ctx, v.Key, l.id, cmp.Or(kept[l], store.EventDetail{Date: l.date})); err != nil {
 				return fetched, undated, left, err
 			}
 			continue
@@ -200,10 +202,11 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 			log.WarnContext(ctx, "event page without date", "venue", v.Key, "host", hostname(final))
 			continue
 		}
-		d := store.EventDetail{Date: l.date}
+		d := cmp.Or(kept[l], store.EventDetail{Date: l.date})
 		if res.Date == l.date { // what was read beside another date is not this event's
-			d.Time, d.Price, d.TicketURL, d.Address = res.Time, res.Price, res.TicketURL, res.Address
-			d.Listen = validate.AssignListen(l.artist, res.Listen)
+			d.Time, d.Price, d.TicketURL = cmp.Or(res.Time, d.Time), cmp.Or(res.Price, d.Price), cmp.Or(res.TicketURL, d.TicketURL)
+			d.Address = cmp.Or(res.Address, d.Address)
+			d.Listen = cmp.Or(validate.AssignListen(l.artist, res.Listen), d.Listen)
 		}
 		fill(l, d)
 		if err := st.PutEventDetail(ctx, v.Key, l.id, d); err != nil {
