@@ -205,7 +205,7 @@ type pickerPage struct {
 }
 
 // nextPage keeps only a group page that can be opened by a link as the picker's return target, so it cannot redirect elsewhere.
-var nextPage = regexp.MustCompile(`^/concerts/(new|[0-9]+(/edit)?)$`)
+var nextPage = regexp.MustCompile(`^/(concerts/(new|[0-9]+(/edit)?)|news)$`)
 
 func validNext(v string) string {
 	if nextPage.MatchString(v) {

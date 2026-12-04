@@ -16,6 +16,8 @@ const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 // Screens run in order and share cookies, so later ones can rely on earlier steps.
 const submit = (p, selector) => Promise.all([p.waitForNavigation(), p.click(selector)]).then(([r]) => r);
 // htmx focuses an autofocus element once the swap settles, after the new content is in.
+// The bell's dot, shown by push.js.
+const bellDot = (p) => p.$eval(".bell .dot", (d) => !d.hidden && d.closest(".bell").ariaLabel.endsWith("du nouveau"));
 const focusOn = (p, id) =>
   p.waitForFunction((id) => document.activeElement?.id === id, id, { timeout: 2000 }).then(() => true, () => false);
 const screens = [
@@ -58,14 +60,76 @@ const screens = [
       return shared ? null : "at 390 px no card has two status lines on one line";
     },
   },
-  // « Notifications sur ce téléphone » (push.js), PushManager stubbed by stubPush below.
+  // « Quoi de neuf » behind the bell: the dot shows on the main screen until /news is seen.
+  {
+    name: "news",
+    go: async (p) => {
+      if (!(await bellDot(p))) throw new Error("news: no dot on the main screen's first load");
+      return submit(p, "a.bell");
+    },
+    check: async (p) => {
+      const levels = await p.$$eval("main :is(h1, h2, h3, h4)", (hs) => hs.map((h) => Number(h.tagName[1])));
+      if (levels[0] !== 1 || levels.some((l, i) => i > 0 && l > levels[i - 1] + 1)) return `heading levels ${levels}`;
+      for (const h of ["Bientôt", "Cette semaine"]) if (!(await p.$(`h2:text-is("${h}")`))) return `no « ${h} »`;
+      if (!(await p.$("main h3"))) return "« Cette semaine » is empty";
+      // The bell and the name's switch button on one line at 320 px.
+      await p.setViewportSize({ width: 320, height: 844 });
+      const header = await p.$eval(".me", (me) => {
+        const mids = [me.querySelector(".bell"), me.querySelector(".switch")].map((e) => {
+          const r = e.getBoundingClientRect();
+          return r.top + r.height / 2;
+        });
+        return { oneLine: Math.max(...mids) - Math.min(...mids) < 4, wide: document.documentElement.scrollWidth > 320 };
+      });
+      await p.setViewportSize({ width: 390, height: 844 });
+      if (!header.oneLine) return "at 320 px the bell and the name wrap";
+      if (header.wide) return "at 320 px the page scrolls horizontally";
+      // Back to the main screen, its cached page included: no dot.
+      await p.goBack();
+      if (await bellDot(p)) return "dot still shown after « Quoi de neuf » and back";
+      // Another member answers an upcoming concert, in a browser of their own: the dot is back.
+      const id = await p.$$eval(".card", (cs) => cs.find((c) => !c.closest(".past"))?.id.slice(1));
+      if (!id) return "no upcoming card on the main screen";
+      const marc = await browser.newContext();
+      const mp = await marc.newPage();
+      await mp.goto(groupURL);
+      await submit(mp, 'button:has-text("Marc")');
+      const path = `${new URL(groupURL).pathname}/concerts/${id}/status`;
+      const answered = await mp.evaluate(
+        (path) => fetch(path, { method: "POST", body: new URLSearchParams({ status: "interested" }) }).then((r) => r.ok),
+        path,
+      );
+      await marc.close();
+      if (!answered) return `Marc's answer to concert ${id} failed`;
+      await p.goto(groupURL);
+      const back = await bellDot(p);
+      await p.goto(`${groupURL}/news`);
+      if (!back) return "no dot after another member answered";
+      // What Léa saw says nothing of Marc's news (his own answer, the newest, is not one of them).
+      const pick = async (name) => {
+        await submit(p, "form.me button");
+        await submit(p, `button:has-text("${name}")`);
+      };
+      await pick("Marc");
+      const marcDot = await bellDot(p);
+      await pick("Léa");
+      await p.goto(`${groupURL}/news`);
+      return marcDot ? null : "no dot for the next member on this phone";
+    },
+  },
+  // « Notifications sur ce téléphone » (push.js, on « Quoi de neuf »), PushManager stubbed by stubPush below.
   {
     name: "push-off",
     go: async (p) => {
-      await p.reload();
+      await p.goto(`${groupURL}/news`);
       await p.waitForSelector("[data-push-on]:visible");
       return null;
     },
+    // Off, the settings come first: « Activer » in the first screen of a phone, even with a full week.
+    check: async (p) =>
+      (await p.$eval("[data-push-on]", (b) => b.getBoundingClientRect().bottom)) <= 844
+        ? null
+        : "« Activer » is below the first 844 px",
   },
   {
     name: "push-on",
@@ -85,18 +149,25 @@ const screens = [
       await p.uncheck('#push input[value="added"]');
       await saved;
       await p.waitForSelector('#push [role=status]:text-is("Enregistré.")');
-      await p.reload();
+      await p.goto(`${groupURL}/news`);
       await p.waitForSelector("[data-push-off]:visible");
-      return (await p.isChecked('#push input[value="added"]')) ? "the unticked kind was not saved" : null;
+      if (await p.isChecked('#push input[value="added"]')) return "the unticked kind was not saved";
+      // The main screen, without the settings, still re-posts the subscription for whoever is picked here.
+      const refresh = p
+        .waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/push") && r.postData()?.includes("refresh=1"), { timeout: 2000 })
+        .then(() => true, () => false);
+      await p.goto(groupURL);
+      return (await refresh) ? null : "the main screen does not re-post the subscription";
     },
   },
   {
     name: "push-denied",
     go: async (p) => {
       await p.evaluate(() => localStorage.setItem("pushStub", "denied"));
+      await p.goto(`${groupURL}/news`);
       await p.click("[data-push-off]");
       await p.waitForSelector('#push [role=status]:has-text("désactivées")');
-      await p.reload();
+      await p.goto(`${groupURL}/news`);
       await p.waitForSelector('#push [role=status]:has-text("bloquées")');
       return null;
     },
@@ -105,13 +176,13 @@ const screens = [
     name: "push-ios",
     go: async (p) => {
       await p.evaluate(() => localStorage.setItem("pushStub", "ios"));
-      await p.reload();
+      await p.goto(`${groupURL}/news`);
       await p.waitForSelector('#push [role=status]:has-text("Partager")');
       return null;
     },
     check: async (p) => {
       await p.evaluate(() => localStorage.removeItem("pushStub"));
-      await p.reload();
+      await p.goto(groupURL);
       return null;
     },
   },
@@ -552,6 +623,32 @@ for (const s of screens) {
     console.log(`push: console errors under the CSP: ${errors.join(" | ")}`);
   }
   console.log("push: service worker checked under the CSP");
+  await ctx.close();
+}
+
+// Storage that throws (blocked cookies): no dot, no error, and the bell and push settings still work.
+{
+  const ctx = await browser.newContext();
+  await ctx.addInitScript(() =>
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("denied", "SecurityError");
+      },
+    }),
+  );
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  await p.goto(groupURL);
+  await submit(p, 'button:has-text("Léa")');
+  const dot = await p.$eval(".bell .dot", (d) => !d.hidden);
+  await submit(p, "a.bell");
+  await p.waitForSelector("#push:not([hidden])");
+  if (dot || errors.length || !p.url().endsWith("/news")) {
+    failures++;
+    console.log(`storage off: dot ${dot}, page errors ${JSON.stringify(errors)}, at ${p.url()}`);
+  }
+  console.log("storage off: checked");
   await ctx.close();
 }
 

@@ -65,7 +65,7 @@ A WhatsApp group of friends (5–30 people) shares concerts and sees who goes to
 
 ## Screens
 
-Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and tablets: a portrait iPad is exactly 48 rem) the column is 56 rem and the main screen, concert page and form use the width (below). Landmarks `<header>`, `<main>`, `<nav aria-label="Filtre">`. Header on every group page: group name and « <Nom> ⇄ », a button named « <Nom>, ce n'est pas moi » (POST form, 44 px target). `<title>` starts with the banner or « Erreur » when there is one, so no-JS screen-reader users hear it after a redirect.
+Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and tablets: a portrait iPad is exactly 48 rem) the column is 56 rem and the main screen, concert page and form use the width (below). Landmarks `<header>`, `<main>`, `<nav aria-label="Filtre">`. Header on every group page: group name, the « Quoi de neuf » bell (member pages, below) and « <Nom> ⇄ », a button named « <Nom>, ce n'est pas moi » (POST form, 44 px target). `<title>` starts with the banner or « Erreur » when there is one, so no-JS screen-reader users hear it after a redirect.
 
 ### Picker (`/g/<secret>` without identity)
 
@@ -96,8 +96,8 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 
 ```
 ┌──────────────────────────────┐
-│ Les copains           Léa ⇄  │
-│ du concert                   │
+│ Les copains       ▲•  Léa ⇄  │  ▲ bell: « Quoi de neuf »; • dot
+│ du concert                   │  if unseen news on this phone
 │ Autres groupes : Collègues   │  other groups opened here, if any
 │ ✓ Concert ajouté [Partager]  │  banner after add / delete
 │ or [Annuler la suppression]  │
@@ -167,7 +167,16 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 - The answers post `back=affiche` and the view's `salle`; htmx swaps the status block, as on the list (stable ids `c<id>-interested`, `c<id>-going`, so focus stays) and, out of band, writes « <Artiste> : J'y vais. Ajouté à la liste du groupe. » (or « Ça m'intéresse »; without « Ajouté… » when someone had already answered, the statuses read before the write), « Retiré de la liste du groupe. », or « <Artiste> : réponse retirée, toujours dans la liste du groupe. » when another member answered or a member added it, or « <Artiste> : pas de réponse. » after a clear from a stale tab, into a visually hidden `role=status` region present before the swap. The card stays. Without JS: back to `?affiche=1` (with the posted `salle`, ignored there unless followed) at that card.
 - Venue names come from `web.Config.VenueName` (the compiled-in list); a key no longer listed shows as is.
 
-### Notifications sur ce téléphone (main screen's footer)
+### Quoi de neuf (`/g/<secret>/news`)
+
+Behind a bell in every member page's header, before the name (a link, `aria-label` « Quoi de neuf », `aria-current="page"` here). It complements push, which reaches only who turned it on; this screen reaches only who opens the app (ADR 0013). Picked on mockups (2026-12-04): a screen of its own, over a dropdown or a banner on the list.
+
+- The dot: the main screen and this page carry `data-latest`, the server's RFC 3339 UTC time of the newest event or new import listed under « Cette semaine » (empty if none), `data-group` and `data-member`. `push.js` shows the dot on the main screen, and appends « , du nouveau » to the bell's label, while `data-latest` is after `localStorage["seen:<group id>:<member id>"]` (none: unseen; per member, since `data-latest` leaves out their own events); this page stores the larger of the two. Server time against server time: a phone's clock running fast would hide news. Re-checked on `pageshow`, so the back button drops it; no storage, no dot. Per phone, no server state.
+- « Bientôt » (only when not empty): concerts from tomorrow to today + 7 (Paris) I answered « Ça m'intéresse », by date: « Pomme · sam. 12 déc. · 20 h, La Cigale : tu y vas ? » to the concert, « Billetterie ↗ » with a ticket link, « Complet » when sold out. Concerts I go to are under « Mes concerts » already.
+- « Cette semaine »: with a followed venue and some « Nouveau » import, « N nouveau(x) à l'affiche cette semaine » to `?affiche=1&nouveau=1`; then others' added concerts and answers of the last 7 days (upcoming, live; as notifications word them: « Tom a ajouté Pomme », « Tom va à Pomme », « Pomme intéresse Tom »), newest first under Paris day headings (« Aujourd'hui », « Hier », « lun. 30 nov. »), each to its concert, its date and venue below, « Complet » when sold out. Empty: « Rien de neuf cette semaine. »
+- « Notifications sur ce téléphone », below; first while this phone isn't subscribed (off, blocked, the iPhone hint), where it is what to do here.
+
+### Notifications sur ce téléphone (on « Quoi de neuf »)
 
 Web Push ([ADR 0013](decisions/0013-web-push.md)), revealed by `push.js` where the browser has it (no JS, no control):
 
@@ -176,7 +185,7 @@ Web Push ([ADR 0013](decisions/0013-web-push.md)), revealed by `push.js` where t
 - Blocked: « Notifications bloquées : réactive-les dans les réglages du téléphone (iPhone : Réglages → Notifications → Concerts). »
 - iPhone Safari outside the home-screen app: « Sur iPhone : depuis cette page, ⋯ → Partager → Sur l'écran d'accueil, puis ouvre l'appli et retouche ton nom. »
 - Each load re-posts an existing subscription, refreshing only a row this group has (it follows the member picked on this phone; a phone subscribed for another group, or turned off here, stays off here); « Ce n'est pas moi » first deletes it, and the browser drops it once no other group uses it.
-- A notification: the group name as title, one line merging the run's events (« Léa va à Pomme », « Demain : Pomme (20 h, La Cigale). 2 nouveautés : Tom a ajouté Zaz, Léa va à Pomme »; past 3 added concerts or answers, a count: « 4 concerts ajoutés »; 7 days before a concert I answered « Ça m'intéresse », after 10:00: « Dans 7 jours : Pomme (20 h, La Cigale). Tu y vas ? », so one thinks of tickets while there are some); a tap opens the concert, « À l'affiche » limited to « Nouveau » when only new imports are told, or the group (`/n/<group id>`).
+- A notification: the group name as title, one line merging the run's events (« Léa va à Pomme », « Demain : Pomme (20 h, La Cigale). 2 nouveautés : Tom a ajouté Zaz, Léa va à Pomme »; past 3 added concerts or answers, a count: « 4 concerts ajoutés »; 7 days before a concert I answered « Ça m'intéresse », after 10:00: « Dans 7 jours : Pomme (20 h, La Cigale). Tu y vas ? », so one thinks of tickets while there are some); a tap opens the concert, « À l'affiche » limited to « Nouveau » when only new imports are told, or « Quoi de neuf » when it merges several events with added concerts, answers or new imports (`/n/<group id>?news`), where a swiped one's events are found again; several reminders only open the main screen, since « Quoi de neuf » lists none of my « J'y vais ».
 
 ### Concert (`/c/<token>`, with the group cookie)
 
@@ -358,7 +367,8 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c` and push
 | GET | `/healthz` | DB ping | text |
 | GET | `/static/{name}` | hashed static file | file |
 | GET | `…` | picker (no identity, optional `next`; the group link's preview) or main list; `?mine=1` filter, `?affiche=1` (`&salle=<key>`, `&nouveau=1`) upcoming imports, `?past=all` every past concert, `?added=<id>` / `?restored=<id>` / `?deleted=<id>` banner | page |
-| POST | `…/me` | pick `member_id` or create `name`; sets cookie | 303 `next` (a concert, edit or add-form path) or `…`; 422 picker |
+| POST | `…/me` | pick `member_id` or create `name`; sets cookie | 303 `next` (a concert, edit or add-form path, or `/news`) or `…`; 422 picker |
+| GET | `…/news` | « Quoi de neuf »: « Bientôt », « Cette semaine », the push settings | page |
 | POST | `…/logout` | « Ce n'est pas moi »: clears cookie | 303 `…` |
 | GET | `…/concerts/new` | add form; `?url=` pre-fills from the ticket page | page; htmx swaps the form (`hx-select`) |
 | POST | `…/concerts` | create; `anyway=1` skips the duplicate check | 303 `…?added=<id>`; 422 form (invalid or duplicate); 422 if the group is full |
@@ -378,9 +388,9 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c` and push
 | GET | `…/manifest.webmanifest` | the group's web app manifest (`id` `/g/<group id>`, `start_url` the group link, `scope` `/`) | `application/manifest+json`, `no-store` |
 | POST | `…/push` | subscribe this browser (`endpoint`, `p256dh`, `auth`) for me; moves it from another member | 204; 400 invalid; 422 past 10 per member |
 | POST | `…/push/delete` | delete this group's row for `endpoint` | JSON `{"elsewhere": bool}`: another group still uses it |
-| POST | `…/push/kinds` | my notification kinds (`kind`, repeated) | htmx: 204; else 303 `…` |
+| POST | `…/push/kinds` | my notification kinds (`kind`, repeated) | htmx: 204; else 303 `…/news` |
 | GET | `/sw.js` | service worker (not hashed: its URL must stay) | JS, `no-cache` |
-| GET | `/n/{group}` | a notification's group link: the group cookie gives the secret | 303 `/g/<secret>`, keeping only `?affiche=1&nouveau=1` (a notification of new imports only); 404 plain |
+| GET | `/n/{group}` | a notification's group link: the group cookie gives the secret | 303 `/g/<secret>`, keeping only `?affiche=1&nouveau=1` (a notification of new imports only), `?news` to `…/news` (several events); 404 plain |
 
 - Every GET under `…` refreshes the group cookie (threat model, public concert link).
 - Routes needing an identity (all but the picker, `/me`, logout, the old concert URL, the concert page and history) redirect to `…` (303) without a valid member cookie.
@@ -478,7 +488,8 @@ One slice per branch, merged with `--no-ff`. 0–11 shipped as v1.
 21. **À l'affiche, every concert**: « À l'affiche » shows every upcoming concert, the members' too, not only the venues' announcements; « Tous », now ambiguous, becomes « Notre liste » (the tab and the back links « ← Notre liste »). Answering a member's concert there says nothing about the list, which it never leaves.
    - Out of scope: « liste du groupe » in the answers' messages (still clear beside « Notre liste »).
 22. **Web Push** ([ADR 0013](decisions/0013-web-push.md)): « Notifications sur ce téléphone » in the main screen's footer (see that screen), `concerts notify` every 15 min (`concerts-notify.timer`), an installable app (manifest, icons, `/sw.js`). Migration 0021 adds `push_subscriptions`, `push_keys`, `members.push_kinds` and `reminded_on`, `statuses.answered_at`. The phone's « Ajouter » bar no longer covers the footer.
-   - Out of scope: in-app « nouveau depuis ta dernière visite », an `.ics` alarm, kinds per device (the page can't tell which subscription is this browser's when it renders), offline mode.
+   - Out of scope: in-app « nouveau depuis ta dernière visite » (since slice 23), an `.ics` alarm, kinds per device (the page can't tell which subscription is this browser's when it renders), offline mode.
+23. **Quoi de neuf**: a bell in the header with an unread dot opens `/g/<secret>/news` (see that screen): « Bientôt », « Cette semaine », and the push settings, moved there from the footer (1 member of 13 had found them). Mockup choice (2026-12-04, « A+B »): the bell's dot and a screen of its own.
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
 

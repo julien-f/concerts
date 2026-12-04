@@ -44,6 +44,10 @@ const (
 // notification of those only opens /n/<group id>?NewAtVenues, which keeps it.
 const NewAtVenues = "affiche=1&nouveau=1"
 
+// News is the query of a notification merging several events: /n/<group id>?News opens
+// « Quoi de neuf », where a swiped notification's events are found again.
+const News = "news"
+
 // nnbsp is the narrow no-break space French typography puts before « : ».
 const nnbsp = "\xe2\x80\xaf"
 
@@ -89,10 +93,10 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 			}
 		}
 		if slices.Contains(sub.Kinds, KindReminders) && paris.Hour() >= remindFrom && sub.RemindedOn < today {
-			if m.reminders, err = st.Answered(ctx, sub.GroupID, sub.MemberID, tomorrow, store.Going); err != nil {
+			if m.reminders, err = st.Answered(ctx, sub.GroupID, sub.MemberID, tomorrow, tomorrow, store.Going); err != nil {
 				return err
 			}
-			if m.interested, err = st.Answered(ctx, sub.GroupID, sub.MemberID, ahead, store.Interested); err != nil {
+			if m.interested, err = st.Answered(ctx, sub.GroupID, sub.MemberID, ahead, ahead, store.Interested); err != nil {
 				return err
 			}
 		}
@@ -242,11 +246,7 @@ func (m *message) payload(group string) Payload {
 		news = append(news, strconv.Itoa(n)+" réponses")
 	default:
 		for _, e := range m.answers {
-			if e.Status == store.Going {
-				news = append(news, e.Member+" va à "+e.Artist)
-			} else {
-				news = append(news, e.Artist+" intéresse "+e.Member)
-			}
+			news = append(news, Describe(e))
 		}
 	}
 	switch m.affiche {
@@ -295,8 +295,22 @@ func (m *message) payload(group string) Payload {
 		}
 	case len(tokens) == 0:
 		url += "?" + NewAtVenues
+	// Reminders only stay on the main screen: « Quoi de neuf » lists none of my « J'y vais ».
+	case len(m.added) > 0 || len(m.answers) > 0 || m.affiche > 0:
+		url += "?" + News
 	}
 	return Payload{Title: group, Body: cut(body, maxBody), URL: url}
+}
+
+// Describe phrases one added concert or answer, as notifications and « Quoi de neuf » show it.
+func Describe(e store.PushEvent) string {
+	switch e.Status {
+	case store.Going:
+		return e.Member + " va à " + e.Artist
+	case store.Interested:
+		return e.Artist + " intéresse " + e.Member
+	}
+	return e.Member + " a ajouté " + e.Artist
 }
 
 // concertList names each concert with its time and venue: « Pomme (20 h, La Cigale), Zaz (La Source) ».

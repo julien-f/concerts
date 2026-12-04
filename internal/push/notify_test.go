@@ -189,7 +189,7 @@ func TestNotifyAdded(t *testing.T) {
 	}
 	e.concert(e.tom, "Yael", "2027-04-05")
 	e.at("2027-03-01 09:30")
-	want(t, "several, past and deleted left out", e.run(), "Tom a ajouté Zaz et Yael → /n/1")
+	want(t, "several, past and deleted left out", e.run(), "Tom a ajouté Zaz et Yael → /n/1?news")
 
 	ana, err := e.st.CreateMember(e.ctx, e.group, "Ana")
 	if err != nil {
@@ -198,13 +198,13 @@ func TestNotifyAdded(t *testing.T) {
 	e.concert(e.tom, "Iliona", "2027-04-06")
 	e.concert(ana.ID, "Oete", "2027-04-07")
 	e.at("2027-03-01 09:45")
-	want(t, "by two members", e.run(), "2 nouveautés\u202f: Tom a ajouté Iliona, Ana a ajouté Oete → /n/1")
+	want(t, "by two members", e.run(), "2 nouveautés\u202f: Tom a ajouté Iliona, Ana a ajouté Oete → /n/1?news")
 
 	for _, artist := range []string{"A", "B", "C", "D"} {
 		e.concert(e.tom, artist, "2027-04-08")
 	}
 	e.at("2027-03-01 10:00")
-	want(t, "more than named", e.run(), "4 concerts ajoutés → /n/1")
+	want(t, "more than named", e.run(), "4 concerts ajoutés → /n/1?news")
 }
 
 func TestNotifyAnswers(t *testing.T) {
@@ -315,7 +315,7 @@ func TestNotifyReminders(t *testing.T) {
 	e.answer(e.lea, pomme, store.Going)
 	e.answer(e.lea, zaz, store.Going)
 	e.at("2027-03-01 09:50")
-	want(t, "added, before 10:00", e.run(), "Tom a ajouté Pomme et Zaz → /n/1")
+	want(t, "added, before 10:00", e.run(), "Tom a ajouté Pomme et Zaz → /n/1?news")
 	e.at("2027-03-01 10:05")
 	want(t, "10:05", e.run(), "Demain : Pomme (La Source) → /c/"+e.token(pomme))
 	e.at("2027-03-01 10:20")
@@ -324,6 +324,12 @@ func TestNotifyReminders(t *testing.T) {
 	want(t, "09:50 next day", e.run())
 	e.at("2027-03-02 10:05")
 	want(t, "10:05 next day", e.run(), "Demain : Zaz (20\u00a0h\u00a030, La Cigale) → /c/"+e.token(zaz))
+
+	// « Quoi de neuf » lists none of my « J'y vais »: several reminders open the main screen.
+	e.answer(e.lea, e.concert(e.lea, "Iliona", "2027-03-04"), store.Going)
+	e.answer(e.lea, e.concert(e.lea, "Oete", "2027-03-04"), store.Going)
+	e.at("2027-03-03 10:05")
+	want(t, "two reminders", e.run(), "Demain : Iliona (La Source), Oete (La Source) → /n/1")
 }
 
 // « Ça m'intéresse » gets a « tu y vas ? » 7 days before, with « Demain » in the same message.
@@ -344,7 +350,7 @@ func TestNotifyInterested(t *testing.T) {
 	e.answer(e.tom, pomme, store.Going)
 	e.kinds(KindAnswers, KindReminders)
 	e.at("2027-03-02 10:05")
-	want(t, "with Demain and news", e.run(), "Demain : Iliona (La Source). Dans 7 jours : Oete (La Source). Tu y vas ? Tom va à Pomme → /n/1")
+	want(t, "with Demain and news", e.run(), "Demain : Iliona (La Source). Dans 7 jours : Oete (La Source). Tu y vas ? Tom va à Pomme → /n/1?news")
 
 	e.kinds(KindAdded)
 	e.answer(e.lea, e.concert(e.lea, "Ben", "2027-03-10"), store.Interested)
@@ -362,7 +368,7 @@ func TestNotifyMerged(t *testing.T) {
 	e.concert(e.tom, "Zaz", "2027-04-01")
 	e.concert(e.tom, "Yael", "2027-04-02")
 	e.at("2027-03-01 10:05")
-	want(t, "merged", e.run(), "Demain : Pomme (La Source). 3 nouveautés : Tom a ajouté Zaz et Yael, Tom va à Pomme → /n/1")
+	want(t, "merged", e.run(), "Demain : Pomme (La Source). 3 nouveautés : Tom a ajouté Zaz et Yael, Tom va à Pomme → /n/1?news")
 }
 
 func TestNotifyQuietHours(t *testing.T) {
@@ -487,5 +493,20 @@ func TestCut(t *testing.T) {
 	}
 	if got := cut(strings.Repeat("é", maxBody), maxBody); len(got) > maxBody || !strings.HasSuffix(got, "é…") {
 		t.Errorf("cut: %d bytes, %q", len(got), got[len(got)-8:])
+	}
+}
+
+func TestDescribe(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		status, want string
+	}{
+		{"", "Tom a ajouté Pomme"},
+		{store.Going, "Tom va à Pomme"},
+		{store.Interested, "Pomme intéresse Tom"},
+	} {
+		if got := Describe(store.PushEvent{Artist: "Pomme", Member: "Tom", Status: tc.status}); got != tc.want {
+			t.Errorf("Describe(%q) = %q, want %q", tc.status, got, tc.want)
+		}
 	}
 }

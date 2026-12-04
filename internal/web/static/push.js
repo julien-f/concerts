@@ -74,17 +74,50 @@ async function disable() {
   show("off", "Notifications désactivées.");
 }
 
+// The bell's dot: news newer than this phone last saw on « Quoi de neuf ». Both times are the
+// server's (RFC 3339 UTC, comparable as strings): a phone's clock running fast would hide news.
+const bell = document.querySelector(".bell[data-group]");
+
+function checkBell() {
+  const key = "seen:" + bell.dataset.group + ":" + bell.dataset.member;
+  const latest = bell.dataset.latest;
+  let seen;
+  try {
+    seen = localStorage.getItem(key) || "";
+    if (bell.getAttribute("aria-current") === "page" && latest > seen) localStorage.setItem(key, latest);
+  } catch {
+    return; // no storage: no dot
+  }
+  const unseen = bell.getAttribute("aria-current") !== "page" && latest > seen;
+  bell.querySelector(".dot").hidden = !unseen;
+  bell.setAttribute("aria-label", unseen ? "Quoi de neuf, du nouveau" : "Quoi de neuf");
+}
+
+if (bell) {
+  checkBell();
+  // Back from « Quoi de neuf », the cached main screen must drop its dot.
+  window.addEventListener("pageshow", (event) => event.persisted && checkBell());
+}
+
+// first shows the settings above the news while this phone gets no notifications: they are what to do here.
+function first(state) {
+  show(state);
+  document.querySelector("main h1").after(box);
+}
+
 if (box && navigator.standalone === false) {
-  show("ios"); // iPhone Safari: push only works in the home-screen app
-} else if (box && supported) {
-  // Re-posted on each load: moves this group's row to whoever is now picked on this phone. Only
-  // refreshed: a subscription made for another group, or turned off here, stays off here.
+  first("ios"); // iPhone Safari: push only works in the home-screen app
+} else if (supported) {
+  // Re-posted on each member page, settings shown or not: moves this group's row to whoever is now
+  // picked on this phone. Only refreshed: a subscription made for another group, or turned off here, stays off here.
   current()
     .then(async (sub) => {
-      if (sub && (await post("/push", sub, { refresh: "1" })).status === 204) return show("on");
-      show(Notification.permission === "denied" ? "denied" : "off");
+      const on = sub && (await post("/push", sub, { refresh: "1" })).status === 204;
+      if (!box) return;
+      if (on) return show("on");
+      first(Notification.permission === "denied" ? "denied" : "off");
     })
-    .catch(() => show("off"));
+    .catch(() => box && first("off"));
 }
 
 document.addEventListener("click", (event) => {

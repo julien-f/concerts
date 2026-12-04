@@ -18,6 +18,8 @@
 <header class="top">
 {{block "brand" .}}<a class="brand" href="{{.Base}}">{{.Group.Name}}</a>{{end}}
 {{with .Me}}<form method="post" action="{{$.Base}}/logout" class="me">
+{{- /* The main screen and « Quoi de neuf » give data-latest, data-group and data-member, for push.js's dot. */}}
+<a class="bell" href="{{$.Base}}/news" aria-label="Quoi de neuf"{{block "bell" $}}{{end}}><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span class="dot" aria-hidden="true" hidden></span></a>
 <button class="switch">{{.Name}}<svg class="icon" aria-hidden="true"><use href="#i-switch"/></svg><span class="visually-hidden">, ce n'est pas moi</span></button>
 </form>{{end}}
 </header>
@@ -26,7 +28,6 @@
 </main>
 {{- /* Members only: the public concert page must not hand out the maintainer's contact. */}}
 {{if .Me}}<footer class="foot">
-{{block "push" .}}{{end}}
 {{with contact}}<a href="{{.}}">Une idée, un bug ?</a>{{end}}
 <a href="https://github.com/julien-f/concerts">Code source</a>
 </footer>{{end}}

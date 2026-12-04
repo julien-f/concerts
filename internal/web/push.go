@@ -138,7 +138,7 @@ func (s *server) unsubscribe(w http.ResponseWriter, r *http.Request, gr *groupRe
 	_ = json.NewEncoder(w).Encode(map[string]bool{"elsewhere": elsewhere})
 }
 
-// setPushKinds saves the member's kinds: 204 for htmx, else back to the group page.
+// setPushKinds saves the member's kinds: 204 for htmx, else back to « Quoi de neuf », which has the settings.
 func (s *server) setPushKinds(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	if !parseForm(w, r) {
 		return
@@ -161,7 +161,7 @@ func (s *server) setPushKinds(w http.ResponseWriter, r *http.Request, gr *groupR
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	seeOther(w, r, gr.Base)
+	seeOther(w, r, gr.Base+"/news")
 }
 
 // openGroup is where a notification about the whole group leads: the server keeps only the
@@ -181,8 +181,11 @@ func (s *server) openGroup(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.Header().Set("Cache-Control", "no-store")
 		to := gr.Base
-		if r.URL.RawQuery == push.NewAtVenues {
+		switch r.URL.RawQuery {
+		case push.NewAtVenues:
 			to += "?" + push.NewAtVenues
+		case push.News:
+			to += "/news"
 		}
 		seeOther(w, r, to)
 	}
