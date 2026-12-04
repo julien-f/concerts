@@ -49,6 +49,11 @@ func TestParseFixtures(t *testing.T) {
 		// ComedyEvent, EventVenue, milliseconds; past validFrom skipped, nested future one kept; broken block skipped;
 		// AggregateOffer without currency (euros), and the nested offer counted in the price range.
 		{"fnac.html", "www.fnacspectacles.com", Result{Artist: "Marc Essai", Date: "2027-11-04", Time: "20:00", Venue: "Théâtre Exemple", OnSaleDate: "2027-02-14", Price: "55–64 €"}},
+		// MC2 (The Events Calendar, trimmed from a live page, 2026-12-04): performer the bare type name
+		// « Organization », so the event's name; a winter offset (+01:00), an address without fields;
+		// a description escaped twice, its markup read as HTML (« &amp;amp; » is « & »), a literal « \n » after it dropped.
+		{"mc2.html", "www.mc2grenoble.fr", Result{Artist: "Nova Test – Oratorio Exemple", Date: "2026-12-17", Time: "20:00", Venue: "Auditorium", Price: "60 €",
+			Description: "Nova Test & ses amis éblouissent chaque saison\nle public. […]"}},
 		// No JSON-LD: og:title written with name=.
 		{"accor.html", "www.accorarena.com", Result{Artist: "Duo Fictif"}},
 		// Top-level array, local time without offset, validFrom null, performer object; description with
@@ -61,6 +66,10 @@ func TestParseFixtures(t *testing.T) {
 			Date: "2026-11-28", Time: "20:00", Price: "27–32 €",
 			TicketURL: "https://billetterie.la-belle-electrique.com/agenda/747-Les-Hiboux?session=747"}},
 		{"belle-electrique-site.html", "example.com", Result{Artist: "Les Hiboux + Nova Test"}},
+		// Venue page of an event over two days (trimmed from a live page, 2026-12-04): its date
+		// is `date-m` « Du … au … », and the related events' `date-xl` dates after it are not taken.
+		{"belle-electrique-range.html", "www.la-belle-electrique.com", Result{Artist: "Les Hiboux + Nova Test",
+			Date: "2027-02-05", Time: "20:00", Price: "22–27 €"}},
 		// No Event in JSON-LD: visible info list; the svg, noscript and script dates, and the related event, are not taken.
 		{"lilyade.html", "www.lilyade.fr", Result{Artist: "Les Hiboux + Nova Test", Date: "2026-12-05", Time: "20:00", Venue: "L'Exemple", Address: "Villefictive"}},
 		{"lilyade.html", "example.com", Result{Artist: "Les Hiboux + Nova Test"}},
@@ -105,6 +114,8 @@ func TestProse(t *testing.T) {
 		{"Ex\u00ademple\u200b", "Exemple"},
 		{"Un\tduo\u00a0ici", "Un duo ici"},
 		{"Un duo\u2800ici", "Un duo ici"},
+		{"R&amp;B <3, sans balise", "R&amp;B <3, sans balise"},     // no markup: an entity left is text
+		{"<p>R&amp;B</p><p>Soul<br>Funk</p>", "R&B\n\nSoul\nFunk"}, // markup: HTML, entities decoded
 	}
 	for _, tt := range tests {
 		if got := prose(tt.in); got != tt.want {

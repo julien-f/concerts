@@ -292,9 +292,36 @@ func unglue(s string) string {
 	return b.String()
 }
 
-// prose makes a JSON-LD description plain text: line feeds for CR, then clean.
+// prose makes a JSON-LD description plain text: markup read as HTML, line feeds for CR, then clean.
 func prose(s string) string {
-	return clean(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s))
+	return clean(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(markupText(s)))
+}
+
+var tag = regexp.MustCompile(`</?[A-Za-z][^<>]*>`)
+
+// markupText reads a description that is HTML once str decoded it (MC2 escapes it twice:
+// « &lt;p&gt; »): its text, entities decoded, a line feed per block tag. A description without
+// tags is returned as is, so a text « &amp; » stays (its entities are str's job).
+func markupText(s string) string {
+	if !tag.MatchString(s) {
+		return s
+	}
+	var b strings.Builder
+	z := html.NewTokenizer(strings.NewReader(s))
+	for {
+		switch z.Next() {
+		case html.ErrorToken:
+			return b.String()
+		case html.TextToken:
+			if t := z.Text(); string(t) != `\n` { // MC2's JSON escapes its line feed twice too
+				b.Write(t)
+			}
+		case html.StartTagToken, html.EndTagToken, html.SelfClosingTagToken:
+			if name, _ := z.TagName(); slices.Contains(blockTags, string(name)) {
+				b.WriteByte('\n')
+			}
+		}
+	}
 }
 
 // plain keeps a value's words apart and acceptable to the form, which would reject it
@@ -441,6 +468,10 @@ func first(v any) any {
 	return v
 }
 
+// performerTypes are schema.org types some sites write as the performer's name: The Events
+// Calendar (MC2) writes « "performer":"Organization" » for an event without one.
+var performerTypes = []string{"Organization", "Person", "PerformingGroup", "MusicGroup"}
+
 // performers joins the performers' names with « + », a separator the concert page splits on.
 func performers(v any) string {
 	a, ok := v.([]any)
@@ -449,7 +480,7 @@ func performers(v any) string {
 	}
 	var names []string
 	for _, p := range a {
-		if n := clean(nameOf(p)); n != "" && !slices.Contains(names, n) {
+		if n := clean(nameOf(p)); n != "" && !slices.Contains(performerTypes, n) && !slices.Contains(names, n) {
 			names = append(names, n)
 		}
 	}
