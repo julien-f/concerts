@@ -10,6 +10,7 @@ Members add a concert only after seeing it elsewhere: concerts announced at the 
 - « Tous », « Mes concerts » and « Passés » show an import only once a member answered it. A third filter, « À l'affiche », lists the upcoming imports nobody answered; answering one moves it to the list.
 - One copy per group: an edit or delete in one group never reaches another, and a leaked link reaches one group's data only. A deleted import stays a tombstone; an edited one is the members' and no longer updated.
 - Venues are compiled into the binary (URLs, hosts, parser, crawl delay, robots.txt checked by hand); the operator makes a group follow one from the CLI.
+- An event page naming its billetterie is read with it, through the same hop rule as a hand-added concert (`prefill.Hop`), so an import differs as little as possible from one added by hand from the same link.
 
 ## Consequences
 
