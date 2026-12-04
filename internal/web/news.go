@@ -15,9 +15,6 @@ import (
 // newsDays is how far « Cette semaine » looks back and « Bientôt » ahead.
 const newsDays = 7
 
-// nnbsp is the narrow no-break space French typography puts before « : » and « ? ».
-const nnbsp = "\xe2\x80\xaf"
-
 // newsItem is a line of « Quoi de neuf »: an event, or a concert of « Bientôt ».
 type newsItem struct {
 	store.PushEvent
@@ -54,7 +51,7 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	}
 	for _, e := range soon {
 		it := s.newsItem(e)
-		it.Text = e.Artist + " · " + it.When + nnbsp + ": tu y vas" + nnbsp + "?"
+		it.Text = e.Artist + " · " + it.When + "\u202f: tu y vas\u202f?"
 		p.Soon = append(p.Soon, it)
 	}
 

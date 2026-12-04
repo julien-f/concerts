@@ -87,8 +87,8 @@ func TestNews(t *testing.T) {
 	assertContains(t, body, "<h1>Quoi de neuf</h1>", `<link rel="manifest" href="`+g+`/manifest.webmanifest">`,
 		`<section id="push" class="push" hidden`)
 	if got, want := strings.Join(newsItems(soon), " | "), strings.Join([]string{
-		"Demain · mer. 10 juin · 20" + nbsp + "h, La Cigale" + nnbsp + ": tu y vas" + nnbsp + "?",
-		"Dans sept jours · mar. 16 juin, V" + nnbsp + ": tu y vas" + nnbsp + "?",
+		"Demain · mer. 10 juin · 20" + nbsp + "h, La Cigale\u202f: tu y vas\u202f?",
+		"Dans sept jours · mar. 16 juin, V\u202f: tu y vas\u202f?",
 	}, " | "); got != want {
 		t.Errorf("Bientôt = %q, want %q", got, want)
 	}

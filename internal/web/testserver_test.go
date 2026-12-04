@@ -170,7 +170,7 @@ func (b *browser) do(t *testing.T, req *http.Request) (*http.Response, string) {
 
 func (b *browser) get(t *testing.T, path string) (*http.Response, string) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodGet, b.ts.URL+path, nil)
+	req, err := http.NewRequest(http.MethodGet, b.ts.URL+path, nil) //nolint:gosec // G704: always the test server, path from the test or its redirects
 	if err != nil {
 		t.Fatal(err)
 	}
