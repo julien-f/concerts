@@ -13,8 +13,8 @@ A risk to close, not a feature awaiting a request. Nothing set up yet. Leads:
 ## Left from the production data review (2026-12-04)
 
 The review found duplicates, venue spellings, tracking links and bare prices (now prevented at the form and the import). Left, most worth doing first:
-- `scripts/admin logs week` fails in production (« sudo: il est nécessaire de saisir un mot de passe »): `deploy/install.sh`'s sudoers grant lacks `journalctl -S -7d …`, the command `deploy/admin` runs. Add it, then rerun the install as root.
-- La Belle Électrique descriptions glue a heading to its paragraph (« LémanLéman sait… », « Independent Music LiveUne soirée »): the parser drops the break between them. Fix from a fixture showing it; prefill and sync share it.
+- `scripts/admin logs week` fails in production until the install is rerun as root: its sudoers grant was missing (added since).
+- La Belle Électrique descriptions glue a heading to its paragraph in the JSON-LD itself (« Independent Music LiveUne soirée »), its meta description spaced but cut. A heading repeated by its paragraph is split (« LémanLéman »); the rest would need the page's HTML body.
 - A check of the production data after each sync, logging what this review found by hand (two rows with one ticket link the same day, a venue spelled two ways, tracking parameters, glued words), so a regression shows in `admin logs` instead of a review.
 - The venue's address from the compiled venue list when the event page gives none: MC2 and L'Ampérage never read event pages, La Belle Électrique and La Source fill theirs over several runs; L'ilyade's reads « Seyssinet-Pariset » only.
 - Genres mapped to one list at import (« Electro », « Soirées Electro » → « Électro »), once filters by genre exist ([Filters on the lists](#filters-on-the-lists)).

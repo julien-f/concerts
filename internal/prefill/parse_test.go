@@ -146,6 +146,9 @@ func TestUnglue(t *testing.T) {
 		{"prévue pour 2027.KENZ revient sur scène", "prévue pour 2027. KENZ revient sur scène"},
 		{"Fontaines D.C.Le groupe", "Fontaines D.C. Le groupe"},
 		{"Quoi?Rien!Enfin", "Quoi? Rien! Enfin"},
+		// Léman + Bouki: a heading in title case glued to a paragraph opening with the same name.
+		{"LémanLéman sait instaurer un climat.\nBoukiBouki ne cherche pas", "Léman\nLéman sait instaurer un climat.\nBouki\nBouki ne cherche pas"},
+		{"Rodrigo y Gabriela revient avec OurHome, BonBonbon", "Rodrigo y Gabriela revient avec OurHome, BonBonbon"},
 		// Left alone: initials, acronyms, names with an inner capital, spaced text.
 		{"U.S.A. et R.E.M.", "U.S.A. et R.E.M."},
 		{"Paul McCartney et LeBron", "Paul McCartney et LeBron"},
