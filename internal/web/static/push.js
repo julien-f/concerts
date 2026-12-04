@@ -1,4 +1,4 @@
-// « Notifications sur ce téléphone » (ADR 0012): subscribes this browser to the group's push
+// « Notifications sur ce téléphone » (ADR 0013): subscribes this browser to the group's push
 // messages. The service worker is registered on the tap that enables them, never on load.
 "use strict";
 

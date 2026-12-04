@@ -48,7 +48,7 @@ A WhatsApp group of friends (5–30 people) shares concerts and sees who goes to
 - **Venue agenda import** (slice 12): once a day, 1 to 8 listing pages per followed venue plus at most 40 event and ticketing pages a run (the billetterie an event page names counts as one more; time, price, ticket link, address, description, on-sale date), only to hosts compiled into the binary (the venue's site and, for La Belle Électrique and La Source, its `billetterie.` host), carrying no group data. Same dial checks as prefill; https only, redirects (3), pagination links and the hop to a billetterie only to the venue's site hosts; 30 s, 2 MB refused rather than cut, the venue's media type; no cookie or `Referer`; at least 3 s between requests to one host (more where robots.txt asks), counted from that host's last answer, a 429 or 503 stops the venue for the run.
   - A hostile or compromised venue site can plant plausible concerts « À l'affiche »: validated as the form, at most 200 per venue and run and 400 upcoming per group; a ticket link only to the venue's site or a ticketing site listed for it, else the event page. Members see « annoncé par <Source> » and must answer before it reaches the list.
   - A group's followed venues say a little about it: only the operator sets them, from the CLI; members see them in « À l'affiche », nothing outside the group does.
-- **Web Push** (slice 20, [ADR 0012](decisions/0012-web-push.md)): the server calls browser-given endpoints, only on known push service hosts, https, no port or credentials, through prefill's dial checks, no redirects; logs name their host only (an endpoint is a capability). Payloads are encrypted for the browser and carry names, artists and a path, never the secret (the server has only its hash: a group-level click goes to `/n/<group id>`, which the group cookie resolves). The VAPID key is in the database and its snapshots.
+- **Web Push** (slice 22, [ADR 0013](decisions/0013-web-push.md)): the server calls browser-given endpoints, only on known push service hosts, https, no port or credentials, through prefill's dial checks, no redirects; logs name their host only (an endpoint is a capability). Payloads are encrypted for the browser and carry names, artists and a path, never the secret (the server has only its hash: a group-level click goes to `/n/<group id>`, which the group cookie resolves). The VAPID key is in the database and its snapshots.
 - **Accepted risks**: anyone with the link can join and act as any member; members are friends, so impersonation is social, not technical. Link previews in other messengers hand the link to the messaging provider (Telegram, Discord, Slack fetch it from their servers): for the group link, the picker and its names, fixed by rotating the secret; for a concert link, only the public card. Anyone given a concert link sees the card for as long as the concert exists.
 
 ## User journeys
@@ -169,7 +169,7 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 
 ### Notifications sur ce téléphone (main screen's footer)
 
-Web Push ([ADR 0012](decisions/0012-web-push.md)), revealed by `push.js` where the browser has it (no JS, no control):
+Web Push ([ADR 0013](decisions/0013-web-push.md)), revealed by `push.js` where the browser has it (no JS, no control):
 
 - Off: « Activer »; the tap asks the permission, registers `/sw.js` and subscribes. Permission granted but no subscription: « Activer » again.
 - On: « Me prévenir pour » with the member's kinds as checkboxes (« Concerts ajoutés », « Réponses des amis », « Nouveaux à l'affiche » where the group follows a venue, « La veille d'un concert où je vais »), saved on change (htmx); « Désactiver ».
@@ -336,7 +336,7 @@ push_subscriptions (id PK, group_id → groups ON DELETE CASCADE, member_id → 
           UNIQUE (group_id, endpoint))  -- one browser, one endpoint for all its groups
 push_keys (id PK CHECK (id = 1), private_key BLOB)  -- VAPID
 -- members also: push_kinds DEFAULT 'added reminders', reminded_on NULL (Paris date)
--- statuses also: answered_at NULL (when the answer last changed; NULL before slice 20, never notified)
+-- statuses also: answered_at NULL (when the answer last changed; NULL before slice 22, never notified)
 ```
 
 - `name` is stored with spaces trimmed and collapsed; `name_key` = `strings.ToLower(name)`, the one rule for "same name" and for sorting (byte order: « Élodie » sorts after « Zoé », accepted). No accent folding or Unicode normalisation (would need `x/text`): « Elodie » and « Élodie » are two names.
@@ -477,7 +477,7 @@ One slice per branch, merged with `--no-ff`. 0–11 shipped as v1.
    - Sample of five Shotgun events (2026-12-04), fields among artist, date, time, venue, price and link: 12/30 → 22/30. Out of scope: on-sale dates (no source but Shotgun), events Austra Rocks does not list (club nights booked by promoters), a pasted Shotgun link looked up among the imports.
 21. **À l'affiche, every concert**: « À l'affiche » shows every upcoming concert, the members' too, not only the venues' announcements; « Tous », now ambiguous, becomes « Notre liste » (the tab and the back links « ← Notre liste »). Answering a member's concert there says nothing about the list, which it never leaves.
    - Out of scope: « liste du groupe » in the answers' messages (still clear beside « Notre liste »).
-20. **Web Push** ([ADR 0012](decisions/0012-web-push.md)): « Notifications sur ce téléphone » in the main screen's footer (see that screen), `concerts notify` every 15 min (`concerts-notify.timer`), an installable app (manifest, icons, `/sw.js`). Migration 0021 adds `push_subscriptions`, `push_keys`, `members.push_kinds` and `reminded_on`, `statuses.answered_at`. The phone's « Ajouter » bar no longer covers the footer.
+22. **Web Push** ([ADR 0013](decisions/0013-web-push.md)): « Notifications sur ce téléphone » in the main screen's footer (see that screen), `concerts notify` every 15 min (`concerts-notify.timer`), an installable app (manifest, icons, `/sw.js`). Migration 0021 adds `push_subscriptions`, `push_keys`, `members.push_kinds` and `reminded_on`, `statuses.answered_at`. The phone's « Ajouter » bar no longer covers the footer.
    - Out of scope: in-app « nouveau depuis ta dernière visite », an `.ics` alarm, kinds per device (the page can't tell which subscription is this browser's when it renders), offline mode.
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).

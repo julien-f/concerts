@@ -1,4 +1,4 @@
--- Web Push (ADR 0012): one row per browser subscription and group, since one browser has one
+-- Web Push (ADR 0013): one row per browser subscription and group, since one browser has one
 -- endpoint shared by every group it opened. notified_until: events up to then were sent (or dropped).
 CREATE TABLE push_subscriptions (
     id INTEGER PRIMARY KEY,

@@ -59,7 +59,7 @@ Lien partagé par erreur, nom à corriger ou à retirer : écris à <opérateu
 
 After `rotate-secret`, replace the first line with: `Nouveau lien, l'ancien ne marche plus : <lien> (rechoisis ton nom). iPhone avec l'appli sur l'écran d'accueil : supprime-la et rajoute-la depuis ce lien.`
 
-To members who joined before notifications (slice 20):
+To members who joined before notifications (slice 22):
 
 ```
 Nouveau : des notifs. Android : « Notifications » en bas de la page du groupe. iPhone : ouvre le lien du groupe dans Safari, ⋯ → Partager → Sur l'écran d'accueil, ouvre l'appli et retouche ton nom.
@@ -124,7 +124,7 @@ scripts/admin sync                            # run the unit now, then show its 
 
 ## Notifications
 
-`concerts-notify.timer` runs `concerts notify` every 15 min (caught up after downtime): each push subscription gets one message merging what happened in its group since its last one, nothing from 22:00 to 08:00 (Paris), « La veille » reminders after 10:00 ([design.md, slice 20](design.md#slices), [ADR 0012](decisions/0012-web-push.md)).
+`concerts-notify.timer` runs `concerts notify` every 15 min (caught up after downtime): each push subscription gets one message merging what happened in its group since its last one, nothing from 22:00 to 08:00 (Paris), « La veille » reminders after 10:00 ([design.md, slice 22](design.md#slices), [ADR 0013](decisions/0013-web-push.md)).
 
 ```sh
 scripts/admin notify    # run the unit now, then show its log
