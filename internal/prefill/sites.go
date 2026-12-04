@@ -13,10 +13,111 @@ import (
 
 // siteRules read a Result from the visible text or links of pages without a schema.org Event, by host without "www.".
 var siteRules = map[string]func(page) Result{
+	"amperage.fr":             amperage,
+	"austrarocks.com":         austraRocks,
 	"la-belle-electrique.com": belleElectrique,
 	"lasource-fontaine.fr":    laSource,
 	"lilyade.fr":              lilyade,
 	"retourdescene.net":       retourDeScene,
+}
+
+func hasClass(t text, c string) bool { return slices.Contains(strings.Fields(t.class), c) }
+
+// shotgunEvent is a Shotgun event link: optional www and language, then the slug; not a
+// venue's or organiser's page.
+var shotgunEvent = regexp.MustCompile(`^https://(?:www\.)?shotgun\.live/(?:[a-z]{2}(?:-[a-z]{2})?/)?events/([a-z0-9-]{1,200})/?(?:[?#].*)?$`)
+
+// shotgunLink is a page's Shotgun event link, rebuilt from its slug alone; none for two slugs
+// (another event's link may be among them). Never read (Unreadable): kept as the ticket link.
+func shotgunLink(p page) string {
+	slug := ""
+	for _, l := range p.links {
+		m := shotgunEvent.FindStringSubmatch(l)
+		switch {
+		case m == nil:
+		case slug == "":
+			slug = m[1]
+		case m[1] != slug:
+			return ""
+		}
+	}
+	if slug == "" {
+		return ""
+	}
+	return "https://shotgun.live/events/" + slug
+}
+
+// clockTime is the first « 23:00 » of s, as HH:MM; "" if none.
+var clockTime = regexp.MustCompile(`\b([01]\d|2[0-3]):([0-5]\d)\b`)
+
+// euroAmountBefore is an amount written right before « € » (« 5€ », « 12,30 € »).
+var euroAmountBefore = regexp.MustCompile(`(\d+(?:[.,]\d\d?)?)[ \x{a0}\x{202f}]?€`)
+
+// parenthesised is a note in brackets: « (+frais de loc.) », « (+1,50€ de frais) ».
+var parenthesised = regexp.MustCompile(`\([^()]*\)`)
+
+// amperagePrice reads « Préventes 5€ Early 7€ Regular (+frais de loc.) / Sur place 10€ »: the
+// range of the amounts before « € », without notes in brackets (fees) nor passes over several
+// nights (« / Pass 2 soirs 23,30€ », « - Pass 2 soirs 23€ »: from « pass » on, in each part).
+func amperagePrice(s string) string {
+	var lo, hi float64
+	for part := range strings.SplitSeq(parenthesised.ReplaceAllString(s, ""), "/") {
+		if i := strings.Index(strings.ToLower(part), "pass"); i >= 0 {
+			part = part[:i]
+		}
+		for _, m := range euroAmountBefore.FindAllStringSubmatch(part, -1) {
+			lo, hi = widen(lo, hi, amount(m[1]))
+		}
+	}
+	return formatPrice(lo, hi)
+}
+
+// amperage reads L'Ampérage's info column: `date-heure` (« 18 déc 2026 », then « 23:00 – 04:00 »),
+// `tarif`, the Shotgun button; the artist from the h1, the title being « L'Ampérage — Artist ».
+func amperage(p page) Result {
+	var res Result
+	for _, t := range p.texts {
+		switch {
+		case t.heading && res.Artist == "":
+			res.Artist = t.s
+		case hasClass(t, "date-heure") && res.Date == "":
+			res.Date = FrenchDate(t.s)
+		case hasClass(t, "date-heure") && res.Time == "":
+			if m := clockTime.FindStringSubmatch(t.s); m != nil {
+				res.Time = m[1] + ":" + m[2]
+			}
+		case hasClass(t, "tarif") && res.Price == "":
+			res.Price = amperagePrice(t.s)
+		}
+	}
+	if res.Date == "" {
+		return Result{} // nothing, so a non-event page gets no venue
+	}
+	res.Venue, res.TicketURL = "L'Ampérage", shotgunLink(p)
+	return res
+}
+
+// austraRocks reads the date block (`event-booking`, « Mercredi 9 decembre », no year: the
+// first paragraph's year is not read, it is missing on some pages), the time in the first text
+// after « Partager sur facebook » after a « | » (« Vendredi 11 décembre 2026 | 22h – 6h | … »,
+// never in a bill after « – »), and the Shotgun button.
+func austraRocks(p page) Result {
+	texts := p.texts
+	i := slices.IndexFunc(texts, func(t text) bool { return hasClass(t, "event-booking") })
+	if i < 0 {
+		return Result{}
+	}
+	res := Result{Date: FrenchDateNear(texts[i].s, p.now.Format(time.DateOnly)), Venue: "Austra Rocks"}
+	if res.Date == "" {
+		return Result{}
+	}
+	if j := slices.IndexFunc(texts, func(t text) bool { return strings.EqualFold(t.s, "Partager sur facebook") }); j >= 0 && j+1 < len(texts) {
+		if _, after, ok := strings.Cut(texts[j+1].s, "|"); ok {
+			res.Time = FrenchTime(after)
+		}
+	}
+	res.TicketURL = shotgunLink(p)
+	return res
 }
 
 // laSourceTarif is the price band before the amounts: « Tarif D : », « Tarif E ».
@@ -288,6 +389,9 @@ var (
 	frenchMonths = map[string]time.Month{
 		"janvier": 1, "février": 2, "fevrier": 2, "mars": 3, "avril": 4, "mai": 5, "juin": 6, "juillet": 7,
 		"août": 8, "aout": 8, "septembre": 9, "octobre": 10, "novembre": 11, "décembre": 12, "decembre": 12,
+		// Abbreviations (« 18 déc 2026 », « 3 sept. 2027 »), the dot trimmed before the lookup.
+		"janv": 1, "févr": 2, "fevr": 2, "fév": 2, "fev": 2, "avr": 4, "juil": 7, "juill": 7, "sept": 9,
+		"oct": 10, "nov": 11, "déc": 12, "dec": 12,
 	}
 )
 
@@ -300,7 +404,7 @@ func FrenchDate(s string) string {
 	if len(f) != 3 || len(f[2]) != 4 {
 		return ""
 	}
-	month, ok := frenchMonths[f[1]]
+	month, ok := frenchMonths[strings.TrimSuffix(f[1], ".")]
 	day, errDay := strconv.Atoi(strings.TrimSuffix(f[0], "er"))
 	year, errYear := strconv.Atoi(f[2])
 	if !ok || errDay != nil || errYear != nil {
@@ -311,6 +415,46 @@ func FrenchDate(s string) string {
 		return ""
 	}
 	return t.Format(time.DateOnly)
+}
+
+// FrenchDateNear reads « [weekday] D month [YYYY] » (FrenchDate). Without a year it is the next
+// such day from today (YYYY-MM-DD), unless that is more than 10 months ahead: a past item still
+// listed, so the year before. The weekday is not checked: venues get it wrong (L'ilyade's
+// « Samedi 18 décembre » 2026, a Friday).
+func FrenchDateNear(s, today string) string {
+	if d := FrenchDate(s); d != "" {
+		return d
+	}
+	t, err := time.Parse(time.DateOnly, today)
+	if err != nil {
+		return ""
+	}
+	for _, y := range []int{t.Year(), t.Year() + 1} {
+		d := FrenchDate(s + " " + strconv.Itoa(y))
+		switch {
+		case d == "" || d < today: // no such day that year (29 February), or past
+			continue
+		case d > t.AddDate(0, 10, 0).Format(time.DateOnly):
+			return FrenchDate(s + " " + strconv.Itoa(y-1))
+		}
+		return d
+	}
+	return ""
+}
+
+// PastFrenchDate reads « [weekday] D month » of an item its page marks as past: the last such
+// day before today.
+func PastFrenchDate(s, today string) string {
+	t, err := time.Parse(time.DateOnly, today)
+	if err != nil {
+		return ""
+	}
+	for _, y := range []int{t.Year(), t.Year() - 1} {
+		if d := FrenchDate(s + " " + strconv.Itoa(y)); d != "" && d < today {
+			return d
+		}
+	}
+	return ""
 }
 
 // RE2's \s is ASCII only: French typography puts U+00A0 or U+202F around « h ».

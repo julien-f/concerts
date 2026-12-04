@@ -11,7 +11,7 @@ Group=@NAME@
 ExecStart=/home/@NAME@/bin/concerts sync
 Environment=CONCERTS_DB=/home/@NAME@/data/concerts.db GOMEMLIMIT=160MiB
 # The venues' crawl delays make a run last minutes.
-TimeoutStartSec=15min
+TimeoutStartSec=17min
 Nice=10
 IOSchedulingClass=idle
 

@@ -23,7 +23,7 @@ import (
 // Result is what a ticketing page tells about a concert; fields are "" when unknown.
 // Date, Time and OnSaleDate are Europe/Paris wall clock (YYYY-MM-DD, HH:MM).
 // Price is for display (« 29–32 € »); Description keeps line feeds, at any length (the caller caps it).
-// TicketURL is the ticketing page a venue page links to, read in its place (see Fetch).
+// TicketURL is the ticketing page a venue page links to, read in its place unless Unreadable (see Fetch).
 // Listen holds the page's listening links (Platform) in page order, for validate.AssignListen.
 // SoldOut is nil when the page does not tell.
 type Result struct {
@@ -40,6 +40,7 @@ type page struct {
 	texts  []text   // visible text, only for hosts with a site rule
 	links  []string // a[href] values, only for hosts with a site rule
 	listen []Link
+	now    time.Time // Europe/Paris, for site rules reading dates without a year
 }
 
 // text is a visible text node; class is the innermost open element's, cleared by any end tag.
@@ -159,20 +160,22 @@ func scan(r io.Reader, withTexts bool) page {
 func Parse(r io.Reader, host string, now time.Time) Result {
 	rule := siteRule(host)
 	p := scan(r, rule != nil)
+	p.now = now
 	var res Result
 	if ev := findEvent(p.ldJSON); ev != nil {
 		res = fromEvent(ev, now)
 	}
-	if res.Artist == "" {
-		res.Artist = titleArtist(p)
-	}
 	// A date from JSON-LD means an event was found: do not mix in another source.
 	if rule != nil && res.Date == "" {
 		site := rule(p)
-		res.Date, res.Time = site.Date, site.Time // JSON-LD sets a time only with a date
+		res.Artist = cmp.Or(res.Artist, site.Artist) // before the title's
+		res.Date, res.Time = site.Date, site.Time    // JSON-LD sets a time only with a date
 		res.Venue, res.Address = cmp.Or(res.Venue, site.Venue), cmp.Or(res.Address, site.Address)
 		res.Price, res.Description = cmp.Or(res.Price, site.Price), cmp.Or(res.Description, site.Description)
 		res.TicketURL = site.TicketURL
+	}
+	if res.Artist == "" {
+		res.Artist = titleArtist(p)
 	}
 	res.Listen = p.listen
 	return res

@@ -408,6 +408,9 @@ func (s *server) refreshConcert(w http.ResponseWriter, r *http.Request, gr *grou
 		return
 	}
 	src, soldOutKnown, problem, _ := s.prefill(r, gr, c.TicketURL)
+	if problem == unreadablePaste {
+		problem = unreadableRefresh
+	}
 	if problem != "" {
 		f := newConcertForm(gr, c, nil)
 		f.PrefillMsg, f.RefreshFocus = problem, true

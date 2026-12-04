@@ -3,6 +3,7 @@ package prefill
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -59,6 +61,9 @@ func TestCheckRedirect(t *testing.T) {
 	}
 	if err := checkRedirect(req("https://b.example"), append(via, via[0], via[0], via[0])); err == nil {
 		t.Error("fourth redirect accepted")
+	}
+	if err := checkRedirect(req("https://www.shotgun.live/events/x"), via); !errors.Is(err, ErrUnreadable) {
+		t.Errorf("redirect to Shotgun: %v, want ErrUnreadable", err)
 	}
 }
 
@@ -295,5 +300,74 @@ func TestFetchHopListen(t *testing.T) {
 		{"https://soundcloud.com/novatest", false}, {"https://www.youtube.com/@billetterie", false}}
 	if err != nil || hopErr != nil || res.TicketURL != agenda || !reflect.DeepEqual(res.Listen, want) {
 		t.Fatalf("Fetch = %+v, %v, %v\nwant Listen %v", res.Listen, hopErr, err, want)
+	}
+}
+
+func TestUnreadable(t *testing.T) {
+	t.Parallel()
+	for u, want := range map[string]bool{
+		"https://shotgun.live/fr/events/x": true, "https://www.shotgun.live/events/x": true, "http://shotgun.live/": true,
+		"https://SHOTGUN.LIVE./events/x": true, "https://shotgun.live:443/events/x": true,
+		"https://shotgun.live.example/events/x": false, "https://evil-shotgun.live/": false, "https://example.com/shotgun.live": false,
+		"ftp://shotgun.live/": false, "//shotgun.live/events/x": false, "": false,
+	} {
+		if got := Unreadable(u); got != want {
+			t.Errorf("Unreadable(%q) = %v, want %v", u, got, want)
+		}
+	}
+}
+
+// countingClient serves pages by host and counts the requests per host.
+func countingClient(pages map[string]string, requests map[string]int) *http.Client {
+	var mu sync.Mutex
+	return &http.Client{CheckRedirect: checkRedirect, Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		mu.Lock()
+		requests[r.URL.Host]++
+		mu.Unlock()
+		w := httptest.NewRecorder()
+		w.Header().Set("Content-Type", "text/html")
+		if body, ok := pages[r.URL.Host]; ok {
+			_, _ = w.Write([]byte(body))
+		} else {
+			http.NotFound(w, r)
+		}
+		resp := w.Result()
+		resp.Request = r
+		return resp, nil
+	})}
+}
+
+// TestFetchUnreadable: a pasted Shotgun link is never requested; a venue page naming one gives
+// its result with that link, no hop.
+func TestFetchUnreadable(t *testing.T) {
+	t.Parallel()
+	requests := map[string]int{}
+	client := countingClient(map[string]string{"shotgun.live": fixture(t, "olympia.html"),
+		"www.amperage.fr": fixture(t, "amperage.html")}, requests)
+	_, hopErr, err := Fetch(context.Background(), client, "https://shotgun.live/fr/events/x?token=1", now)
+	if !errors.Is(err, ErrUnreadable) || hopErr != nil || len(requests) != 0 {
+		t.Fatalf("Fetch = %v, %v, requests %v; want ErrUnreadable and none", hopErr, err, requests)
+	}
+	if strings.Contains(err.Error(), "token") {
+		t.Errorf("error leaks the URL: %v", err)
+	}
+	// A short link redirecting to Shotgun: the redirect is not followed.
+	short := &http.Client{CheckRedirect: checkRedirect, Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != "short.example" {
+			t.Errorf("requested %s", r.URL.Host)
+		}
+		w := httptest.NewRecorder()
+		http.Redirect(w, r, "https://shotgun.live/events/x", http.StatusMovedPermanently)
+		resp := w.Result()
+		resp.Request = r
+		return resp, nil
+	})}
+	if _, _, err := Fetch(context.Background(), short, "https://short.example/x", now); !errors.Is(err, ErrUnreadable) {
+		t.Errorf("Fetch via a redirect = %v, want ErrUnreadable", err)
+	}
+	res, hopErr, err := Fetch(context.Background(), client, "https://www.amperage.fr/evenements/nova-test-8/", now)
+	if err != nil || hopErr != nil || res.TicketURL != "https://shotgun.live/events/nova-test-8" || res.Price != "5–10 €" ||
+		requests["shotgun.live"] != 0 || requests["www.amperage.fr"] != 1 {
+		t.Fatalf("Fetch = %+v, %v, %v, requests %v", res, hopErr, err, requests)
 	}
 }

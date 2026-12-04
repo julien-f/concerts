@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"errors"
 	"html/template"
 	"net/http"
 	"net/http/httptest"
@@ -16,8 +17,10 @@ import (
 )
 
 const (
-	belleVenue  = "https://www.la-belle-electrique.com/fr/agenda/les-hiboux"
-	belleAgenda = "https://billetterie.la-belle-electrique.com/agenda/747-Les-Hiboux?session=747"
+	belleVenue    = "https://www.la-belle-electrique.com/fr/agenda/les-hiboux"
+	belleAgenda   = "https://billetterie.la-belle-electrique.com/agenda/747-Les-Hiboux?session=747"
+	amperageEvent = "https://www.amperage.fr/evenements/nova-test-8/"
+	shotgunEvent  = "https://shotgun.live/fr/events/nova-test-8"
 )
 
 // ticketSite serves the prefill fixtures, plus a blocked page and a hostile one; hits counts
@@ -59,14 +62,18 @@ func ticketSite(t *testing.T) (srv *httptest.Server, hits *atomic.Int64) {
 	return srv, hits
 }
 
-// belleSites serves La Belle Électrique's venue and billetterie hosts from the prefill fixtures,
-// other hosts as usual, so tests never reach the real sites. A venue path ending in « -gone »
-// links to a billetterie page that does not exist.
+// belleSites serves La Belle Électrique's venue and billetterie hosts and L'Ampérage's from the
+// prefill fixtures, refuses Shotgun (never to be requested), other hosts as usual, so tests never
+// reach the real sites. A venue path ending in « -gone » links to a billetterie page that does not exist.
 type belleSites struct{}
 
 func (belleSites) RoundTrip(r *http.Request) (*http.Response, error) {
 	var file string
 	switch r.URL.Host {
+	case "shotgun.live", "www.shotgun.live":
+		return nil, errors.New("Shotgun requested")
+	case "www.amperage.fr":
+		file = "amperage.html"
 	case "www.la-belle-electrique.com":
 		file = "belle-electrique-site.html"
 		if strings.HasSuffix(r.URL.Path, "-listen") {
@@ -147,6 +154,11 @@ func TestPrefill(t *testing.T) {
 			`value="2026-07-01"`, `id="genre" name="genre" type="text" value="` + strings.Repeat("x", 59) + `…"`}},
 		{"on-sale date after the concert dropped", site.URL + "/late-sale", []string{`value="2027-01-01"`,
 			`id="on_sale_date" name="on_sale_date" type="date" value=""`}},
+		{"Shotgun link: never read", shotgunEvent, []string{"Shotgun ne laisse pas lire ses pages\u202f: essaie la page du concert sur le site de la salle, ou remplis \u00e0 la main.",
+			`id="ticket_url" name="ticket_url" type="url" value="` + shotgunEvent + `"`}},
+		{"L'Amp\u00e9rage page: its Shotgun link, unread, and the price", amperageEvent, []string{"Lien de billetterie trouv\u00e9 sur la page de la salle.",
+			`value="2026-12-18"`, "id=\"price\" name=\"price\" type=\"text\" value=\"5\u201310 \u20ac\" maxlength=\"30\"",
+			`id="ticket_url" name="ticket_url" type="url" value="https://shotgun.live/events/nova-test-8"`}},
 		{"not a web link", "javascript:alert(1)", []string{"Lien invalide\u202f: il doit",
 			`id="url" name="url" type="url" value="javascript:alert(1)" maxlength="2000" inputmode="url" aria-invalid="true" aria-describedby="prefill-msg" autofocus`}},
 	}
@@ -269,6 +281,13 @@ func TestRefreshConcert(t *testing.T) {
 				`id="sold_out" name="sold_out" type="checkbox" value="1" checked aria-describedby="refresh-summary" autofocus>`}, []string{"sold_out-source"}},
 			{"use pas complet", useSoldOut(zenith, "1", ""), []string{
 				`id="sold_out" name="sold_out" type="checkbox" value="1" aria-describedby="refresh-summary" autofocus>`}, nil},
+			// Never requested (belleSites fails the test if it is); focus stays on the button, the link as typed.
+			{"Shotgun link", concertValues("Mine", "2027-01-25", "", "V", shotgunEvent, ""), []string{
+				"Shotgun ne laisse pas lire ses pages : complète à la main.", `aria-describedby="prefill-msg" autofocus>Relire la billetterie`,
+				`id="ticket_url" name="ticket_url" type="url" value="` + shotgunEvent + `"`}, nil},
+			// A venue page naming its Shotgun event: the link replaced, unread.
+			{"L'Ampérage link replaced by Shotgun's", concertValues("Mine", "2026-12-18", "", "V", amperageEvent, ""), []string{
+				"Heure, Lien de billetterie, Prix.", `id="ticket_url" name="ticket_url" type="url" value="https://shotgun.live/events/nova-test-8"`}, nil},
 		}
 		for _, tt := range tests {
 			t.Run(id+": "+tt.name, func(t *testing.T) {
@@ -302,6 +321,11 @@ func TestRefreshConcert(t *testing.T) {
 		_, body = b.post(t, g+"/concerts/2/refresh", concertValues("Mine", "2027-01-25", "", "V", zenith, ""))
 	}
 	assertContains(t, body, "Trop de lectures en cours")
+	// A Shotgun link takes no read: its own message, the limiter full or not.
+	_, body = b.post(t, g+"/concerts/2/refresh", concertValues("Mine", "2027-01-25", "", "V", shotgunEvent, ""))
+	assertContains(t, body, "Shotgun ne laisse pas lire ses pages : complète à la main.")
+	_, body = b.get(t, g+"/concerts/new?url="+url.QueryEscape(shotgunEvent))
+	assertContains(t, body, "Shotgun ne laisse pas lire ses pages : essaie la page du concert")
 	if _, body := b.get(t, g+"/concerts/new"); strings.Contains(body, "Relire") {
 		t.Errorf("« Relire la billetterie » on the add form")
 	}

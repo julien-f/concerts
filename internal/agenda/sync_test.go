@@ -245,17 +245,23 @@ func TestSyncGenreStable(t *testing.T) {
 func TestSyncFailures(t *testing.T) {
 	t.Parallel()
 	env := newSyncEnv(t, map[string]string{
-		"/ok":    "a|Les Hiboux|2026-12-01|20:00|/e/a\n",
-		"/empty": "b|Nova|2026-11-01|20:00|/e/b\n", // only a past event: the parser broke
+		"/ok":      "a|Les Hiboux|2026-12-01|20:00|/e/a\n",
+		"/empty":   "",                               // no item: the parser broke
+		"/undated": "c|Nova||20:00|/e/c\n",           // items, none dated: the date parser broke
+		"/invalid": "d||2026-12-01|20:00|/e/d\n",     // upcoming items, none valid
+		"/past":    "b|Nova|2026-11-01|20:00|/e/b\n", // only a past item: between seasons, not broken
 	})
-	g := env.group("g", "ok", "empty", "missing")
+	g := env.group("g", "ok", "empty", "undated", "invalid", "past", "missing")
 	logs, err := env.sync([]Venue{
 		syncVenue("missing", "/missing", false, false), // 404
 		syncVenue("empty", "/empty", false, false),
+		syncVenue("undated", "/undated", false, false),
+		syncVenue("invalid", "/invalid", false, false),
+		syncVenue("past", "/past", false, false),
 		syncVenue("ok", "/ok", false, false),
 	})
-	if err == nil || !strings.Contains(err.Error(), "missing, empty") {
-		t.Errorf("Sync = %v, want missing and empty failed\n%s", err, logs)
+	if err == nil || !strings.HasSuffix(err.Error(), ": missing, empty, undated, invalid") {
+		t.Errorf("Sync = %v, want missing, empty, undated and invalid failed\n%s", err, logs)
 	}
 	if got := env.concerts(t, g); !slices.Equal(got, []string{"ok:Les Hiboux 2026-12-01 20:00"}) {
 		t.Errorf("concerts = %q: the venue that worked is still applied", got)
@@ -394,6 +400,44 @@ func TestSyncPageFields(t *testing.T) {
 		if got := env.concerts(t, g); !slices.Equal(got, []string{"belle:Les Hiboux 2026-11-28 20:00", "belle:Nova 2026-11-28 21:00"}) {
 			t.Errorf("run %d: concerts = %q", run+1, got)
 		}
+	}
+}
+
+// TestSyncShotgunLink: an event page naming its Shotgun event gives that link, kept unread and
+// stored with the page's details; a page dated otherwise gives nothing.
+func TestSyncShotgunLink(t *testing.T) {
+	t.Parallel()
+	page, err := os.ReadFile("../prefill/testdata/amperage.html") // 18 déc 2026, 5–10 €, shotgun.live/events/nova-test-8
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := newSyncEnv(t, map[string]string{
+		"/l":   "a|Nova Test #8|2026-12-18|23:00|/e/a\nb|Les Hiboux|2026-12-19|20:00|/e/b\n",
+		"/e/a": string(page),
+		"/e/b": string(page), // another date's page
+	})
+	g := env.group("g", "amperage")
+	v := syncVenue("amperage", "/l", true, false)
+	v.Site, v.Ticketing = []string{"www.amperage.fr"}, []string{"shotgun.live"}
+	v.Listings = []string{"https://www.amperage.fr/l"}
+	if logs, err := env.sync([]Venue{v}); err != nil || env.site.hosts["shotgun.live"] != 0 {
+		t.Fatalf("Sync = %v, Shotgun requests %d\n%s", err, env.site.hosts["shotgun.live"], logs)
+	}
+	cs, err := env.st.Concerts(context.Background(), g)
+	if err != nil || len(cs) != 2 {
+		t.Fatalf("%d concerts, %v", len(cs), err)
+	}
+	want := map[string][2]string{
+		"Nova Test #8": {"5–10 €", "https://shotgun.live/events/nova-test-8"},
+		"Les Hiboux":   {"", "https://www.amperage.fr/e/b"},
+	}
+	for _, c := range cs {
+		if got := [2]string{c.Price, c.TicketURL}; got != want[c.Artist] {
+			t.Errorf("%s: price, ticket = %q, want %q", c.Artist, got, want[c.Artist])
+		}
+	}
+	if d, err := env.st.EventDetail(context.Background(), "amperage", "a"); err != nil || d.TicketURL != "https://shotgun.live/events/nova-test-8" {
+		t.Errorf("stored detail = %+v, %v", d, err)
 	}
 }
 

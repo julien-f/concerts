@@ -29,7 +29,7 @@ const (
 
 // Sync imports the upcoming concerts of the followed venues into the groups following them,
 // venue by venue in list order (promoters last), each read within venueTimeout.
-// It returns an error when a venue failed or listed no upcoming concert (its parser broke),
+// It returns an error when a venue failed or listed no dated item (its parser broke),
 // after applying whatever the others gave. Logs name venue keys, hosts and group ids, never
 // a URL or a concert.
 func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Venue,
@@ -54,9 +54,6 @@ func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Ve
 		cancel()
 		if ctx.Err() != nil {
 			return ctx.Err()
-		}
-		if err == nil && len(events) == 0 {
-			err = errors.New("no upcoming concert: has the page changed?")
 		}
 		if err != nil {
 			log.ErrorContext(ctx, "venue failed", "venue", v.Key, "host", v.host(), "err", err)
@@ -101,14 +98,18 @@ func (v *Venue) host() string {
 // what the listing lacks (time, price, ticket link, address, listening links, description,
 // on-sale date) comes from the event pages and the ticketing pages they name, read
 // once ever (store.EventDetail) within the run's budget. The events read are returned even
-// with an error.
+// with an error. A listing without any dated item, past ones included, or whose upcoming
+// items all fail validation, is an error: the page changed. One listing only past items (a
+// venue between seasons that keeps them, as Austra Rocks) is not.
 func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today string, now func() time.Time,
 	budget *int, log *slog.Logger,
 ) ([]store.Event, error) {
 	start, before := now(), f.stats
 	items, pages, err := f.listing(ctx, v, today)
 	var upcoming []listed
+	dated := false
 	for _, l := range items {
+		dated = dated || l.date != ""
 		if l.date == "" || l.date >= today { // no date: counted invalid below
 			upcoming = append(upcoming, l)
 		}
@@ -129,6 +130,9 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 		if e, ok := v.event(l); ok {
 			events = append(events, e)
 		}
+	}
+	if err == nil && (!dated || len(upcoming) > 0 && len(events) == 0) {
+		err = errors.New("no dated item, or no valid upcoming one: has the page changed?")
 	}
 	log.InfoContext(ctx, "venue read", append([]any{"venue", v.Key, "host", v.host(), "pages", pages, "listed", len(items),
 		"past", past, "over_cap", len(items) - past - len(upcoming), "invalid", len(upcoming) - len(events), "event_pages", fetched,
@@ -210,9 +214,10 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 			log.WarnContext(ctx, "event page without date", "venue", v.Key, "host", hostname(final))
 			continue
 		}
-		var cut error                                  // why the hop was cut short: both pages are read again next run
-		var dead string                                // the ticketing link of a failed hop: the event page is the link, as in prefill.Fetch
-		if res.TicketURL != "" && res.Date == l.date { // else the merge would lend another date's time, price…
+		var cut error   // why the hop was cut short: both pages are read again next run
+		var dead string // the ticketing link of a failed hop: the event page is the link, as in prefill.Fetch
+		// Else the merge would lend another date's time, price…; an Unreadable link is kept unread, as prefill.Fetch does.
+		if res.TicketURL != "" && res.Date == l.date && !prefill.Unreadable(res.TicketURL) {
 			var hopped prefill.Result
 			hopped, cut, err = f.hop(ctx, v, res, now, budget)
 			switch {
