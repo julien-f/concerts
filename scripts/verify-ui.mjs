@@ -159,9 +159,9 @@ const screens = [
   },
   {
     name: "affiche-nouveau",
-    go: (p) => submit(p, ".new-count a"),
+    go: (p) => submit(p, ".new-count"),
     check: async (p) => {
-      if ((await p.getAttribute(".new-count a", "aria-current")) !== "page") return "the count link is not current";
+      if ((await p.getAttribute(".new-count", "aria-current")) !== "true") return "the count chip is not on";
       const tags = await p.$$eval(".card", (cs) => cs.map((c) => !!c.querySelector(".new")));
       return tags.length && tags.every(Boolean) ? null : "lists a ticket that is not « Nouveau »";
     },

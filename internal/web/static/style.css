@@ -262,8 +262,9 @@ textarea { resize: vertical; }
   padding: 0.6rem 0.4rem; margin: -0.6rem -0.4rem -0.6rem -0.15rem; font-weight: 600; white-space: nowrap;
 }
 
-/* « À l'affiche »: the venue filter; its concerts are the list's tickets. */
-.venues { align-items: center; margin: 0.5rem 0; }
+/* Sub-filters: the « nouveaux » toggle, styled like the « Nouveau » tag, then the venues. */
+.sub-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin: 0.5rem 0; }
+.venues { align-items: center; }
 .venues span { color: var(--muted); font-size: 0.875rem; }
 .venues a { min-height: 2.75rem; padding: 0 0.8rem; font-size: 0.9rem; }
 .sold, .new {
@@ -271,7 +272,11 @@ textarea { resize: vertical; }
   color: var(--error); font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
 }
 .new { border-color: var(--accent); color: var(--accent); vertical-align: 0.15em; }
-.new-count { margin: 0.25rem 0; font-size: 0.9rem; }
+.new-count {
+  display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.8rem; border: 1px solid var(--accent);
+  border-radius: 999px; color: var(--accent); font-size: 0.9rem; font-weight: 700; text-decoration: none;
+}
+.new-count[aria-current] { background: var(--accent); color: var(--on-accent); }
 
 .ticket { background: var(--paper); border-radius: 0.75rem; padding: 0 1rem 0.5rem; }
 /* « Écouter » pills, one per artist; the rest of their look is the filters'. */

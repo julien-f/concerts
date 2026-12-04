@@ -1,9 +1,11 @@
 package web
 
 import (
+	"context"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"concerts/internal/store"
 )
@@ -50,6 +52,64 @@ func TestCardTicketLink(t *testing.T) {
 	// The link sits in the meta line, which an answer's swap leaves alone.
 	assertContains(t, body, `<div class="strip">`)
 	assertLacks(t, body, `class="tickets"`)
+}
+
+// Every filter shares one list: each keeps its own empty message, and only « À l'affiche » lacks the past section.
+func TestListEmptyMessages(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t) // 2026-06-01
+	b, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	_, body := b.get(t, g)
+	assertContains(t, body, "Aucun concert pour l'instant. Ajoute le premier !")
+	b.postRedirect(t, g+"/concerts", concertValues("Passé", "2026-05-01", "", "V", "", ""))
+	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Ancien", Date: "2026-05-02", Venue: "Salle A"})
+	for _, tc := range []struct{ query, want string }{
+		{"", "Aucun concert à venir. Ajoute le prochain !"},
+		{"?mine=1", "Tu n'as encore réagi à aucun concert."},
+		{"?affiche=1", "Rien à l'affiche pour l'instant."},
+		{"?affiche=1&nouveau=1", "Rien de nouveau cette semaine."},
+		{"?affiche=1&salle=salle-a", "Rien à l'affiche pour salle-a."},
+	} {
+		_, body := b.get(t, g+tc.query)
+		assertContains(t, body, `<p class="empty">`+tc.want+`</p>`)
+		switch tc.query {
+		case "":
+			assertContains(t, body, "Passés (1)")
+		case "?mine=1": // the past is filtered too
+		default:
+			assertLacks(t, body, "Passés")
+		}
+	}
+	b.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
+	_, body = b.get(t, g+"?mine=1")
+	assertContains(t, body, `<p class="empty">Aucun concert à venir parmi les tiens.</p>`)
+}
+
+// With every venue unfollowed, a new import kept by an edit still gets its « nouveaux » chip,
+// without « Annoncé par » before no venue.
+func TestAfficheNouveauWithoutVenues(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	ts := newTestServer(t)
+	b, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Premier", Date: "2026-07-01", Venue: "Salle A"})
+	ts.clock.Advance(24 * time.Hour)
+	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Neuf", Date: "2026-07-02", Venue: "Salle A"})
+	// Both edited, so the unfollow keeps them, the first one dating the venue's first sync.
+	b.postRedirect(t, g+"/concerts/1", concertValues("Premier", "2026-07-01", "21:00", "Salle A", "", ""))
+	b.postRedirect(t, g+"/concerts/2", concertValues("Neuf", "2026-07-02", "21:00", "Salle A", "", ""))
+	gr, err := ts.store.GroupBySecret(ctx, secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ts.store.Unfollow(ctx, gr.ID, "salle-a"); err != nil {
+		t.Fatal(err)
+	}
+	_, body := b.get(t, g+"?affiche=1")
+	assertContains(t, body, `<a class="new-count" href="`+g+`?affiche=1&amp;nouveau=1">1 nouveau cette semaine</a>`)
+	assertLacks(t, body, "Annoncé par")
 }
 
 // A card's rating buttons show their icon only: the label stays in the button, and a mouse

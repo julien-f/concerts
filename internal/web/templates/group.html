@@ -26,30 +26,29 @@
 {{if .Affiche}}
 <h2 class="visually-hidden">À l'affiche</h2>
 <p class="hint">Concerts annoncés par les salles suivies. Réponds pour les ajouter à la liste du groupe.</p>
-{{with .NewCount}}<p class="new-count"><a href="{{$.Base}}?affiche=1{{with $.Salle}}&amp;salle={{.}}{{end}}&amp;nouveau=1"{{if $.Nouveau}} aria-current="page"{{end}}>{{.}} {{if eq . 1}}nouveau{{else}}nouveaux{{end}} cette semaine</a></p>{{end}}
+{{- /* Sub-filters: « nouveaux », a toggle (shown while on, even at 0, so one can leave it), then the venues. */}}
+{{if or .Venues .NewCount .Nouveau}}<div class="sub-filters">
+{{if or .NewCount .Nouveau}}<a class="new-count" href="{{.Base}}?affiche=1{{with .Salle}}&amp;salle={{.}}{{end}}{{if not .Nouveau}}&amp;nouveau=1{{end}}"{{if .Nouveau}} aria-current="true"{{end}}>{{.NewCount}} {{if eq .NewCount 1}}nouveau{{else}}nouveaux{{end}} cette semaine</a>
+{{end -}}
 {{with .Venues}}<nav class="filters venues" aria-labelledby="venues-label"><span id="venues-label">Annoncé par</span>
 {{range .}}<a href="{{$.Base}}?affiche=1&amp;salle={{.Key}}{{if $.Nouveau}}&amp;nouveau=1{{end}}"{{if eq .Key $.Salle}} aria-current="page"{{end}}>{{.Name}}</a>
-{{end}}</nav>{{end}}
+{{end}}</nav>
+{{end}}</div>{{end}}
 {{- /* Present before the first answer, so screen readers announce what an answer's swap writes into it. */}}
 <p id="affiche-status" class="visually-hidden" role="status"></p>
-{{range .Months}}
-<h2 class="month">{{.Label}}</h2>
-<ol class="concerts" role="list">
-{{range .Cards}}{{template "card" .}}{{end}}</ol>
-{{else}}
-<p class="empty">{{if .Nouveau}}Rien de nouveau cette semaine.{{else if .Salle}}Rien à l'affiche pour {{venue .Salle}}.{{else}}Rien à l'affiche pour l'instant.{{end}}</p>
 {{end}}
-{{else}}
+{{- /* One list for every filter; « À l'affiche » has no past section (its Past is empty). */}}
 {{range .Months}}
 <h2 class="month">{{.Label}}</h2>
 {{- /* role=list: WebKit drops list semantics from unstyled lists. */}}
 <ol class="concerts" role="list">
 {{range .Cards}}{{template "card" .}}{{end}}</ol>
 {{else}}
-{{if and .Mine .Past}}<p class="empty">Aucun concert à venir parmi les tiens.</p>
+{{if .Affiche}}<p class="empty">{{if .Nouveau}}Rien de nouveau cette semaine.{{else if .Salle}}Rien à l'affiche pour {{venue .Salle}}.{{else}}Rien à l'affiche pour l'instant.{{end}}</p>
+{{else if and .Mine .Past}}<p class="empty">Aucun concert à venir parmi les tiens.</p>
 {{else if .Mine}}<p class="empty">Tu n'as encore réagi à aucun concert.</p>
-{{else if .Past}}<p class="empty">Aucun concert à venir. Ajoute le prochain !</p>
-{{else}}<p class="empty">Aucun concert pour l'instant. Ajoute le premier !</p>{{end}}
+{{else if .Past}}<p class="empty">Aucun concert à venir. Ajoute le prochain !</p>
+{{else}}<p class="empty">Aucun concert pour l'instant. Ajoute le premier !</p>{{end}}
 {{end}}
 {{with .Past}}
 {{- /* The heading stays outside <summary>, whose button role hides headings from screen readers. */}}
@@ -61,6 +60,5 @@
 {{- /* Lands on the first card not shown so far. */}}
 {{with $.PastMore}}<a class="more" href="{{$.Base}}?past=all{{if $.Mine}}&amp;mine=1{{end}}#c{{.}}">Afficher les {{$.PastTotal}} concerts passés</a>{{end}}
 </details>
-{{end}}
 {{end}}
 {{end}}

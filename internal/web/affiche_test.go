@@ -144,14 +144,15 @@ func TestAfficheNouveau(t *testing.T) {
 		want, lack         []string
 	}{
 		{"affiche", "?affiche=1", "1,2,3,4", []string{tag,
-			`<p class="new-count"><a href="` + g + `?affiche=1&amp;nouveau=1">1 nouveau cette semaine</a></p>`},
+			`<a class="new-count" href="` + g + `?affiche=1&amp;nouveau=1">1 nouveau cette semaine</a>`},
 			[]string{`Premier A</a> <span class="new">`, `Tardif A</a> <span`, `Premier B</a> <span`}},
 		{"nouveau", "?affiche=1&nouveau=1", "3", []string{tag,
-			`<a href="` + g + `?affiche=1&amp;nouveau=1" aria-current="page">1 nouveau cette semaine</a>`,
+			`<a class="new-count" href="` + g + `?affiche=1" aria-current="true">1 nouveau cette semaine</a>`,
 			`<a href="` + g + `?affiche=1&amp;salle=salle-a&amp;nouveau=1">salle-a</a>`}, nil},
 		{"one venue", "?affiche=1&salle=salle-a", "1,2,3", []string{
-			`<a href="` + g + `?affiche=1&amp;salle=salle-a&amp;nouveau=1">1 nouveau cette semaine</a>`}, nil},
+			`<a class="new-count" href="` + g + `?affiche=1&amp;salle=salle-a&amp;nouveau=1">1 nouveau cette semaine</a>`}, nil},
 		{"one venue, nouveau", "?affiche=1&salle=salle-a&nouveau=1", "3", []string{
+			`<a class="new-count" href="` + g + `?affiche=1&amp;salle=salle-a" aria-current="true">1 nouveau cette semaine</a>`,
 			`<a href="` + g + `?affiche=1&amp;salle=salle-a&amp;nouveau=1" aria-current="page">salle-a</a>`}, nil},
 		{"a venue without news: no line", "?affiche=1&salle=salle-b", "4", nil, []string{`class="new-count"`, `class="new"`}},
 	} {
@@ -179,7 +180,8 @@ func TestAfficheNouveau(t *testing.T) {
 	_, body := b.get(t, g+"?affiche=1")
 	assertLacks(t, body, `class="new"`, `class="new-count"`)
 	_, body = b.get(t, g+"?affiche=1&nouveau=1")
-	assertContains(t, body, "Rien de nouveau cette semaine.")
+	assertContains(t, body, "Rien de nouveau cette semaine.",
+		`<a class="new-count" href="`+g+`?affiche=1" aria-current="true">0 nouveaux cette semaine</a>`)
 }
 
 // TestAfficheSalle: the venue filter names only a followed venue, never what the URL says.
