@@ -203,9 +203,9 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 			log.WarnContext(ctx, "event page without date", "venue", v.Key, "host", hostname(final))
 			continue
 		}
-		var cut error   // why the hop was cut short: both pages are read again next run
-		var dead string // the ticketing link of a failed hop: the event page is the link, as in prefill.Fetch
-		if res.TicketURL != "" {
+		var cut error                                  // why the hop was cut short: both pages are read again next run
+		var dead string                                // the ticketing link of a failed hop: the event page is the link, as in prefill.Fetch
+		if res.TicketURL != "" && res.Date == l.date { // else the merge would lend another date's time, price…
 			var hopped prefill.Result
 			hopped, cut, err = f.hop(ctx, v, res, now, budget)
 			switch {

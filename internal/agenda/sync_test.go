@@ -651,7 +651,30 @@ func TestSyncHopBudget(t *testing.T) {
 	}
 }
 
-// TestSyncHopListingLink: a ticket link the listing gives stays the import's when the event
+// TestSyncHopOtherDate: an event page for another date than the listing's is not followed to its
+// billetterie: what the merge would take from the page (time, price) is not this event's.
+func TestSyncHopOtherDate(t *testing.T) {
+	t.Parallel()
+	env := newSyncEnv(t, map[string]string{
+		"/l":   "a|A|2026-11-28||/e/a\n",
+		"/e/a": bellePage("29.11.26", "27 €", 1),
+		// The listing's date, without a time or price the page would lend.
+		belleTickets + "/agenda/1-A": `<html><head><script type="application/ld+json">{"@type":"MusicEvent","name":"x","startDate":"2026-11-28"}</script></head></html>`,
+	})
+	g := env.group("g", "belle")
+	if logs, err := env.sync([]Venue{belleVenue()}); err != nil {
+		t.Fatalf("Sync: %v\n%s", err, logs)
+	}
+	cs, err := env.st.Concerts(context.Background(), g)
+	if err != nil || len(cs) != 1 || cs[0].Time != "" || cs[0].Price != "" {
+		t.Errorf("concerts = %+v, %v; want neither the page's time nor its price", cs, err)
+	}
+	if n := env.site.hosts[belleTickets]; n != 0 {
+		t.Errorf("%d billetterie requests, want none", n)
+	}
+}
+
+// TestSyncHopListingLink:a ticket link the listing gives stays the import's when the event
 // page's hop to it fails: the listing, read every run, would give it back the next run.
 func TestSyncHopListingLink(t *testing.T) {
 	t.Parallel()
