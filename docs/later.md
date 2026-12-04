@@ -63,6 +63,12 @@ When a list gets long to scan: beyond « Mes concerts » and the venue filter of
 Wanted: answering once for a concert present in several groups, the answer shared with all of them. Friends, colleagues: each link gives an independent member, possibly under another name, and no group sees anything of another. Beyond switching between them ([design.md, slice 13](design.md#slices)):
 - Shared answers: venue imports give one row per group, so this needs a person linking members, against [ADR 0002](decisions/0002-secret-link-identity.md), and a cross-group match of concerts (the import's same-bill rule works within one group); a wrong propagation would show colleagues a concert one goes to with friends.
 - A « Tous mes concerts » view across one's groups, as a personal agenda: read-only, since answering needs a group. Its length meets the same limit as « À l'affiche ».
+- Concerts shared between groups: one row seen by every group instead of one per group, so an import or an edit is done once. Each group keeps its own answers; the shared fields (date, links, price) then change for all groups at once, so who may edit them needs deciding.
+- My other groups see which concerts I go to: the same person link as shared answers, plus a per-member choice of which groups may see it, off by default (it breaks « no group sees anything of another »).
+
+## Comments on a concert
+
+Wanted: comments on a concert, private to the group (never on the public `/c/{token}` card). Out of scope so far ([design.md](design.md)): the group already talks in WhatsApp, so first check what a comment would add there (a note that stays with the concert: meeting place, who has the tickets). Needs moderation (delete one's own; a deleted member takes theirs) and, once [notifications](#notifications) are on, whether a comment notifies.
 
 ## A window on « À l'affiche »
 
