@@ -167,6 +167,15 @@ func TestVenueEvents(t *testing.T) {
 	if c, err := s.SourceEvent(ctx, g.ID, id); err != nil || c != moved.Concert {
 		t.Errorf("SourceEvent = %+v, %v; want the last values read %+v", c, err, moved.Concert)
 	}
+	// With the links its event page gave for that date, none for another.
+	for date, want := range map[string]string{later: "", moved.Date: "A\thttps://youtu.be/a"} {
+		if err := s.PutEventDetail(ctx, "src", "a", EventDetail{Date: date, Listen: "A\thttps://youtu.be/a"}); err != nil {
+			t.Fatal(err)
+		}
+		if c, err := s.SourceEvent(ctx, g.ID, id); err != nil || c.Listen != want {
+			t.Errorf("page read for %s: SourceEvent.Listen = %q, %v; want %q", date, c.Listen, err, want)
+		}
+	}
 	for name, ids := range map[string][2]int64{"added by hand": {g.ID, byHand}, "another group": {mustGroup(t, s, "o", "s2").ID, id}} {
 		if _, err := s.SourceEvent(ctx, ids[0], ids[1]); !errors.Is(err, ErrNotFound) {
 			t.Errorf("%s: %v", name, err)

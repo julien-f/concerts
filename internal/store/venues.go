@@ -155,14 +155,15 @@ func (s *Store) PutVenueEvents(ctx context.Context, source string, events []Even
 }
 
 // SourceEvent returns what the venue last said of the group's imported concert id (the fields
-// an agenda gives), or ErrNotFound if it was added by hand or its venue event is not kept.
+// an agenda gives, and the links its event page gave for that date), or ErrNotFound if it was added by hand or its venue event is not kept.
 func (s *Store) SourceEvent(ctx context.Context, groupID, id int64) (Concert, error) {
 	var c Concert
 	err := s.db.QueryRowContext(ctx, `SELECT v.artist, v.date, coalesce(v.time, ''), v.venue, coalesce(v.address, ''),
-		coalesce(v.ticket_url, ''), coalesce(v.price, ''), coalesce(v.genre, ''), v.sold_out
+		coalesce(v.ticket_url, ''), coalesce(v.price, ''), coalesce(v.genre, ''), v.sold_out, coalesce(d.listen, '')
 		FROM concerts c JOIN venue_events v ON v.source = c.source AND v.source_id = c.source_id
+		LEFT JOIN event_details d ON d.source = v.source AND d.source_id = v.source_id AND d.date = v.date
 		WHERE c.id = ? AND c.group_id = ?`, id, groupID).Scan(
-		&c.Artist, &c.Date, &c.Time, &c.Venue, &c.Address, &c.TicketURL, &c.Price, &c.Genre, &c.SoldOut)
+		&c.Artist, &c.Date, &c.Time, &c.Venue, &c.Address, &c.TicketURL, &c.Price, &c.Genre, &c.SoldOut, &c.Listen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Concert{}, ErrNotFound
 	}
