@@ -204,6 +204,31 @@ func TestNotifyAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	step("ticket change", "2027-03-01 10:00")
+
+	// A rating changes no answer: on a past concert, which never notifies anyway.
+	past := e.concert(e.lea, "Zaz", "2027-02-01")
+	e.answer(e.tom, past, store.Going)
+	step("answer on a past concert", "2027-03-01 10:05")
+	db0, err := sql.Open("sqlite", e.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db0.Close() }()
+	answeredAt := func() (at string) {
+		t.Helper()
+		if err := db0.QueryRow("SELECT answered_at FROM statuses WHERE concert_id = ? AND member_id = ?", past, e.tom).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	before := answeredAt()
+	e.at("2027-03-01 10:07")
+	if err := e.st.SetRating(e.ctx, e.group, past, e.tom, store.Loved, "2027-03-01"); err != nil {
+		t.Fatal(err)
+	}
+	if after := answeredAt(); after != before {
+		t.Errorf("a rating moved answered_at from %s to %s", before, after)
+	}
 	e.answer(e.tom, pomme, store.Interested)
 	e.answer(e.tom, pomme, "")
 	step("answer cleared since", "2027-03-01 10:15")
