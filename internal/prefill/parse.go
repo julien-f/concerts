@@ -266,7 +266,8 @@ func fromEvent(ev map[string]any, now time.Time) Result {
 // word after a run of capitals goes on its own line (« SNIPERGroupe »), and so does such a heading
 // after a sentence end (« énergie.KENZOriginaire »); another sentence start gets a space
 // (« détermination.En », « 2027.KENZ revient », « D.C.Le »). Initials (« U.S.A. ») and names
-// like « McCartney » are left alone.
+// like « McCartney » are left alone. A title-case heading glued to a paragraph opening with the
+// same word goes on its own line too (« LémanLéman sait »).
 func unglue(s string) string {
 	r := []rune(s)
 	is := func(i int, f func(rune) bool) bool { return i >= 0 && i < len(r) && f(r[i]) }
@@ -281,10 +282,19 @@ func unglue(s string) string {
 		}
 		return j-i >= 3 && lower(j)
 	}
+	// repeated: the word ending at i-1 starts again at i, as a whole word (« Léman|Léman sait »).
+	repeated := func(i int) bool {
+		start := i
+		for is(start-1, unicode.IsLetter) {
+			start--
+		}
+		n := i - start
+		return n >= 2 && upper(start) && i+n <= len(r) && string(r[start:i]) == string(r[i:i+n]) && !is(i+n, unicode.IsLetter)
+	}
 	var b strings.Builder
 	for i, c := range r {
 		switch {
-		case upper(i) && lower(i+1) && upper(i-1) && upper(i-2):
+		case upper(i) && lower(i+1) && upper(i-1) && upper(i-2), upper(i) && lower(i-1) && repeated(i):
 			b.WriteByte('\n')
 		case upper(i) && is(i-1, func(p rune) bool { return strings.ContainsRune(".!?", p) }) && word(i-2) && (word(i-3) || lower(i+1)):
 			if gluedHeading(i) {
