@@ -212,6 +212,9 @@ func TestRefreshConcert(t *testing.T) {
 		{"empty link filled", listenRefresh(site.URL + "/listen"), []string{
 			"Liens d&#39;écoute. Vérifie puis enregistre.",
 			`<input id="listen-1" name="listen" type="url" value="https://soundcloud.com/kneecap"`}, nil},
+		{"typed link kept", listenTyped(site.URL+"/listen", "https://youtu.be/mine"), []string{
+			"Rien de nouveau sur la billetterie.", `<input id="listen-1" name="listen" type="url" value="https://youtu.be/mine"`},
+			[]string{"soundcloud.com/kneecap"}},
 		{"no ticket link", concertValues("", "", "", "V", "", ""), []string{
 			`id="ticket_url-error" class="error">Indique d&#39;abord le lien de billetterie.`}, nil},
 	}

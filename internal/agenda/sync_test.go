@@ -3,6 +3,7 @@ package agenda
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -81,6 +82,7 @@ func syncVenue(key, listing string, details, promoter bool) Venue {
 
 type syncEnv struct {
 	st    *store.Store
+	db    string // the store's file, for what its API cannot set
 	site  *syncSite
 	sleep func(context.Context, time.Duration) error // the waits between requests; none by default
 	sync  func(venues []Venue) (string, error)       // returns the logs
@@ -92,14 +94,15 @@ func newSyncEnv(t *testing.T, pages map[string]string) *syncEnv {
 	t.Helper()
 	ctx := context.Background()
 	now := func() time.Time { return time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC) }
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "c.db"), now)
+	db := filepath.Join(t.TempDir(), "c.db")
+	st, err := store.Open(ctx, db, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	site := &syncSite{pages: pages, listings: map[string]int{}}
 	client := testSite(t, site.handle)
-	e := &syncEnv{st: st, site: site, sleep: (&sleeps{}).sleep}
+	e := &syncEnv{st: st, db: db, site: site, sleep: (&sleeps{}).sleep}
 	e.run = func(ctx context.Context, venues []Venue) (string, error) {
 		var logs bytes.Buffer
 		err := Sync(ctx, st, client, venues, now, e.sleep, slog.New(slog.NewTextHandler(&logs, nil)))
@@ -395,6 +398,39 @@ func TestSyncListen(t *testing.T) {
 				t.Errorf("run %d: %s: Listen = %q, want %q", run+1, c.Artist, c.Listen, want[c.Artist])
 			}
 		}
+	}
+}
+
+// TestSyncRereadsMarkedPages: a page read before migration 0018 (read_at NULL) is read once
+// more, for its links.
+func TestSyncRereadsMarkedPages(t *testing.T) {
+	t.Parallel()
+	page, err := os.ReadFile("../prefill/testdata/belle-electrique-listen.html") // 28.11.26 / 20h
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := newSyncEnv(t, map[string]string{"/l": "a|Nova Test live + Les Hiboux|2026-11-28||/e/a\n", "/e/a": string(page)})
+	g := env.group("g", "belle")
+	v := syncVenue("belle", "/l", true, false)
+	v.Site, v.Ticketing = []string{"www.la-belle-electrique.com"}, []string{"la-belle-electrique.com"}
+	v.Listings = []string{"https://www.la-belle-electrique.com/l"}
+	if err := env.st.PutEventDetail(context.Background(), "belle", "a", store.EventDetail{Date: "2026-11-28", Time: "19:30"}); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", env.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err := db.Exec("UPDATE event_details SET read_at = NULL"); err != nil { // what migration 0018 does
+		t.Fatal(err)
+	}
+	if logs, err := env.sync([]Venue{v}); err != nil || env.site.events != 1 {
+		t.Fatalf("%v, %d event pages read, want 1\n%s", err, env.site.events, logs)
+	}
+	cs, err := env.st.Concerts(context.Background(), g)
+	if err != nil || len(cs) != 1 || cs[0].Listen == "" {
+		t.Fatalf("%+v, %v; want the page read again, with its links", cs, err)
 	}
 }
 

@@ -231,3 +231,40 @@ func TestFetchHopLaSource(t *testing.T) {
 		t.Fatalf("Fetch = %+v, %v, %v; want the billetterie's event and link", res, hopErr, err)
 	}
 }
+
+// TestFetchHopListen: after the hop, the venue page's listening links come first, then the
+// billetterie's new ones; one on both pages is kept once.
+func TestFetchHopListen(t *testing.T) {
+	t.Parallel()
+	links := func(page string, hrefs ...string) string {
+		var b strings.Builder
+		for _, h := range hrefs {
+			b.WriteString(`<a href="` + h + `">x</a>`)
+		}
+		return strings.Replace(page, "</body>", b.String()+"</body>", 1)
+	}
+	venue := links(fixture(t, "lasource-listen.html"), "https://soundcloud.com/novatest")
+	ticket := links(fixture(t, "belle-electrique.html"), "https://soundcloud.com/novatest", "https://www.youtube.com/@billetterie")
+	const agenda = "https://billetterie.lasource-fontaine.fr/agenda/1-NOVA-TEST?session=1"
+	client := &http.Client{CheckRedirect: checkRedirect, Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		w := httptest.NewRecorder()
+		w.Header().Set("Content-Type", "text/html")
+		switch r.URL.String() {
+		case "https://lasource-fontaine.fr/event/nova-test/":
+			_, _ = w.Write([]byte(venue))
+		case agenda:
+			_, _ = w.Write([]byte(ticket))
+		default:
+			http.NotFound(w, r)
+		}
+		resp := w.Result()
+		resp.Request = r
+		return resp, nil
+	})}
+	res, hopErr, err := Fetch(context.Background(), client, "https://lasource-fontaine.fr/event/nova-test/", now)
+	want := []Link{{"https://www.youtube.com/channel/UCexe3iro9fSnuZLjsX4TNfw", false}, {"https://www.youtube.com/watch?v=TDZJEh6wxd8", true},
+		{"https://soundcloud.com/novatest", false}, {"https://www.youtube.com/@billetterie", false}}
+	if err != nil || hopErr != nil || res.TicketURL != agenda || !reflect.DeepEqual(res.Listen, want) {
+		t.Fatalf("Fetch = %+v, %v, %v\nwant Listen %v", res.Listen, hopErr, err, want)
+	}
+}

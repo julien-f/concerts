@@ -112,9 +112,12 @@ func TestListenAddedAnyway(t *testing.T) {
 }
 
 // listenRefresh is the form of a concert matching /listen's page, its link left empty.
-func listenRefresh(page string) url.Values {
+func listenRefresh(page string) url.Values { return listenTyped(page, "") }
+
+// listenTyped is listenRefresh with link typed.
+func listenTyped(page, link string) url.Values {
 	f := concertValues("Kneecap", "2027-02-01", "20:00", "V", page, "")
 	f.Add("listen_artist", "Kneecap")
-	f.Add("listen", "")
+	f.Add("listen", link)
 	return f
 }
