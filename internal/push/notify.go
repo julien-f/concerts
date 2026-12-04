@@ -89,10 +89,10 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 			}
 		}
 		if slices.Contains(sub.Kinds, KindReminders) && paris.Hour() >= remindFrom && sub.RemindedOn < today {
-			if m.reminders, err = st.Answered(ctx, sub.GroupID, sub.MemberID, tomorrow, store.Going); err != nil {
+			if m.reminders, err = st.Answered(ctx, sub.GroupID, sub.MemberID, tomorrow, tomorrow, store.Going); err != nil {
 				return err
 			}
-			if m.interested, err = st.Answered(ctx, sub.GroupID, sub.MemberID, ahead, store.Interested); err != nil {
+			if m.interested, err = st.Answered(ctx, sub.GroupID, sub.MemberID, ahead, ahead, store.Interested); err != nil {
 				return err
 			}
 		}

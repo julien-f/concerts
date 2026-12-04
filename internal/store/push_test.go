@@ -155,3 +155,52 @@ func TestPushKeyConcurrent(t *testing.T) {
 		}
 	}
 }
+
+func TestAnswered(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := openTest(t)
+	g := mustGroup(t, s, "Potes", "s")
+	lea, tom := mustMember(t, s, g.ID, "Léa"), mustMember(t, s, g.ID, "Tom")
+	const today = "2026-01-02"
+	answer := func(artist, date, time string, m Member, status string) int64 {
+		t.Helper()
+		id := mustConcert(t, s, g.ID, tom.ID, Concert{Artist: artist, Date: date, Time: time, Venue: "La Cigale", TicketURL: "https://t.example/"}, today)
+		if err := s.SetStatus(ctx, g.ID, id, m.ID, status); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	answer("Avant", "2026-01-02", "", lea, Interested)
+	answer("Soir", "2026-01-03", "21:00", lea, Interested)
+	answer("Sans heure", "2026-01-03", "", lea, Interested)
+	answer("Tôt", "2026-01-03", "19:00", lea, Interested)
+	answer("Dernier", "2026-01-09", "", lea, Interested)
+	answer("Après", "2026-01-10", "", lea, Interested)
+	answer("Autre", "2026-01-04", "", tom, Interested)
+	answer("J'y vais", "2026-01-04", "", lea, Going)
+	gone := answer("Supprimé", "2026-01-04", "", lea, Interested)
+	if err := s.DeleteConcert(ctx, g.ID, gone); err != nil {
+		t.Fatal(err)
+	}
+	// Answers from before migration 0021 have no answered_at: the concert's creation stands in.
+	old := answer("Ancien", "2026-01-05", "", lea, Interested)
+	if _, err := s.db.ExecContext(ctx, "UPDATE statuses SET answered_at = NULL WHERE concert_id = ?", old); err != nil {
+		t.Fatal(err)
+	}
+
+	es, err := s.Answered(ctx, g.ID, lea.ID, "2026-01-03", "2026-01-09", Interested)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range es {
+		got = append(got, e.Artist)
+		if !e.At.Equal(fixedNow()) || e.ID == 0 || e.Date == "" || e.TicketURL == "" || e.Status != Interested {
+			t.Errorf("event %+v", e)
+		}
+	}
+	if want := "[Sans heure Tôt Soir Ancien Dernier]"; fmt.Sprint(got) != want {
+		t.Fatalf("Answered = %v, want %v", got, want)
+	}
+}
