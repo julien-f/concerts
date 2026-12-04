@@ -180,6 +180,10 @@ func (s *server) openGroup(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r, nil)
 	default:
 		w.Header().Set("Cache-Control", "no-store")
-		seeOther(w, r, gr.Base)
+		to := gr.Base
+		if r.URL.RawQuery == push.NewAtVenues {
+			to += "?" + push.NewAtVenues
+		}
+		seeOther(w, r, to)
 	}
 }

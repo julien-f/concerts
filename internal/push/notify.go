@@ -39,6 +39,10 @@ const (
 	maxNamed   = 3              // added concerts or answers named one by one; more are counted
 )
 
+// NewAtVenues is the group page's query for « À l'affiche » limited to its new imports: a
+// notification of those only opens /n/<group id>?NewAtVenues, which keeps it.
+const NewAtVenues = "affiche=1&nouveau=1"
+
 // nnbsp is the narrow no-break space French typography puts before « : ».
 const nnbsp = "\xe2\x80\xaf"
 
@@ -275,10 +279,13 @@ func (m *message) payload(group string) Payload {
 			tokens[e.Token] = true
 		}
 	}
-	if len(tokens) == 1 && m.affiche == 0 {
+	switch {
+	case len(tokens) == 1 && m.affiche == 0:
 		for t := range tokens {
 			url = "/c/" + t
 		}
+	case len(tokens) == 0:
+		url += "?" + NewAtVenues
 	}
 	return Payload{Title: group, Body: cut(body, maxBody), URL: url, Tag: "g" + strconv.FormatInt(m.group, 10)}
 }

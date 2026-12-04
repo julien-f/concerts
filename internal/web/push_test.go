@@ -193,6 +193,12 @@ func TestOpenGroup(t *testing.T) {
 	if resp, _ := b.get(t, "/n/1"); location(t, resp) != "/g/"+secret {
 		t.Errorf("to %s", resp.Header.Get("Location"))
 	}
+	if resp, _ := b.get(t, "/n/1?affiche=1&nouveau=1"); location(t, resp) != "/g/"+secret+"?affiche=1&nouveau=1" {
+		t.Errorf("new at venues: to %s", resp.Header.Get("Location"))
+	}
+	if resp, _ := b.get(t, "/n/1?mine=1"); location(t, resp) != "/g/"+secret {
+		t.Errorf("other query: to %s", resp.Header.Get("Location"))
+	}
 	for _, p := range []string{"/n/2", "/n/x"} {
 		if resp, _ := b.get(t, p); resp.StatusCode != http.StatusNotFound {
 			t.Errorf("%s: %d, want 404", p, resp.StatusCode)
