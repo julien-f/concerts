@@ -37,6 +37,9 @@ func ticketSite(t *testing.T) *httptest.Server {
 		case "/listen": // the artist's link, and the site's own channel in the footer
 			_, _ = w.Write([]byte(`<script type="application/ld+json">{"@type":"MusicEvent","name":"Kneecap","startDate":"2027-02-01T20:00"}</script>
 <a href="https://www.youtube.com/@ticketsite">YouTube</a> <a href="https://soundcloud.com/kneecap">Kneecap</a>`))
+		case "/soldout": // the concert of soldOut(), sold out
+			_, _ = w.Write([]byte(`<script type="application/ld+json">{"@type":"MusicEvent","name":"Mine","startDate":"2027-01-25T21:00",
+"location":{"name":"V"},"offers":{"availability":"https://schema.org/SoldOut"}}</script>`))
 		case "/rejected": // something found, but nothing the form accepts
 			_, _ = w.Write([]byte("<title>" + strings.Repeat("Concert ", 20) + "</title>"))
 		case "/long":
@@ -112,6 +115,7 @@ func TestPrefill(t *testing.T) {
 			`value="Les Hiboux &#43; Nova Test"`, `id="ticket_url" name="ticket_url" type="url" value="` + belleVenue + `-gone"`}},
 		{"the artist's link, not the site's channel", site.URL + "/listen", []string{
 			`<input id="listen-1" name="listen" type="url" value="https://soundcloud.com/kneecap"`}},
+		{"sold out: « Complet » ticked", site.URL + "/soldout", []string{`id="sold_out" name="sold_out" type="checkbox" value="1" checked`}},
 		{"nothing found", site.URL + "/empty", []string{"Rien trouvé sur cette page\u202f: remplis", `aria-describedby="prefill-msg" autofocus`}},
 		{"nothing acceptable", site.URL + "/rejected", []string{"Rien trouvé sur cette page"}},
 		// Too long: dropped; an invisible character: stripped by prefill, the rest kept.
@@ -217,6 +221,11 @@ func TestRefreshConcert(t *testing.T) {
 		{"typed link kept", listenTyped(site.URL+"/listen", "https://youtu.be/mine"), []string{
 			"Rien de nouveau sur la billetterie.", `<input id="listen-1" name="listen" type="url" value="https://youtu.be/mine"`},
 			[]string{"soundcloud.com/kneecap"}},
+		{"page sold out: « complet » offered", concertValues("Mine", "2027-01-25", "21:00", "V", site.URL+"/soldout", ""), []string{
+			"<p id=\"sold_out-source\" class=\"source\">La billetterie indique\u202f: complet", `<input type="hidden" name="source_sold_out" value="1">`,
+			`id="sold_out" name="sold_out" type="checkbox" value="1" aria-describedby="refresh-summary sold_out-source" autofocus>`}, nil},
+		{"page silent on sold out: nothing offered", soldOut(concertValues("Nova Test", "2027-01-24", "20:00", "Arène Exemple", zenith, "")), []string{
+			`id="sold_out" name="sold_out" type="checkbox" value="1" checked`}, []string{"sold_out-source"}},
 		{"no ticket link", concertValues("", "", "", "V", "", ""), []string{
 			`id="ticket_url-error" class="error">Indique d&#39;abord le lien de billetterie.`}, nil},
 	}
@@ -248,6 +257,12 @@ func TestRefreshConcert(t *testing.T) {
 	if resp, _ := ts.browser(t).post(t, g+"/concerts/1/refresh", validConcert()); resp.StatusCode != http.StatusSeeOther {
 		t.Errorf("anonymous refresh: status = %d, want 303 to the picker", resp.StatusCode)
 	}
+}
+
+// soldOut ticks « Complet » in v.
+func soldOut(v url.Values) url.Values {
+	v.Set("sold_out", "1")
+	return v
 }
 
 // TestRefreshFromVenue: an import compares with what its venue's agenda last said, without reading any page.

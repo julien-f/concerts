@@ -150,7 +150,7 @@ func (s *server) newConcert(w http.ResponseWriter, r *http.Request, gr *groupReq
 		s.render(w, r, http.StatusOK, "form", newConcertForm(gr, store.Concert{}, nil))
 		return
 	}
-	c, msg, bad := s.prefill(r, gr, u)
+	c, _, msg, bad := s.prefill(r, gr, u)
 	switch {
 	case msg != "":
 	case c.TicketURL != u:
@@ -412,7 +412,7 @@ func (s *server) refreshConcert(w http.ResponseWriter, r *http.Request, gr *grou
 			return
 		}
 		var problem string
-		if src, problem, _ = s.prefill(r, gr, c.TicketURL); problem != "" {
+		if src, soldOutKnown, problem, _ = s.prefill(r, gr, c.TicketURL); problem != "" {
 			f := newConcertForm(gr, c, nil)
 			f.PrefillMsg, f.RefreshFocus = problem, true
 			s.render(w, r, http.StatusOK, "form", f)
@@ -424,7 +424,7 @@ func (s *server) refreshConcert(w http.ResponseWriter, r *http.Request, gr *grou
 		return
 	}
 	f := newConcertForm(gr, c, nil)
-	values := map[string]string{} // by field name; sold_out only when the source tells
+	values := map[string]string{} // by field name; sold_out only when the source tells (a page: offers.availability)
 	for _, fd := range newConcertForm(nil, src, nil).Fields {
 		if fd.Type != "checkbox" || soldOutKnown {
 			values[fd.Name] = fd.Value

@@ -150,7 +150,7 @@ func Hop(page, ticket Result, finalHost string) (Result, error) {
 		Venue: cmp.Or(ticket.Venue, page.Venue), Address: cmp.Or(ticket.Address, page.Address),
 		OnSaleDate: cmp.Or(ticket.OnSaleDate, page.OnSaleDate), Price: cmp.Or(ticket.Price, page.Price),
 		Description: cmp.Or(ticket.Description, page.Description), Genre: cmp.Or(ticket.Genre, page.Genre),
-		TicketURL: page.TicketURL, Listen: listen,
+		TicketURL: page.TicketURL, Listen: listen, SoldOut: cmp.Or(ticket.SoldOut, page.SoldOut),
 	}, nil
 }
 

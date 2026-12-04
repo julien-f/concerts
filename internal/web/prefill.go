@@ -54,16 +54,17 @@ func (l *fetchLimiter) acquire(group int64, now time.Time) (release func(), ok b
 	}, true
 }
 
-// prefill reads the ticketing page u. It returns the concert found (only values the
-// form itself accepts), and when nothing was found, why and whether the link itself is wrong.
-func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.Concert, problem string, badLink bool) {
+// prefill reads the ticketing page u. It returns the concert found (only values the form
+// itself accepts), whether the page told if it is sold out (c.SoldOut), and when nothing was
+// found, why and whether the link itself is wrong.
+func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.Concert, soldOutKnown bool, problem string, badLink bool) {
 	if _, errs := parseConcert(url.Values{"ticket_url": {u}}); errs["ticket_url"] != "" {
-		return store.Concert{}, errs["ticket_url"], true
+		return store.Concert{}, false, errs["ticket_url"], true
 	}
 	c.TicketURL = u
 	release, ok := s.fetches.acquire(gr.Group.ID, s.now())
 	if !ok {
-		return c, "Trop de lectures en cours : réessaie dans une minute, ou remplis à la main.", false
+		return c, false, "Trop de lectures en cours : réessaie dans une minute, ou remplis à la main.", false
 	}
 	defer release()
 	res, hopErr, err := prefill.Fetch(r.Context(), s.fetch, u, s.now().In(validate.Paris))
@@ -72,7 +73,7 @@ func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.C
 	}
 	if err != nil {
 		s.log.InfoContext(r.Context(), "prefill failed", "err", err)
-		return c, "Impossible de lire cette page : essaie le lien de la salle ou de l'organisateur, ou remplis à la main.", false
+		return c, false, "Impossible de lire cette page : essaie le lien de la salle ou de l'organisateur, ou remplis à la main.", false
 	}
 	// The page is untrusted input: run it through the form's validation and drop what fails.
 	v := url.Values{"artist": {res.Artist}, "date": {res.Date}, "time": {res.Time},
@@ -90,7 +91,10 @@ func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.C
 	found := c
 	found.TicketURL = "" // a link alone is no concert found
 	if found == (store.Concert{}) {
-		return c, "Rien trouvé sur cette page : remplis à la main.", false
+		return c, false, "Rien trouvé sur cette page : remplis à la main.", false
 	}
-	return c, "", false
+	if res.SoldOut != nil {
+		c.SoldOut = *res.SoldOut
+	}
+	return c, res.SoldOut != nil, "", false
 }

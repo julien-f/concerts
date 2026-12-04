@@ -53,14 +53,14 @@ func TestParseFixtures(t *testing.T) {
 		// « Organization », so the event's name; a winter offset (+01:00), an address without fields;
 		// a description escaped twice, its markup read as HTML (« &amp;amp; » is « & »), a literal « \n » after it dropped.
 		{"mc2.html", "www.mc2grenoble.fr", Result{Artist: "Nova Test – Oratorio Exemple", Date: "2026-12-17", Time: "20:00", Venue: "Auditorium", Price: "60 €",
-			Description: "Nova Test & ses amis éblouissent chaque saison\nle public. […]"}},
+			Description: "Nova Test & ses amis éblouissent chaque saison\nle public. […]", SoldOut: new(false)}},
 		// No JSON-LD: og:title written with name=.
 		{"accor.html", "www.accorarena.com", Result{Artist: "Duo Fictif"}},
 		// Top-level array, local time without offset, validFrom null, performer object; description with
 		// CR LF, an HTML entity and a soft hyphen.
 		{"belle-electrique.html", "billetterie.la-belle-electrique.com", Result{Artist: "Collectif Exemple : Soirée Test", Date: "2027-04-23", Time: "20:00",
 			Venue: "La Salle Électrique Exemple", Address: "12, esplanade Exemple, 38000 Grenoble", Price: "26–29 €",
-			Description: "Une soirée, cinq figures du collectif.\nL'une d’elles chante."}},
+			Description: "Une soirée, cinq figures du collectif.\nL'une d’elles chante.", SoldOut: new(false)}},
 		// Venue page: no Event, its billetterie link rebuilt as an agenda one; a look-alike host's skipped.
 		{"belle-electrique-site.html", "www.la-belle-electrique.com", Result{Artist: "Les Hiboux + Nova Test",
 			Date: "2026-11-28", Time: "20:00", Price: "27–32 €",
@@ -428,6 +428,14 @@ func TestParseEdgeCases(t *testing.T) {
 			Result{Artist: "A", Address: "1 rue X, 75001 Paris"}},
 		{"address equal to the venue dropped", `<script type="application/ld+json">{"@type":"MusicEvent","name":"A","location":{"name":"S","address":"S"}}</script>`,
 			Result{Artist: "A", Venue: "S"}},
+		{"sold out", `<script type="application/ld+json">{"@type":"MusicEvent","name":"A","offers":{"availability":"https://schema.org/SoldOut"}}</script>`,
+			Result{Artist: "A", SoldOut: new(true)}},
+		{"in stock, bare and lower case", `<script type="application/ld+json">{"@type":"MusicEvent","name":"A","offers":{"availability":"inStock"}}</script>`,
+			Result{Artist: "A", SoldOut: new(false)}},
+		{"no availability", `<script type="application/ld+json">{"@type":"MusicEvent","name":"A","offers":{"price":"10"}}</script>`,
+			Result{Artist: "A", Price: "10 €"}},
+		{"offers mixing sold out and in stock: not sold out", `<script type="application/ld+json">{"@type":"MusicEvent","name":"A","offers":[{"availability":"http://schema.org/SoldOut"},{"availability":"https://schema.org/InStock"}]}</script>`,
+			Result{Artist: "A", SoldOut: new(false)}},
 		{"garbage date ignored", `<script type="application/ld+json">{"@type":"MusicEvent","name":"A","startDate":"bientôt"}</script>`, Result{Artist: "A"}},
 		{"nothing", `<p>Just a moment...</p>`, Result{}},
 	}

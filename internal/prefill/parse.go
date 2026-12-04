@@ -25,9 +25,11 @@ import (
 // Price is for display (« 29–32 € »); Description keeps line feeds, at any length (the caller caps it).
 // TicketURL is the ticketing page a venue page links to, read in its place (see Fetch).
 // Listen holds the page's listening links (Platform) in page order, for validate.AssignListen.
+// SoldOut is nil when the page does not tell.
 type Result struct {
 	Artist, Date, Time, Venue, Address, OnSaleDate, Price, Description, Genre, TicketURL string
 	Listen                                                                               []Link
+	SoldOut                                                                              *bool
 }
 
 // page holds the raw metadata found in a document.
@@ -251,6 +253,7 @@ func fromEvent(ev map[string]any, now time.Time) Result {
 	}
 	res.OnSaleDate = onSale(ev["offers"], now)
 	res.Price = price(ev["offers"])
+	res.SoldOut = soldOut(ev["offers"])
 	res.Genre = genre(ev["genre"])
 	res.Description = unglue(prose(str(ev["description"])))
 	return res
@@ -561,6 +564,28 @@ func onSale(offers any, now time.Time) string {
 		}
 	})
 	return best
+}
+
+// soldOut reads the offers' schema.org availability, however nested: sold out when some offer
+// is SoldOut and none is on sale, not when one is on sale, nil when none tells either.
+func soldOut(offers any) *bool {
+	var sold, onSale bool
+	walk(offers, func(n map[string]any) {
+		a := str(n["availability"])
+		switch strings.ToLower(a[strings.LastIndex(a, "/")+1:]) { // a full URL or the bare name
+		case "soldout":
+			sold = true
+		case "instock", "limitedavailability", "onlineonly", "instoreonly", "preorder", "presale":
+			onSale = true
+		}
+	})
+	switch {
+	case onSale:
+		return new(false)
+	case sold:
+		return new(true)
+	}
+	return nil
 }
 
 // titleSeparators end the artist part of a page title, e.g. "Artist - Venue | Site".
