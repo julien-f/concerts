@@ -1,0 +1,36 @@
+# 0012: Web Push notifications
+
+## Context
+
+Members miss what happens in the group unless they open the app: a concert another member added, a friend answering « J'y vais » or « Intéressé », new venue imports, a concert they go to coming up. The channel must reach members who don't open the app, keep the secret-link identity ([ADR 0002](0002-secret-link-identity.md): no personal data), be small to build and run on the shared server, and stay quiet in a friend group (opt-in, choosable, batched, silent at night).
+
+## Decision
+
+- Browser Web Push, opt-in per device from the group page's footer, the event kinds chosen per member (« Concerts ajoutés » and « La veille d'un concert où je vais » by default, « Réponses des amis » and « Nouveaux à l'affiche » opt-in).
+- `concerts notify` runs every 15 min (systemd timer, as `sync` and `backup`): one message per subscription and run, events merged, nothing from 22:00 to 08:00 (Paris), reminders after 10:00.
+- Encryption (RFC 8291, `aes128gcm`) and VAPID (RFC 8292) on the standard library (`crypto/ecdh`, `crypto/hkdf`, `crypto/ecdsa`), tested on RFC 8291's vector.
+- The app is installable (a manifest per group, scope `/`): on iPhone, Web Push works only from a home-screen app (iOS 16.4+).
+
+Dropped:
+
+- In-app indicators (« Nouveau depuis ta dernière visite ») and an `.ics` alarm: they reach only who opens the app.
+- A weekly summary to post on WhatsApp: needs a member to post it each week.
+- Email summaries: an address per member (against ADR 0002), a mail relay, unsubscribe handling.
+- A WhatsApp bot ([ADR 0003](0003-no-whatsapp-bot.md)), SMS (numbers, cost), Telegram or Signal bots (the group isn't there).
+- `github.com/SherClockHolmes/webpush-go`: a dependency needing approval and more govulncheck surface, for code the standard library covers.
+- Sending from `serve` on each write: background work in the web process, harder to test, no batching. An outbox table: `statuses.answered_at` and `concerts.created_at` give the same events, and a cleared answer cancels itself.
+
+## Threat model
+
+- The endpoint is a URL the browser gives and the server calls: https only, no port or credentials, ≤ 1 KiB, host among the push services compiled in (Google, Mozilla, Apple, Microsoft), through prefill's dial checks (public addresses, ports 80 and 443), no redirects, 10 s; at most 10 subscriptions per member.
+- Endpoints are capabilities: logs name their host only.
+- The push service sees when and how big, never the content (RFC 8291). The payload carries the group name, first names, artists and a path (`/c/<token>`, or `/n/<group id>` which the browser's group cookie turns into the group link): never the secret, addresses, prices or ticket links. Names show on a locked screen unless the phone hides notification content.
+- The VAPID private key lives in the database, so in snapshots: a stolen one lets its holder push to the subscriptions in the same snapshot, which its endpoints and keys already allow.
+- A shared phone: « Ce n'est pas moi » first deletes the browser's subscription for the group; a re-picked name moves it to the new member.
+
+## Consequences
+
+- Reaches members who added the app or allowed notifications, nobody else; iPhone users pick their name once more in the home-screen app, whose storage is Safari's no longer.
+- After `rotate-secret`, iPhone users remove and re-add the home-screen app from the new link (its start URL is the old one); subscriptions stay.
+- Restoring a snapshot may re-send the events of the last quarter hour before it; a subscription made since is back once its browser opens the group page (push.js posts it on each load).
+- One more timer and unit to install, deploy and stop around a restore.

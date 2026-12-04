@@ -31,7 +31,7 @@ make install
 
 - The script runs from a fresh `mktemp -d` and is idempotent: rerun it to apply changed units, a new base URL or a new deploy key.
 - It refuses a name already used by a user or unit it did not install, or a `/home/<name>` it did not create, so it never takes over an existing account, home or system unit; uninstall refuses the same way.
-- It creates the user and its home, installs the deploy key (with `restrict`: no forwarding, no pty), the units rendered from `deploy/` (`<name>.socket`, the backup and sync timers enabled) and `/etc/sudoers.d/<name>` (only the `systemctl` and `journalctl` lines `bin/admin` runs).
+- It creates the user and its home, installs the deploy key (with `restrict`: no forwarding, no pty), the units rendered from `deploy/` (`<name>.socket`, the backup, sync and notify timers enabled; the base URL drop-in for the service and notify) and `/etc/sudoers.d/<name>` (only the `systemctl` and `journalctl` lines `bin/admin` runs).
 - It never touches the proxy: it prints the site block (`deploy/site.caddy`) to add by hand before the first deploy. No access log for that site: paths hold group secrets. With Caddy, check that no other `log` covers this host: `caddy adapt --config <Caddyfile> | jq '.apps.http.servers[].logs'`. Keep the original `Host` header (Caddy does by default): cross-origin protection compares it with `Origin`.
 - If sshd has `AllowUsers`/`AllowGroups`, add the user (install warns).
 - SELinux: install labels `bin/` `bin_t` (systemd refuses to run home content). Not tested with a confined proxy: if `/healthz` fails, look for denials with `sudo ausearch -m avc -ts recent`.
@@ -52,12 +52,18 @@ To send with the link (in a code block here so the narrow no-break spaces paste 
 Notre appli concerts : <lien>
 Touche ton nom ou tape-le, pas besoin de compte.
 Ce lien est la clé : ne le transfère pas hors du groupe, même dans une autre messagerie (elle lit le lien pour en faire un aperçu). Avec lui, n'importe qui peut répondre sous ton nom.
-Tout le monde peut ajouter, modifier ou supprimer un concert. Pas de notif : pense à « Partager ».
+Tout le monde peut ajouter, modifier ou supprimer un concert. Des notifs ? « Notifications » en bas de la page du groupe (iPhone : d'abord ⋯ → Partager → Sur l'écran d'accueil, puis ouvre l'appli).
 Nouveau téléphone ou navigateur : rouvre le lien et touche ton nom.
 Lien partagé par erreur, nom à corriger ou à retirer : écris à <opérateur>.
 ```
 
-After `rotate-secret`, replace the first line with: `Nouveau lien, l'ancien ne marche plus : <lien> (rechoisis ton nom).`
+After `rotate-secret`, replace the first line with: `Nouveau lien, l'ancien ne marche plus : <lien> (rechoisis ton nom). iPhone avec l'appli sur l'écran d'accueil : supprime-la et rajoute-la depuis ce lien.`
+
+To members who joined before notifications (slice 20):
+
+```
+Nouveau : des notifs. Android : « Notifications » en bas de la page du groupe. iPhone : ouvre le lien du groupe dans Safari, ⋯ → Partager → Sur l'écran d'accueil, ouvre l'appli et retouche ton nom.
+```
 
 ## Update and roll back
 
@@ -68,20 +74,21 @@ make rollback   # previous binary and pre-deploy database back
 
 - `deploy` keeps the previous binary (`bin/concerts.prev`) and a pre-deploy snapshot (`backups/pre-deploy.db`), taken by the old binary so the new one cannot migrate the live database first. Deploying again after a failed deploy (`/healthz` never passed, and still failing) keeps that pair, so `rollback` still reaches the last good version.
 - Requests arriving during a deploy's restart wait in the socket. `/healthz` is checked through the proxy on loopback (port 443, or the base URL's); on failure, the service status and journal tail are printed.
+- First deploy of Web Push (`concerts-notify`), as of the venue import before it: `make install` first; `bin/admin` refuses until then (« concerts-notify.timer missing »).
 - First deploy of the venue import: `make install` first. Until then `bin/admin` refuses (« concerts-sync.timer missing: rerun make install »), as its sudoers grants name the sync units. A timer run between install and deploy (old binary, no `sync`) fails; `deploy` clears it.
-- `rollback` stops everything that could open the database (socket, service, backup, sync), moves the current database and its `-wal`/`-shm` aside (`data/concerts.db.pre-rollback-<time>`: writes made since the deploy are there), restores both, restarts and checks `/healthz`. Interrupted from the client (Ctrl-C, dropped connection), it still runs to the restart on the server (as does `restore`): check with `curl …/healthz`.
+- `rollback` stops everything that could open the database (socket, service, backup, sync, notify), moves the current database and its `-wal`/`-shm` aside (`data/concerts.db.pre-rollback-<time>`: writes made since the deploy are there), restores both, restarts and checks `/healthz`. Interrupted from the client (Ctrl-C, dropped connection), it still runs to the restart on the server (as does `restore`): check with `curl …/healthz`.
 
 ## Admin commands
 
 ```sh
 scripts/admin               # every command
 scripts/admin list-groups   # any concerts subcommand, with the service's configuration
-scripts/admin logs          # last 200 lines, backup and sync runs included; logs -f follows, logs week: the last 7 days
+scripts/admin logs          # last 200 lines, backup, sync and notify runs included; logs -f follows, logs week: the last 7 days
 ```
 
 - `scripts/admin` runs `bin/admin` on `DEPLOY_HOST` (as `make deploy` reads it) with its arguments as typed. It, `make deploy`/`rollback` and the raw ssh commands below never request a PTY (`ssh -T`): the deploy key forbids them, and a client's `RequestTTY yes` makes that refusal fatal (« PTY allocation request failed on channel 0 »).
 - `scripts/prod-query '<sql>'` (or SQL on stdin) reads the production database while developing: `sqlite3 -readonly -safe` over the same ssh, so nothing can be written. Member names are personal data: keep them out of commits and issues.
-- `scripts/prod-copy` replaces the git-ignored `prod.db` with the newest nightly snapshot: run the app, a migration or a page on real data. On it, `CONCERTS_DB=prod.db bin/concerts rotate-secret <id>` gives a local group link without touching production; then `CONCERTS_DB=prod.db CONCERTS_BASE_URL=http://localhost:8080 bin/concerts serve`. Delete it once done.
+- `scripts/prod-copy` replaces the git-ignored `prod.db` with the newest nightly snapshot: run the app, a migration or a page on real data. Its push subscriptions are deleted, so a local `notify` reaches no phone. On it, `CONCERTS_DB=prod.db bin/concerts rotate-secret <id>` gives a local group link without touching production; then `CONCERTS_DB=prod.db CONCERTS_BASE_URL=http://localhost:8080 bin/concerts serve`. Delete it once done.
 - `logs week` asks sudo for a password (« il est nécessaire de saisir un mot de passe »): its grant comes from `make install`, rerun it.
 - `demo` and `serve` are for development: `demo` adds a sample group to the live database.
 - A member asks to change their name: `scripts/admin rename-member <id> "<name>" "<new-name>"` (`list-groups` gives the id). Answers and « ajouté par » follow; the picker's rules apply and an existing name is refused.
@@ -94,7 +101,7 @@ Nothing alerts on failure (automation: [later.md](later.md#off-server-backups-an
 curl -fsS https://concerts.example.com/healthz
 ssh -T concerts@server 'ls -t backups | head -3'   # newest nightly snapshot should be under a day old
 scripts/admin logs                                 # errors, failed backups
-ssh -T concerts@server systemctl --failed          # a failed concerts-sync.service: see Venue agendas
+ssh -T concerts@server systemctl --failed          # a failed concerts-sync or -notify.service: see Venue agendas, Notifications
 ```
 
 ## Venue agendas
@@ -114,6 +121,18 @@ scripts/admin sync                            # run the unit now, then show its 
 - `no dated item, or no valid upcoming one` means the venue's parser broke: a listing with only past items is fine, but none dated or none valid is not. Fix: save the current listing (trimmed to a few items) over `internal/agenda/testdata/<key>.*`, adjust the venue's parser in `internal/agenda/parsers.go` until `go test ./internal/agenda` passes, then deploy. Until then that venue's imports just stop; nothing is deleted.
 - Logs never hold URLs or concerts: per venue and group, counts (`inserted`, `updated`, `duplicate`, `kept`, `full`…). `full` above 0: the group has 400 upcoming concerts, imports wait.
 - Cost of a run, to judge a change to the sync: `venue read` per venue and `sync done` for the run give `requests` (failed ones included), `bytes` (bodies read, decompressed), `compressed` (answers the site gzipped), `wait` (crawl delays) and `took`. Last week's: `scripts/admin logs week | grep 'sync done'`.
+
+## Notifications
+
+`concerts-notify.timer` runs `concerts notify` every 15 min (caught up after downtime): each push subscription gets one message merging what happened in its group since its last one, nothing from 22:00 to 08:00 (Paris), « La veille » reminders after 10:00 ([design.md, slice 20](design.md#slices), [ADR 0012](decisions/0012-web-push.md)).
+
+```sh
+scripts/admin notify    # run the unit now, then show its log
+```
+
+- A log line `notify` with `sent`, `gone` (subscriptions the push service dropped, now deleted) and `failed` appears only when a run sent something or failed; warnings name the push service's host, never the endpoint.
+- Failed unit: a database error, or every send of the run failed (push services down or refusing, network). A busy push service (429, 5xx) is retried at the next runs; events older than a day are dropped.
+- Who gets what: `scripts/prod-query 'SELECT p.group_id, m.name, m.push_kinds, p.notified_until FROM push_subscriptions p JOIN members m ON m.id = p.member_id'`.
 
 ## Backup
 
@@ -152,6 +171,7 @@ scripts/admin restore backups/concerts-2026-11-16T040012.db
 - Never copy over `concerts.db` by hand while the service runs or next to a leftover `-wal`: SQLite writes the old WAL into the snapshot, corrupting it without any error.
 - An older snapshot is migrated at startup; one from a newer binary is refused (`/healthz` fails, the reason is in `scripts/admin logs`).
 - A copy from off the server: only one you made yourself (a tampered database can hold a secret someone knows). Upload it under another prefix than `concerts-`, or the nightly pruning may delete it (`scp -p` keeps its old date): `scp copy.db concerts@server:backups/offsite-2026-11-16.db`, then restore it as above.
+- Snapshots hold the VAPID key and the push subscriptions: a restore may re-send the events of the last quarter hour before the snapshot; a subscription made since comes back when its browser opens the group page.
 - A snapshot older than a `rotate-secret` brings the old link back: rotate again (see [Leaked link](#leaked-link)).
 
 ## Change the base URL

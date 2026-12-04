@@ -8,7 +8,7 @@ A risk to close, not a feature awaiting a request. Nothing set up yet. Leads:
 - First check whether the server is already backed up (host snapshots, a whole-server backup) and covers `/home/<name>/backups`, not the live database.
 - Best fit: another machine pulls nightly with `rsync` and a key limited to `rrsync -ro /home/<name>/backups`; the server holds no credential, so a compromise cannot delete the copies. `make install` rewrites `authorized_keys` with the deploy key only, so it must learn to keep that second key first. Retention on the puller: about 14 daily, 8 weekly, 12 monthly.
 - Without an always-on machine: restic to BorgBase or a storage box in append-only mode, pruned from a trusted machine.
-- A periodic restore test (`PRAGMA integrity_check`, `list-groups`) and an alert when the newest snapshot is over 36 h old. The app sends no mail or notification, so the alert comes from the puller (its cron mail) or an outside check service, unless [Notifications](#notifications) bring a mail sender.
+- A periodic restore test (`PRAGMA integrity_check`, `list-groups`) and an alert when the newest snapshot is over 36 h old. The app sends no mail, and its push notifications go to members, so the alert comes from the puller (its cron mail) or an outside check service.
 
 ## Left from the production data review (2026-12-04)
 
@@ -52,10 +52,6 @@ When a list gets long to scan: beyond « Mes concerts » and the venue filter of
 Wanted: answering once for a concert present in several groups, the answer shared with all of them. Friends, colleagues: each link gives an independent member, possibly under another name, and no group sees anything of another. Beyond switching between them ([design.md, slice 13](design.md#slices)):
 - Shared answers: venue imports give one row per group, so this needs a person linking members, against [ADR 0002](decisions/0002-secret-link-identity.md), and a cross-group match of concerts (the import's same-bill rule works within one group); a wrong propagation would show colleagues a concert one goes to with friends.
 - A « Tous mes concerts » view across one's groups, as a personal agenda: read-only, since answering needs a group. Its length meets the same limit as « À l'affiche ».
-
-## Notifications
-
-When members miss concerts or answers they would have wanted to see: e.g. a new concert « À l'affiche », a member who goes or is interested. Browser push is listed out of scope in [design.md](design.md); email needs an address per member, against the secret-link identity ([ADR 0002](decisions/0002-secret-link-identity.md)) and with a mail sender to run. Settle the channel first; « N nouveau(x) cette semaine », shown on « À l'affiche », already covers new imports for whoever opens the page.
 
 ## A window on « À l'affiche »
 
