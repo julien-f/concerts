@@ -119,7 +119,7 @@ func (e *notifyEnv) run() []string {
 	defer e.mu.Unlock()
 	var got []string
 	for _, p := range e.received {
-		if p.Title != "Potes" || p.Tag != "g1" {
+		if p.Title != "Potes" {
 			e.t.Errorf("payload %+v", p)
 		}
 		got = append(got, p.Body+" → "+p.URL)

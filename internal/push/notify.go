@@ -51,7 +51,6 @@ type Payload struct {
 	Title string `json:"title"`
 	Body  string `json:"body"`
 	URL   string `json:"url"` // path on this site: the concert, or /n/<group id> for the group page
-	Tag   string `json:"tag"` // one notification per group: a newer one replaces it
 }
 
 // Notify sends each subscription, in one message, what happened in its group since the last run.
@@ -287,7 +286,7 @@ func (m *message) payload(group string) Payload {
 	case len(tokens) == 0:
 		url += "?" + NewAtVenues
 	}
-	return Payload{Title: group, Body: cut(body, maxBody), URL: url, Tag: "g" + strconv.FormatInt(m.group, 10)}
+	return Payload{Title: group, Body: cut(body, maxBody), URL: url}
 }
 
 // frList joins items the French way: « A », « A et B », « A, B et C ».
