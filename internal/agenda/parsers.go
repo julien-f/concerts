@@ -300,3 +300,47 @@ func retourDeScene(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl
 	}
 	return items, nil, nil
 }
+
+// grenobleArea is the towns of Grenoble-Alpes Métropole, lowercased: RPO tours the whole
+// region, and its own « Grenoble » location takes in Voiron.
+var grenobleArea = map[string]bool{
+	"bresson": true, "brié-et-angonnes": true, "champagnier": true, "champ-sur-drac": true, "claix": true,
+	"corenc": true, "domène": true, "échirolles": true, "eybens": true, "fontaine": true,
+	"fontanil-cornillon": true, "gières": true, "grenoble": true, "herbeys": true, "jarrie": true,
+	"la tronche": true, "le gua": true, "le pont-de-claix": true, "le sappey-en-chartreuse": true,
+	"meylan": true, "miribel-lanchâtre": true, "mont-saint-martin": true, "montchaboud": true,
+	"murianette": true, "notre-dame-de-commiers": true, "notre-dame-de-mésage": true, "noyarey": true,
+	"poisat": true, "proveysieux": true, "quaix-en-chartreuse": true, "saint-barthélemy-de-séchilienne": true,
+	"saint-égrève": true, "saint-georges-de-commiers": true, "saint-martin-d'hères": true,
+	"saint-martin-le-vinoux": true, "saint-paul-de-varces": true, "saint-pierre-de-mésage": true,
+	"sarcenas": true, "sassenage": true, "séchilienne": true, "seyssinet-pariset": true, "seyssins": true,
+	"varces-allières-et-risset": true, "vaulnaveys-le-bas": true, "vaulnaveys-le-haut": true, "venon": true,
+	"veurey-voroize": true, "vif": true, "vizille": true,
+}
+
+// rpo reads the promoter's concert cards, in the Grenoble area only. A card gives the artist,
+// town and date, neither hall nor time: the town stands for the hall. Its link is the show's
+// page, shared by every date of a tour, so the date joins it in the id; a card without one
+// (no page yet) is left for a later run.
+func rpo(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.URL, error) {
+	doc, err := html.Parse(bytes.NewReader(body))
+	if err != nil {
+		return nil, nil, err
+	}
+	var items []listed
+	for _, card := range all(doc, func(n *html.Node) bool { return n.DataAtom == atom.A && class("uk-card")(n) }) {
+		town := text(first(card, class("el-title")))
+		show, ok := strings.CutPrefix(attr(card, "href"), "/spectacles/")
+		if !ok || !grenobleArea[strings.ToLower(strings.ReplaceAll(town, "’", "'"))] {
+			continue
+		}
+		l := listed{page: link(page, card), venue: town}
+		// « Dim.<span>,</span> 04 Avril 2027 »: FrenchDate knows no abbreviated weekday.
+		_, d, _ := strings.Cut(text(first(card, class("el-meta"))), ",")
+		l.date = listingDate(d, today)
+		l.id = show + " " + l.date
+		l.artist, l.full = cleanTitle(attr(first(card, tag(atom.Img)), "alt"))
+		items = append(items, l)
+	}
+	return items, nil, nil
+}

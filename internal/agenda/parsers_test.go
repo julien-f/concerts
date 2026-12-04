@@ -173,6 +173,21 @@ func TestParsers(t *testing.T) {
 				"390873 | HK | 2027-05-15 | La Belle Electrique, | https://www.retourdescene.net/hk/ |",
 			},
 		},
+		{
+			// Grenoble-area towns only: Annecy, Lyon / Décines-Charpieu and Voiron left out, and
+			// Ambre's card without a page.
+			venue: "rpo", file: "rpo.html", page: "https://www.rpo.net/agenda/advanced-search/24023",
+			want: []string{
+				"goldmen 2026-12-04 | GOLDMEN | 2026-12-04 | Grenoble, | https://www.rpo.net/spectacles/goldmen |",
+				"christophe-mae 2026-12-05 | CHRISTOPHE MAÉ | 2026-12-05 | Grenoble, | https://www.rpo.net/spectacles/christophe-mae |",
+				"marine 2026-12-05 | MARINE | 2026-12-05 | Grenoble, | https://www.rpo.net/spectacles/marine |",
+				"leon-phal 2027-01-21 | LÉON PHAL | 2027-01-21 | Fontaine, | https://www.rpo.net/spectacles/leon-phal |",
+				"motocultor-festival 2027-01-28 | MOTOCULTOR FESTIVAL | 2027-01-28 | Seyssinet-Pariset, | https://www.rpo.net/spectacles/motocultor-festival |",
+				"vaudou-game 2027-02-11 | VAUDOU GAME | 2027-02-11 | Saint-Martin-d'Hères, | https://www.rpo.net/spectacles/vaudou-game |",
+				"soiree-stoner-metal 2027-03-20 | SOIRÉE STONER METAL | 2027-03-20 | Saint-Martin-d'Hères, | https://www.rpo.net/spectacles/soiree-stoner-metal |",
+				"uuhai 2027-04-04 | UUHAI | 2027-04-04 | Saint-Martin-d'Hères, | https://www.rpo.net/spectacles/uuhai |",
+			},
+		},
 	} {
 		t.Run(tc.file, func(t *testing.T) {
 			t.Parallel()
