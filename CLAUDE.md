@@ -25,6 +25,7 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 
 ## Conventions
 
+- « Tous » and « À l'affiche » share one card template and should not drift apart: check a change to one (answers, banners, past handling, filters) against the other.
 - Time comes from an injected clock (`now func() time.Time`), never `time.Now()` in `internal/`.
 - The group secret never reaches logs or the database (only its SHA-256); request logs record the matched route pattern, never the raw path.
 - Every `/g/{secret}` handler goes through `inGroup` (`internal/web/identity.go`), and a `/c/{token}` handler resolves the group cookie through `fromCookie`; user input goes through `parseForm` (`internal/web/form.go`) and `internal/validate`.
