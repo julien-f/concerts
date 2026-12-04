@@ -50,6 +50,7 @@ type homePage struct {
 
 	// AfficheLink: the group follows a venue or has upcoming imports (some kept after an unfollow).
 	AfficheLink bool
+	Latest      string // week.Latest, for the bell's dot
 }
 
 // visible reports whether a concert is in the list (« Notre liste », « Mes concerts », « Passés »):
@@ -198,5 +199,11 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 			return
 		}
 	}
+	wk, err := s.week(r.Context(), gr, cs, followed)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p.Latest = wk.Latest
 	s.render(w, r, http.StatusOK, "group", p)
 }

@@ -74,6 +74,31 @@ async function disable() {
   show("off", "Notifications désactivées.");
 }
 
+// The bell's dot: news newer than this phone last saw on « Quoi de neuf ». Both times are the
+// server's (RFC 3339 UTC, comparable as strings): a phone's clock running fast would hide news.
+const bell = document.querySelector(".bell[data-group]");
+
+function checkBell() {
+  const key = "seen:" + bell.dataset.group;
+  const latest = bell.dataset.latest;
+  let seen;
+  try {
+    seen = localStorage.getItem(key) || "";
+    if (bell.getAttribute("aria-current") === "page" && latest > seen) localStorage.setItem(key, latest);
+  } catch {
+    return; // no storage: no dot
+  }
+  const unseen = bell.getAttribute("aria-current") !== "page" && latest > seen;
+  bell.querySelector(".dot").hidden = !unseen;
+  bell.setAttribute("aria-label", unseen ? "Quoi de neuf, du nouveau" : "Quoi de neuf");
+}
+
+if (bell) {
+  checkBell();
+  // Back from « Quoi de neuf », the cached main screen must drop its dot.
+  window.addEventListener("pageshow", (event) => event.persisted && checkBell());
+}
+
 // first shows the settings above the news while this phone gets no notifications: they are what to do here.
 function first(state) {
   show(state);

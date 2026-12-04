@@ -2,6 +2,7 @@ package web
 
 import (
 	"cmp"
+	"context"
 	"net/http"
 	"slices"
 	"time"
@@ -31,10 +32,10 @@ type newsDay struct {
 
 type newsPage struct {
 	*groupRequest
-	Soon        []newsItem // « Ça m'intéresse » from tomorrow to newsDays ahead
-	NewCount    int        // « Nouveau » imports, where the group follows a venue
-	Days        []newsDay  // others' events of the last newsDays, newest first
-	AfficheLink bool       // as homePage's: « Nouveaux à l'affiche » among the kinds
+	Soon []newsItem // « Ça m'intéresse » from tomorrow to newsDays ahead
+	week
+	Days        []newsDay // week.Events by Paris day
+	AfficheLink bool      // as homePage's: « Nouveaux à l'affiche » among the kinds
 }
 
 // news is « Quoi de neuf »: what others did this week, my concerts soon, and the push settings.
@@ -68,34 +69,14 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		return
 	}
 	p.AfficheLink = len(followed) > 0
-	isNew := store.NewImports(cs, now)
 	for _, c := range cs {
-		if c.Source != "" && c.Date >= today {
-			p.AfficheLink = true
-			if len(followed) > 0 && isNew(c) {
-				p.NewCount++
-			}
-		}
+		p.AfficheLink = p.AfficheLink || (c.Source != "" && c.Date >= today)
 	}
-
-	from := now.Add(-newsDays * 24 * time.Hour)
-	added, err := s.store.Added(ctx, gr.Group.ID, gr.Me.ID, from, now, today)
-	if err != nil {
+	if p.week, err = s.week(r.Context(), gr, cs, followed); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	answers, err := s.store.Answers(ctx, gr.Group.ID, gr.Me.ID, from, now, today)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	// Both lists are oldest first: reversed, a concert's answer comes before its adding at the same second.
-	events := slices.Concat(added, answers)
-	slices.Reverse(events)
-	slices.SortStableFunc(events, func(a, b store.PushEvent) int {
-		return cmp.Or(b.At.Compare(a.At), cmp.Compare(b.ID, a.ID))
-	})
-	for _, e := range events {
+	for _, e := range p.Events {
 		label := e.At.In(validate.Paris).Format(time.DateOnly)
 		switch label {
 		case today:
@@ -113,6 +94,51 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		p.Days[len(p.Days)-1].Items = append(p.Days[len(p.Days)-1].Items, it)
 	}
 	s.render(w, r, http.StatusOK, "news", p)
+}
+
+// week is « Cette semaine », which the bell's dot also tells about.
+type week struct {
+	Events   []store.PushEvent // others' added concerts and answers of the last newsDays, newest first
+	NewCount int               // « Nouveau » imports, where the group follows a venue
+	Latest   string            // RFC 3339 UTC time of the newest event or new import, "" if none
+}
+
+// week gathers gr.Me's week from the group's live concerts cs and followed venues.
+func (s *server) week(ctx context.Context, gr *groupRequest, cs []store.Concert, followed []string) (week, error) {
+	now := s.now()
+	today := validate.Today(now)
+	from := now.Add(-newsDays * 24 * time.Hour)
+	added, err := s.store.Added(ctx, gr.Group.ID, gr.Me.ID, from, now, today)
+	if err != nil {
+		return week{}, err
+	}
+	answers, err := s.store.Answers(ctx, gr.Group.ID, gr.Me.ID, from, now, today)
+	if err != nil {
+		return week{}, err
+	}
+	// Both lists are oldest first: reversed, a concert's answer comes before its adding at the same second.
+	wk := week{Events: slices.Concat(added, answers)}
+	slices.Reverse(wk.Events)
+	slices.SortStableFunc(wk.Events, func(a, b store.PushEvent) int {
+		return cmp.Or(b.At.Compare(a.At), cmp.Compare(b.ID, a.ID))
+	})
+	var latest time.Time
+	if len(wk.Events) > 0 {
+		latest = wk.Events[0].At
+	}
+	isNew := store.NewImports(cs, now)
+	for _, c := range cs {
+		if len(followed) > 0 && c.Date >= today && isNew(c) {
+			wk.NewCount++
+			if c.CreatedAt.After(latest) {
+				latest = c.CreatedAt
+			}
+		}
+	}
+	if !latest.IsZero() {
+		wk.Latest = latest.UTC().Format(time.RFC3339)
+	}
+	return wk, nil
 }
 
 func (s *server) newsItem(e store.PushEvent) newsItem {

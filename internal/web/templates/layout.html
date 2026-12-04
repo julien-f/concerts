@@ -18,6 +18,8 @@
 <header class="top">
 {{block "brand" .}}<a class="brand" href="{{.Base}}">{{.Group.Name}}</a>{{end}}
 {{with .Me}}<form method="post" action="{{$.Base}}/logout" class="me">
+{{- /* The main screen and « Quoi de neuf » give data-latest and data-group, for push.js's dot. */}}
+<a class="bell" href="{{$.Base}}/news" aria-label="Quoi de neuf"{{block "bell" $}}{{end}}><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span class="dot" aria-hidden="true" hidden></span></a>
 <span>{{.Name}}</span>
 <button class="link">Ce n'est pas moi</button>
 </form>{{end}}

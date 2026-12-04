@@ -157,3 +157,65 @@ func TestNewsIdentity(t *testing.T) {
 		t.Errorf("unknown secret: %d, want 404", resp.StatusCode)
 	}
 }
+
+func TestBell(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t) // 2026-06-01 20:00 UTC
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	bell := `<a class="bell" href="` + g + `/news" aria-label="Quoi de neuf"`
+	latest := regexp.MustCompile(`<a class="bell"[^>]* data-latest="([^"]*)" data-group="1">`)
+	latestOf := func(path string) string {
+		t.Helper()
+		_, body := lea.get(t, path)
+		m := latest.FindStringSubmatch(body)
+		if m == nil {
+			t.Fatalf("%s: no bell with data-latest", path)
+		}
+		return m[1]
+	}
+	if got := latestOf(g); got != "" {
+		t.Errorf("empty group: data-latest %q", got)
+	}
+
+	// Léa's own concert is no news to her.
+	lea.postRedirect(t, g+"/concerts", validConcert())
+	if got := latestOf(g); got != "" {
+		t.Errorf("own concert: data-latest %q", got)
+	}
+	tom := ts.browser(t)
+	tom.join(t, secret, "Tom")
+	ts.clock.Advance(time.Minute)
+	tom.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
+	for _, path := range []string{g, g + "/news", g + "?affiche=1"} {
+		if got := latestOf(path); got != "2026-06-01T20:01:00Z" {
+			t.Errorf("%s: data-latest %q, want Tom's answer", path, got)
+		}
+	}
+	_, news := lea.get(t, g+"/news")
+	assertContains(t, news, bell+` aria-current="page"`)
+
+	// A new import newer than the newest event (after the venue's first sync).
+	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Premier", Date: "2026-07-01", Venue: "Salle A"})
+	if got := latestOf(g); got != "2026-06-01T20:01:00Z" {
+		t.Errorf("first sync: data-latest %q", got)
+	}
+	ts.clock.Advance(24 * time.Hour)
+	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Neuf", Date: "2026-07-02", Venue: "Salle A"})
+	if got := latestOf(g); got != "2026-06-02T20:01:00Z" {
+		t.Errorf("new import: data-latest %q", got)
+	}
+
+	// The bell is on every member page, never for a visitor or a cookie without a member.
+	_, card := lea.get(t, ts.concertURL(t, secret, 1))
+	assertContains(t, card, bell+`><svg`)
+	visitor := ts.browser(t)
+	_, picker := visitor.get(t, g)
+	_, public := visitor.get(t, ts.concertURL(t, secret, 1))
+	_, stranger := ts.get(t, ts.concertURL(t, secret, 1))
+	for name, body := range map[string]string{"picker": picker, "cookie without a member": public, "visitor": stranger} {
+		if strings.Contains(body, `class="bell"`) {
+			t.Errorf("%s: bell shown", name)
+		}
+	}
+}
