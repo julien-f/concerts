@@ -42,9 +42,11 @@ func pipeParser(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.UR
 // syncSite serves test listings and event pages, counting the requests to event pages.
 type syncSite struct {
 	mu       sync.Mutex
-	pages    map[string]string   // path → body
+	pages    map[string]string   // host+path, else path → body
+	status   map[string]int      // host+path → status served instead
 	listings map[string]int      // requests per listing path
 	events   int                 // requests to /e/…, found or not
+	hosts    map[string]int      // requests per host
 	before   func(*http.Request) // if set, called first, without the lock
 }
 
@@ -54,11 +56,19 @@ func (s *syncSite) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	body, ok := s.pages[r.URL.Path]
+	body, ok := s.pages[r.Host+r.URL.Path]
+	if !ok {
+		body, ok = s.pages[r.URL.Path]
+	}
+	s.hosts[r.Host]++
 	if strings.HasPrefix(r.URL.Path, "/e/") {
 		s.events++
 	} else {
 		s.listings[r.URL.Path]++
+	}
+	if code := s.status[r.Host+r.URL.Path]; code != 0 {
+		w.WriteHeader(code)
+		return
 	}
 	if !ok {
 		http.NotFound(w, r)
@@ -100,7 +110,7 @@ func newSyncEnv(t *testing.T, pages map[string]string) *syncEnv {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	site := &syncSite{pages: pages, listings: map[string]int{}}
+	site := &syncSite{pages: pages, status: map[string]int{}, listings: map[string]int{}, hosts: map[string]int{}}
 	client := testSite(t, site.handle)
 	e := &syncEnv{st: st, db: db, site: site, sleep: (&sleeps{}).sleep}
 	e.run = func(ctx context.Context, venues []Venue) (string, error) {
@@ -492,5 +502,130 @@ func TestSyncDetailFailures(t *testing.T) {
 	}
 	if got := env.concerts(t, g); !slices.Equal(got, []string{"l:A 2026-12-01 20:00", "l:B 2026-12-02"}) {
 		t.Errorf("concerts after the second run = %q", got)
+	}
+}
+
+const (
+	belleWWW     = "www.la-belle-electrique.com"
+	belleTickets = "billetterie.la-belle-electrique.com"
+)
+
+// bellePage is a La Belle Électrique event page: date (« 28.11.26 »), 20 h, a price, and a
+// share link to billetterie event id, which prefill rebuilds as belleHop(id).
+func bellePage(date, price string, id int) string {
+	return fmt.Sprintf(`<html><body><p class="date-xl">%s / 20h</p><p>%s</p>
+<a href="https://%s/share/event/%d-A">Billetterie</a></body></html>`, date, price, belleTickets, id)
+}
+
+func belleHop(id int) string {
+	return fmt.Sprintf("https://%s/agenda/%d-A?session=%d", belleTickets, id, id)
+}
+
+// ticketPage is a billetterie page: JSON-LD with a start, a 25 € offer on sale from 2026-11-25
+// and a description.
+func ticketPage(start string) string {
+	return `<html><head><script type="application/ld+json">{"@type":"MusicEvent","name":"x","startDate":"` + start +
+		`","description":"Une soirée.","offers":{"price":25,"priceCurrency":"EUR","validFrom":"2026-11-25T10:00"}}</script></head></html>`
+}
+
+// belleVenue is a venue on La Belle Électrique's hosts, its listing at /l.
+func belleVenue() Venue {
+	v := syncVenue("belle", "/l", true, false)
+	v.Site, v.Ticketing = []string{belleWWW, belleTickets}, []string{"la-belle-electrique.com"}
+	v.Listings = []string{"https://" + belleWWW + "/l"}
+	return v
+}
+
+// TestSyncHop: an event page naming its billetterie is read with it, the billetterie winning;
+// a hop failing for good keeps the page's result as read, one cut short keeps it to read again.
+func TestSyncHop(t *testing.T) {
+	t.Parallel()
+	const agenda = belleTickets + "/agenda/1-A"
+	pageOnly := "20:00 27 € " + belleHop(1)
+	for _, tc := range []struct {
+		name   string
+		ticket string // the billetterie page, "" for none
+		status int    // served by the billetterie instead
+		site   bool   // the billetterie is on the venue's site
+		want   string // the concert's time, price and link
+		unread bool   // the row is to read again
+		busy   bool   // the venue fails as busy
+	}{
+		{"billetterie read", ticketPage("2026-11-28T20:30:00+01:00"), 0, true, "20:30 25 € " + belleHop(1), false, false},
+		{"billetterie gone", "", http.StatusNotFound, true, pageOnly, false, false},
+		{"another date", ticketPage("2026-12-05T20:30:00+01:00"), 0, true, pageOnly, false, false},
+		{"billetterie failing", ticketPage("2026-11-28T20:30:00+01:00"), http.StatusInternalServerError, true, pageOnly, false, false},
+		{"billetterie off the site", ticketPage("2026-11-28T20:30:00+01:00"), 0, false, pageOnly, false, false},
+		{"billetterie busy", ticketPage("2026-11-28T20:30:00+01:00"), http.StatusServiceUnavailable, true, pageOnly, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env := newSyncEnv(t, map[string]string{
+				"/l":   "a|A|2026-11-28||/e/a\n",
+				"/e/a": bellePage("28.11.26", "27 €", 1),
+			})
+			if tc.ticket != "" {
+				env.site.pages[agenda] = tc.ticket
+			}
+			env.site.status[agenda] = tc.status
+			g := env.group("g", "belle")
+			v := belleVenue()
+			if !tc.site {
+				v.Site = v.Site[:1]
+			}
+			logs, err := env.sync([]Venue{v})
+			if (err != nil) != tc.busy || tc.busy && !strings.Contains(logs, "site busy") {
+				t.Errorf("Sync = %v, want busy %v\n%s", err, tc.busy, logs)
+			}
+			cs, err := env.st.Concerts(context.Background(), g)
+			if err != nil || len(cs) != 1 {
+				t.Fatalf("%d concerts, %v", len(cs), err)
+			}
+			if got := cs[0].Time + " " + cs[0].Price + " " + cs[0].TicketURL; got != tc.want {
+				t.Errorf("concert = %q, want %q", got, tc.want)
+			}
+			d, err := env.st.EventDetail(context.Background(), "belle", "a")
+			if err != nil || d.ReadAt.IsZero() != tc.unread {
+				t.Errorf("event detail = %+v, %v; want unread %v", d, err, tc.unread)
+			}
+			if hops := env.site.hosts[belleTickets]; hops != map[bool]int{true: 1, false: 0}[tc.site] {
+				t.Errorf("%d billetterie requests", hops)
+			}
+		})
+	}
+}
+
+// TestSyncHopBudget: a hop the budget cuts keeps the page's result to read again, and the next
+// run reads the page and its billetterie.
+func TestSyncHopBudget(t *testing.T) {
+	t.Parallel()
+	// One page without a billetterie, then pages with one, 2 units each: the budget ends between
+	// the last page and its billetterie.
+	n := maxDetails / 2
+	listing := "e0|E0|2026-11-28||/e/0\n"
+	pages := map[string]string{"/e/0": eventPage("2026-11-28T20:00:00+01:00")}
+	for i := 1; i <= n; i++ {
+		listing += fmt.Sprintf("e%d|E%d|2026-11-28||/e/%d\n", i, i, i)
+		pages[fmt.Sprintf("/e/%d", i)] = bellePage("28.11.26", "27 €", i)
+		pages[fmt.Sprintf("%s/agenda/%d-A", belleTickets, i)] = ticketPage("2026-11-28T20:30:00+01:00")
+	}
+	pages["/l"] = listing
+	env := newSyncEnv(t, pages)
+	env.group("g", "belle")
+	v := []Venue{belleVenue()}
+	logs, err := env.sync(v)
+	if err != nil || env.site.events != n+1 || env.site.hosts[belleTickets] != n-1 || !strings.Contains(logs, "event_pages_left=1") {
+		t.Fatalf("Sync = %v: %d event pages, %d billetterie pages; want %d and %d, one left\n%s",
+			err, env.site.events, env.site.hosts[belleTickets], n+1, n-1, logs)
+	}
+	id := fmt.Sprintf("e%d", n)
+	if d, err := env.st.EventDetail(context.Background(), "belle", id); err != nil || !d.ReadAt.IsZero() || d.Time != "20:00" {
+		t.Fatalf("cut event detail = %+v, %v; want the page's, unread", d, err)
+	}
+	if _, err := env.sync(v); err != nil || env.site.events != n+2 || env.site.hosts[belleTickets] != n {
+		t.Fatalf("second Sync = %v: %d event pages, %d billetterie pages in all; want %d and %d", err, env.site.events, env.site.hosts[belleTickets], n+2, n)
+	}
+	if d, err := env.st.EventDetail(context.Background(), "belle", id); err != nil || d.ReadAt.IsZero() || d.Time != "20:30" || d.TicketURL != belleHop(n) {
+		t.Errorf("event detail after the second run = %+v, %v", d, err)
 	}
 }

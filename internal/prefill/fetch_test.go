@@ -206,6 +206,31 @@ func TestFetchHop(t *testing.T) {
 	}
 }
 
+// TestHop: the ticketing page wins field by field, the venue page fills its gaps, and the
+// rebuilt link stays, listening links of both pages kept once each, the venue page's first; a page off the pinned host or without a date is refused.
+func TestHop(t *testing.T) {
+	t.Parallel()
+	const link = "https://billetterie.example/agenda/1-x?session=1"
+	page := Result{Artist: "Venue Artist", Date: "2027-01-01", Time: "20:00", Price: "10 €", Genre: "Rock", TicketURL: link,
+		Listen: []Link{{"https://a.bandcamp.com/", false}}}
+	ticket := Result{Artist: "Ticket Artist", Date: "2027-01-02", Description: "Texte.", OnSaleDate: "2026-12-01",
+		Listen: []Link{{"https://www.youtube.com/watch?v=dQw4w9WgXcQ", true}, {"https://a.bandcamp.com/", false}}}
+	got, err := Hop(page, ticket, "Billetterie.Example")
+	want := Result{Artist: "Ticket Artist", Date: "2027-01-02", Time: "20:00", Price: "10 €", Genre: "Rock",
+		Description: "Texte.", OnSaleDate: "2026-12-01", TicketURL: link,
+		Listen: []Link{{"https://a.bandcamp.com/", false}, {"https://www.youtube.com/watch?v=dQw4w9WgXcQ", true}}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Hop = %+v, %v\nwant  %+v", got, err, want)
+	}
+	if _, err := Hop(page, ticket, "evil.example"); err == nil || !strings.Contains(err.Error(), "redirected to evil.example") {
+		t.Errorf("Hop off the pinned host: %v", err)
+	}
+	ticket.Date = ""
+	if _, err := Hop(page, ticket, "billetterie.example"); err == nil {
+		t.Error("Hop without a date: no error")
+	}
+}
+
 // TestFetchHopLaSource: a La Source page hops to its billetterie (the same software as La Belle's).
 func TestFetchHopLaSource(t *testing.T) {
 	t.Parallel()

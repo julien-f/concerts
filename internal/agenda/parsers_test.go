@@ -1,6 +1,7 @@
 package agenda
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"fmt"
@@ -14,7 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"concerts/internal/prefill"
 	"concerts/internal/store"
+	"concerts/internal/validate"
 )
 
 // fixtureToday is the day the fixtures were downloaded.
@@ -374,6 +377,24 @@ func TestVenues(t *testing.T) {
 			t.Errorf("venue %q listed after a promoter", v.Key)
 		}
 		promoter = promoter || v.Promoter
+	}
+	// The sync reads the ticketing page an event page names only on the venue's site: each event
+	// page fixture of a Details venue gives a link Site covers, if any.
+	eventPages := map[string]string{"belle-electrique": "belle-electrique-site.html", "la-source": "lasource.html",
+		"retour-de-scene": "retourdescene.html"}
+	for _, v := range Venues {
+		if !v.Details {
+			continue
+		}
+		body, err := os.ReadFile("../prefill/testdata/" + eventPages[v.Key])
+		if err != nil {
+			t.Errorf("venue %q: no event page fixture: %v", v.Key, err)
+			continue
+		}
+		res := prefill.Parse(bytes.NewReader(body), v.Site[0], time.Date(2026, 11, 18, 9, 0, 0, 0, validate.Paris))
+		if res.TicketURL != "" && !v.site(mustURL(t, res.TicketURL)) {
+			t.Errorf("venue %q: ticketing host of %s off its site", v.Key, res.TicketURL)
+		}
 	}
 	unit, err := os.ReadFile("../../deploy/concerts-sync.service")
 	if err != nil {
