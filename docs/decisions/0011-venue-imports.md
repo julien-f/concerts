@@ -21,6 +21,7 @@ Members add a concert only after seeing it elsewhere: concerts announced at the 
 - Adding a venue means a release; members ask the operator.
 - The sync's updates leave no history, and a cancelled concert stays until a member deletes it.
 - An edited import no longer follows its venue, so the sync also keeps what each venue last said of an event once for every group (`venue_events`); « Relire la billetterie » on an import shows what differs from it, field by field, for the member to take or leave.
+  - Superseded 2026-12-04: « Relire la billetterie » reads the ticket link's page for every concert, imports included, and migration 0020 dropped `venue_events`.
 
 ## Rejected
 
