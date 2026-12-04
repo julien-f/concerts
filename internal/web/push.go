@@ -29,18 +29,16 @@ var kindLabels = map[string]string{
 }
 
 type kindOption struct {
-	Value, Label string
-	Checked      bool
+	Value, Label   string
+	Checked, Shown bool
 }
 
 // pushKinds lists the kinds for the settings' checkboxes, checked as m chose; « Nouveaux à
-// l'affiche » only where the group has imports (affiche).
+// l'affiche » shown only where the group has imports (affiche), else kept as chosen.
 func pushKinds(m *store.Member, affiche bool) []kindOption {
-	var opts []kindOption
-	for _, k := range push.Kinds {
-		if k != push.KindAffiche || affiche {
-			opts = append(opts, kindOption{k, kindLabels[k], slices.Contains(m.PushKinds, k)})
-		}
+	opts := make([]kindOption, len(push.Kinds))
+	for i, k := range push.Kinds {
+		opts[i] = kindOption{k, kindLabels[k], slices.Contains(m.PushKinds, k), k != push.KindAffiche || affiche}
 	}
 	return opts
 }

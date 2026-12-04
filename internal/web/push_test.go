@@ -176,6 +176,10 @@ func TestPushKinds(t *testing.T) {
 	}
 	_, body = b.get(t, g)
 	assertContains(t, body, `value="added">`, `value="answers">`, `value="reminders">`)
+	// A kind the page hides (no venue followed) stays as chosen through a save.
+	b.postRedirect(t, g+"/push/kinds", url.Values{"kind": {"affiche", "added"}})
+	_, body = b.get(t, g)
+	assertContains(t, body, `<input type="hidden" name="kind" value="affiche">`)
 	if resp, _ := b.post(t, g+"/push/kinds", url.Values{"kind": {"everything"}}); resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("unknown kind: %d, want 400", resp.StatusCode)
 	}

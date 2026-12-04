@@ -8,8 +8,9 @@
 <button type="button" class="link" data-push-on hidden>Activer</button>
 <form method="post" action="{{.Base}}/push/kinds" data-hx-post="{{.Base}}/push/kinds" data-hx-trigger="change" data-hx-swap="none" data-push-kinds hidden>
 <fieldset><legend>Me prévenir pour</legend>
-{{range pushKinds .Me .AfficheLink}}<label><input type="checkbox" name="kind" value="{{.Value}}"{{if .Checked}} checked{{end}}> {{.Label}}</label>
-{{end}}</fieldset>
+{{range pushKinds .Me .AfficheLink}}{{if .Shown}}<label><input type="checkbox" name="kind" value="{{.Value}}"{{if .Checked}} checked{{end}}> {{.Label}}</label>
+{{else if .Checked}}<input type="hidden" name="kind" value="{{.Value}}">
+{{end}}{{end}}</fieldset>
 </form>
 <button type="button" class="link" data-push-off hidden>Désactiver</button>
 </section>{{end}}
