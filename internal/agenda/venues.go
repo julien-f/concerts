@@ -61,9 +61,11 @@ var Venues = []Venue{
 	},
 	{
 		Key: "amperage", Name: "L'Ampérage",
-		// robots.txt: /wp-admin/ only.
+		// robots.txt: /wp-admin/ only. Sells through Shotgun: its event pages name the event's
+		// link, kept unread (prefill.Unreadable), and give the price.
 		Listings: []string{"https://www.amperage.fr/la-programmation/"},
-		Format:   "text/html", Site: []string{"www.amperage.fr"}, MaxPages: 1, parse: amperage,
+		Format:   "text/html", Site: []string{"www.amperage.fr"}, Ticketing: []string{"shotgun.live"},
+		MaxPages: 1, Details: true, parse: amperage,
 	},
 	{
 		Key: "la-source", Name: "La Source",
@@ -73,6 +75,15 @@ var Venues = []Venue{
 		Format:   "text/html", Site: []string{"lasource-fontaine.fr", "billetterie.lasource-fontaine.fr"},
 		Ticketing: []string{"lasource-fontaine.fr"},
 		Delay:     10 * time.Second, MaxPages: 1, Details: true, parse: laSource,
+	},
+	{
+		Key: "austra-rocks", Name: "Austra Rocks",
+		// The Neyrpic bar-club's Grenoble page; robots.txt: /wp-admin/ only (checked 2026-12-04).
+		// Sells through Shotgun, linked from the event pages only (kept unread); a few events
+		// listed, so a minute is enough: pages cut by it wait for the next run.
+		Listings: []string{"https://www.austrarocks.com/villes/grenoble/"},
+		Format:   "text/html", Site: []string{"www.austrarocks.com"}, Ticketing: []string{"shotgun.live"},
+		MaxPages: 1, Details: true, timeout: time.Minute, parse: austraRocks,
 	},
 	{
 		Key: "retour-de-scene", Name: "Retour de Scène",

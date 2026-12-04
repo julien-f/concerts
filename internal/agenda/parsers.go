@@ -231,6 +231,43 @@ func amperage(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL,
 	return items, nil, nil
 }
 
+// austraEvent is an Austra Rocks event page; its slug is the event's id.
+var austraEvent = regexp.MustCompile(`^https://www\.austrarocks\.com/evenements/([a-z0-9-]{1,200})/?$`)
+
+// austraSkip are title words of shows other than concerts or club nights: the listing has no type.
+var austraSkip = []string{"comedy", "humour", "stand-up", "stand up"}
+
+// austraRocks reads the Grenoble page's slides (image slides, without an event link, skipped):
+// title, date without year. A past event stays listed, marked `close`: dated before today, so
+// it neither comes back as next year's nor leaves the listing without a dated item.
+func austraRocks(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.URL, error) {
+	doc, err := html.Parse(bytes.NewReader(body))
+	if err != nil {
+		return nil, nil, err
+	}
+	var items []listed
+	for _, it := range all(doc, class("splide__slide")) {
+		l := listed{page: link(page, first(it, tag(atom.A)))}
+		m := austraEvent.FindStringSubmatch(l.page)
+		if m == nil {
+			continue
+		}
+		title := text(first(it, tag(atom.H3)))
+		if slices.ContainsFunc(austraSkip, func(w string) bool { return strings.Contains(strings.ToLower(title), w) }) {
+			continue
+		}
+		l.id = m[1]
+		l.artist, l.full = cleanTitle(title)
+		if day := text(first(it, class("event-booking"))); slices.Contains(classes(it), "close") {
+			l.date = prefill.PastFrenchDate(day, today)
+		} else {
+			l.date = listingDate(day, today)
+		}
+		items = append(items, l)
+	}
+	return items, nil, nil
+}
+
 // laSourceSkip are La Source's tags for shows other than concerts.
 var laSourceSkip = []string{"jeune public", "humour", "stand up"}
 

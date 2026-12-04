@@ -174,6 +174,16 @@ func TestParsers(t *testing.T) {
 			},
 		},
 		{
+			// The comedy night and the gallery's image slides left out; dates without year, one
+			// without accent; the past (`close`) one dated before today, not next year.
+			venue: "austra-rocks", file: "austrarocks.html", page: "https://www.austrarocks.com/villes/grenoble/",
+			want: []string{
+				"nova-test-winter-edition | NOVA TEST Winter Edition | 2026-12-11 | Austra Rocks, | https://www.austrarocks.com/evenements/nova-test-winter-edition/ |",
+				"les-hiboux-nova-test | Les Hiboux + Nova Test + Faith in Test | 2026-12-09 | Austra Rocks, | https://www.austrarocks.com/evenements/les-hiboux-nova-test/ |",
+				"les-hiboux-birthday | LES HIBOUX BIRTHDAY | 2026-11-14 | Austra Rocks, | https://www.austrarocks.com/evenements/les-hiboux-birthday/ |",
+			},
+		},
+		{
 			// Grenoble-area towns only: Annecy, Lyon / Décines-Charpieu and Voiron left out, and
 			// Ambre's card without a page.
 			venue: "rpo", file: "rpo.html", page: "https://www.rpo.net/agenda/advanced-search/24023",
@@ -404,7 +414,7 @@ func TestVenues(t *testing.T) {
 	// The sync reads the ticketing page an event page names only on the venue's site: each event
 	// page fixture of a Details venue gives a link Site covers, if any.
 	eventPages := map[string]string{"belle-electrique": "belle-electrique-site.html", "la-source": "lasource.html",
-		"retour-de-scene": "retourdescene.html"}
+		"retour-de-scene": "retourdescene.html", "amperage": "amperage.html", "austra-rocks": "austrarocks.html"}
 	for _, v := range Venues {
 		if !v.Details {
 			continue
@@ -415,7 +425,9 @@ func TestVenues(t *testing.T) {
 			continue
 		}
 		res := prefill.Parse(bytes.NewReader(body), v.Site[0], time.Date(2026, 11, 18, 9, 0, 0, 0, validate.Paris))
-		if res.TicketURL != "" && !v.site(mustURL(t, res.TicketURL)) {
+		u := mustURL(t, cmp.Or(res.TicketURL, v.Listings[0]))
+		// An Unreadable link is kept, not read: one of its Ticketing domains then.
+		if !v.site(u) && (!prefill.Unreadable(res.TicketURL) || !v.ticketing(u)) {
 			t.Errorf("venue %q: ticketing host of %s off its site", v.Key, res.TicketURL)
 		}
 	}
