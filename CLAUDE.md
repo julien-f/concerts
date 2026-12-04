@@ -25,7 +25,7 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 
 ## Conventions
 
-- « Tous » and « À l'affiche » share one card template and should not drift apart: check a change to one (answers, banners, past handling, filters) against the other.
+- « Notre liste » and « À l'affiche » share one card template and should not drift apart: check a change to one (answers, banners, past handling, filters) against the other.
 - Time comes from an injected clock (`now func() time.Time`), never `time.Now()` in `internal/`.
 - The group secret never reaches logs or the database (only its SHA-256); request logs record the matched route pattern, never the raw path.
 - Every `/g/{secret}` handler goes through `inGroup` (`internal/web/identity.go`), and a `/c/{token}` handler resolves the group cookie through `fromCookie`; user input goes through `parseForm` (`internal/web/form.go`) and `internal/validate`.
@@ -41,7 +41,7 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 - `make fmt` after editing Go files. `make run`, `make test` (`go test -race ./...`), `make lint`, `make vuln` (needs network), `make check` (lint + vuln + test; the pre-commit hook runs it when `go.mod`/`go.sum` are staged, else lint + test; `make deploy` runs vuln), `make build`.
 - CI (`.github/workflows/check.yml`) only reruns `make check`: the repository's quality never depends on it. A new check goes into `make check` or the pre-commit hook first, never into CI alone.
 - Single test: `go test -race -run TestName ./internal/web`.
-- `make demo`: fresh `demo.db` with sample data, then serves it (`concerts serve-demo`: the demo's ticketing pages are answered offline). `make verify-ui`: axe-core and vnu on every demo screen, plus the group page's weight; run before merging a UI change ([ADR 0006](docs/decisions/0006-scripted-ui-verification.md)). `make measure-scroll [REF=main] [PAGE=affiche]`: scroll fps of `style.css` at `REF` vs the working tree, on « Tous » or « À l'affiche », on a phone on the same network; for CSS that may be costly to paint (masks, shadows, filters). `make measure`: Go lines, binary size and `make check` duration, for a merge commit's body.
+- `make demo`: fresh `demo.db` with sample data, then serves it (`concerts serve-demo`: the demo's ticketing pages are answered offline). `make verify-ui`: axe-core and vnu on every demo screen, plus the group page's weight; run before merging a UI change ([ADR 0006](docs/decisions/0006-scripted-ui-verification.md)). `make measure-scroll [REF=main] [PAGE=affiche]`: scroll fps of `style.css` at `REF` vs the working tree, on « Notre liste » or « À l'affiche », on a phone on the same network; for CSS that may be costly to paint (masks, shadows, filters). `make measure`: Go lines, binary size and `make check` duration, for a merge commit's body.
 
 ## Pitfalls
 
