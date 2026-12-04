@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"concerts/internal/prefill"
 	"concerts/internal/store"
 	"concerts/internal/validate"
 )
@@ -408,6 +409,9 @@ func (s *server) refreshConcert(w http.ResponseWriter, r *http.Request, gr *grou
 		return
 	}
 	src, soldOutKnown, problem, _ := s.prefill(r, gr, c.TicketURL)
+	if prefill.Unreadable(c.TicketURL) { // no page to paste here: an import's venue page is not kept
+		problem = "Shotgun ne laisse pas lire ses pages : complète à la main."
+	}
 	if problem != "" {
 		f := newConcertForm(gr, c, nil)
 		f.PrefillMsg, f.RefreshFocus = problem, true

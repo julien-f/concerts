@@ -5,9 +5,7 @@ import (
 	neturl "net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -144,32 +142,13 @@ func cleanTitle(s string) (string, bool) {
 	return strings.TrimRight(notArtist.ReplaceAllString(s, ""), " •·|–-"), full
 }
 
-// listingDate reads a French date: « [weekday] D month [YYYY] », or a range « Du … au … »
-// whose start counts. Without a year it is the next such day from today, unless that is
-// more than 10 months ahead: a past item still listed, so the year before.
+// listingDate reads a French date (prefill.FrenchDateNear), or a range « Du … au … » whose start counts.
 func listingDate(s, today string) string {
 	s = strings.Join(strings.Fields(s), " ")
 	if rest, ok := strings.CutPrefix(strings.ToLower(s), "du "); ok {
 		s, _, _ = strings.Cut(rest, " au ")
 	}
-	if d := prefill.FrenchDate(s); d != "" {
-		return d
-	}
-	t, err := time.Parse(time.DateOnly, today)
-	if err != nil {
-		return ""
-	}
-	for _, y := range []int{t.Year(), t.Year() + 1} {
-		d := prefill.FrenchDate(s + " " + strconv.Itoa(y))
-		switch {
-		case d == "" || d < today: // no such day that year (29 February), or past
-			continue
-		case d > t.AddDate(0, 10, 0).Format(time.DateOnly):
-			return prefill.FrenchDate(s + " " + strconv.Itoa(y-1))
-		}
-		return d
-	}
-	return ""
+	return prefill.FrenchDateNear(s, today)
 }
 
 // accents restores the accents of genre words that listings write in capitals without them.

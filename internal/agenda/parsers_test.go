@@ -269,22 +269,14 @@ func TestListingDate(t *testing.T) {
 		"19 novembre 2026":               "2026-11-19",
 		"Mercredi 18 novembre":           "2026-11-18", // today
 		"Mardi 17 novembre":              "2026-11-17", // yesterday, still listed: past, not next year
-		"16 décembre":                    "2026-12-16",
-		"Jeudi 21 janvier":               "2027-01-21",
-		"Jeudi 1er avril":                "2027-04-01",
-		"18 septembre":                   "2027-09-18", // 10 months ahead
-		"19 septembre":                   "2026-09-19", // more: a past item
 		"Du 18 novembre au 09 décembre":  "2026-11-18",
 		"Du 13 mai 2027 au 02 juin 2027": "2027-05-13",
-		"31 février":                     "",
+		"du  21 janvier au 3 février":    "2027-01-21",
 		"bientôt":                        "",
 	} {
 		if got := listingDate(in, fixtureToday); got != want {
 			t.Errorf("listingDate(%q) = %q, want %q", in, got, want)
 		}
-	}
-	if got := listingDate("29 février", "2027-11-18"); got != "2028-02-29" { // no 29th in 2027: the next leap year
-		t.Errorf("listingDate(29 février) in 2027 = %q, want 2028-02-29", got)
 	}
 }
 

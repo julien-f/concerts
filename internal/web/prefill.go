@@ -62,6 +62,9 @@ func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.C
 		return store.Concert{}, false, errs["ticket_url"], true
 	}
 	c.TicketURL = u
+	if prefill.Unreadable(u) { // before the limiter: no read, no slot
+		return c, false, "Shotgun ne laisse pas lire ses pages : essaie la page du concert sur le site de la salle, ou remplis à la main.", false
+	}
 	release, ok := s.fetches.acquire(gr.Group.ID, s.now())
 	if !ok {
 		return c, false, "Trop de lectures en cours : réessaie dans une minute, ou remplis à la main.", false
