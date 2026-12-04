@@ -11,13 +11,14 @@ tools=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/bin/tools
 export PLAYWRIGHT_BROWSERS_PATH="$tools/browsers"
 
 ensure_tools() {
-	local stamp="$tools/.versions-$PLAYWRIGHT_VERSION-$AXE_VERSION-$VNU_VERSION"
+	local stamp="$tools/.versions-$PLAYWRIGHT_VERSION-$AXE_VERSION-$VNU_VERSION-chromium"
 	[[ -e $stamp ]] && return
 	echo "installing verification tools into $tools"
 	mkdir -p "$tools"
 	npm_config_cache="$tools/.npm-cache" npm install --silent --no-audit --no-fund --prefix "$tools" \
 		"playwright-core@$PLAYWRIGHT_VERSION" "axe-core@$AXE_VERSION" "vnu-jar@$VNU_VERSION"
-	"$tools/node_modules/.bin/playwright-core" install chromium-headless-shell
+	# Full Chromium too: verify-ui's push checks need notifications, which the headless shell always denies.
+	"$tools/node_modules/.bin/playwright-core" install chromium chromium-headless-shell
 	touch "$stamp"
 }
 

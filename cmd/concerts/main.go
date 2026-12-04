@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"concerts/internal/agenda"
+	"concerts/internal/push"
 	"concerts/internal/store"
 	"concerts/internal/web"
 )
@@ -34,6 +35,7 @@ const usage = `usage:
   concerts follow-venue <group-id> <venue-key>   import the venue's upcoming concerts into the group, from the next sync
   concerts unfollow-venue <group-id> <venue-key> stop; deletes its imported concerts nobody answered or edited
   concerts sync                                  import the followed venues' concerts (run daily by a timer)
+  concerts notify                                send members' push notifications (run every 15 min by a timer)
   concerts demo                                  add a demo group (development)
   concerts serve-demo                            serve, its ticketing pages answered by the demo's, dated from
                                                  today: needs a database « concerts demo » filled today (development)
@@ -43,7 +45,7 @@ environment:
                      systemd passes instead, when started by a .socket unit
   CONCERTS_DB        SQLite database path (default concerts.db)
   CONCERTS_BASE_URL  public base URL, e.g. https://concerts.example.com
-                     (required by serve, serve-demo, new-group, rotate-secret and demo)
+                     (required by serve, serve-demo, new-group, rotate-secret, notify and demo)
 `
 
 // contactURL is set by make build from CONTACT_URL (local.mk); empty in go run and tests.
@@ -113,6 +115,9 @@ func run(args []string, log *slog.Logger) error {
 		cmd = func(st *store.Store) error {
 			return agenda.Sync(ctx, st, agenda.NewClient(), agenda.Venues, time.Now, agenda.Sleep, log)
 		}
+	case len(args) == 1 && args[0] == "notify":
+		needsURL = true
+		cmd = func(st *store.Store) error { return notify(ctx, st, baseURL, log) }
 	case len(args) == 1 && args[0] == "demo":
 		needsURL = true
 		clock := &demoClock{base: time.Now}
@@ -255,6 +260,15 @@ func unfollowVenue(ctx context.Context, st *store.Store, groupID, key string) er
 	}
 	fmt.Fprintf(os.Stderr, "Deleted %d imported concerts nobody answered or edited.\n", n)
 	return nil
+}
+
+func notify(ctx context.Context, st *store.Store, baseURL string, log *slog.Logger) error {
+	key, err := push.LoadKey(ctx, st)
+	if err != nil {
+		return err
+	}
+	s := &push.Sender{Client: push.NewClient(), Key: key, Subject: baseURL, Now: time.Now}
+	return push.Notify(ctx, st, s, time.Now(), log)
 }
 
 // listen returns the socket systemd passes (fd 3, see sd_listen_fds(3)), else a TCP listener on addr.

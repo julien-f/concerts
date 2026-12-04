@@ -18,7 +18,8 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 - `internal/prefill/`: ticketing-page parser (fixtures in `testdata/`) and SSRF-safe client.
 - `internal/agenda/`: compiled-in venue list, one parser per venue (fixtures in `testdata/`), polite fetcher and `Sync` (`concerts sync`).
 - `internal/validate/`: concert validation shared by the form and the sync; Paris `Today`.
-- `deploy/`: templates of the systemd units (app, backup and sync) and Caddy site (`@NAME@`, `@PROXY_USER@`, `@HOST@`: nothing server-specific), `install.sh`/`uninstall.sh` (root) with `lib.sh`, and `admin` (run on the server as the service user).
+- `internal/push/`: Web Push encryption and VAPID (standard library), sending, and `Notify` (`concerts notify`).
+- `deploy/`: templates of the systemd units (app, backup, sync and notify) and Caddy site (`@NAME@`, `@PROXY_USER@`, `@HOST@`: nothing server-specific), `install.sh`/`uninstall.sh` (root) with `lib.sh`, and `admin` (run on the server as the service user).
 - `docs/`: design, later ideas, operations and ADRs.
 - `scripts/`: dev and ops tooling (`admin`: runs `bin/admin` on `DEPLOY_HOST`; `prod-query`: read-only SQL on the production database; `prod-copy`: newest snapshot to `prod.db`; `verify-ui` and `measure-scroll`, sharing `ui-lib.sh`; `measure`, `og-image` for the preview PNGs).
 - No interface without a second implementation, no speculative layers.
@@ -46,6 +47,8 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 ## Pitfalls
 
 - `verify-ui` times out waiting for a swap that never came: `page.click("text=…")` is not strict and silently clicks the first match (e.g. a hint containing the button's word). Target the element: `button:has-text("…")`, `#id`.
+
+- `sqlite3` in a script reads an unexpected value (« SELECT … » echoed, a box table): `~/.sqliterc` applies to scripts too; pass `-init /dev/null -batch -noheader -list`, as `scripts/prod-copy` does.
 
 - A heading inside `<summary>` is not announced as a heading (the summary's button role hides it), and neither axe nor vnu flags it: keep headings outside `<summary>`.
 

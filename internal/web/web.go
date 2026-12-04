@@ -4,6 +4,7 @@ package web
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"embed"
@@ -22,6 +23,7 @@ import (
 	"time"
 
 	"concerts/internal/prefill"
+	"concerts/internal/push"
 	"concerts/internal/store"
 	"concerts/internal/validate"
 )
@@ -61,6 +63,8 @@ type server struct {
 	fetch     *http.Client // ticketing pages, for prefill
 	fetches   *fetchLimiter
 	venueName func(key string) string
+	pushKey   string // VAPID public key, for push.js
+	sw        string // the service worker's script
 }
 
 // Config is what the app takes from its environment.
@@ -123,7 +127,20 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &server{store: st, log: log, static: static,
+	key, err := push.LoadKey(context.Background(), st)
+	if err != nil {
+		return nil, err
+	}
+	badge, err := static.url("badge.png")
+	if err != nil {
+		return nil, err
+	}
+	icon, err := static.url("icon-192.png")
+	if err != nil {
+		return nil, err
+	}
+	s := &server{pushKey: key.Public(), sw: strings.NewReplacer("@BADGE@", badge, "@ICON@", icon).Replace(serviceWorkerJS),
+		store: st, log: log, static: static,
 		secure: u.Scheme == "https", baseURL: strings.TrimSuffix(cfg.BaseURL, "/"), contact: cfg.ContactURL, now: cfg.Now,
 		fetch: cfg.Fetch, fetches: newFetchLimiter(), venueName: cfg.VenueName}
 	s.pages, err = parsePages(template.FuncMap{
@@ -139,6 +156,8 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 		"lines":      lines,
 		"venue":      s.venue,
 		"contact":    func() string { return s.contact },
+		"pushKey":    func() string { return s.pushKey },
+		"pushKinds":  pushKinds,
 	})
 	if err != nil {
 		return nil, err
@@ -147,6 +166,12 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /static/{name}", s.serveStatic)
+	mux.HandleFunc("GET /sw.js", s.serviceWorker)
+	mux.HandleFunc("GET /n/{group}", s.openGroup)
+	mux.HandleFunc("GET /g/{secret}/manifest.webmanifest", s.inGroup(s.manifest))
+	mux.HandleFunc("POST /g/{secret}/push", s.inGroup(requireMe(s.subscribe)))
+	mux.HandleFunc("POST /g/{secret}/push/delete", s.inGroup(requireMe(s.unsubscribe)))
+	mux.HandleFunc("POST /g/{secret}/push/kinds", s.inGroup(requireMe(s.setPushKinds)))
 	mux.HandleFunc("GET /g/{secret}", s.inGroup(s.home))
 	mux.HandleFunc("POST /g/{secret}/me", s.inGroup(s.join))
 	mux.HandleFunc("POST /g/{secret}/logout", s.inGroup(s.logout))
@@ -261,10 +286,12 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	http.Error(w, "Erreur interne, réessaie plus tard.", http.StatusInternalServerError)
 }
 
+// The iPhone hint is for a home-screen app, which keeps opening the link it was added from.
 // notFoundText is the same for an unknown, rotated or truncated secret, so it reveals nothing;
 // it sends whoever was cut off by a rotation to the operator, not to the members.
 const notFoundText = "Page introuvable. Si ce lien vient de ton groupe, il a peut-être changé ou été coupé : " +
-	"demande le bon lien à la personne qui gère le groupe."
+	"demande le bon lien à la personne qui gère le groupe. Sur iPhone, si tu l'avais ajouté à l'écran d'accueil\u202f: " +
+	"supprime l'appli et rajoute-la depuis le nouveau lien."
 
 // notFound answers 404: inside a group (gr != nil), a page with the group header and
 // a way back; for an unknown secret or static file, notFoundText.

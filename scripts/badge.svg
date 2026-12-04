@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+<!-- Notification badge: Android keeps only the alpha channel, so a white ticket with cut-out perforations. -->
+<defs><mask id="m"><rect width="96" height="96" fill="#fff"/><path transform="translate(8 8) scale(3.333)" stroke="#000" stroke-width="1.5" stroke-linecap="round" fill="none" d="M13 5v2M13 17v2M13 11v2"/></mask></defs>
+<g mask="url(#m)"><path transform="translate(8 8) scale(3.333)" fill="#fff" stroke="#fff" stroke-width="1.5" stroke-linejoin="round" d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/></g>
+</svg>

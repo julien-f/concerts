@@ -1,0 +1,447 @@
+package push
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"concerts/internal/store"
+	"concerts/internal/validate"
+)
+
+// notifyEnv is a group with Léa, subscribed, and Tom, on a temp DB with a settable clock;
+// the push service records what Léa's browser decrypts and answers status.
+type notifyEnv struct {
+	t        *testing.T
+	ctx      context.Context
+	st       *store.Store
+	dbPath   string
+	now      time.Time
+	sender   *Sender
+	group    int64
+	lea, tom int64
+	srv      *httptest.Server
+	logs     *bytes.Buffer
+
+	mu       sync.Mutex
+	status   int
+	received []Payload
+	hung     int // requests to /hang…, which never get an answer
+}
+
+func newNotifyEnv(t *testing.T) *notifyEnv {
+	t.Helper()
+	e := &notifyEnv{t: t, ctx: context.Background(), status: http.StatusCreated, logs: &bytes.Buffer{},
+		now: paris(t, "2027-03-01 08:55")}
+	e.dbPath = filepath.Join(t.TempDir(), "test.db")
+	st, err := store.Open(e.ctx, e.dbPath, func() time.Time { return e.now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	e.st = st
+	g, err := st.CreateGroup(e.ctx, "Potes", "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.group = g.ID
+	lea, _ := st.CreateMember(e.ctx, g.ID, "Léa")
+	tom, _ := st.CreateMember(e.ctx, g.ID, "Tom")
+	e.lea, e.tom = lea.ID, tom.ID
+
+	sub := newSubscriber(t)
+	e.srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/hang"):
+			e.mu.Lock()
+			e.hung++
+			e.mu.Unlock()
+			_, _ = io.Copy(io.Discard, r.Body) // the server notices the client leaving only once the body is read
+			<-r.Context().Done()
+			return
+		case r.URL.Path == "/busy":
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		plain, err := sub.decrypt(b)
+		if err != nil {
+			t.Error(err)
+		}
+		var p Payload
+		if err := json.Unmarshal(plain, &p); err != nil {
+			t.Error(err)
+		}
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if e.status == http.StatusCreated {
+			e.received = append(e.received, p)
+		}
+		w.WriteHeader(e.status)
+	}))
+	t.Cleanup(e.srv.Close)
+	e.sender = testSender(t, e.srv.Client())
+	if err := st.Subscribe(e.ctx, g.ID, lea.ID, e.srv.URL+"/lea", sub.p256dh(), sub.auth, false); err != nil {
+		t.Fatal(err)
+	}
+	e.at("2027-03-01 09:00") // so what the test does next comes after the subscription
+	return e
+}
+
+func paris(t *testing.T, s string) time.Time {
+	t.Helper()
+	tm, err := time.ParseInLocation("2006-01-02 15:04", s, validate.Paris)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tm
+}
+
+func (e *notifyEnv) at(s string) { e.now = paris(e.t, s) }
+
+// run runs Notify and returns the bodies Léa received (and their URLs, after « → »).
+func (e *notifyEnv) run() []string {
+	e.t.Helper()
+	if err := Notify(e.ctx, e.st, e.sender, e.now, slog.New(slog.NewTextHandler(e.logs, nil))); err != nil {
+		e.t.Fatalf("Notify at %v: %v", e.now, err)
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var got []string
+	for _, p := range e.received {
+		if p.Title != "Potes" || p.Tag != "g1" {
+			e.t.Errorf("payload %+v", p)
+		}
+		got = append(got, p.Body+" → "+p.URL)
+	}
+	e.received = nil
+	return got
+}
+
+func (e *notifyEnv) concert(member int64, artist, date string) int64 {
+	e.t.Helper()
+	id, err := e.st.CreateConcert(e.ctx, e.group, member, store.Concert{Artist: artist, Date: date, Venue: "La Source"}, validate.Today(e.now))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return id
+}
+
+func (e *notifyEnv) token(id int64) string {
+	e.t.Helper()
+	c, err := e.st.Concert(e.ctx, e.group, id)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return c.Token
+}
+
+func (e *notifyEnv) answer(member, concert int64, status string) {
+	e.t.Helper()
+	if err := e.st.SetStatus(e.ctx, e.group, concert, member, status); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *notifyEnv) kinds(kinds ...string) {
+	e.t.Helper()
+	if err := e.st.SetPushKinds(e.ctx, e.lea, kinds); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func want(t *testing.T, step string, got []string, want ...string) {
+	t.Helper()
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("%s: got %q, want %q", step, got, want)
+	}
+}
+
+func TestNotifyAdded(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	want(t, "empty window", e.run())
+
+	e.at("2027-03-01 09:10")
+	e.concert(e.lea, "Mine", "2027-04-01")
+	pomme := e.concert(e.tom, "Pomme", "2027-04-02")
+	e.at("2027-03-01 09:10")
+	want(t, "within the lag", e.run())
+	e.at("2027-03-01 09:15")
+	want(t, "own concert excluded", e.run(), "Tom a ajouté Pomme → /c/"+e.token(pomme))
+	want(t, "sent once", e.run())
+
+	e.concert(e.tom, "Zaz", "2027-04-03")
+	e.concert(e.tom, "Past", "2027-02-01")
+	gone := e.concert(e.tom, "Gone", "2027-04-04")
+	if err := e.st.DeleteConcert(e.ctx, e.group, gone); err != nil {
+		t.Fatal(err)
+	}
+	e.concert(e.tom, "Yael", "2027-04-05")
+	e.at("2027-03-01 09:30")
+	want(t, "several, past and deleted left out", e.run(), "2 concerts ajoutés → /n/1")
+}
+
+func TestNotifyAnswers(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.kinds(KindAnswers)
+	pomme := e.concert(e.lea, "Pomme", "2027-04-02")
+	link := " → /c/" + e.token(pomme)
+	step := func(name, at string, want_ ...string) {
+		t.Helper()
+		e.at(at)
+		want(t, name, e.run(), want_...)
+	}
+
+	e.answer(e.lea, pomme, store.Going)
+	e.answer(e.tom, pomme, store.Interested)
+	step("own answer excluded", "2027-03-01 09:15", "Pomme intéresse Tom"+link)
+	e.answer(e.tom, pomme, store.Interested) // the same answer sent again
+	step("same answer twice", "2027-03-01 09:30")
+	e.answer(e.tom, pomme, store.Going)
+	e.answer(e.tom, pomme, store.Interested)
+	e.answer(e.tom, pomme, store.Going)
+	step("going → interested → going", "2027-03-01 09:45", "Tom va à Pomme"+link)
+	if err := e.st.SetTicket(e.ctx, e.group, pomme, e.tom, store.Spare2, "2027-03-01"); err != nil {
+		t.Fatal(err)
+	}
+	step("ticket change", "2027-03-01 10:00")
+
+	// A rating changes no answer: on a past concert, which never notifies anyway.
+	past := e.concert(e.lea, "Zaz", "2027-02-01")
+	e.answer(e.tom, past, store.Going)
+	step("answer on a past concert", "2027-03-01 10:05")
+	db0, err := sql.Open("sqlite", e.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db0.Close() }()
+	answeredAt := func() (at string) {
+		t.Helper()
+		if err := db0.QueryRow("SELECT answered_at FROM statuses WHERE concert_id = ? AND member_id = ?", past, e.tom).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	before := answeredAt()
+	e.at("2027-03-01 10:07")
+	if err := e.st.SetRating(e.ctx, e.group, past, e.tom, store.Loved, "2027-03-01"); err != nil {
+		t.Fatal(err)
+	}
+	if after := answeredAt(); after != before {
+		t.Errorf("a rating moved answered_at from %s to %s", before, after)
+	}
+	e.answer(e.tom, pomme, store.Interested)
+	e.answer(e.tom, pomme, "")
+	step("answer cleared since", "2027-03-01 10:15")
+
+	// Answers given before the migration have no time and never notify.
+	e.answer(e.tom, pomme, store.Going)
+	db, err := sql.Open("sqlite", e.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err := db.Exec("UPDATE statuses SET answered_at = NULL"); err != nil {
+		t.Fatal(err)
+	}
+	step("pre-migration answer", "2027-03-01 10:30")
+}
+
+func TestNotifyAffiche(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.kinds(KindAffiche)
+	if err := e.st.Follow(e.ctx, e.group, "src"); err != nil {
+		t.Fatal(err)
+	}
+	imports := func(ids ...string) {
+		t.Helper()
+		var evs []store.Event
+		for _, id := range ids {
+			evs = append(evs, store.Event{SourceID: id, Concert: store.Concert{Artist: "A" + id, Date: "2027-05-01", Venue: "V"}})
+		}
+		if _, err := e.st.ApplyImports(e.ctx, e.group, "src", evs, validate.Today(e.now)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	imports("1", "2", "3")
+	e.at("2027-03-01 09:15")
+	want(t, "first sync", e.run())
+	e.at("2027-03-03 09:00")
+	imports("4")
+	e.at("2027-03-03 09:15")
+	want(t, "one new", e.run(), "1 nouveau à l'affiche → /n/1")
+	e.at("2027-03-04 09:00")
+	imports("5", "6")
+	e.at("2027-03-04 09:15")
+	want(t, "two new", e.run(), "2 nouveaux à l'affiche → /n/1")
+}
+
+func TestNotifyReminders(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	pomme := e.concert(e.tom, "Pomme", "2027-03-02")
+	zaz := e.concert(e.tom, "Zaz", "2027-03-03")
+	e.answer(e.lea, pomme, store.Going)
+	e.answer(e.lea, zaz, store.Going)
+	e.at("2027-03-01 09:50")
+	want(t, "added, before 10:00", e.run(), "2 concerts ajoutés → /n/1")
+	e.at("2027-03-01 10:05")
+	want(t, "10:05", e.run(), "Demain : Pomme → /c/"+e.token(pomme))
+	e.at("2027-03-01 10:20")
+	want(t, "10:20, already reminded", e.run())
+	e.at("2027-03-02 09:50")
+	want(t, "09:50 next day", e.run())
+	e.at("2027-03-02 10:05")
+	want(t, "10:05 next day", e.run(), "Demain : Zaz → /c/"+e.token(zaz))
+}
+
+func TestNotifyMerged(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.kinds(KindAdded, KindAnswers, KindReminders)
+	pomme := e.concert(e.lea, "Pomme", "2027-03-02")
+	e.answer(e.lea, pomme, store.Going)
+	e.answer(e.tom, pomme, store.Going)
+	e.concert(e.tom, "Zaz", "2027-04-01")
+	e.concert(e.tom, "Yael", "2027-04-02")
+	e.at("2027-03-01 10:05")
+	want(t, "merged", e.run(), "Demain : Pomme. 3 nouveautés : 2 concerts ajoutés, Tom va à Pomme → /n/1")
+}
+
+func TestNotifyQuietHours(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.at("2027-03-01 23:00")
+	e.concert(e.tom, "Pomme", "2027-04-01")
+	e.at("2027-03-01 23:15")
+	want(t, "23:15", e.run())
+	e.at("2027-03-02 07:45")
+	want(t, "07:45", e.run())
+	e.at("2027-03-02 08:00")
+	if got := e.run(); len(got) != 1 || !strings.HasPrefix(got[0], "Tom a ajouté Pomme") {
+		t.Errorf("08:00: got %q", got)
+	}
+}
+
+func TestNotifyNewSubscription(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.at("2027-03-01 08:00")
+	e.concert(e.tom, "Before", "2027-04-01") // Léa subscribed at 08:55
+	e.at("2027-03-01 09:30")
+	want(t, "event before the subscription", e.run())
+}
+
+func TestNotifyFailures(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.concert(e.tom, "Pomme", "2027-04-01")
+	e.mu.Lock()
+	e.status = http.StatusTooManyRequests
+	e.mu.Unlock()
+	for _, at := range []string{"2027-03-01 09:15", "2027-03-01 09:30", "2027-03-01 09:45"} {
+		e.at(at)
+		if err := Notify(e.ctx, e.st, e.sender, e.now, slog.New(slog.NewTextHandler(e.logs, nil))); err == nil {
+			t.Errorf("%s: every send failed, want an error", at)
+		}
+	}
+	if strings.Contains(e.logs.String(), "/lea") {
+		t.Errorf("logs name the endpoint's path: %s", e.logs)
+	}
+	e.mu.Lock()
+	e.status = http.StatusCreated
+	e.mu.Unlock()
+	e.at("2027-03-01 10:00")
+	if got := e.run(); len(got) != 1 {
+		t.Errorf("after the 429s: got %q, want the event", got)
+	}
+
+	// Events older than a day are dropped, even while retrying.
+	e.mu.Lock()
+	e.status = http.StatusServiceUnavailable
+	e.mu.Unlock()
+	e.concert(e.tom, "Zaz", "2027-04-02")
+	e.at("2027-03-02 21:00")
+	_ = Notify(e.ctx, e.st, e.sender, e.now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e.mu.Lock()
+	e.status = http.StatusCreated
+	e.mu.Unlock()
+	e.at("2027-03-03 08:00")
+	want(t, "older than a day", e.run())
+
+	// A gone subscription is deleted.
+	e.concert(e.tom, "Yael", "2027-04-03")
+	e.mu.Lock()
+	e.status = http.StatusGone
+	e.mu.Unlock()
+	e.at("2027-03-03 08:15")
+	e.run()
+	if subs, err := e.st.Subscriptions(e.ctx); err != nil || len(subs) != 0 {
+		t.Errorf("after 410: %+v, %v", subs, err)
+	}
+}
+
+// A push service that hangs is tried once a run, so the others still get their turn.
+func TestNotifyHangingHost(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.sender.Client.Timeout = 200 * time.Millisecond
+	other := newSubscriber(t)
+	for _, p := range []string{"/hang1", "/hang2"} {
+		if err := e.st.Subscribe(e.ctx, e.group, e.lea, e.srv.URL+p, other.p256dh(), other.auth, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.at("2027-03-01 09:05") // after the subscriptions
+	e.concert(e.tom, "Pomme", "2027-04-01")
+	e.at("2027-03-01 09:15")
+	if got := e.run(); len(got) != 1 {
+		t.Errorf("the working subscription got %q", got)
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.hung != 1 {
+		t.Errorf("%d requests to the hanging host, want 1", e.hung)
+	}
+}
+
+// A member with two phones gets « La veille » on each, even when one push service fails at first.
+func TestNotifyReminderRetried(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	other := newSubscriber(t)
+	if err := e.st.Subscribe(e.ctx, e.group, e.lea, e.srv.URL+"/busy", other.p256dh(), other.auth, false); err != nil {
+		t.Fatal(err)
+	}
+	pomme := e.concert(e.lea, "Pomme", "2027-03-02")
+	e.answer(e.lea, pomme, store.Going)
+	e.at("2027-03-01 10:05")
+	want(t, "10:05", e.run(), "Demain\u202f: Pomme → /c/"+e.token(pomme))
+	subs, err := e.st.Subscriptions(e.ctx)
+	if err != nil || len(subs) != 2 || subs[1].RemindedOn != "" {
+		t.Fatalf("after a failed reminder: %+v, %v; want Léa not marked reminded", subs, err)
+	}
+}
+
+func TestCut(t *testing.T) {
+	t.Parallel()
+	if got := cut("aébc", 4); got != "a…" {
+		t.Errorf("cut = %q", got)
+	}
+	if got := cut(strings.Repeat("é", maxBody), maxBody); len(got) > maxBody || !strings.HasSuffix(got, "é…") {
+		t.Errorf("cut: %d bytes, %q", len(got), got[len(got)-8:])
+	}
+}

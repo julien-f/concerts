@@ -81,10 +81,13 @@ func (s *Store) SetStatus(ctx context.Context, groupID, concertID, memberID int6
 	if status == "" {
 		_, err = tx.ExecContext(ctx, "DELETE FROM statuses WHERE concert_id = ? AND member_id = ?", concertID, memberID)
 	} else {
-		_, err = tx.ExecContext(ctx, `INSERT INTO statuses (concert_id, member_id, status) VALUES (?, ?, ?)
+		// answered_at moves only when the answer does: it is what « Réponses des amis » notifies.
+		_, err = tx.ExecContext(ctx, `INSERT INTO statuses (concert_id, member_id, status, answered_at) VALUES (?, ?, ?, ?)
 			ON CONFLICT DO UPDATE SET status = excluded.status,
 				rating = CASE WHEN status = excluded.status THEN rating END,
-				ticket = CASE WHEN excluded.status = 'going' OR ticket = 'seek' THEN ticket END`, concertID, memberID, status)
+				ticket = CASE WHEN excluded.status = 'going' OR ticket = 'seek' THEN ticket END,
+				answered_at = CASE WHEN status = excluded.status THEN answered_at ELSE excluded.answered_at END`,
+			concertID, memberID, status, s.timestamp())
 	}
 	if err != nil {
 		return err

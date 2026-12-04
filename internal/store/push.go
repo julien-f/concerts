@@ -1,0 +1,198 @@
+package store
+
+import (
+	"context"
+	"strings"
+	"time"
+)
+
+// MaxSubscriptions bounds one member's push subscriptions, so a leaked link cannot make the
+// notifier call endless URLs.
+const MaxSubscriptions = 10
+
+const (
+	newFor    = 7 * 24 * time.Hour // how long an import is « Nouveau »
+	firstSync = 24 * time.Hour     // after a venue's first import, what its first sync brought
+)
+
+// NewImports returns the « Nouveau » test over cs, a group's live concerts: an import created
+// within newFor of now, and not within firstSync of its venue's first import still in cs, which
+// only shows the venue was followed.
+func NewImports(cs []Concert, now time.Time) func(Concert) bool {
+	first := map[string]time.Time{}
+	for _, c := range cs {
+		if t, ok := first[c.Source]; c.Source != "" && (!ok || c.CreatedAt.Before(t)) {
+			first[c.Source] = c.CreatedAt
+		}
+	}
+	return func(c Concert) bool {
+		return c.Source != "" && now.Sub(c.CreatedAt) < newFor && c.CreatedAt.Sub(first[c.Source]) >= firstSync
+	}
+}
+
+// PushKey returns the VAPID private key, storing candidate first if there is none yet: serve
+// and notify may both start on an empty table, and must end up with the same key.
+func (s *Store) PushKey(ctx context.Context, candidate []byte) ([]byte, error) {
+	if _, err := s.db.ExecContext(ctx, "INSERT INTO push_keys (id, private_key) VALUES (1, ?) ON CONFLICT DO NOTHING", candidate); err != nil {
+		return nil, err
+	}
+	var key []byte
+	err := s.db.QueryRowContext(ctx, "SELECT private_key FROM push_keys WHERE id = 1").Scan(&key)
+	return key, err
+}
+
+// Subscribe records a browser's push subscription for memberID in the group, replacing that
+// endpoint's row in the group, even another member's (the phone changed hands). A new or moved
+// row gets no past events. It returns ErrLimit past MaxSubscriptions for the member. With
+// existing, it only refreshes a row the group already has, else returns ErrNotFound: a
+// browser's subscription for another group, or one turned off here, must not sign it up.
+func (s *Store) Subscribe(ctx context.Context, groupID, memberID int64, endpoint string, p256dh, auth []byte, existing bool) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var n int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM push_subscriptions WHERE member_id = ? AND NOT (group_id = ? AND endpoint = ?)",
+		memberID, groupID, endpoint).Scan(&n); err != nil {
+		return err
+	}
+	if n >= MaxSubscriptions {
+		return ErrLimit
+	}
+	if existing {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM push_subscriptions WHERE group_id = ? AND endpoint = ?",
+			groupID, endpoint).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrNotFound
+		}
+	}
+	now := s.timestamp()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO push_subscriptions (group_id, member_id, endpoint, p256dh, auth, created_at, notified_until)
+		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
+		ON CONFLICT (group_id, endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth,
+			notified_until = CASE WHEN member_id = excluded.member_id THEN notified_until ELSE excluded.notified_until END,
+			member_id = excluded.member_id`,
+		groupID, memberID, endpoint, p256dh, auth, now); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Unsubscribe deletes the group's row for endpoint; elsewhere reports whether another group
+// still uses it, in which case the browser must keep its subscription.
+func (s *Store) Unsubscribe(ctx context.Context, groupID int64, endpoint string) (elsewhere bool, err error) {
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM push_subscriptions WHERE group_id = ? AND endpoint = ?", groupID, endpoint); err != nil {
+		return false, err
+	}
+	err = s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM push_subscriptions WHERE endpoint = ?)", endpoint).Scan(&elsewhere)
+	return elsewhere, err
+}
+
+// SetPushKinds replaces memberID's event kinds, which web validates.
+func (s *Store) SetPushKinds(ctx context.Context, memberID int64, kinds []string) error {
+	res, err := s.db.ExecContext(ctx, "UPDATE members SET push_kinds = ? WHERE id = ?", strings.Join(kinds, " "), memberID)
+	if err != nil {
+		return err
+	}
+	return mustAffect(res)
+}
+
+// Subscription is a push subscription as the notifier reads it.
+type Subscription struct {
+	ID            int64
+	GroupID       int64
+	GroupName     string
+	MemberID      int64
+	Endpoint      string
+	P256dh, Auth  []byte
+	NotifiedUntil time.Time
+	Kinds         []string
+	RemindedOn    string // Paris date of the member's last reminder, "" if none
+}
+
+// Subscriptions lists every push subscription, by group then member.
+func (s *Store) Subscriptions(ctx context.Context) ([]Subscription, error) {
+	type row struct {
+		Subscription
+		until, kinds string
+	}
+	rows, err := queryAll(ctx, s.db, func(r *row) []any {
+		return []any{&r.ID, &r.GroupID, &r.GroupName, &r.MemberID, &r.Endpoint, &r.P256dh, &r.Auth, &r.until, &r.kinds, &r.RemindedOn}
+	}, `SELECT p.id, p.group_id, g.name, p.member_id, p.endpoint, p.p256dh, p.auth, p.notified_until, m.push_kinds, coalesce(m.reminded_on, '')
+		FROM push_subscriptions p JOIN groups g ON g.id = p.group_id JOIN members m ON m.id = p.member_id
+		ORDER BY p.group_id, p.member_id, p.id`)
+	if err != nil {
+		return nil, err
+	}
+	subs := make([]Subscription, len(rows))
+	for i, r := range rows {
+		subs[i] = r.Subscription
+		subs[i].Kinds = strings.Fields(r.kinds)
+		if subs[i].NotifiedUntil, err = time.Parse(time.RFC3339, r.until); err != nil {
+			return nil, err
+		}
+	}
+	return subs, nil
+}
+
+// SetNotified records that sub's events up to until were sent or dropped.
+func (s *Store) SetNotified(ctx context.Context, subID int64, until time.Time) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE push_subscriptions SET notified_until = ? WHERE id = ?", until.UTC().Format(time.RFC3339), subID)
+	return err
+}
+
+// DeleteSubscription removes a subscription the push service says is gone.
+func (s *Store) DeleteSubscription(ctx context.Context, subID int64) error {
+	_, err := s.db.ExecContext(ctx, "DELETE FROM push_subscriptions WHERE id = ?", subID)
+	return err
+}
+
+// SetReminded records the Paris date of memberID's last reminder.
+func (s *Store) SetReminded(ctx context.Context, memberID int64, date string) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE members SET reminded_on = ? WHERE id = ?", date, memberID)
+	return err
+}
+
+// PushEvent is something a member did that others may be told: a concert added (Status ""),
+// or an answer.
+type PushEvent struct {
+	Token, Artist string // the concert
+	Member        string // who added or answered
+	Status        string // Going or Interested, "" for an added concert
+}
+
+// Added lists the concerts other members than memberID added to the group in (from, to], live and
+// dated today or later, oldest first.
+func (s *Store) Added(ctx context.Context, groupID, memberID int64, from, to time.Time, today string) ([]PushEvent, error) {
+	return queryAll(ctx, s.db, pushEventFields, `
+		SELECT c.token, c.artist, m.name, '' FROM concerts c JOIN members m ON m.id = c.created_by
+		WHERE c.group_id = ? AND c.source IS NULL AND c.deleted_at IS NULL AND c.date >= ?
+			AND c.created_by <> ? AND c.created_at > ? AND c.created_at <= ?
+		ORDER BY c.created_at, c.id`, groupID, today, memberID, utc(from), utc(to))
+}
+
+// Answers lists the answers other members than memberID gave in (from, to] to the group's live
+// concerts dated today or later, oldest first; an answer cleared since is gone with its row.
+func (s *Store) Answers(ctx context.Context, groupID, memberID int64, from, to time.Time, today string) ([]PushEvent, error) {
+	return queryAll(ctx, s.db, pushEventFields, `
+		SELECT c.token, c.artist, m.name, s.status FROM statuses s
+		JOIN concerts c ON c.id = s.concert_id JOIN members m ON m.id = s.member_id
+		WHERE c.group_id = ? AND c.deleted_at IS NULL AND c.date >= ?
+			AND s.member_id <> ? AND s.answered_at > ? AND s.answered_at <= ?
+		ORDER BY s.answered_at, c.id`, groupID, today, memberID, utc(from), utc(to))
+}
+
+// Going lists the group's live concerts dated date that memberID answered « J'y vais », by time.
+func (s *Store) Going(ctx context.Context, groupID, memberID int64, date string) ([]PushEvent, error) {
+	return queryAll(ctx, s.db, pushEventFields, `
+		SELECT c.token, c.artist, '', s.status FROM statuses s JOIN concerts c ON c.id = s.concert_id
+		WHERE c.group_id = ? AND c.deleted_at IS NULL AND c.date = ? AND s.member_id = ? AND s.status = 'going'
+		ORDER BY c.time IS NOT NULL, c.time, c.id`, groupID, date, memberID)
+}
+
+func pushEventFields(e *PushEvent) []any { return []any{&e.Token, &e.Artist, &e.Member, &e.Status} }
+
+func utc(t time.Time) string { return t.UTC().Format(time.RFC3339) }

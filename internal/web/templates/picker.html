@@ -3,6 +3,7 @@
 {{define "meta"}}{{template "ogCommon" .}}<meta property="og:title" content="{{.Group.Name}}">
 <meta property="og:description" content="Qui va à quel concert ? Ouvre le lien et choisis ton nom.">
 <meta property="og:url" content="{{abs .Base}}">
+<link rel="manifest" href="{{.Base}}/manifest.webmanifest">
 {{end}}
 {{define "content"}}
 <h1>Qui es-tu ?</h1>

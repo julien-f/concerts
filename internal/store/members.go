@@ -12,8 +12,9 @@ const MaxMembers = 100
 
 // Member is a first name within a group.
 type Member struct {
-	ID   int64
-	Name string
+	ID        int64
+	Name      string
+	PushKinds []string // the push event kinds they want (set by Member only)
 }
 
 func nameKey(name string) string { return strings.ToLower(name) }
@@ -65,11 +66,13 @@ func (s *Store) CreateMember(ctx context.Context, groupID int64, name string) (M
 // Member returns the group's member id, or ErrNotFound.
 func (s *Store) Member(ctx context.Context, groupID, id int64) (Member, error) {
 	m := Member{ID: id}
+	var kinds string
 	err := s.db.QueryRowContext(ctx,
-		"SELECT name FROM members WHERE id = ? AND group_id = ?", id, groupID).Scan(&m.Name)
+		"SELECT name, push_kinds FROM members WHERE id = ? AND group_id = ?", id, groupID).Scan(&m.Name, &kinds)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Member{}, ErrNotFound
 	}
+	m.PushKinds = strings.Fields(kinds)
 	return m, err
 }
 

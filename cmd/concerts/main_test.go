@@ -201,7 +201,7 @@ func TestUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, cmd := range []string{"serve", "new-group", "list-groups", "rotate-secret", "delete-member", "rename-member",
-		"backup", "list-venues", "follow-venue", "unfollow-venue", "sync", "demo", "serve-demo"} {
+		"backup", "list-venues", "follow-venue", "unfollow-venue", "sync", "notify", "demo", "serve-demo"} {
 		if !strings.Contains(usage, "  concerts "+cmd+" ") && !strings.Contains(usage, "  concerts "+cmd+"\n") {
 			t.Errorf("usage lacks %s", cmd)
 		}
@@ -213,6 +213,32 @@ func TestUsage(t *testing.T) {
 	for _, args := range [][]string{nil, {"follow-venue", "1"}, {"sync", "now"}, {"unfollow-venue"}} {
 		if err := run(args, slog.New(slog.DiscardHandler)); err == nil || err.Error() != "invalid arguments" {
 			t.Errorf("run(%q) = %v, want invalid arguments", args, err)
+		}
+	}
+}
+
+// TestDeployNotifyLikeSync: wherever a deploy file names a sync unit, it names the notify one
+// too (same line, or the same line for notify), so a restore stops both before swapping the
+// database and every sudo grant admin uses exists.
+func TestDeployNotifyLikeSync(t *testing.T) {
+	t.Parallel()
+	files, err := filepath.Glob("../../deploy/*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(string(b), "\n")
+		for i, l := range lines {
+			if !strings.Contains(l, "-sync.") || strings.Contains(l, "-notify.") {
+				continue
+			}
+			if want := strings.ReplaceAll(l, "-sync.", "-notify."); !slices.Contains(lines, want) {
+				t.Errorf("%s:%d names a sync unit and no notify one: %s", filepath.Base(f), i+1, l)
+			}
 		}
 	}
 }
@@ -238,8 +264,10 @@ func TestRunChecksBaseURL(t *testing.T) {
 	t.Setenv("CONCERTS_DB", filepath.Join(t.TempDir(), "c.db"))
 	for _, u := range []string{"", "x", "ftp://h", "https://h/?x"} {
 		t.Setenv("CONCERTS_BASE_URL", u)
-		if err := run([]string{"rotate-secret", "1"}, slog.New(slog.DiscardHandler)); err == nil || !strings.Contains(err.Error(), "CONCERTS_BASE_URL") {
-			t.Errorf("base URL %q: err = %v, want one naming CONCERTS_BASE_URL", u, err)
+		for _, cmd := range []string{"rotate-secret 1", "notify"} {
+			if err := run(strings.Fields(cmd), slog.New(slog.DiscardHandler)); err == nil || !strings.Contains(err.Error(), "CONCERTS_BASE_URL") {
+				t.Errorf("%s, base URL %q: err = %v, want one naming CONCERTS_BASE_URL", cmd, u, err)
+			}
 		}
 	}
 }
@@ -260,6 +288,10 @@ func TestDemo(t *testing.T) {
 	gs, err := st.Groups(ctx)
 	if err != nil || len(gs) != 2 || gs[1].Name != "Les collègues" {
 		t.Fatalf("groups = %+v, %v; want the demo group, then Léa's colleagues", gs, err)
+	}
+	// demo also runs on the live database (deploy/admin): it must never reach members' phones.
+	if subs, err := st.Subscriptions(ctx); err != nil || len(subs) != 0 {
+		t.Errorf("push subscriptions = %+v, %v; want none", subs, err)
 	}
 	cs, err := st.Concerts(ctx, gs[0].ID)
 	if err != nil || len(cs) != 40 {

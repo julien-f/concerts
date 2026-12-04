@@ -1,0 +1,185 @@
+package web
+
+import (
+	_ "embed"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"concerts/internal/push"
+	"concerts/internal/store"
+)
+
+// serviceWorkerJS is served at /sw.js, outside /static: a worker's URL must stay the same
+// for the browser to update it, and its scope is its directory. @BADGE@ and @ICON@ are images' URLs.
+//
+//go:embed sw.js
+var serviceWorkerJS string
+
+// kindLabels name push.Kinds in the settings.
+var kindLabels = map[string]string{
+	push.KindAdded:     "Concerts ajoutés",
+	push.KindAnswers:   "Réponses des amis",
+	push.KindAffiche:   "Nouveaux à l'affiche",
+	push.KindReminders: "La veille d'un concert où je vais",
+}
+
+type kindOption struct {
+	Value, Label   string
+	Checked, Shown bool
+}
+
+// pushKinds lists the kinds for the settings' checkboxes, checked as m chose; « Nouveaux à
+// l'affiche » shown only where the group has imports (affiche), else kept as chosen.
+func pushKinds(m *store.Member, affiche bool) []kindOption {
+	opts := make([]kindOption, len(push.Kinds))
+	for i, k := range push.Kinds {
+		opts[i] = kindOption{k, kindLabels[k], slices.Contains(m.PushKinds, k), k != push.KindAffiche || affiche}
+	}
+	return opts
+}
+
+type manifestIcon struct {
+	Src     string `json:"src"`
+	Sizes   string `json:"sizes"`
+	Type    string `json:"type"`
+	Purpose string `json:"purpose"`
+}
+
+// manifest makes the group installable on the home screen (iPhone Web Push needs it). Its id
+// holds the group id, not the secret; its scope is the whole site, so a notification opening
+// a /c/ page stays in the app.
+func (s *server) manifest(w http.ResponseWriter, _ *http.Request, gr *groupRequest) {
+	var icons []manifestIcon
+	for _, i := range []struct{ name, size, purpose string }{
+		{"icon-192.png", "192x192", "any"}, {"icon-512.png", "512x512", "any"}, {"icon-512.png", "512x512", "maskable"},
+	} {
+		u, _ := s.static.url(i.name) // embedded: loadStatic hashed it
+		icons = append(icons, manifestIcon{u, i.size, "image/png", i.purpose})
+	}
+	const bg = "#f4efe6" // style.css's --bg
+	w.Header().Set("Content-Type", "application/manifest+json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"id":               "/g/" + strconv.FormatInt(gr.Group.ID, 10),
+		"start_url":        gr.Base,
+		"scope":            "/",
+		"name":             "Concerts · " + gr.Group.Name,
+		"short_name":       gr.Group.Name,
+		"lang":             "fr",
+		"display":          "standalone",
+		"background_color": bg,
+		"theme_color":      bg,
+		"icons":            icons,
+	})
+}
+
+func (s *server) serviceWorker(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = w.Write([]byte(s.sw))
+}
+
+// subscriptionForm reads push.js's POST: the PushSubscription's endpoint and keys, base64url.
+func subscriptionForm(r *http.Request) (endpoint string, p256dh, auth []byte, err error) {
+	dec := func(name string) []byte {
+		b, e := base64.RawURLEncoding.DecodeString(strings.TrimRight(r.PostForm.Get(name), "="))
+		err = errors.Join(err, e)
+		return b
+	}
+	endpoint, p256dh, auth = r.PostForm.Get("endpoint"), dec("p256dh"), dec("auth")
+	if err == nil {
+		err = push.CheckSubscription(endpoint, p256dh, auth)
+	}
+	return endpoint, p256dh, auth, err
+}
+
+// subscribe records this browser's subscription for the current member. push.js posts it on
+// each load with refresh=1, which moves the group's row to the member picked on this phone and
+// creates none.
+func (s *server) subscribe(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
+	if !parseForm(w, r) {
+		return
+	}
+	endpoint, p256dh, auth, err := subscriptionForm(r)
+	if err != nil {
+		http.Error(w, "Abonnement invalide.", http.StatusBadRequest)
+		return
+	}
+	err = s.store.Subscribe(r.Context(), gr.Group.ID, gr.Me.ID, endpoint, p256dh, auth, r.PostForm.Get("refresh") == "1")
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		http.Error(w, "Pas de notifications pour ce groupe sur ce téléphone.", http.StatusNotFound)
+	case errors.Is(err, store.ErrLimit):
+		http.Error(w, "Trop d'appareils abonnés : désactive les notifications sur un autre.", http.StatusUnprocessableEntity)
+	case err != nil:
+		s.fail(w, r, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// unsubscribe deletes this group's row for the endpoint and tells push.js whether another
+// group still uses it: only if none may the browser drop its subscription.
+func (s *server) unsubscribe(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
+	if !parseForm(w, r) {
+		return
+	}
+	elsewhere, err := s.store.Unsubscribe(r.Context(), gr.Group.ID, r.PostForm.Get("endpoint"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]bool{"elsewhere": elsewhere})
+}
+
+// setPushKinds saves the member's kinds: 204 for htmx, else back to the group page.
+func (s *server) setPushKinds(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
+	if !parseForm(w, r) {
+		return
+	}
+	var kinds []string
+	for _, k := range push.Kinds {
+		if slices.Contains(r.PostForm["kind"], k) {
+			kinds = append(kinds, k)
+		}
+	}
+	if len(kinds) != len(r.PostForm["kind"]) {
+		http.Error(w, "Choix invalide.", http.StatusBadRequest)
+		return
+	}
+	if err := s.store.SetPushKinds(r.Context(), gr.Me.ID, kinds); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if isHTMX(r) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	seeOther(w, r, gr.Base)
+}
+
+// openGroup is where a notification about the whole group leads: the server keeps only the
+// secret's hash, so the payload names the group by id and the browser's group cookie gives the link.
+func (s *server) openGroup(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("group"), 10, 64)
+	if err != nil {
+		s.notFound(w, r, nil)
+		return
+	}
+	gr, err := s.fromCookie(r, id)
+	switch {
+	case err != nil:
+		s.fail(w, r, err)
+	case gr == nil:
+		s.notFound(w, r, nil)
+	default:
+		w.Header().Set("Cache-Control", "no-store")
+		seeOther(w, r, gr.Base)
+	}
+}

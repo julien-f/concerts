@@ -1,0 +1,278 @@
+package push
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	neturl "net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"concerts/internal/store"
+	"concerts/internal/validate"
+)
+
+// Event kinds a member can choose, in the settings' order.
+const (
+	KindAdded     = "added"     // « Concerts ajoutés »
+	KindAnswers   = "answers"   // « Réponses des amis »
+	KindAffiche   = "affiche"   // « Nouveaux à l'affiche »
+	KindReminders = "reminders" // « La veille d'un concert où je vais »
+)
+
+// Kinds lists every kind, in the settings' order.
+var Kinds = []string{KindAdded, KindAnswers, KindAffiche, KindReminders}
+
+const (
+	lag        = time.Minute    // events this recent wait: a write may commit with an older time
+	maxAge     = 24 * time.Hour // older events are dropped, as a push service would drop them
+	quietFrom  = 22             // Paris hour from which nothing is sent…
+	quietUntil = 8              // …until this one
+	remindFrom = 10             // Paris hour from which « La veille » reminders go
+	maxBody    = 2 << 10        // bytes of body text, so the payload stays in one record
+)
+
+// nnbsp is the narrow no-break space French typography puts before « : ».
+const nnbsp = "\xe2\x80\xaf"
+
+// Payload is what the service worker reads from a push message.
+type Payload struct {
+	Title string `json:"title"`
+	Body  string `json:"body"`
+	URL   string `json:"url"` // path on this site: the concert, or /n/<group id> for the group page
+	Tag   string `json:"tag"` // one notification per group: a newer one replaces it
+}
+
+// Notify sends each subscription, in one message, what happened in its group since the last run.
+// Nothing goes out at night: events wait for the first run after quietUntil. It fails on a
+// database error or when every send failed; one failed subscription is only logged.
+func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log *slog.Logger) error {
+	start := s.Now()
+	paris := now.In(validate.Paris)
+	if h := paris.Hour(); h >= quietFrom || h < quietUntil {
+		return nil
+	}
+	subs, err := st.Subscriptions(ctx)
+	if err != nil {
+		return err
+	}
+	today := validate.Today(now)
+	tomorrow := paris.AddDate(0, 0, 1).Format(time.DateOnly)
+	to := now.Add(-lag)
+	var (
+		concerts           = map[int64][]store.Concert{} // per group, for « Nouveaux à l'affiche »
+		reminded           = map[int64]bool{}            // per member: false while one of their reminders awaits a retry
+		down               = map[string]bool{}           // hosts that timed out this run
+		sent, gone, failed int
+	)
+	for _, sub := range subs {
+		from := sub.NotifiedUntil
+		if oldest := now.Add(-maxAge); from.Before(oldest) {
+			from = oldest
+		}
+		m := message{group: sub.GroupID}
+		if from.Before(to) {
+			if err := m.collect(ctx, st, sub, from, to, today, concerts, now); err != nil {
+				return err
+			}
+		}
+		if slices.Contains(sub.Kinds, KindReminders) && paris.Hour() >= remindFrom && sub.RemindedOn < today {
+			if m.reminders, err = st.Going(ctx, sub.GroupID, sub.MemberID, tomorrow); err != nil {
+				return err
+			}
+		}
+		if m.empty() {
+			if from.Before(to) {
+				if err := st.SetNotified(ctx, sub.ID, to); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		body, err := json.Marshal(m.payload(sub.GroupName))
+		if err != nil {
+			return err
+		}
+		// One hanging push service must not use up the unit's time limit before the others' turn.
+		host := hostOf(sub.Endpoint)
+		out, err := Retry, fmt.Errorf("push to %s: skipped, timed out earlier in this run", host)
+		if !down[host] {
+			out, err = s.Send(ctx, sub.Endpoint, sub.P256dh, sub.Auth, body)
+			if ne := net.Error(nil); errors.As(err, &ne) && ne.Timeout() {
+				down[host] = true
+			}
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		until := to
+		switch out {
+		case Sent:
+			sent++
+		case Gone:
+			gone++
+			if err := st.DeleteSubscription(ctx, sub.ID); err != nil {
+				return err
+			}
+			continue
+		case Rejected:
+			failed++
+			log.WarnContext(ctx, "push rejected, message dropped", "group", sub.GroupID, "err", err)
+		case Retry:
+			failed++
+			log.WarnContext(ctx, "push failed, retrying next run", "group", sub.GroupID, "err", err)
+			until = from // events older than maxAge go anyway
+		}
+		if until.After(sub.NotifiedUntil) {
+			if err := st.SetNotified(ctx, sub.ID, until); err != nil {
+				return err
+			}
+		}
+		if len(m.reminders) > 0 {
+			ok, seen := reminded[sub.MemberID]
+			reminded[sub.MemberID] = out != Retry && (ok || !seen)
+		}
+	}
+	for id, ok := range reminded {
+		if !ok {
+			continue
+		}
+		if err := st.SetReminded(ctx, id, today); err != nil {
+			return err
+		}
+	}
+	if sent+gone+failed > 0 {
+		log.InfoContext(ctx, "notify", "sent", sent, "gone", gone, "failed", failed, "duration", s.Now().Sub(start).Round(time.Millisecond))
+	}
+	if failed > 0 && sent == 0 {
+		return errors.New("every push failed")
+	}
+	return nil
+}
+
+func hostOf(endpoint string) string {
+	if u, err := neturl.Parse(endpoint); err == nil {
+		return u.Host
+	}
+	return ""
+}
+
+// message is one subscription's events of a run.
+type message struct {
+	group     int64
+	added     []store.PushEvent
+	answers   []store.PushEvent
+	affiche   int
+	reminders []store.PushEvent
+}
+
+func (m *message) collect(ctx context.Context, st *store.Store, sub store.Subscription, from, to time.Time, today string,
+	concerts map[int64][]store.Concert, now time.Time,
+) (err error) {
+	if slices.Contains(sub.Kinds, KindAdded) {
+		if m.added, err = st.Added(ctx, sub.GroupID, sub.MemberID, from, to, today); err != nil {
+			return err
+		}
+	}
+	if slices.Contains(sub.Kinds, KindAnswers) {
+		if m.answers, err = st.Answers(ctx, sub.GroupID, sub.MemberID, from, to, today); err != nil {
+			return err
+		}
+	}
+	if slices.Contains(sub.Kinds, KindAffiche) {
+		cs, ok := concerts[sub.GroupID]
+		if !ok {
+			if cs, err = st.Concerts(ctx, sub.GroupID); err != nil {
+				return err
+			}
+			concerts[sub.GroupID] = cs
+		}
+		isNew := store.NewImports(cs, now)
+		for _, c := range cs {
+			if c.Date >= today && c.CreatedAt.After(from) && !c.CreatedAt.After(to) && isNew(c) {
+				m.affiche++
+			}
+		}
+	}
+	return nil
+}
+
+func (m *message) empty() bool {
+	return len(m.added)+len(m.answers)+m.affiche+len(m.reminders) == 0
+}
+
+// payload merges the events into one notification: each kind's event, or its count when
+// several, after the reminder of tomorrow's concerts.
+func (m *message) payload(group string) Payload {
+	var news []string
+	switch n := len(m.added); {
+	case n == 1:
+		news = append(news, m.added[0].Member+" a ajouté "+m.added[0].Artist)
+	case n > 1:
+		news = append(news, strconv.Itoa(n)+" concerts ajoutés")
+	}
+	switch n := len(m.answers); {
+	case n == 1 && m.answers[0].Status == store.Going:
+		news = append(news, m.answers[0].Member+" va à "+m.answers[0].Artist)
+	case n == 1:
+		news = append(news, m.answers[0].Artist+" intéresse "+m.answers[0].Member)
+	case n > 1:
+		news = append(news, strconv.Itoa(n)+" réponses")
+	}
+	switch m.affiche {
+	case 0:
+	case 1:
+		news = append(news, "1 nouveau à l'affiche")
+	default:
+		news = append(news, strconv.Itoa(m.affiche)+" nouveaux à l'affiche")
+	}
+	body := strings.Join(news, ", ")
+	if n := len(m.added) + len(m.answers) + m.affiche; len(news) > 1 {
+		body = fmt.Sprintf("%d nouveautés%s: %s", n, nnbsp, body)
+	}
+	if len(m.reminders) > 0 {
+		artists := make([]string, len(m.reminders))
+		for i, e := range m.reminders {
+			artists[i] = e.Artist
+		}
+		reminder := "Demain" + nnbsp + ": " + strings.Join(artists, ", ")
+		if body == "" {
+			body = reminder
+		} else {
+			body = reminder + ". " + body
+		}
+	}
+
+	url := "/n/" + strconv.FormatInt(m.group, 10)
+	tokens := map[string]bool{}
+	for _, es := range [][]store.PushEvent{m.added, m.answers, m.reminders} {
+		for _, e := range es {
+			tokens[e.Token] = true
+		}
+	}
+	if len(tokens) == 1 && m.affiche == 0 {
+		for t := range tokens {
+			url = "/c/" + t
+		}
+	}
+	return Payload{Title: group, Body: cut(body, maxBody), URL: url, Tag: "g" + strconv.FormatInt(m.group, 10)}
+}
+
+// cut shortens s to at most n bytes, on a UTF-8 boundary, ending with « … » when it cut.
+func cut(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	const ellipsis = "…"
+	i := n - len(ellipsis)
+	for i > 0 && !utf8.RuneStart(s[i]) {
+		i--
+	}
+	return s[:i] + ellipsis
+}
