@@ -24,7 +24,6 @@ Left from the review of [Web Push](decisions/0013-web-push.md) (2026-12-04), mos
 ## Left from the production data review (2026-12-04)
 
 The review found duplicates, venue spellings, tracking links and bare prices (now prevented at the form and the import). Left, most worth doing first:
-- `scripts/admin logs week` fails in production until the install is rerun as root: its sudoers grant was missing (added since).
 - La Belle Électrique descriptions glue a heading to its paragraph in the JSON-LD itself (« Independent Music LiveUne soirée »), its meta description spaced but cut. A heading repeated by its paragraph is split (« LémanLéman »); the rest would need the page's HTML body.
 - A check of the production data after each sync, logging what this review found by hand (two rows with one ticket link the same day, a venue spelled two ways, tracking parameters, glued words), so a regression shows in `admin logs` instead of a review.
 - The venue's address from the compiled venue list when the event page gives none: MC2 and L'Ampérage never read event pages, La Belle Électrique and La Source fill theirs over several runs; L'ilyade's reads « Seyssinet-Pariset » only.
@@ -47,7 +46,7 @@ When members keep pasting Shotgun links of concerts a followed venue already imp
 ## Uses of the ratings
 
 Debated 2026-12-04 by four reviewers (product, privacy, engineering, data), two rounds. Ratings are only shown on cards today. Data then: 7 ratings by 3 of 13 members for 21 past « J'y vais »; 197 distinct artists among 211 concerts (one real return); venue names spelled inconsistently; genre empty on 31 %. The bottleneck is how few people rate, so:
-- Worth doing first (all four agree): a private line « Tu as vu X hier, alors ? » for a past concert I went to and haven't rated, with the rating buttons the card already has; once per concert, no bare count (reads as homework), no total across members; a push version once [Web Push](#notifications) is merged. If the rate stays near a third, stop building on ratings.
+- Worth doing first (all four agree): a private line « Tu as vu X hier, alors ? » for a past concert I went to and haven't rated, with the rating buttons the card already has; once per concert, no bare count (reads as homework), no total across members; a push version too ([notifications](#notifications)). If the rate stays near a third, stop building on ratings.
 - Cheap memory: when a member adds a concert, « déjà vu le <date>, un membre a adoré » for the same artist in the past, beside the duplicate warning; positive only, no names. The duplicate check matches artist + date, so this is a second lookup, artist only (exact apart from case).
 - A one-off message in the WhatsApp group inviting members to rate the concerts they went to, and add the recent ones nobody added (a past date is accepted), nothing to build.
 - At ~30–50 ratings from ~6 members (≈ autumn 2027): artist memory on cards; « Avis partagés » only name-free and from 3 raters; filter of my past by rating (mine only); a December group recap, positive only, never per-person ranks, possibly attendance only (no ratings needed).
