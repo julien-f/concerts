@@ -96,4 +96,5 @@ type listed struct {
 	full                  bool   // « Complet »
 	genre                 string // genre(…) of the listing's labels
 	listen                string // store.Concert.Listen, from the event's page
+	description, onSale   string // from the event pages only: cut to fit, a YYYY-MM-DD date
 }

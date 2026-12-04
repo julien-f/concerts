@@ -135,3 +135,22 @@ func valid(v string, maxRunes int) (string, bool) {
 	return v, utf8.ValidString(v) && v != "" && utf8.RuneCountInString(v) <= maxRunes &&
 		!strings.ContainsFunc(v, func(r rune) bool { return r != '\n' && prefill.Invisible(r) })
 }
+
+// FitParagraphs normalizes v as Paragraphs does and, if longer than maxRunes, cuts it
+// at the last line or sentence end, else word end, in the second half of what fits (else at the limit), with « … ».
+func FitParagraphs(v string, maxRunes int) string {
+	v = FoldParagraphs(v)
+	if utf8.RuneCountInString(v) <= maxRunes {
+		return v
+	}
+	rs := []rune(v)
+	win := string(rs[:maxRunes]) // one rune past the cut, telling whether the cut ends a line, sentence or word
+	cut := win[:len(win)-utf8.RuneLen(rs[maxRunes-1])]
+	late := func(i int) bool { return i > 0 && utf8.RuneCountInString(win[:i]) > maxRunes/2 } // in the second half
+	if i := max(strings.LastIndex(win, "\n"), strings.LastIndex(win, ". ")+1); late(i) {
+		cut = win[:i]
+	} else if i := strings.LastIndexAny(win, " \n"); late(i) {
+		cut = win[:i]
+	}
+	return strings.TrimSpace(cut) + "…"
+}

@@ -5,10 +5,8 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"concerts/internal/prefill"
 	"concerts/internal/store"
@@ -79,7 +77,7 @@ func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.C
 	// The page is untrusted input: run it through the form's validation and drop what fails.
 	v := url.Values{"artist": {res.Artist}, "date": {res.Date}, "time": {res.Time},
 		"venue": {res.Venue}, "address": {res.Address}, "ticket_url": {cmp.Or(res.TicketURL, u)}, "on_sale_date": {res.OnSaleDate},
-		"price": {res.Price}, "genre": {res.Genre}, "description": {fitParagraphs(res.Description, validate.MaxDescriptionRunes)}}
+		"price": {res.Price}, "genre": {res.Genre}, "description": {validate.FitParagraphs(res.Description, validate.MaxDescriptionRunes)}}
 	_, errs := parseConcert(v)
 	for name := range errs {
 		v.Del(name)
@@ -95,23 +93,4 @@ func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.C
 		return c, "Rien trouvé sur cette page : remplis à la main.", false
 	}
 	return c, "", false
-}
-
-// fitParagraphs normalizes v as validate.Paragraphs does and, if longer than maxRunes, cuts it
-// at the last line or sentence end, else word end, in the second half of what fits (else at the limit), with « … ».
-func fitParagraphs(v string, maxRunes int) string {
-	v = validate.FoldParagraphs(v)
-	if utf8.RuneCountInString(v) <= maxRunes {
-		return v
-	}
-	rs := []rune(v)
-	win := string(rs[:maxRunes]) // one rune past the cut, telling whether the cut ends a line, sentence or word
-	cut := win[:len(win)-utf8.RuneLen(rs[maxRunes-1])]
-	late := func(i int) bool { return i > 0 && utf8.RuneCountInString(win[:i]) > maxRunes/2 } // in the second half
-	if i := max(strings.LastIndex(win, "\n"), strings.LastIndex(win, ". ")+1); late(i) {
-		cut = win[:i]
-	} else if i := strings.LastIndexAny(win, " \n"); late(i) {
-		cut = win[:i]
-	}
-	return strings.TrimSpace(cut) + "…"
 }

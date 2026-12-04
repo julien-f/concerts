@@ -33,12 +33,18 @@ func venue(t *testing.T, key string) *Venue {
 }
 
 // row shows an event on one line, whitespace runs collapsed: id | artist | date time | venue, address | link | price,
-// then « | genre <genre> » if any and « | complet » if sold out.
+// then « | genre <genre> », « | en vente <date> », « | description <text> » if any and « | complet » if sold out.
 func row(e store.Event) string {
 	s := fmt.Sprintf("%s | %s | %s %s | %s, %s | %s | %s",
 		e.SourceID, e.Artist, e.Date, e.Time, e.Venue, e.Address, e.TicketURL, e.Price)
 	if e.Genre != "" {
 		s += " | genre " + e.Genre
+	}
+	if e.OnSaleDate != "" {
+		s += " | en vente " + e.OnSaleDate
+	}
+	if e.Description != "" {
+		s += " | description " + e.Description
 	}
 	if e.SoldOut {
 		s += " | complet"
@@ -298,6 +304,14 @@ func TestEvent(t *testing.T) {
 			"x | Les Hiboux | 2026-12-01 | La Salle, | https://www.example.com/e/x |"},
 		{"invalid address dropped, the event kept", func(l *listed) { l.venue, l.address = "L'Aquarium", "Gre\x07noble" },
 			"x | Les Hiboux | 2026-12-01 | L'Aquarium, | https://www.example.com/e/x |"},
+		{"on-sale date and description", func(l *listed) { l.onSale, l.description = "2026-11-25", "Un.\nDeux." },
+			"x | Les Hiboux | 2026-12-01 | La Salle, | https://www.example.com/e/x | | en vente 2026-11-25 | description Un. Deux."},
+		{"on-sale date after the concert dropped", func(l *listed) { l.onSale = "2026-12-02" },
+			"x | Les Hiboux | 2026-12-01 | La Salle, | https://www.example.com/e/x |"},
+		{"malformed on-sale date dropped", func(l *listed) { l.onSale = "2026-13-01" },
+			"x | Les Hiboux | 2026-12-01 | La Salle, | https://www.example.com/e/x |"},
+		{"invalid description dropped, the event kept", func(l *listed) { l.description = "Un\x07." },
+			"x | Les Hiboux | 2026-12-01 | La Salle, | https://www.example.com/e/x |"},
 		{"artist clipped", func(l *listed) { l.artist = long },
 			"x | " + strings.Repeat("a", 99) + "… | 2026-12-01 | La Salle, | https://www.example.com/e/x |"},
 		{"another hall", func(l *listed) { l.venue, l.address = "L'Aquarium", "Grenoble" },

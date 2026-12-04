@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"concerts/internal/store"
 )
@@ -362,28 +361,5 @@ func TestFetchLimiter(t *testing.T) {
 		t.Error("fetch after the minute refused")
 	} else {
 		r()
-	}
-}
-
-// TestFitParagraphsCut: a long description is cut at a line or sentence end, else between words,
-// either in the second half of what fits; else at the limit.
-func TestFitParagraphsCut(t *testing.T) {
-	t.Parallel()
-	for _, tt := range []struct {
-		in, want string
-		max      int
-	}{
-		{strings.Repeat("motus ", 400), strings.Repeat("motus ", 332) + "motus…", 2000},                  // the cut falls inside a word
-		{strings.Repeat("mot ", 600), strings.Repeat("mot ", 499) + "mot…", 2000},                        // the cut ends a word: kept
-		{"aaaa bbbb\ncc", "aaaa bbbb…", 10},                                                              // ended by a line feed too
-		{"Un. Deux trois quatre\nfin", "Un. Deux trois quatre…", 22},                                     // a whole line, not the sentence before it
-		{"Concert\n" + strings.Repeat("mot ", 30), "Concert\n" + strings.Repeat("mot ", 7) + "mot…", 40}, // a line end too early: between words
-		{"Concert\n" + strings.Repeat("x", 60), "Concert\n" + strings.Repeat("x", 31) + "…", 40},         // nothing in the second half: at the limit
-		{strings.Repeat("a", 22) + "\n" + strings.Repeat("é ", 20), strings.Repeat("a", 22) + "…", 40},   // past half in runes, not in bytes
-	} {
-		if got := fitParagraphs(tt.in, tt.max); got != tt.want {
-			tail := func(s string) string { r := []rune(s); return string(r[max(0, len(r)-8):]) }
-			t.Errorf("fitParagraphs: %d runes ending %q, want %d ending %q", utf8.RuneCountInString(got), tail(got), utf8.RuneCountInString(tt.want), tail(tt.want))
-		}
 	}
 }

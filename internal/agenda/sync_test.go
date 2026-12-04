@@ -16,6 +16,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"concerts/internal/store"
 )
@@ -584,6 +585,9 @@ func TestSyncHop(t *testing.T) {
 			if got := cs[0].Time + " " + cs[0].Price + " " + cs[0].TicketURL; got != tc.want {
 				t.Errorf("concert = %q, want %q", got, tc.want)
 			}
+			if hopped := tc.want != pageOnly; hopped != (cs[0].Description == "Une soirée." && cs[0].OnSaleDate == "2026-11-25") {
+				t.Errorf("description %q, on sale %q; want the billetterie's: %v", cs[0].Description, cs[0].OnSaleDate, hopped)
+			}
 			d, err := env.st.EventDetail(context.Background(), "belle", "a")
 			if err != nil || d.ReadAt.IsZero() != tc.unread {
 				t.Errorf("event detail = %+v, %v; want unread %v", d, err, tc.unread)
@@ -627,5 +631,61 @@ func TestSyncHopBudget(t *testing.T) {
 	}
 	if d, err := env.st.EventDetail(context.Background(), "belle", id); err != nil || d.ReadAt.IsZero() || d.Time != "20:30" || d.TicketURL != belleHop(n) {
 		t.Errorf("event detail after the second run = %+v, %v", d, err)
+	}
+}
+
+// TestSyncDescription: a description over the form's limit is kept cut, in event_details and on
+// the concert; an import a member edited is left alone when its page gains one.
+func TestSyncDescription(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("Une phrase de vingt-neuf car. ", 70)
+	page := func(date, desc string) string {
+		return `<html><head><script type="application/ld+json">{"@type":"MusicEvent","name":"x","startDate":"` + date + `T20:00:00+01:00","description":"` +
+			desc + `"}</script></head></html>`
+	}
+	env := newSyncEnv(t, map[string]string{
+		"/l":   "a|A|2026-12-01||/e/a\nb|B|2026-12-02||/e/b\n",
+		"/e/a": page("2026-12-01", long),
+		"/e/b": eventPage("2026-12-02T20:00:00+01:00"),
+	})
+	ctx := context.Background()
+	g := env.group("g", "l")
+	v := []Venue{syncVenue("l", "/l", true, false)}
+	if logs, err := env.sync(v); err != nil {
+		t.Fatalf("Sync: %v\n%s", err, logs)
+	}
+	want := strings.Repeat("Une phrase de vingt-neuf car. ", 65) + "Une phrase de vingt-neuf car.…"
+	if d, err := env.st.EventDetail(ctx, "l", "a"); err != nil || d.Description != want {
+		t.Errorf("event detail: %d runes, %v; want %d", utf8.RuneCountInString(d.Description), err, utf8.RuneCountInString(want))
+	}
+	cs, err := env.st.Concerts(ctx, g)
+	if err != nil || len(cs) != 2 || cs[0].Description != want {
+		t.Fatalf("concerts = %d, %v; want a's description cut", len(cs), err)
+	}
+	// b is edited by a member, then its page gains a description, read again.
+	m, err := env.st.CreateMember(ctx, g, "Léa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := cs[1]
+	b.Price = "10 €"
+	if _, err := env.st.UpdateConcert(ctx, g, m.ID, b.ID, b, "2026-11-18"); err != nil {
+		t.Fatal(err)
+	}
+	env.site.mu.Lock()
+	env.site.pages["/e/b"] = page("2026-12-02", "Nouveau texte.")
+	env.site.mu.Unlock()
+	if err := env.st.PutEventDetail(ctx, "l", "b", store.EventDetail{Date: "2026-12-02", Time: "20:00"}, true); err != nil {
+		t.Fatal(err)
+	}
+	logs, err := env.sync(v)
+	if err != nil || !strings.Contains(logs, "kept=1") {
+		t.Errorf("second Sync = %v, want b kept\n%s", err, logs)
+	}
+	if d, err := env.st.EventDetail(ctx, "l", "b"); err != nil || d.Description != "Nouveau texte." {
+		t.Errorf("b's page not read again: %+v, %v", d, err)
+	}
+	if c, err := env.st.Concert(ctx, g, b.ID); err != nil || c.Description != "" || c.Price != "10 €" {
+		t.Errorf("edited import = %+v, %v; want it unchanged", c, err)
 	}
 }

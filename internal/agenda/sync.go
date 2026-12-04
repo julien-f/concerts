@@ -104,7 +104,8 @@ func (v *Venue) host() string {
 }
 
 // read returns v's upcoming events, at most maxEvents, cleaned and validated; with v.Details,
-// what the listing lacks (time, price, ticket link, address, listening links) comes from the event pages, read
+// what the listing lacks (time, price, ticket link, address, listening links, description,
+// on-sale date) comes from the event pages and the ticketing pages they name, read
 // once ever (store.EventDetail) within the run's budget. The events read are returned even
 // with an error.
 func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today string, now func() time.Time,
@@ -227,6 +228,10 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 			d.Time, d.Price, d.TicketURL = cmp.Or(res.Time, d.Time), cmp.Or(res.Price, d.Price), cmp.Or(res.TicketURL, d.TicketURL)
 			d.Address = cmp.Or(res.Address, d.Address)
 			d.Listen = cmp.Or(validate.AssignListen(l.artist, res.Listen), d.Listen)
+			d.Description = cmp.Or(validate.FitParagraphs(res.Description, validate.MaxDescriptionRunes), d.Description)
+			if validate.Date(res.OnSaleDate) {
+				d.OnSaleDate = res.OnSaleDate
+			}
 		}
 		fill(l, d)
 		// Kept even past the venue's deadline: the page was read.
@@ -277,12 +282,15 @@ func (f *fetcher) hop(ctx context.Context, v *Venue, res prefill.Result, now fun
 }
 
 // fill sets what the listing left empty from what its event's page gave: the listing, read
-// every run, wins. An address only for another hall than the venue: the venue's own is known.
+// every run, wins (no listing gives a description or an on-sale date today). An address only
+// for another hall than the venue: the venue's own is known.
 func fill(l *listed, d store.EventDetail) {
 	l.time = cmp.Or(l.time, d.Time)
 	l.price = cmp.Or(l.price, d.Price)
 	l.ticket = cmp.Or(l.ticket, d.TicketURL)
 	l.listen = cmp.Or(l.listen, d.Listen)
+	l.description = cmp.Or(l.description, d.Description)
+	l.onSale = cmp.Or(l.onSale, d.OnSaleDate)
 	if l.venue != "" {
 		l.address = cmp.Or(l.address, d.Address)
 	}

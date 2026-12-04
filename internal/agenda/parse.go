@@ -217,7 +217,8 @@ func genre(labels ...string) string {
 }
 
 // event cleans and validates what a listing gave; false if the concert form would refuse it.
-// A price, address or genre the form would refuse is dropped, never the event.
+// A price, address, genre, description or on-sale date the form would refuse is dropped, never
+// the event, and so is an on-sale date after the concert.
 func (v *Venue) event(l listed) (store.Event, bool) {
 	price, ok := validate.Text(l.price, validate.MaxPriceRunes)
 	if !ok {
@@ -231,17 +232,27 @@ func (v *Venue) event(l listed) (store.Event, bool) {
 	if !ok {
 		g = ""
 	}
+	description, ok := validate.Paragraphs(l.description, validate.MaxDescriptionRunes)
+	if !ok {
+		description = ""
+	}
+	onSale := l.onSale
+	if !validate.Date(onSale) || onSale > l.date {
+		onSale = ""
+	}
 	c, errs := validate.Concert(store.Concert{
-		Artist:    clip(l.artist, validate.MaxTextRunes),
-		Date:      l.date,
-		Time:      l.time,
-		Venue:     clip(cmp.Or(l.venue, v.Name), validate.MaxTextRunes),
-		Address:   address,
-		TicketURL: v.ticketLink(l),
-		Price:     price,
-		Genre:     g,
-		Listen:    l.listen,
-		SoldOut:   l.full,
+		Artist:      clip(l.artist, validate.MaxTextRunes),
+		Date:        l.date,
+		Time:        l.time,
+		Venue:       clip(cmp.Or(l.venue, v.Name), validate.MaxTextRunes),
+		Address:     address,
+		TicketURL:   v.ticketLink(l),
+		OnSaleDate:  onSale,
+		Price:       price,
+		Description: description,
+		Genre:       g,
+		Listen:      l.listen,
+		SoldOut:     l.full,
 	})
 	id, ok := store.CleanSourceID(l.id)
 	return store.Event{SourceID: id, Concert: c}, ok && len(errs) == 0
