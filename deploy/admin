@@ -30,7 +30,7 @@ database:
   restore <backups/…>                     restore a snapshot
 
 service:
-  logs [-f]                               last 200 journal lines, or follow
+  logs [-f | week]                        last 200 journal lines, follow, or the last 7 days
   rollback                                previous binary and pre-deploy database back
   deploy                                  run by make deploy: install bin/concerts.new, restart, check
 EOF
@@ -164,6 +164,7 @@ logs)
 	case ${2-} in
 	"") logs ;;
 	-f) exec sudo -n /usr/bin/journalctl -f -u $N.service -u $N-backup.service -u $N-sync.service --no-pager ;;
+	week) exec sudo -n /usr/bin/journalctl -S -7d -u $N.service -u $N-backup.service -u $N-sync.service --no-pager ;;
 	*) echo "$usage" >&2; exit 2 ;;
 	esac
 	;;
