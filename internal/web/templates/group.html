@@ -1,5 +1,18 @@
 {{define "title"}}{{if .Affiche}}À l'affiche · {{end}}{{.Group.Name}} · Concerts{{end}}
-{{define "meta"}}{{if .Added}}<script src="{{static "share.js"}}" defer></script>{{end}}{{end}}
+{{define "meta"}}<link rel="manifest" href="{{.Base}}/manifest.webmanifest">
+{{if .Added}}<script src="{{static "share.js"}}" defer></script>{{end}}{{end}}
+{{- /* Revealed by push.js where the browser has Web Push; no JS, no notifications. */}}
+{{define "push"}}<section id="push" class="push" hidden data-key="{{pushKey}}" aria-labelledby="push-title">
+<h2 id="push-title">Notifications sur ce téléphone</h2>
+<p role="status"></p>
+<button type="button" class="link" data-push-on hidden>Activer</button>
+<form method="post" action="{{.Base}}/push/kinds" data-hx-post="{{.Base}}/push/kinds" data-hx-trigger="change" data-hx-swap="none" data-push-kinds hidden>
+<fieldset><legend>Me prévenir pour</legend>
+{{range pushKinds .Me .AfficheLink}}<label><input type="checkbox" name="kind" value="{{.Value}}"{{if .Checked}} checked{{end}}> {{.Label}}</label>
+{{end}}</fieldset>
+</form>
+<button type="button" class="link" data-push-off hidden>Désactiver</button>
+</section>{{end}}
 {{define "brand"}}<div><h1 class="brand">{{.Group.Name}}</h1>
 {{with .Others}}<nav class="others" aria-labelledby="others-label"><span id="others-label">Autres groupes :</span>
 {{range .}}<a href="{{.Base}}">{{.Name}}</a>

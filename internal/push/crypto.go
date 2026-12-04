@@ -3,6 +3,7 @@
 package push
 
 import (
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/ecdh"
@@ -17,6 +18,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"concerts/internal/store"
 )
 
 // recordSize is the one record's size in the aes128gcm header; a message fits in one.
@@ -106,6 +109,15 @@ func ParseKey(raw []byte) (Key, error) {
 		return Key{}, err
 	}
 	return Key{k, pub}, nil
+}
+
+// LoadKey returns the stored VAPID key, created on first use.
+func LoadKey(ctx context.Context, st *store.Store) (Key, error) {
+	raw, err := st.PushKey(ctx, NewKey())
+	if err != nil {
+		return Key{}, err
+	}
+	return ParseKey(raw)
 }
 
 // Public is the public key as the browser's subscribe() takes it: base64url, no padding.

@@ -102,7 +102,8 @@ func TestRotatedSecretNotFound(t *testing.T) {
 	}
 	resp, body := b.get(t, "/g/"+secret)
 	want := "Page introuvable. Si ce lien vient de ton groupe, il a peut-être changé ou été coupé : " +
-		"demande le bon lien à la personne qui gère le groupe.\n"
+		"demande le bon lien à la personne qui gère le groupe. Sur iPhone, si tu l'avais ajouté à l'écran d'accueil\u202f: " +
+		"supprime l'appli et rajoute-la depuis le nouveau lien.\n"
 	if resp.StatusCode != http.StatusNotFound || body != want {
 		t.Errorf("status = %d, body = %q; want 404 and %q", resp.StatusCode, body, want)
 	}

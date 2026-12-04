@@ -58,6 +58,57 @@ const screens = [
       return shared ? null : "at 390 px no card has two status lines on one line";
     },
   },
+  // « Notifications sur ce téléphone » (push.js), PushManager stubbed by stubPush below.
+  {
+    name: "push-off",
+    go: async (p) => {
+      await p.reload();
+      await p.waitForSelector("[data-push-on]:visible");
+      return null;
+    },
+  },
+  {
+    name: "push-on",
+    go: async (p) => {
+      await p.click("[data-push-on]");
+      await p.waitForSelector('#push [role=status]:has-text("Notifications activées")');
+      return null;
+    },
+    // Unticking a kind saves it (htmx), as the reloaded page shows.
+    check: async (p) => {
+      const saved = p.waitForResponse((r) => r.url().endsWith("/push/kinds") && r.status() === 204);
+      await p.uncheck('#push input[value="added"]');
+      await saved;
+      await p.reload();
+      await p.waitForSelector("[data-push-off]:visible");
+      return (await p.isChecked('#push input[value="added"]')) ? "the unticked kind was not saved" : null;
+    },
+  },
+  {
+    name: "push-denied",
+    go: async (p) => {
+      await p.evaluate(() => localStorage.setItem("pushStub", "denied"));
+      await p.click("[data-push-off]");
+      await p.waitForSelector('#push [role=status]:has-text("désactivées")');
+      await p.reload();
+      await p.waitForSelector('#push [role=status]:has-text("bloquées")');
+      return null;
+    },
+  },
+  {
+    name: "push-ios",
+    go: async (p) => {
+      await p.evaluate(() => localStorage.setItem("pushStub", "ios"));
+      await p.reload();
+      await p.waitForSelector('#push [role=status]:has-text("Partager")');
+      return null;
+    },
+    check: async (p) => {
+      await p.evaluate(() => localStorage.removeItem("pushStub"));
+      await p.reload();
+      return null;
+    },
+  },
   {
     name: "status-htmx",
     go: async (p) => {
@@ -373,8 +424,32 @@ const screens = [
 ];
 
 mkdirSync(htmlDir, { recursive: true });
-const browser = await chromium.launch();
+// Full Chromium's headless mode: the headless shell denies notifications, which the push steps need.
+const browser = await chromium.launch({ channel: "chromium" });
 const context = await browser.newContext({ viewport: { width: 390, height: 844 }, bypassCSP: true, hasTouch: true });
+await context.grantPermissions(["notifications"], { origin: new URL(groupURL).origin });
+// Push services are out of reach here: subscribe() gives an fcm.googleapis.com endpoint with valid keys,
+// kept across pages; localStorage.pushStub fakes a blocked permission or iPhone Safari.
+await context.addInitScript(function stubPush() {
+  if (!window.PushManager) return;
+  const mode = localStorage.getItem("pushStub");
+  if (mode === "ios") Object.defineProperty(navigator, "standalone", { value: false });
+  if (mode === "denied") Object.defineProperty(Notification, "permission", { get: () => "denied" });
+  const asSub = (json) =>
+    json && { endpoint: json.endpoint, toJSON: () => json, unsubscribe: async () => (localStorage.removeItem("pushSub"), true) };
+  PushManager.prototype.getSubscription = async () => asSub(JSON.parse(localStorage.getItem("pushSub")));
+  PushManager.prototype.subscribe = async () => {
+    const b64 = (a) => btoa(String.fromCharCode(...a)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const k = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+    const p256dh = new Uint8Array(await crypto.subtle.exportKey("raw", k.publicKey));
+    const json = {
+      endpoint: "https://fcm.googleapis.com/fcm/send/verify-ui",
+      keys: { p256dh: b64(p256dh), auth: b64(crypto.getRandomValues(new Uint8Array(16))) },
+    };
+    localStorage.setItem("pushSub", JSON.stringify(json));
+    return asSub(json);
+  };
+});
 const page = await context.newPage();
 let failures = 0;
 
@@ -412,6 +487,66 @@ for (const s of screens) {
   }
   await page.setViewportSize({ width: 390, height: 844 });
   console.log(`axe ${s.name}: checked 390 and 768 px, light and dark`);
+}
+
+// The service worker under the real CSP (no bypassCSP): the group page loads, its manifest and worker
+// register without a violation, and pushed messages, readable or not, each show a notification.
+{
+  const ctx = await browser.newContext();
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  p.on("pageerror", (e) => errors.push(e.message));
+  await ctx.addInitScript(() =>
+    document.addEventListener("securitypolicyviolation", (e) => console.error(`CSP: ${e.violatedDirective} ${e.blockedURI}`)),
+  );
+  const origin = new URL(groupURL).origin;
+  await ctx.grantPermissions(["notifications"], { origin });
+  await p.goto(otherURL);
+  await p.goto(groupURL);
+  await submit(p, 'button:has-text("Léa")');
+  const cdp = await ctx.newCDPSession(p);
+  const registered = new Promise((resolve) =>
+    cdp.on("ServiceWorker.workerRegistrationUpdated", ({ registrations }) => {
+      const r = registrations.find((r) => r.scopeURL === `${origin}/` && !r.isDeleted);
+      if (r) resolve(r.registrationId);
+    }),
+  );
+  await cdp.send("ServiceWorker.enable");
+  const manifest = await p.evaluate(async () => {
+    const m = await (await fetch(document.querySelector('link[rel="manifest"]').href)).json();
+    await navigator.serviceWorker.register("/sw.js");
+    await navigator.serviceWorker.ready;
+    return m;
+  });
+  if (manifest.start_url !== new URL(groupURL).pathname) {
+    failures++;
+    console.log(`push: manifest start_url ${manifest.start_url}`);
+  }
+  const registrationId = await registered;
+  const payload = { title: "Potes", body: "Tom va à Pomme", url: "/c/x", tag: "g1" };
+  for (const data of [JSON.stringify(payload), "\u0000not json"]) {
+    await cdp.send("ServiceWorker.deliverPushMessage", { origin, registrationId, data });
+  }
+  const titles = await p.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    for (let i = 0; i < 50; i++) {
+      const ns = await reg.getNotifications();
+      if (ns.length === 2) return ns.map((n) => n.title).sort();
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return (await reg.getNotifications()).map((n) => n.title);
+  });
+  if (titles.join() !== "Concerts,Potes") {
+    failures++;
+    console.log(`push: notifications shown ${JSON.stringify(titles)}, want Potes and the fallback`);
+  }
+  if (errors.length) {
+    failures++;
+    console.log(`push: console errors under the CSP: ${errors.join(" | ")}`);
+  }
+  console.log("push: service worker checked under the CSP");
+  await ctx.close();
 }
 
 // Page weight: everything the group page loads with an empty cache, each body gzip -9'd,

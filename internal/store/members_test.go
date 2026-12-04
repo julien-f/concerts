@@ -117,8 +117,8 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM statuses WHERE answered_at IS NULL").Scan(&unset); err != nil || unset != 2 {
 		t.Errorf("statuses without answered_at: %d, %v", unset, err)
 	}
-	if k, err := s.PushKinds(ctx, 1); err != nil || fmt.Sprint(k) != "[added reminders]" {
-		t.Errorf("PushKinds = %v, %v", k, err)
+	if m, err := s.Member(ctx, g.ID, 1); err != nil || fmt.Sprint(m.PushKinds) != "[added reminders]" {
+		t.Errorf("Member = %+v, %v", m, err)
 	}
 	if d, err := s.EventDetail(ctx, "src", "e"); err != nil || d.Time != "20:30" || d.Description != "Un." || d.ReadAt.IsZero() {
 		t.Fatalf("EventDetail = %+v, %v", d, err)
@@ -187,7 +187,7 @@ func TestMembers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprint(ms); got != fmt.Sprintf("[{%d Marc} {%d Zoé} {%d élodie}]", marc.ID, ms[1].ID, ms[2].ID) {
+	if got := fmt.Sprint(ms); got != fmt.Sprintf("[{%d Marc []} {%d Zoé []} {%d élodie []}]", marc.ID, ms[1].ID, ms[2].ID) {
 		t.Fatalf("Members = %s", got)
 	}
 	if _, err := s.Member(ctx, other.ID, marc.ID); !errors.Is(err, ErrNotFound) {

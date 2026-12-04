@@ -2,8 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"strings"
 	"time"
 )
@@ -80,16 +78,6 @@ func (s *Store) Unsubscribe(ctx context.Context, groupID int64, endpoint string)
 	}
 	err = s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM push_subscriptions WHERE endpoint = ?)", endpoint).Scan(&elsewhere)
 	return elsewhere, err
-}
-
-// PushKinds returns the event kinds memberID wants, in stored order.
-func (s *Store) PushKinds(ctx context.Context, memberID int64) ([]string, error) {
-	var kinds string
-	err := s.db.QueryRowContext(ctx, "SELECT push_kinds FROM members WHERE id = ?", memberID).Scan(&kinds)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	return strings.Fields(kinds), err
 }
 
 // SetPushKinds replaces memberID's event kinds, which web validates.

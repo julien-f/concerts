@@ -262,17 +262,8 @@ func unfollowVenue(ctx context.Context, st *store.Store, groupID, key string) er
 	return nil
 }
 
-// pushKey returns the VAPID key, created on first use.
-func pushKey(ctx context.Context, st *store.Store) (push.Key, error) {
-	raw, err := st.PushKey(ctx, push.NewKey())
-	if err != nil {
-		return push.Key{}, err
-	}
-	return push.ParseKey(raw)
-}
-
 func notify(ctx context.Context, st *store.Store, baseURL string, log *slog.Logger) error {
-	key, err := pushKey(ctx, st)
+	key, err := push.LoadKey(ctx, st)
 	if err != nil {
 		return err
 	}

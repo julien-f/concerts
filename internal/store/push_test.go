@@ -97,12 +97,13 @@ func TestPushKinds(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	s := openTest(t)
-	m := mustMember(t, s, mustGroup(t, s, "Potes", "s").ID, "Léa")
+	g := mustGroup(t, s, "Potes", "s")
+	m := mustMember(t, s, g.ID, "Léa")
 	if err := s.SetPushKinds(ctx, m.ID, []string{"answers", "affiche"}); err != nil {
 		t.Fatal(err)
 	}
-	if k, err := s.PushKinds(ctx, m.ID); err != nil || fmt.Sprint(k) != "[answers affiche]" {
-		t.Fatalf("PushKinds = %v, %v", k, err)
+	if m, err := s.Member(ctx, g.ID, m.ID); err != nil || fmt.Sprint(m.PushKinds) != "[answers affiche]" {
+		t.Fatalf("Member = %+v, %v", m, err)
 	}
 	if err := s.SetPushKinds(ctx, m.ID+1, nil); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown member: %v", err)

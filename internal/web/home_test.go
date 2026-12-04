@@ -35,7 +35,7 @@ func TestHomeMonthsAndPast(t *testing.T) {
 	}
 
 	_, body := b.get(t, g)
-	if got := strings.Join(headings(body), " | "); got != "juin 2026 | juillet 2026 | Passés (2)" {
+	if got := strings.Join(headings(body), " | "); got != "juin 2026 | juillet 2026 | Passés (2) | Notifications sur ce téléphone" {
 		t.Fatalf("headings = %q", got)
 	}
 	order := regexp.MustCompile(`id="c(\d+)"`).FindAllStringSubmatch(body, -1)
