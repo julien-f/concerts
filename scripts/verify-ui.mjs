@@ -245,7 +245,7 @@ const screens = [
     },
   },
   {
-    // The demo's Lysistrata: Marc moved it, then the venue sold it out.
+    // The demo's Lysistrata: Marc moved it, then its ticketing page (demoFetch) said sold out.
     name: "refresh-differs",
     go: async (p) => {
       await p.goto(`${groupURL}?affiche=1`);

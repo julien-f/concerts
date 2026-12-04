@@ -201,11 +201,11 @@ func TestUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, cmd := range []string{"serve", "new-group", "list-groups", "rotate-secret", "delete-member", "rename-member",
-		"backup", "list-venues", "follow-venue", "unfollow-venue", "sync", "demo"} {
+		"backup", "list-venues", "follow-venue", "unfollow-venue", "sync", "demo", "serve-demo"} {
 		if !strings.Contains(usage, "  concerts "+cmd+" ") && !strings.Contains(usage, "  concerts "+cmd+"\n") {
 			t.Errorf("usage lacks %s", cmd)
 		}
-		if cmd != "serve" && cmd != "demo" &&
+		if cmd != "serve" && cmd != "demo" && cmd != "serve-demo" &&
 			!strings.Contains(string(admin), "\n  "+cmd+" ") && !strings.Contains(string(admin), "\n  "+cmd+"\n") {
 			t.Errorf("deploy/admin's usage lacks %s", cmd)
 		}

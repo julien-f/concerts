@@ -3,7 +3,10 @@ package main
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
 	"strings"
 	"time"
 
@@ -123,33 +126,42 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 	return err
 }
 
+// demoAgendas is what the demo's venues list: their first sync, then « late », imported 3 days
+// after.
+func demoAgendas(day func(int) string) (first map[string][]store.Concert, late store.Concert) {
+	return map[string][]store.Concert{
+			"belle-electrique": {
+				{Artist: "Bagarre", Date: day(12), Time: "20:00", Venue: "La Belle Électrique", Price: "22 €", Genre: "Pop, Électro",
+					SoldOut: true},
+				{Artist: "Orchestre National de Barbès + Les Ogres de Barback & invités", Date: day(33), Time: "19:30",
+					Venue: "La Belle Électrique, grande salle (debout)", Price: "25–28 €",
+					Genre: "Musiques du monde, Chanson festive, Fanfare, Raï, DJ set"},
+				{Artist: "Lysistrata", Date: day(40), Time: "20:30", Venue: "La Belle Électrique", Genre: "Rock"},
+			},
+			"la-source": {
+				{Artist: "Pomme", Date: day(18), Venue: "La Source", Genre: "Chanson, Folk"},
+				{Artist: "Kompromat", Date: day(45), Time: "21:00", Venue: "La Source", Genre: "Électro, Techno"},
+			},
+		}, store.Concert{Artist: "Bolis Pupul", Date: day(50), Time: "20:00",
+			Venue: "La Belle Électrique", Genre: "Électro"}
+}
+
+// demoLink is the ticket link of a demo venue's event.
+func demoLink(venue, artist string) string {
+	return "https://example.com/" + venue + "/" + strings.ToLower(strings.Fields(artist)[0])
+}
+
 // demoImports follows two venues and imports their agenda, created last (verify-ui relies on the
 // ids above): « À l'affiche » with a sold-out concert, one without time and a long artist, venue
-// and genre, one import answered, so in the list, one edited that its venue changed since, and
-// one « Nouveau », imported 3 days after the first sync.
+// and genre, one import answered, so in the list, one edited whose ticketing page differs
+// (demoFetch), and one « Nouveau », imported 3 days after the first sync.
 func demoImports(ctx context.Context, st *store.Store, groupID, marc int64, day func(int) string, clock *demoClock) error {
-	agendas := map[string][]store.Concert{
-		"belle-electrique": {
-			{Artist: "Bagarre", Date: day(12), Time: "20:00", Venue: "La Belle Électrique", Price: "22 €", Genre: "Pop, Électro",
-				SoldOut: true},
-			{Artist: "Orchestre National de Barbès + Les Ogres de Barback & invités", Date: day(33), Time: "19:30",
-				Venue: "La Belle Électrique, grande salle (debout)", Price: "25–28 €",
-				Genre: "Musiques du monde, Chanson festive, Fanfare, Raï, DJ set"},
-			{Artist: "Lysistrata", Date: day(40), Time: "20:30", Venue: "La Belle Électrique", Genre: "Rock"},
-		},
-		"la-source": {
-			{Artist: "Pomme", Date: day(18), Venue: "La Source", Genre: "Chanson, Folk"},
-			{Artist: "Kompromat", Date: day(45), Time: "21:00", Venue: "La Source", Genre: "Électro, Techno"},
-		},
-	}
+	agendas, late := demoAgendas(day)
 	sync := func(venue string, cs ...store.Concert) error {
 		var events []store.Event
 		for _, c := range cs {
-			c.TicketURL = "https://example.com/" + venue + "/" + strings.ToLower(strings.Fields(c.Artist)[0])
+			c.TicketURL = demoLink(venue, c.Artist)
 			events = append(events, store.Event{SourceID: c.TicketURL, Concert: c})
-		}
-		if err := st.PutVenueEvents(ctx, venue, events); err != nil {
-			return err
 		}
 		_, err := st.ApplyImports(ctx, groupID, venue, events, day(0))
 		return err
@@ -164,8 +176,7 @@ func demoImports(ctx context.Context, st *store.Store, groupID, marc int64, day 
 		}
 	}
 	clock.back = 0
-	if err := sync("belle-electrique", store.Concert{Artist: "Bolis Pupul", Date: day(50), Time: "20:00",
-		Venue: "La Belle Électrique", Genre: "Électro"}); err != nil {
+	if err := sync("belle-electrique", late); err != nil {
 		return err
 	}
 	cs, err := st.ConcertsOn(ctx, groupID, day(45))
@@ -175,16 +186,58 @@ func demoImports(ctx context.Context, st *store.Store, groupID, marc int64, day 
 	if err := st.SetStatus(ctx, groupID, cs[0].ID, marc, store.Interested); err != nil {
 		return err
 	}
-	// Lysistrata, moved by Marc, then sold out at the venue: « Relire la billetterie » offers Heure and Complet.
+	// Lysistrata, moved by Marc, then sold out on its ticketing page (demoFetch): « Relire la
+	// billetterie » offers Heure and Complet.
 	if cs, err = st.ConcertsOn(ctx, groupID, day(40)); err != nil || len(cs) == 0 {
 		return cmp.Or(err, errors.New("demo: Lysistrata not imported"))
 	}
 	moved := cs[0]
 	moved.Time = "21:00"
-	if _, err := st.UpdateConcert(ctx, groupID, marc, moved.ID, moved, day(0)); err != nil {
-		return err
+	_, err = st.UpdateConcert(ctx, groupID, marc, moved.ID, moved, day(0))
+	return err
+}
+
+// demoFetch is `concerts serve-demo`'s client for ticketing pages: the demo's venue ticket links
+// get a page of what their agenda says (Lysistrata sold out since), any other link a 404 or, off
+// example.com, an error: the demo never reaches the network.
+func demoFetch(now time.Time) *http.Client {
+	day := func(offset int) string { return now.AddDate(0, 0, offset).Format(time.DateOnly) }
+	agendas, late := demoAgendas(day)
+	agendas["belle-electrique"] = append(agendas["belle-electrique"], late)
+	pages := map[string]store.Concert{}
+	for venue, cs := range agendas {
+		for _, c := range cs {
+			c.SoldOut = c.SoldOut || c.Artist == "Lysistrata"
+			pages[demoLink(venue, c.Artist)] = c
+		}
 	}
-	sold := cs[0]
-	sold.SoldOut = true
-	return st.PutVenueEvents(ctx, "belle-electrique", []store.Event{{SourceID: sold.TicketURL, Concert: sold}})
+	return &http.Client{Transport: demoPages(pages)}
+}
+
+// demoPages answers a ticket link with a schema.org page of its concert.
+type demoPages map[string]store.Concert
+
+func (p demoPages) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Host != "example.com" {
+		return nil, errors.New("demo: no network")
+	}
+	resp := &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{"Content-Type": {"text/html"}},
+		Body: io.NopCloser(strings.NewReader("")), Request: r}
+	c, ok := p[r.URL.String()]
+	if !ok {
+		return resp, nil
+	}
+	availability := "https://schema.org/InStock"
+	if c.SoldOut {
+		availability = "https://schema.org/SoldOut"
+	}
+	ld, err := json.Marshal(map[string]any{"@context": "https://schema.org", "@type": "MusicEvent", "name": c.Artist,
+		"startDate": strings.TrimSuffix(c.Date+"T"+c.Time, "T"), "location": map[string]any{"@type": "Place", "name": c.Venue},
+		"genre": c.Genre, "offers": map[string]any{"@type": "Offer", "availability": availability}})
+	if err != nil {
+		return nil, err
+	}
+	resp.StatusCode = http.StatusOK
+	resp.Body = io.NopCloser(strings.NewReader(`<!doctype html><script type="application/ld+json">` + string(ld) + `</script>`))
+	return resp, nil
 }

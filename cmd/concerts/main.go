@@ -35,13 +35,14 @@ const usage = `usage:
   concerts unfollow-venue <group-id> <venue-key> stop; deletes its imported concerts nobody answered or edited
   concerts sync                                  import the followed venues' concerts (run daily by a timer)
   concerts demo                                  add a demo group (development)
+  concerts serve-demo                            serve, its ticketing pages answered by the demo's (development)
 
 environment:
   CONCERTS_ADDR      listen address (default 127.0.0.1:8080); serve uses the socket
                      systemd passes instead, when started by a .socket unit
   CONCERTS_DB        SQLite database path (default concerts.db)
   CONCERTS_BASE_URL  public base URL, e.g. https://concerts.example.com
-                     (required by serve, new-group, rotate-secret and demo)
+                     (required by serve, serve-demo, new-group, rotate-secret and demo)
 `
 
 // contactURL is set by make build from CONTACT_URL (local.mk); empty in go run and tests.
@@ -75,7 +76,12 @@ func run(args []string, log *slog.Logger) error {
 	case len(args) == 1 && args[0] == "serve":
 		needsURL = true
 		cmd = func(st *store.Store) error {
-			return serve(ctx, log, st, env("CONCERTS_ADDR", "127.0.0.1:8080"), baseURL)
+			return serve(ctx, log, st, env("CONCERTS_ADDR", "127.0.0.1:8080"), baseURL, nil)
+		}
+	case len(args) == 1 && args[0] == "serve-demo":
+		needsURL = true
+		cmd = func(st *store.Store) error {
+			return serve(ctx, log, st, env("CONCERTS_ADDR", "127.0.0.1:8080"), baseURL, demoFetch(time.Now()))
 		}
 	case len(args) == 2 && args[0] == "new-group":
 		needsURL = true
@@ -267,8 +273,9 @@ func listen(addr string) (net.Listener, error) {
 	return net.FileListener(f)
 }
 
-func serve(ctx context.Context, log *slog.Logger, st *store.Store, addr, baseURL string) error {
-	h, err := web.New(st, log, web.Config{BaseURL: baseURL, ContactURL: contactURL, Now: time.Now, VenueName: agenda.Name})
+// serve serves the app; fetch reads ticketing pages, prefill.NewClient() if nil.
+func serve(ctx context.Context, log *slog.Logger, st *store.Store, addr, baseURL string, fetch *http.Client) error {
+	h, err := web.New(st, log, web.Config{BaseURL: baseURL, ContactURL: contactURL, Now: time.Now, Fetch: fetch, VenueName: agenda.Name})
 	if err != nil {
 		return err
 	}
