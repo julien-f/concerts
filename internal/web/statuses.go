@@ -81,6 +81,7 @@ type statusBlock struct {
 	Salle     string // under « À l'affiche », the view's venue filter, kept by a no-JS answer
 	Lines     []statusLine
 	Forms     []buttonForm // the status buttons, then the rating (past, if I went) or ticket buttons
+	Tickets   string       // on an upcoming card (not the concert page), the ticket link, « Billets »
 	Note      string       // after a swap that took the import out of the list or my spare places, or refused a rating or ticket
 	Refused   bool         // Note says a rating or ticket was refused: the pressed button may be gone, so it takes the focus
 	Said      string       // after a swap under « À l'affiche », written out of band into its status region
@@ -108,6 +109,9 @@ func answerOf(statuses []store.Status, memberID int64) store.Status {
 // lines follow, and on the concert page, a member who answered gets ticket buttons (spare places if going).
 func newStatusBlock(gr *groupRequest, c store.Concert, statuses []store.Status, back string, upcoming bool) statusBlock {
 	b := statusBlock{Base: gr.Base, ConcertID: c.ID, Artist: c.Artist, Back: back}
+	if upcoming && back != "concert" {
+		b.Tickets = c.TicketURL
+	}
 	names := map[string][]string{}
 	for _, st := range statuses {
 		key := st.Status
