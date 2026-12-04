@@ -221,13 +221,11 @@ func (s *server) facts(c store.Concert) concertFacts {
 // listenLink is an « Écouter » YouTube search; Name is "" when the concert has a single artist.
 type listenLink struct{ Name, URL string }
 
-// listenLinks gives one link per artist of a line-up split on spaced « + » or « / » (« AC/DC » stays whole).
+// listenLinks gives one link per artist of the line-up (validate.Lineup).
 func listenLinks(artist string) []listenLink {
 	var links []listenLink
-	for _, a := range strings.Split(strings.ReplaceAll(" "+artist+" ", " / ", " + "), " + ") {
-		if a = strings.TrimSpace(a); a != "" {
-			links = append(links, listenLink{a, "https://www.youtube.com/results?search_query=" + url.QueryEscape(a)})
-		}
+	for _, a := range validate.Lineup(artist) {
+		links = append(links, listenLink{a, "https://www.youtube.com/results?search_query=" + url.QueryEscape(a)})
 	}
 	if len(links) == 1 {
 		links[0].Name = ""

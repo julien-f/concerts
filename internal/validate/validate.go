@@ -40,6 +40,7 @@ func Concert(c store.Concert) (store.Concert, map[string]string) {
 	if c.Artist, ok = Text(c.Artist, MaxTextRunes); !ok {
 		errs["artist"] = fmt.Sprintf("Indique l'artiste (%d caractères au plus).", MaxTextRunes)
 	}
+	c.Listen = cleanListen(c.Artist, c.Listen, errs)
 	if !Date(c.Date) {
 		errs["date"] = "Indique une date valide."
 	}

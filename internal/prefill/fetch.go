@@ -127,7 +127,11 @@ func Fetch(ctx context.Context, client *http.Client, url string, now time.Time) 
 		hopErr, res.TicketURL = hostOnly(res.TicketURL, err), ""
 		return res, hopErr, nil
 	}
-	ticket.TicketURL = res.TicketURL // the rebuilt https link, not where redirects led
+	ticket.TicketURL = res.TicketURL  // the rebuilt https link, not where redirects led
+	for _, l := range ticket.Listen { // the venue's page names the artists' links more often
+		res.Listen = addLink(res.Listen, l.URL, l.Embed)
+	}
+	ticket.Listen = res.Listen
 	return ticket, nil, nil
 }
 

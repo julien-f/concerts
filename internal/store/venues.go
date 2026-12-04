@@ -74,6 +74,7 @@ func (s *Store) Followed(ctx context.Context, groupID int64) ([]string, error) {
 // read, zero for a row read before migration 0014 (for its time only).
 type EventDetail struct {
 	Date, Time, Price, TicketURL, Address string
+	Listen                                string // as store.Concert's
 	ReadAt                                time.Time
 }
 
@@ -86,8 +87,8 @@ func (s *Store) EventDetail(ctx context.Context, source, sourceID string) (Event
 	var d EventDetail
 	var readAt sql.NullString
 	err := s.db.QueryRowContext(ctx, `SELECT date, coalesce(time, ''), coalesce(price, ''), coalesce(ticket_url, ''),
-		coalesce(address, ''), read_at FROM event_details WHERE source = ? AND source_id = ?`,
-		source, id).Scan(&d.Date, &d.Time, &d.Price, &d.TicketURL, &d.Address, &readAt)
+		coalesce(address, ''), coalesce(listen, ''), read_at FROM event_details WHERE source = ? AND source_id = ?`,
+		source, id).Scan(&d.Date, &d.Time, &d.Price, &d.TicketURL, &d.Address, &d.Listen, &readAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return EventDetail{}, ErrNotFound
 	}
@@ -104,11 +105,11 @@ func (s *Store) PutEventDetail(ctx context.Context, source, sourceID string, d E
 	if !ok {
 		return ErrSourceID
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO event_details (source, source_id, date, time, price, ticket_url, address, read_at)
-		VALUES (?, ?, ?, nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), ?)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO event_details (source, source_id, date, time, price, ticket_url, address, listen, read_at)
+		VALUES (?, ?, ?, nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), ?)
 		ON CONFLICT DO UPDATE SET date = excluded.date, time = excluded.time, price = excluded.price,
-			ticket_url = excluded.ticket_url, address = excluded.address, read_at = excluded.read_at`,
-		source, id, d.Date, d.Time, d.Price, d.TicketURL, d.Address, s.timestamp())
+			ticket_url = excluded.ticket_url, address = excluded.address, listen = excluded.listen, read_at = excluded.read_at`,
+		source, id, d.Date, d.Time, d.Price, d.TicketURL, d.Address, d.Listen, s.timestamp())
 	return err
 }
 

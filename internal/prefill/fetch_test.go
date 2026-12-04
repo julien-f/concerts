@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -190,7 +191,7 @@ func TestFetchHop(t *testing.T) {
 				return resp, nil
 			})}
 			res, hopErr, err := Fetch(context.Background(), client, "https://www.la-belle-electrique.com/fr/agenda/les-hiboux", now)
-			if err != nil || res != tt.want {
+			if err != nil || !reflect.DeepEqual(res, tt.want) {
 				t.Fatalf("Fetch = %+v, %v\nwant    %+v", res, err, tt.want)
 			}
 			switch {

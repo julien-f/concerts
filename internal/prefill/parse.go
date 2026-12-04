@@ -24,8 +24,10 @@ import (
 // Date, Time and OnSaleDate are Europe/Paris wall clock (YYYY-MM-DD, HH:MM).
 // Price is for display (« 29–32 € »); Description keeps line feeds, at any length (the caller caps it).
 // TicketURL is the ticketing page a venue page links to, read in its place (see Fetch).
+// Listen holds the page's listening links (Platform) in page order, for validate.AssignListen.
 type Result struct {
 	Artist, Date, Time, Venue, Address, OnSaleDate, Price, Description, Genre, TicketURL string
+	Listen                                                                               []Link
 }
 
 // page holds the raw metadata found in a document.
@@ -35,6 +37,7 @@ type page struct {
 	ldJSON [][]byte
 	texts  []text   // visible text, only for hosts with a site rule
 	links  []string // a[href] values, only for hosts with a site rule
+	listen []Link
 }
 
 // text is a visible text node; class is the innermost open element's, cleared by any end tag.
@@ -107,6 +110,9 @@ func scan(r io.Reader, withTexts bool) page {
 					if a.Key == "href" && withTexts && len(p.links) < maxTexts {
 						p.links = append(p.links, a.Val)
 					}
+					if a.Key == "href" {
+						p.listen = addLink(p.listen, a.Val, false)
+					}
 				}
 			case "meta":
 				var key, content string
@@ -134,6 +140,11 @@ func scan(r io.Reader, withTexts bool) page {
 				}
 				class = "" // the token read may have been the end tag
 			case "style", "noscript", "textarea", "iframe", "noembed", "noframes", "xmp":
+				for _, a := range t.Attr {
+					if a.Key == "src" && t.Data == "iframe" {
+						p.listen = addLink(p.listen, a.Val, true)
+					}
+				}
 				z.Next() // raw text: the tokenizer returns the content, markup included, as one text token
 				class = ""
 			}
@@ -160,6 +171,7 @@ func Parse(r io.Reader, host string, now time.Time) Result {
 		res.Price, res.Description = cmp.Or(res.Price, site.Price), cmp.Or(res.Description, site.Description)
 		res.TicketURL = site.TicketURL
 	}
+	res.Listen = p.listen
 	return res
 }
 
