@@ -81,6 +81,16 @@ var Venues = []Venue{
 		Format:   "text/html", Site: []string{"www.retourdescene.net"}, MaxPages: 1, Details: true, Promoter: true,
 		parse: retourDeScene,
 	},
+	{
+		Key: "rpo", Name: "RPO",
+		// robots.txt (2026-12-04): Joomla's system paths only. The agenda's own filter, genre
+		// « Concerts » (39), all on one page; it redirects to a result page cached per filter.
+		// One request: 30 s, the client's own timeout, keeps the sync unit's margin (TestVenues).
+		Listings: []string{"https://www.rpo.net/agenda?option=com_zoo&task=search&controller=zoofilter&type=representation" +
+			"&app_id=1&elements%5B_itemcategory-0%5D%5B%5D=39&Itemid=247&items_per_page=1200&search_limit=1000"},
+		Format: "text/html", Site: []string{"www.rpo.net"}, MaxPages: 1, Promoter: true,
+		timeout: 30 * time.Second, parse: rpo,
+	},
 }
 
 // parser reads a listing page: its events, and the next listing pages it links to.
