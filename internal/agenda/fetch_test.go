@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	neturl "net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -43,8 +44,11 @@ func (s *sleeps) sleep(ctx context.Context, d time.Duration) error {
 	return ctx.Err()
 }
 
+// fixedNow is a clock that never moves: every wait is the whole delay.
+func fixedNow() time.Time { return time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC) }
+
 func newFetcher(client *http.Client, s *sleeps) *fetcher {
-	return &fetcher{client: client, sleep: s.sleep, seen: map[string]bool{}}
+	return &fetcher{client: client, sleep: s.sleep, now: fixedNow, last: map[string]time.Time{}}
 }
 
 // linesParser reads a test listing: one item per page, ids from the path; each line of the body is a next page.
@@ -186,6 +190,40 @@ func TestDelay(t *testing.T) {
 	}
 }
 
+// TestDelaySince: a request waits only what is left of the delay since its host's last request.
+func TestDelaySince(t *testing.T) {
+	t.Parallel()
+	client := testSite(t, func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("Content-Type", "text/html") })
+	clock := fixedNow()
+	var slept []time.Duration
+	f := &fetcher{client: client, now: func() time.Time { return clock }, last: map[string]time.Time{},
+		sleep: func(_ context.Context, d time.Duration) error {
+			slept = append(slept, d)
+			clock = clock.Add(d)
+			return nil
+		}}
+	v := testVenue()
+	v.Delay = 10 * time.Second
+	v.Site = append(v.Site, "tickets.example.com")
+	for _, step := range []struct {
+		url     string
+		elapsed time.Duration // before the request
+	}{
+		{"https://www.example.com/a", 0},
+		{"https://tickets.example.com/b", 3 * time.Second}, // another host: no wait
+		{"https://www.example.com/c", 3 * time.Second},     // 6 s since /a: 4 s left
+		{"https://www.example.com/d", 10 * time.Second},    // the whole delay passed: no wait
+	} {
+		clock = clock.Add(step.elapsed)
+		if _, _, err := f.get(context.Background(), v, mustURL(t, step.url), "text/html"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := []time.Duration{4 * time.Second}; !slices.Equal(slept, want) {
+		t.Errorf("sleeps %v, want %v", slept, want)
+	}
+}
+
 func TestDelayCancelled(t *testing.T) {
 	t.Parallel()
 	var requests atomic.Int32
@@ -195,7 +233,7 @@ func TestDelayCancelled(t *testing.T) {
 		_, _ = w.Write([]byte("/next\n"))
 	})
 	ctx, cancel := context.WithCancel(context.Background())
-	f := &fetcher{client: client, seen: map[string]bool{}, sleep: func(ctx context.Context, d time.Duration) error {
+	f := &fetcher{client: client, now: fixedNow, last: map[string]time.Time{}, sleep: func(ctx context.Context, d time.Duration) error {
 		cancel() // SIGTERM during the wait
 		return Sleep(ctx, d)
 	}}

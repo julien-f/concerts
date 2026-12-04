@@ -51,11 +51,14 @@ func Sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// fetcher makes a run's requests, one at a time, waiting the venue's delay between two to one host.
+// fetcher makes a run's requests, one at a time, waiting the venue's delay between two to one
+// host: only what is left of it since that host's last request, so a request to another host in
+// between (a ticketing page) counts towards it.
 type fetcher struct {
 	client *http.Client
 	sleep  func(context.Context, time.Duration) error
-	seen   map[string]bool // hosts already requested in this run
+	now    func() time.Time
+	last   map[string]time.Time // when each host was last requested in this run
 }
 
 // get reads u, which must be https on one of v's site hosts, and checks its media type.
@@ -65,12 +68,14 @@ func (f *fetcher) get(ctx context.Context, v *Venue, u *neturl.URL, mediaType st
 		return nil, nil, errors.New("page off the venue's site")
 	}
 	host := hostname(u)
-	if f.seen[host] {
-		if err := f.sleep(ctx, max(v.Delay, minDelay)); err != nil {
-			return nil, nil, err
+	if last, ok := f.last[host]; ok {
+		if wait := max(v.Delay, minDelay) - f.now().Sub(last); wait > 0 {
+			if err := f.sleep(ctx, wait); err != nil {
+				return nil, nil, err
+			}
 		}
 	}
-	f.seen[host] = true
+	f.last[host] = f.now()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, nil, err

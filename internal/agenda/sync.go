@@ -35,7 +35,7 @@ func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Ve
 	now func() time.Time, sleep func(context.Context, time.Duration) error, log *slog.Logger,
 ) error {
 	today := validate.Today(now())
-	f := &fetcher{client: client, sleep: sleep, seen: map[string]bool{}}
+	f := &fetcher{client: client, sleep: sleep, now: now, last: map[string]time.Time{}}
 	var failed []string
 	details := maxDetails
 	for i := range venues {

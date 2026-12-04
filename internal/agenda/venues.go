@@ -65,10 +65,10 @@ var Venues = []Venue{
 	},
 	{
 		Key: "la-source", Name: "La Source",
-		// robots.txt allows all.
+		// robots.txt allows all; the delay is its billetterie's Crawl-delay, one delay for all its hosts.
 		Listings: []string{"https://lasource-fontaine.fr/programme/"},
 		Format:   "text/html", Site: []string{"lasource-fontaine.fr"}, Ticketing: []string{"lasource-fontaine.fr"},
-		MaxPages: 1, Details: true, parse: laSource,
+		Delay: 10 * time.Second, MaxPages: 1, Details: true, parse: laSource,
 	},
 	{
 		Key: "retour-de-scene", Name: "Retour de Scène",
