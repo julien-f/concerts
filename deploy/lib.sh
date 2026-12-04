@@ -36,6 +36,17 @@ check_url() {
 	esac
 }
 
+# The footer's « Une idée, un bug ? » link. No %: systemd would read it as a specifier.
+check_contact() {
+	case $1 in
+	mailto:?* | https://?*) ;;
+	*) die "contact URL '$1': must start with mailto: or https://" ;;
+	esac
+	case $1 in
+	*[!A-Za-z0-9._~:/@+-]*) die "contact URL '$1': letters, digits and . _ ~ : / @ + - only" ;;
+	esac
+}
+
 # True when $1's units are ours; dies if a unit with that name exists that is not.
 installed() {
 	ours=false

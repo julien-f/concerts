@@ -24,5 +24,10 @@
 <main>
 {{template "content" .}}
 </main>
+{{- /* Members only: the public concert page must not hand out the maintainer's contact. */}}
+{{if .Me}}<footer class="foot">
+{{with contact}}<a href="{{.}}">Une idée, un bug ?</a>{{end}}
+<a href="https://github.com/julien-f/concerts">Code source</a>
+</footer>{{end}}
 </body>
 </html>{{end}}

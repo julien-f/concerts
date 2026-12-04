@@ -139,7 +139,7 @@ func TestIdentityCookie(t *testing.T) {
 
 func TestBaseURL(t *testing.T) {
 	t.Parallel()
-	ts := newTestServerWith(t, "HTTPS://concerts.example")
+	ts := newTestServerWith(t, Config{BaseURL: "HTTPS://concerts.example"})
 	resp, _ := ts.browser(t).post(t, "/g/"+ts.newGroup(t, "g")+"/me", url.Values{"name": {"Léa"}})
 	if c := resp.Cookies(); len(c) != 1 || !c[0].Secure {
 		t.Fatalf("cookies %+v: want a Secure cookie for an https base URL in any case", c)

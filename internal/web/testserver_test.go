@@ -79,11 +79,11 @@ func (ts *testServer) exec(t *testing.T, query string, args ...any) {
 // newTestServer starts the real router on a fresh database with a fake clock.
 func newTestServer(t *testing.T) *testServer {
 	t.Helper()
-	return newTestServerWith(t, "http://example.test")
+	return newTestServerWith(t, Config{BaseURL: "http://example.test"})
 }
 
-// newTestServerWith is newTestServer with a chosen public base URL.
-func newTestServerWith(t *testing.T, baseURL string) *testServer {
+// newTestServerWith is newTestServer with a chosen config; Now and Fetch are the test's.
+func newTestServerWith(t *testing.T, cfg Config) *testServer {
 	t.Helper()
 	clock := &fakeClock{t: time.Date(2026, 6, 1, 20, 0, 0, 0, time.UTC)}
 	dbPath := filepath.Join(t.TempDir(), "test.db")
@@ -92,7 +92,8 @@ func newTestServerWith(t *testing.T, baseURL string) *testServer {
 		t.Fatal(err)
 	}
 	logs := &syncBuffer{}
-	h, err := New(st, slog.New(slog.NewTextHandler(logs, nil)), Config{BaseURL: baseURL, Now: clock.Now, Fetch: &http.Client{Transport: belleSites{}}})
+	cfg.Now, cfg.Fetch = clock.Now, &http.Client{Transport: belleSites{}}
+	h, err := New(st, slog.New(slog.NewTextHandler(logs, nil)), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

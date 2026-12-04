@@ -1,23 +1,25 @@
 #!/bin/sh
 # Installs or updates the service; run as root by make install, rerun after any change to deploy/.
-# Usage: install.sh <name> <proxy-user> <base-url> <deploy-public-key-file>
+# Usage: install.sh <name> <proxy-user> <base-url> <deploy-public-key-file> [<contact-url>]
 # Never writes inside a directory the service user owns: it could have planted symlinks there.
 set -eu
 umask 022
 cd "$(dirname "$0")"
 . ./lib.sh
 
-[ $# = 4 ] || die "usage: install.sh <name> <proxy-user> <base-url> <deploy-public-key-file>"
+[ $# = 4 ] || [ $# = 5 ] || die "usage: install.sh <name> <proxy-user> <base-url> <deploy-public-key-file> [<contact-url>]"
 NAME=$1
 PROXY_USER=$2
 base_url=${3%/}
 key=$4
+contact=${5-}
 H=/home/$NAME
 
 [ "$(id -u)" = 0 ] || die "run as root"
 check_name name "$NAME"
 check_name proxy-user "$PROXY_USER"
 check_url "$base_url"
+[ -z "$contact" ] || check_contact "$contact"
 [ "$NAME" != "$PROXY_USER" ] || die "the name and the proxy user must differ"
 uid=$(id -u "$PROXY_USER" 2>/dev/null) || die "no user $PROXY_USER"
 [ "$uid" != 0 ] || die "the proxy user cannot be root"
@@ -46,6 +48,11 @@ for s in $UNITS; do
 done
 install -d -m 0755 "/etc/systemd/system/$NAME.service.d"
 printf '[Service]\nEnvironment=CONCERTS_BASE_URL=%s\n' "$base_url" >"/etc/systemd/system/$NAME.service.d/base-url.conf"
+if [ -n "$contact" ]; then
+	printf '[Service]\nEnvironment=CONCERTS_CONTACT_URL=%s\n' "$contact" >"/etc/systemd/system/$NAME.service.d/contact.conf"
+else
+	rm -f "/etc/systemd/system/$NAME.service.d/contact.conf"
+fi
 systemctl daemon-reload
 
 # User and home. The home is root-owned so the user cannot swap bin/data/backups/.ssh for symlinks.

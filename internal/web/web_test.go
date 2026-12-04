@@ -140,7 +140,7 @@ func TestPlainHTTPBaseURLWarns(t *testing.T) {
 	} {
 		t.Run(base, func(t *testing.T) {
 			t.Parallel()
-			ts := newTestServerWith(t, base)
+			ts := newTestServerWith(t, Config{BaseURL: base})
 			if got := strings.Contains(ts.logs.String(), "level=WARN"); got != warn {
 				t.Errorf("warning logged = %v, want %v:\n%s", got, warn, ts.logs.String())
 			}

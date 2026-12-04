@@ -42,6 +42,8 @@ environment:
   CONCERTS_DB        SQLite database path (default concerts.db)
   CONCERTS_BASE_URL  public base URL, e.g. https://concerts.example.com
                      (required by serve, new-group, rotate-secret and demo)
+  CONCERTS_CONTACT_URL  where members send ideas and bugs (mailto: or https://);
+                     no link if unset
 `
 
 func main() {
@@ -265,7 +267,7 @@ func listen(addr string) (net.Listener, error) {
 }
 
 func serve(ctx context.Context, log *slog.Logger, st *store.Store, addr, baseURL string) error {
-	h, err := web.New(st, log, web.Config{BaseURL: baseURL, Now: time.Now, VenueName: agenda.Name})
+	h, err := web.New(st, log, web.Config{BaseURL: baseURL, ContactURL: os.Getenv("CONCERTS_CONTACT_URL"), Now: time.Now, VenueName: agenda.Name})
 	if err != nil {
 		return err
 	}
