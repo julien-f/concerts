@@ -44,7 +44,7 @@ const pastShown = 30
 type homePage struct {
 	*groupRequest
 	Mine      bool        // « Mes concerts »: only concerts I answered
-	Affiche   bool        // « À l'affiche »: upcoming imports, answered or not
+	Affiche   bool        // « À l'affiche »: every upcoming concert, imports answered or not
 	Salle     string      // under Affiche, the venue key the cards are limited to, or ""
 	Nouveau   bool        // under Affiche, ?nouveau=1: the « Nouveau » cards only
 	NewCount  int         // under Affiche, the « Nouveau » cards of the view, Nouveau or not
@@ -64,7 +64,7 @@ type homePage struct {
 	AfficheLink bool
 }
 
-// visible reports whether a concert is in the list (« Tous », « Mes concerts », « Passés »):
+// visible reports whether a concert is in the list (« Notre liste », « Mes concerts », « Passés »):
 // added by a member, or imported from a venue and answered by someone.
 func visible(c store.Concert, statuses []store.Status) bool {
 	return c.Source == "" || len(statuses) > 0
@@ -133,7 +133,7 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		}
 		switch {
 		case p.Affiche:
-			if c.Source == "" || c.Date < today || (p.Salle != "" && c.Source != p.Salle) {
+			if c.Date < today || (p.Salle != "" && c.Source != p.Salle) {
 				continue
 			}
 			if isNew(c, first, now) {
@@ -154,7 +154,10 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		cd := card{Concert: c, Upcoming: true}
 		cd.Statuses = newStatusBlock(gr, c, statuses[c.ID], back, cd.Upcoming)
 		if p.Affiche {
-			cd.Announced, cd.Statuses.Salle, cd.New = s.venue(c.Source), p.Salle, isNew(c, first, now)
+			cd.Statuses.Salle, cd.New = p.Salle, isNew(c, first, now)
+			if c.Source != "" {
+				cd.Announced = s.venue(c.Source)
+			}
 		}
 		if c.Date[:7] == lastMonth {
 			p.Months[len(p.Months)-1].Cards = append(p.Months[len(p.Months)-1].Cards, cd)

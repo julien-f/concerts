@@ -63,11 +63,11 @@ func TestAfficheViews(t *testing.T) {
 		name, query, cards string
 		want               []string
 	}{
-		{"all", "", "1", []string{`href="` + g + `" aria-current="page">Tous</a>`, `href="` + g + `?affiche=1">À l'affiche</a>`}},
+		{"all", "", "1", []string{`href="` + g + `" aria-current="page">Notre liste</a>`, `href="` + g + `?affiche=1">À l'affiche</a>`}},
 		{"mine", "?mine=1", "", nil},
-		{"affiche", "?affiche=1", "5,2,3,4", []string{
+		{"affiche", "?affiche=1", "5,1,2,3,4", []string{
 			"<title>À l'affiche · g · Concerts</title>", `<h2 class="visually-hidden">À l'affiche</h2>`,
-			"Concerts annoncés par les salles suivies. Réponds pour les ajouter à la liste du groupe.",
+			"Tous les concerts à venir, notre liste comme les annonces des salles suivies. Réponds à une annonce pour l'ajouter à notre liste.",
 			`href="` + g + `?affiche=1" aria-current="page">À l'affiche</a>`,
 			`<nav class="filters venues" aria-labelledby="venues-label"><span id="venues-label">Annoncé par</span>`,
 			`<a href="` + g + `?affiche=1&amp;salle=salle-b">salle-b</a>`,
@@ -78,12 +78,14 @@ func TestAfficheViews(t *testing.T) {
 			`<div role="group" aria-label="Ma réponse pour Importé A">`,
 			`id="c2-interested" name="status" value="interested" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-interested"/></svg>Ça m&#39;intéresse</button>`,
 			`id="c2-going" name="status" value="going" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-going"/></svg>J&#39;y vais</button>`,
-			`name="back" value="affiche"`, `<input type="hidden" name="salle" value="">`}},
-		{"affiche wins over mine", "?affiche=1&mine=1", "5,2,3,4", []string{`aria-current="page">À l'affiche</a>`}},
+			`name="back" value="affiche"`, `<input type="hidden" name="salle" value="">`,
+			// A member's concert, among the imports, announced by no venue.
+			`<article class="card" id="c1">`, `<div role="group" aria-label="Ma réponse pour Manuel">`}},
+		{"affiche wins over mine", "?affiche=1&mine=1", "5,1,2,3,4", []string{`aria-current="page">À l'affiche</a>`}},
 		{"one venue", "?affiche=1&salle=salle-b", "4", []string{
 			`<a href="` + g + `?affiche=1&amp;salle=salle-b" aria-current="page">salle-b</a>`,
 			`<input type="hidden" name="salle" value="salle-b">`}},
-		{"venue not followed: ignored", "?affiche=1&salle=autre", "5,2,3,4", nil},
+		{"venue not followed: ignored", "?affiche=1&salle=autre", "5,1,2,3,4", nil},
 	} {
 		_, body := b.get(t, g+tc.query)
 		if got := cards(body); got != tc.cards {
@@ -91,6 +93,11 @@ func TestAfficheViews(t *testing.T) {
 		}
 		assertContains(t, body, tc.want...)
 		assertLacks(t, body, "Rien à l'affiche pour", `class="who"`)
+		if strings.Contains(tc.cards, "1,2") { // the member's concert is announced by no venue
+			_, c1, _ := strings.Cut(body, `<article class="card" id="c1">`)
+			c1, _, _ = strings.Cut(c1, `<article class="card" id="c2">`)
+			assertLacks(t, c1, "annoncé par")
+		}
 		if n := strings.Count(body, `aria-current="page"`); n != 1+strings.Count(tc.query, "salle=salle-") {
 			t.Errorf("%s: %d aria-current", tc.name, n)
 		}
@@ -103,10 +110,10 @@ func TestAfficheViews(t *testing.T) {
 	// once past, an unanswered one shows nowhere.
 	b.postRedirect(t, g+"/concerts/2/status", url.Values{"status": {"interested"}, "back": {"affiche"}})
 	if _, body := b.get(t, g); cards(body) != "1,2" {
-		t.Errorf("answered import not in « Tous »: cards %s", cards(body))
+		t.Errorf("answered import not in « Notre liste »: cards %s", cards(body))
 	}
 	_, body = b.get(t, g+"?affiche=1")
-	if cards(body) != "5,2,3,4" {
+	if cards(body) != "5,1,2,3,4" {
 		t.Errorf("answered import left « À l'affiche »: cards %s", cards(body))
 	}
 	assertContains(t, body, "Intérêt\u202f: Léa")
@@ -275,6 +282,9 @@ func TestAfficheToggle(t *testing.T) {
 		// Another member's answer keeps it in the list.
 		{"remove mine, not Marc's", "3", "", b, []string{`aria-pressed="false"`,
 			said("Complet A\u202f: réponse retirée, toujours dans la liste du groupe.")}},
+		// A member's concert is in the list whatever the answers.
+		{"member's concert", "1", "interested", b, []string{said("Manuel\u202f: Ça m&#39;intéresse.")}},
+		{"member's concert, removed", "1", "", b, []string{said("Manuel\u202f: réponse retirée, toujours dans la liste du groupe.")}},
 	} {
 		if tc.id == "3" {
 			htmx(marc, "3", "going")
@@ -372,11 +382,11 @@ func TestImportConcertPage(t *testing.T) {
 	g := "/g/" + secret
 	_, body := b.follow(t, g+"/concerts/2")
 	assertContains(t, body, `<a class="back" href="`+g+`?affiche=1#c2">← À l'affiche</a>`, `<p class="meta">annoncé par salle-a</p>`)
-	assertLacks(t, body, "ajouté par", "Tous les concerts")
+	assertLacks(t, body, "ajouté par", "Notre liste")
 
 	b.postRedirect(t, g+"/concerts/2/status", url.Values{"status": {"going"}, "back": {"concert"}})
 	_, body = b.follow(t, g+"/concerts/2")
-	assertContains(t, body, `href="`+g+`#c2">← Tous les concerts</a>`, "annoncé par salle-a")
+	assertContains(t, body, `href="`+g+`#c2">← Notre liste</a>`, "annoncé par salle-a")
 	_, body = b.follow(t, g+"/concerts/1")
 	assertContains(t, body, "ajouté par Léa")
 	assertLacks(t, body, "annoncé par")
@@ -384,7 +394,7 @@ func TestImportConcertPage(t *testing.T) {
 	// A past import nobody answered has no card to go back to.
 	ts.clock.Advance(2 * 24 * time.Hour)
 	_, body = b.follow(t, g+"/concerts/5")
-	assertContains(t, body, `<a class="back" href="`+g+`">← Tous les concerts</a>`)
+	assertContains(t, body, `<a class="back" href="`+g+`">← Notre liste</a>`)
 	assertLacks(t, body, "#c5", "À l'affiche</a>")
 }
 
@@ -444,7 +454,7 @@ func TestRestoreImport(t *testing.T) {
 	assertContains(t, body, "Concert rétabli\u202f: Importé A.", `id="c2"`)
 
 	// Banners show only with their card: not in a view that lacks it.
-	for _, q := range []string{"?restored=2", "?added=2", "?affiche=1&restored=1", "?affiche=1&salle=salle-b&restored=2"} {
+	for _, q := range []string{"?restored=2", "?added=2", "?affiche=1&salle=salle-b&restored=2"} {
 		_, body := b.get(t, g+q)
 		assertLacks(t, body, "Concert rétabli", "Concert ajouté")
 	}

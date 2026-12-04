@@ -20,7 +20,7 @@ func TestConcertNotFoundPage(t *testing.T) {
 	other.postRedirect(t, "/g/"+otherSecret+"/concerts", validConcert()) // concert 2, another group
 
 	page := []string{"<title>Erreur – Concert introuvable · g</title>", "<h1>Concert introuvable</h1>",
-		`<a class="back" href="` + g + `">← Tous les concerts</a>`}
+		`<a class="back" href="` + g + `">← Notre liste</a>`}
 	check := func(t *testing.T, resp *http.Response, body string) {
 		t.Helper()
 		if resp.StatusCode != http.StatusNotFound {

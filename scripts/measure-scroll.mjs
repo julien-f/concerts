@@ -1,7 +1,7 @@
 // Driven by measure-scroll.sh. Compares scroll smoothness of ref.css and work.css on a phone.
 //
-// snapshot <tools> <groupURL> <dir> <query>: saves the demo's group page at <query> ("" for « Tous ») as
-//   <dir>/page.html, past concerts open and cards cloned to at least 170 (long enough for a run; « Tous »
+// snapshot <tools> <groupURL> <dir> <query>: saves the demo's group page at <query> ("" for « Notre liste ») as
+//   <dir>/page.html, past concerts open and cards cloned to at least 170 (long enough for a run; « Notre liste »
 //   ×5), without scripts or icons; the server fills in the CSS and the benchmark (measure-scroll-page.js).
 // serve <dir> <lan-ip> <iface> <ref>: serves it on <lan-ip>:8765 and drives the series: runs in ABBA BAAB
 //   order (ref/work, against thermal drift), each page posting its frame intervals; prints the table.

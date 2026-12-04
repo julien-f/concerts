@@ -40,7 +40,7 @@ func TestCardTicketLink(t *testing.T) {
 	}{
 		{"all: today and sold out, not without a link nor past", g, 2, []string{link("1", "Ce soir"), link("2", "Complet")}},
 		{"mine", g + "?mine=1", 1, []string{link("1", "Ce soir")}},
-		{"affiche", g + "?affiche=1", 1, []string{link("5", "Importé")}},
+		{"affiche: every upcoming one", g + "?affiche=1", 3, []string{link("1", "Ce soir"), link("2", "Complet"), link("5", "Importé")}},
 		{"concert page", g + "/concerts/2", 0, nil},
 	} {
 		_, body := b.follow(t, tc.path)

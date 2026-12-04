@@ -30,5 +30,5 @@ Steps: (1) migration and store; (2) `internal/images` with unit tests (types, si
 
 1. `card` template: for an upcoming concert with an image, the stub gets `has-visual` and `<img src="…/image?v=…" alt="" loading="lazy" decoding="async">` behind the opaque date label; past cards unchanged (desaturated pattern).
 2. CSS from the mockup (`.stub.has-visual`).
-3. Measure before merging: `make verify-ui` page weight (budget 40 kB, images included as loaded at 390 px), and `make measure-scroll` on « Tous » and « À l'affiche » with visuals vs `main`, on the user's phone; numbers in the merge commit. If either fails, the slice waits.
+3. Measure before merging: `make verify-ui` page weight (budget 40 kB, images included as loaded at 390 px), and `make measure-scroll` on « Notre liste » and « À l'affiche » with visuals vs `main`, on the user's phone; numbers in the merge commit. If either fails, the slice waits.
 4. Docs: design.md (main and « À l'affiche » screens, visual direction, slice 20); delete this file.

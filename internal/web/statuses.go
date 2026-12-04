@@ -375,7 +375,7 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		}
 		if back == "affiche" {
 			b.Salle = r.PostForm.Get("salle")
-			b.Said = afficheSaid(c, ss, gr.Me.ID, len(before) > 0)
+			b.Said = afficheSaid(c, ss, gr.Me.ID, visible(c, before))
 		}
 		s.fragment(w, r, "statuses", b)
 	}
@@ -392,7 +392,7 @@ func afficheURL(gr *groupRequest, salle string, id int64) string {
 }
 
 // afficheSaid is what an answer under « À l'affiche » writes into its status region: the answer,
-// and whether it moved the import into or out of the list (listed: in it before the answer).
+// and whether it moved an import into or out of the list (listed: in it before the answer).
 func afficheSaid(c store.Concert, ss []store.Status, me int64, listed bool) string {
 	mine := statusOf(ss, me)
 	for _, l := range statusLabels {
@@ -405,7 +405,7 @@ func afficheSaid(c store.Concert, ss []store.Status, me int64, listed bool) stri
 		return c.Artist + "\u202f: " + l.Button + ". Ajouté à la liste du groupe."
 	}
 	switch {
-	case len(ss) > 0:
+	case visible(c, ss):
 		return c.Artist + "\u202f: réponse retirée, toujours dans la liste du groupe."
 	case listed:
 		return "Retiré de la liste du groupe."

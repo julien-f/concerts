@@ -132,7 +132,7 @@ const screens = [
   {
     name: "affiche",
     go: (p) => p.goto(`${groupURL}?affiche=1`),
-    // The list's tickets with their source and both answers, status lines on an answered one, one « Nouveau » (axe
+    // The list's tickets, members' concerts among the announced ones, both answers, status lines on an answered one, one « Nouveau » (axe
     // checks its contrast); the demo's long artist, venue and genre must not widen the page at 320 px either.
     check: async (p) => {
       const cards = await p.$$eval(".card", (cs) =>
@@ -144,7 +144,8 @@ const screens = [
       );
       if (!cards.length) return "no ticket";
       if (cards.some((c) => c.answers !== 2)) return "a ticket lacks one of its two answers";
-      if (cards.some((c) => !c.source)) return "a ticket lacks « annoncé par »";
+      if (!cards.some((c) => !c.source)) return "no member's concert among the announced ones";
+      if (!cards.some((c) => c.source)) return "no ticket with « annoncé par »";
       if (!cards.some((c) => c.lines)) return "no answered import with its status lines";
       if ((await p.$$(".card .artist .new")).length !== 1) return "not one « Nouveau » tag";
       if (!(await p.$(".card .genre"))) return "no genre line";
@@ -168,7 +169,7 @@ const screens = [
     name: "import-concert",
     go: async (p) => {
       await p.goto(`${groupURL}?affiche=1`);
-      return submit(p, ".card .artist a");
+      return submit(p, ".card:has(.announced) .artist a");
     },
     check: async (p) =>
       (await p.textContent(".back")).includes("À l'affiche") ? null : "the back link does not lead to « À l'affiche »",
@@ -178,8 +179,8 @@ const screens = [
     name: "add-duplicate-import",
     go: async (p) => {
       await p.goto(`${groupURL}?affiche=1`);
-      const artist = await p.textContent(".card .artist a");
-      const date = (await p.getAttribute(".card time", "datetime")).slice(0, 10);
+      const artist = await p.textContent(".card:has(.announced) .artist a");
+      const date = (await p.getAttribute(".card:has(.announced) time", "datetime")).slice(0, 10);
       await p.goto(`${groupURL}/concerts/new`);
       await p.fill("#artist", artist);
       await p.fill("#date", date);
@@ -199,14 +200,14 @@ const screens = [
     name: "affiche-answer",
     go: async (p) => {
       await p.goto(`${groupURL}?affiche=1`);
-      const card = await p.getAttribute(".card", "id");
+      const card = await p.getAttribute(".card:has(.announced)", "id");
       await p.focus(`#${card}-going`);
       await p.keyboard.press("Enter");
       await p.waitForSelector(`#${card}-going[aria-pressed="true"]`);
       return null;
     },
     check: async (p) => {
-      const card = await p.getAttribute(".card", "id");
+      const card = await p.getAttribute(".card:has(.announced)", "id");
       if (!(await focusOn(p, `${card}-going`))) return "focus left « J'y vais » after the swap";
       const artist = await p.textContent(`#${card} .artist a`);
       const said = await p.textContent("#affiche-status[role=status]");
