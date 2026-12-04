@@ -23,6 +23,9 @@ func TestManifest(t *testing.T) {
 	}
 	var m struct {
 		ID        string `json:"id"`
+		Name      string `json:"name"`
+		Lang      string `json:"lang"`
+		Display   string `json:"display"`
 		StartURL  string `json:"start_url"`
 		Scope     string `json:"scope"`
 		ShortName string `json:"short_name"`
@@ -31,7 +34,8 @@ func TestManifest(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &m); err != nil {
 		t.Fatal(err)
 	}
-	if m.ID != "/g/1" || m.StartURL != "/g/"+secret || m.Scope != "/" || m.ShortName != "g" || len(m.Icons) != 3 {
+	if m.ID != "/g/1" || m.StartURL != "/g/"+secret || m.Scope != "/" || m.ShortName != "g" || m.Name != "Concerts · g" ||
+		m.Lang != "fr" || m.Display != "standalone" || len(m.Icons) != 3 || m.Icons[2].Purpose != "maskable" {
 		t.Fatalf("manifest %+v", m)
 	}
 	for _, i := range m.Icons {
