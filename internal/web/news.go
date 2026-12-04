@@ -68,10 +68,7 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		s.fail(w, r, err)
 		return
 	}
-	p.AfficheLink = len(followed) > 0
-	for _, c := range cs {
-		p.AfficheLink = p.AfficheLink || (c.Source != "" && c.Date >= today)
-	}
+	p.AfficheLink = afficheLink(cs, followed, today)
 	if p.week, err = s.week(r.Context(), gr, cs, followed); err != nil {
 		s.fail(w, r, err)
 		return

@@ -48,7 +48,7 @@ type homePage struct {
 	Deleted   *store.Concert // banner « Concert supprimé » with « Annuler la suppression »
 	Others    []otherGroup   // « Autres groupes » under the group name
 
-	// AfficheLink: the group follows a venue or has upcoming imports (some kept after an unfollow).
+	// AfficheLink: see afficheLink.
 	AfficheLink bool
 	Latest      string // week.Latest, for the bell's dot
 }
@@ -57,6 +57,12 @@ type homePage struct {
 // added by a member, or imported from a venue and answered by someone.
 func visible(c store.Concert, statuses []store.Status) bool {
 	return c.Source == "" || len(statuses) > 0
+}
+
+// afficheLink tells whether « À l'affiche » has anything: a followed venue, or upcoming imports
+// (some kept after an unfollow).
+func afficheLink(cs []store.Concert, followed []string, today string) bool {
+	return len(followed) > 0 || slices.ContainsFunc(cs, func(c store.Concert) bool { return c.Source != "" && c.Date >= today })
 }
 
 // home is the picker without identity, else the concert list.
@@ -96,7 +102,6 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	if salle := q.Get("salle"); p.Affiche && slices.Contains(followed, salle) {
 		p.Salle = salle
 	}
-	p.AfficheLink = len(followed) > 0
 	for _, v := range followed {
 		p.Venues = append(p.Venues, venueLink{v, s.venue(v)})
 	}
@@ -107,14 +112,12 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	case p.Affiche:
 		back = "affiche"
 	}
-	today := s.today()                     // once, so every card of the page agrees
+	today := s.today() // once, so every card of the page agrees
+	p.AfficheLink = afficheLink(cs, followed, today)
 	isNew := store.NewImports(cs, s.now()) // likewise
 	var upcoming, past []store.Concert
 	for _, c := range cs {
 		st := statuses[c.ID]
-		if c.Source != "" && c.Date >= today {
-			p.AfficheLink = true
-		}
 		switch {
 		case p.Affiche:
 			if c.Date < today || (p.Salle != "" && c.Source != p.Salle) {
