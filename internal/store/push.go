@@ -187,10 +187,24 @@ func (s *Store) Added(ctx context.Context, groupID, memberID int64, from, to tim
 // Answers lists the answers other members than memberID gave in (from, to] to the group's live
 // concerts dated today or later, oldest first; an answer cleared since is gone with its row.
 func (s *Store) Answers(ctx context.Context, groupID, memberID int64, from, to time.Time, today string) ([]PushEvent, error) {
+	return s.answers(ctx, "", groupID, memberID, from, to, today)
+}
+
+// FirstAnswers is Answers limited to the first answer to an import, the one bringing it into
+// « Notre liste »: no other member's answer to it is older (one without answered_at predates them all).
+func (s *Store) FirstAnswers(ctx context.Context, groupID, memberID int64, from, to time.Time, today string) ([]PushEvent, error) {
+	return s.answers(ctx, `AND c.source IS NOT NULL AND NOT EXISTS (SELECT 1 FROM statuses o
+		WHERE o.concert_id = s.concert_id AND o.member_id <> s.member_id AND (o.answered_at IS NULL
+			OR o.answered_at < s.answered_at OR (o.answered_at = s.answered_at AND o.member_id < s.member_id)))`,
+		groupID, memberID, from, to, today)
+}
+
+// answers is Answers with the extra condition where on s, the statuses row, and c, its concert.
+func (s *Store) answers(ctx context.Context, where string, groupID, memberID int64, from, to time.Time, today string) ([]PushEvent, error) {
 	return queryAll(ctx, s.db, pushEventFields, pushEventSelect+`m.name, s.status, s.answered_at FROM statuses s
 		JOIN concerts c ON c.id = s.concert_id JOIN members m ON m.id = s.member_id
 		WHERE c.group_id = ? AND c.deleted_at IS NULL AND c.date >= ?
-			AND s.member_id <> ? AND s.answered_at > ? AND s.answered_at <= ?
+			AND s.member_id <> ? AND s.answered_at > ? AND s.answered_at <= ? `+where+`
 		ORDER BY s.answered_at, c.id`, groupID, today, memberID, utc(from), utc(to))
 }
 

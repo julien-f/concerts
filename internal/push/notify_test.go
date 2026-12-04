@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -205,6 +206,74 @@ func TestNotifyAdded(t *testing.T) {
 	}
 	e.at("2027-03-01 10:00")
 	want(t, "more than named", e.run(), "4 concerts ajoutés → /n/1?news")
+}
+
+// An import enters « Notre liste » with its first answer: KindAdded tells it when another member gave it.
+func TestNotifyAddedImport(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.kinds(KindAdded)
+	if err := e.st.Follow(e.ctx, e.group, "src"); err != nil {
+		t.Fatal(err)
+	}
+	ana, err := e.st.CreateMember(e.ctx, e.group, "Ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var evs []store.Event
+	for i, artist := range []string{"Pomme", "Zaz", "Yael", "Gone", "Oete"} {
+		evs = append(evs, store.Event{SourceID: strconv.Itoa(i), Concert: store.Concert{Artist: artist, Date: "2027-04-01", Venue: "V"}})
+	}
+	evs = append(evs, store.Event{SourceID: "soon", Concert: store.Concert{Artist: "Soon", Date: "2027-03-02", Venue: "V"}})
+	if _, err := e.st.ApplyImports(e.ctx, e.group, "src", evs, validate.Today(e.now)); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := e.st.Concerts(e.ctx, e.group)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := map[string]int64{}
+	for _, c := range cs {
+		id[c.Artist] = c.ID
+	}
+
+	e.at("2027-03-01 09:10")
+	e.answer(e.tom, id["Pomme"], store.Interested)
+	e.at("2027-03-01 09:15")
+	want(t, "first answer", e.run(), "Pomme intéresse Tom → /c/"+e.token(id["Pomme"]))
+
+	e.answer(ana.ID, id["Pomme"], store.Going)
+	e.at("2027-03-01 09:30")
+	want(t, "second answer", e.run())
+
+	e.answer(e.lea, id["Zaz"], store.Going)
+	e.at("2027-03-01 09:31")
+	e.answer(e.tom, id["Zaz"], store.Going)
+	e.at("2027-03-01 09:45")
+	want(t, "mine first", e.run())
+
+	e.answer(e.tom, id["Gone"], store.Going)
+	if err := e.st.DeleteConcert(e.ctx, e.group, id["Gone"]); err != nil {
+		t.Fatal(err)
+	}
+	e.concert(e.tom, "Iliona", "2027-04-02")
+	e.at("2027-03-01 09:50")
+	e.answer(e.tom, id["Yael"], store.Going)
+	e.at("2027-03-01 10:00")
+	want(t, "with a hand-added one, deleted left out", e.run(), "2 nouveautés\u202f: Tom a ajouté Iliona, Tom va à Yael → /n/1?news")
+
+	e.kinds(KindAdded, KindAnswers)
+	e.at("2027-03-01 10:05")
+	e.answer(e.tom, id["Oete"], store.Going)
+	e.at("2027-03-01 10:06")
+	e.answer(ana.ID, id["Oete"], store.Interested)
+	e.at("2027-03-01 10:15")
+	want(t, "with answers, once", e.run(), "2 nouveautés\u202f: Tom va à Oete, Oete intéresse Ana → /c/"+e.token(id["Oete"]))
+
+	e.at("2027-03-03 09:00")
+	e.answer(e.tom, id["Soon"], store.Going)
+	e.at("2027-03-03 09:15")
+	want(t, "past", e.run())
 }
 
 func TestNotifyAnswers(t *testing.T) {

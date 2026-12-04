@@ -20,7 +20,7 @@ import (
 
 // Event kinds a member can choose, in the settings' order.
 const (
-	KindAdded     = "added"     // « Concerts ajoutés »
+	KindAdded     = "added"     // « Concerts ajoutés »: added by hand, or an import's first answer
 	KindAnswers   = "answers"   // « Réponses des amis »
 	KindAffiche   = "affiche"   // « Nouveaux à l'affiche »
 	KindReminders = "reminders" // « Rappels : la veille si j'y vais, 7 jours avant si ça m'intéresse »
@@ -190,14 +190,28 @@ func (m *message) collect(ctx context.Context, st *store.Store, sub store.Subscr
 	concerts map[int64][]store.Concert, now time.Time,
 ) (err error) {
 	if slices.Contains(sub.Kinds, KindAdded) {
-		if m.added, err = st.Added(ctx, sub.GroupID, sub.MemberID, from, to, today); err != nil {
+		added, err := st.Added(ctx, sub.GroupID, sub.MemberID, from, to, today)
+		if err != nil {
 			return err
 		}
+		first, err := st.FirstAnswers(ctx, sub.GroupID, sub.MemberID, from, to, today)
+		if err != nil {
+			return err
+		}
+		// Both oldest first; stable, so a concert added by hand comes before an answer of the same second.
+		m.added = slices.Concat(added, first)
+		slices.SortStableFunc(m.added, func(a, b store.PushEvent) int { return a.At.Compare(b.At) })
 	}
 	if slices.Contains(sub.Kinds, KindAnswers) {
 		if m.answers, err = st.Answers(ctx, sub.GroupID, sub.MemberID, from, to, today); err != nil {
 			return err
 		}
+		// A first answer already told as the concert entering « Notre liste » is not told twice.
+		m.answers = slices.DeleteFunc(m.answers, func(a store.PushEvent) bool {
+			return slices.ContainsFunc(m.added, func(e store.PushEvent) bool {
+				return e.Status != "" && e.ID == a.ID && e.Member == a.Member
+			})
+		})
 	}
 	if slices.Contains(sub.Kinds, KindAffiche) {
 		cs, ok := concerts[sub.GroupID]
@@ -229,16 +243,23 @@ func (m *message) payload(group string) Payload {
 	case n > maxNamed:
 		news = append(news, strconv.Itoa(n)+" concerts ajoutés")
 	case n > 0:
-		var members []string
+		// A member's concerts added by hand share one line, where the first stood; a first answer
+		// to an import is worded as an answer.
+		line := map[string]int{}
 		byMember := map[string][]string{}
 		for _, e := range m.added {
-			if byMember[e.Member] == nil {
-				members = append(members, e.Member)
+			if e.Status != "" {
+				news = append(news, Describe(e))
+				continue
+			}
+			if _, ok := line[e.Member]; !ok {
+				line[e.Member] = len(news)
+				news = append(news, "")
 			}
 			byMember[e.Member] = append(byMember[e.Member], e.Artist)
 		}
-		for _, name := range members {
-			news = append(news, name+" a ajouté "+frList(byMember[name]))
+		for name, i := range line {
+			news[i] = name + " a ajouté " + frList(byMember[name])
 		}
 	}
 	switch n := len(m.answers); {
