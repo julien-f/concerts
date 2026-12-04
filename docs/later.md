@@ -51,3 +51,10 @@ When the group wants to share plays, exhibitions or festivals: the schema, wordi
 ## A public API
 
 When another service is to be built on this one (a calendar feed, a bot, another front end): a documented, stable and versioned API (JSON, error format, pagination) rather than scraping the HTML. Settle first what it exposes and how it authenticates: the group secret ([ADR 0002](decisions/0002-secret-link-identity.md)) would give full access to the group, so a read-only token per group may be the start.
+
+## Time zones
+
+When a concert abroad or a member living in another time zone shows up: today every date and time is Paris wall clock (`validate.Paris`), the same for everyone. Limits:
+- A concert outside Paris's zone gets a wrong `.ics` export: its time is read as Paris time before the conversion to UTC. Fix: a time zone per venue or per concert.
+- A concert turns past at midnight in Paris, not the member's midnight (about 18:00 the day before in New York).
+- Revision history timestamps are Paris time, with no zone shown.
