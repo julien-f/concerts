@@ -43,8 +43,10 @@ func (s *Store) PushKey(ctx context.Context, candidate []byte) ([]byte, error) {
 
 // Subscribe records a browser's push subscription for memberID in the group, replacing that
 // endpoint's row in the group, even another member's (the phone changed hands). A new or moved
-// row gets no past events. It returns ErrLimit past MaxSubscriptions for the member.
-func (s *Store) Subscribe(ctx context.Context, groupID, memberID int64, endpoint string, p256dh, auth []byte) error {
+// row gets no past events. It returns ErrLimit past MaxSubscriptions for the member. With
+// existing, it only refreshes a row the group already has, else returns ErrNotFound: a
+// browser's subscription for another group, or one turned off here, must not sign it up.
+func (s *Store) Subscribe(ctx context.Context, groupID, memberID int64, endpoint string, p256dh, auth []byte, existing bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -57,6 +59,15 @@ func (s *Store) Subscribe(ctx context.Context, groupID, memberID int64, endpoint
 	}
 	if n >= MaxSubscriptions {
 		return ErrLimit
+	}
+	if existing {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM push_subscriptions WHERE group_id = ? AND endpoint = ?",
+			groupID, endpoint).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrNotFound
+		}
 	}
 	now := s.timestamp()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO push_subscriptions (group_id, member_id, endpoint, p256dh, auth, created_at, notified_until)

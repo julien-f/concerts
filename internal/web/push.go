@@ -100,8 +100,9 @@ func subscriptionForm(r *http.Request) (endpoint string, p256dh, auth []byte, er
 	return endpoint, p256dh, auth, err
 }
 
-// subscribe records this browser's subscription for the current member; it also moves an
-// existing one to them, which push.js does on each load.
+// subscribe records this browser's subscription for the current member. push.js posts it on
+// each load with refresh=1, which moves the group's row to the member picked on this phone and
+// creates none.
 func (s *server) subscribe(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	if !parseForm(w, r) {
 		return
@@ -111,8 +112,10 @@ func (s *server) subscribe(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		http.Error(w, "Abonnement invalide.", http.StatusBadRequest)
 		return
 	}
-	err = s.store.Subscribe(r.Context(), gr.Group.ID, gr.Me.ID, endpoint, p256dh, auth)
+	err = s.store.Subscribe(r.Context(), gr.Group.ID, gr.Me.ID, endpoint, p256dh, auth, r.PostForm.Get("refresh") == "1")
 	switch {
+	case errors.Is(err, store.ErrNotFound):
+		http.Error(w, "Pas de notifications pour ce groupe sur ce téléphone.", http.StatusNotFound)
 	case errors.Is(err, store.ErrLimit):
 		http.Error(w, "Trop d'appareils abonnés : désactive les notifications sur un autre.", http.StatusUnprocessableEntity)
 	case err != nil:

@@ -175,7 +175,7 @@ Web Push ([ADR 0012](decisions/0012-web-push.md)), revealed by `push.js` where t
 - On: « Me prévenir pour » with the member's kinds as checkboxes (« Concerts ajoutés », « Réponses des amis », « Nouveaux à l'affiche » where the group follows a venue, « La veille d'un concert où je vais »), saved on change (htmx); « Désactiver ».
 - Blocked: « Notifications bloquées : réactive-les dans les réglages du téléphone (iPhone : Réglages → Notifications → Concerts). »
 - iPhone Safari outside the home-screen app: « Sur iPhone : depuis cette page, ⋯ → Partager → Sur l'écran d'accueil, puis ouvre l'appli et retouche ton nom. »
-- Each load re-posts an existing subscription (it follows the member picked on this phone); « Ce n'est pas moi » first deletes it, and the browser drops it once no other group uses it.
+- Each load re-posts an existing subscription, refreshing only a row this group has (it follows the member picked on this phone; a phone subscribed for another group, or turned off here, stays off here); « Ce n'est pas moi » first deletes it, and the browser drops it once no other group uses it.
 - A notification: the group name as title, one line merging the run's events (« Léa va à Pomme », « Demain : Pomme. 3 nouveautés : 2 concerts ajoutés, Tom va à Pomme »); a tap opens the concert, or the group (`/n/<group id>`).
 
 ### Concert (`/c/<token>`, with the group cookie)

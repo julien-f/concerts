@@ -138,6 +138,16 @@ func TestSubscribe(t *testing.T) {
 	if resp, _ := b.post(t, "/g/"+other+"/push", subscription(t, ep+"a")); resp.StatusCode != http.StatusNoContent {
 		t.Fatal(resp.StatusCode)
 	}
+	// Each load refreshes: only a group that has the row, so one turned off stays off.
+	refresh := subscription(t, ep+"a")
+	refresh.Set("refresh", "1")
+	if resp, _ := b.post(t, "/g/"+other+"/push", refresh); resp.StatusCode != http.StatusNoContent {
+		t.Errorf("refresh with a row: %d, want 204", resp.StatusCode)
+	}
+	refresh.Set("endpoint", ep+"never")
+	if resp, _ := b.post(t, "/g/"+other+"/push", refresh); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("refresh without a row: %d, want 404", resp.StatusCode)
+	}
 	for _, want := range []string{`{"elsewhere":true}`, `{"elsewhere":false}`} {
 		_, body := b.post(t, g+"/push/delete", url.Values{"endpoint": {ep + "a"}})
 		g = "/g/" + other

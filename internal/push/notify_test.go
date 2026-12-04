@@ -78,7 +78,7 @@ func newNotifyEnv(t *testing.T) *notifyEnv {
 	}))
 	t.Cleanup(e.srv.Close)
 	e.sender = testSender(t, e.srv.Client())
-	if err := st.Subscribe(e.ctx, g.ID, lea.ID, e.srv.URL+"/lea", sub.p256dh(), sub.auth); err != nil {
+	if err := st.Subscribe(e.ctx, g.ID, lea.ID, e.srv.URL+"/lea", sub.p256dh(), sub.auth, false); err != nil {
 		t.Fatal(err)
 	}
 	e.at("2027-03-01 09:00") // so what the test does next comes after the subscription

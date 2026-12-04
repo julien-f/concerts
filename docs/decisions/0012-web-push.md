@@ -32,5 +32,5 @@ Dropped:
 
 - Reaches members who added the app or allowed notifications, nobody else; iPhone users pick their name once more in the home-screen app, whose storage is Safari's no longer.
 - After `rotate-secret`, iPhone users remove and re-add the home-screen app from the new link (its start URL is the old one); subscriptions stay.
-- Restoring a snapshot may re-send the events of the last quarter hour before it; a subscription made since is back once its browser opens the group page (push.js posts it on each load).
+- Restoring a snapshot may re-send the events of the last quarter hour before it; a subscription made since is lost: its group page then shows « Activer » again.
 - One more timer and unit to install, deploy and stop around a restore.

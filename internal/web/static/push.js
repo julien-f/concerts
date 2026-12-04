@@ -27,14 +27,15 @@ async function current() {
   return reg && reg.pushManager.getSubscription();
 }
 
-function post(path, sub) {
-  return fetch(base + path, { method: "POST", body: new URLSearchParams({ endpoint: sub.endpoint, ...sub.toJSON().keys }) });
+// post sends the subscription; a member no longer recognised gets redirected to the picker (200).
+function post(path, sub, extra = {}) {
+  return fetch(base + path, { method: "POST", body: new URLSearchParams({ endpoint: sub.endpoint, ...sub.toJSON().keys, ...extra }) });
 }
 
 // forget deletes this group's row, and the browser's subscription once no other group uses it.
 async function forget(sub) {
   const res = await post("/push/delete", sub);
-  if (res.ok && !(await res.json()).elsewhere) await sub.unsubscribe();
+  if (res.ok && !res.redirected && !(await res.json()).elsewhere) await sub.unsubscribe();
 }
 
 function serverKey() {
@@ -52,7 +53,7 @@ function enable() {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: serverKey() });
       const res = await post("/push", sub);
-      if (!res.ok) return show("off", await res.text());
+      if (res.status !== 204) return show("off", res.redirected ? messages.failed : await res.text());
       show("on", "Notifications activées.");
     })
     .catch(() => show("off", messages.failed));
@@ -67,10 +68,11 @@ async function disable() {
 if (box && navigator.standalone === false) {
   show("ios"); // iPhone Safari: push only works in the home-screen app
 } else if (box && supported) {
-  // Re-posted on each load: moves the subscription to whoever is now picked on this phone.
+  // Re-posted on each load: moves this group's row to whoever is now picked on this phone. Only
+  // refreshed: a subscription made for another group, or turned off here, stays off here.
   current()
     .then(async (sub) => {
-      if (sub && (await post("/push", sub)).ok) return show("on");
+      if (sub && (await post("/push", sub, { refresh: "1" })).status === 204) return show("on");
       show(Notification.permission === "denied" ? "denied" : "off");
     })
     .catch(() => show("off"));

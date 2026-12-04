@@ -171,7 +171,7 @@ scripts/admin restore backups/concerts-2026-11-16T040012.db
 - Never copy over `concerts.db` by hand while the service runs or next to a leftover `-wal`: SQLite writes the old WAL into the snapshot, corrupting it without any error.
 - An older snapshot is migrated at startup; one from a newer binary is refused (`/healthz` fails, the reason is in `scripts/admin logs`).
 - A copy from off the server: only one you made yourself (a tampered database can hold a secret someone knows). Upload it under another prefix than `concerts-`, or the nightly pruning may delete it (`scp -p` keeps its old date): `scp copy.db concerts@server:backups/offsite-2026-11-16.db`, then restore it as above.
-- Snapshots hold the VAPID key and the push subscriptions: a restore may re-send the events of the last quarter hour before the snapshot; a subscription made since comes back when its browser opens the group page.
+- Snapshots hold the VAPID key and the push subscriptions: a restore may re-send the events of the last quarter hour before the snapshot; a member who turned notifications on since sees « Activer » again on the group page.
 - A snapshot older than a `rotate-secret` brings the old link back: rotate again (see [Leaked link](#leaked-link)).
 
 ## Change the base URL
