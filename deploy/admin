@@ -25,6 +25,9 @@ venues:
   unfollow-venue <group-id> <venue-key>   stop; deletes its imported concerts nobody answered or edited
   sync                                    run the import now, in its unit, and show its log
 
+notifications:
+  notify                                  send the push notifications now, in its unit, and show its log
+
 database:
   backup <file>                           write a consistent snapshot; <file> must not exist
   restore <backups/…>                     restore a snapshot

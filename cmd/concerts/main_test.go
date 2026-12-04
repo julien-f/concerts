@@ -201,7 +201,7 @@ func TestUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, cmd := range []string{"serve", "new-group", "list-groups", "rotate-secret", "delete-member", "rename-member",
-		"backup", "list-venues", "follow-venue", "unfollow-venue", "sync", "demo", "serve-demo"} {
+		"backup", "list-venues", "follow-venue", "unfollow-venue", "sync", "notify", "demo", "serve-demo"} {
 		if !strings.Contains(usage, "  concerts "+cmd+" ") && !strings.Contains(usage, "  concerts "+cmd+"\n") {
 			t.Errorf("usage lacks %s", cmd)
 		}
@@ -238,8 +238,10 @@ func TestRunChecksBaseURL(t *testing.T) {
 	t.Setenv("CONCERTS_DB", filepath.Join(t.TempDir(), "c.db"))
 	for _, u := range []string{"", "x", "ftp://h", "https://h/?x"} {
 		t.Setenv("CONCERTS_BASE_URL", u)
-		if err := run([]string{"rotate-secret", "1"}, slog.New(slog.DiscardHandler)); err == nil || !strings.Contains(err.Error(), "CONCERTS_BASE_URL") {
-			t.Errorf("base URL %q: err = %v, want one naming CONCERTS_BASE_URL", u, err)
+		for _, cmd := range []string{"rotate-secret 1", "notify"} {
+			if err := run(strings.Fields(cmd), slog.New(slog.DiscardHandler)); err == nil || !strings.Contains(err.Error(), "CONCERTS_BASE_URL") {
+				t.Errorf("%s, base URL %q: err = %v, want one naming CONCERTS_BASE_URL", cmd, u, err)
+			}
 		}
 	}
 }
@@ -260,6 +262,10 @@ func TestDemo(t *testing.T) {
 	gs, err := st.Groups(ctx)
 	if err != nil || len(gs) != 2 || gs[1].Name != "Les collègues" {
 		t.Fatalf("groups = %+v, %v; want the demo group, then Léa's colleagues", gs, err)
+	}
+	// demo also runs on the live database (deploy/admin): it must never reach members' phones.
+	if subs, err := st.Subscriptions(ctx); err != nil || len(subs) != 0 {
+		t.Errorf("push subscriptions = %+v, %v; want none", subs, err)
 	}
 	cs, err := st.Concerts(ctx, gs[0].ID)
 	if err != nil || len(cs) != 40 {
