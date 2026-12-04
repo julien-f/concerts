@@ -79,7 +79,7 @@ async function disable() {
 const bell = document.querySelector(".bell[data-group]");
 
 function checkBell() {
-  const key = "seen:" + bell.dataset.group;
+  const key = "seen:" + bell.dataset.group + ":" + bell.dataset.member;
   const latest = bell.dataset.latest;
   let seen;
   try {

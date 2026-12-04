@@ -98,7 +98,17 @@ const screens = [
       await p.goto(groupURL);
       const back = await bellDot(p);
       await p.goto(`${groupURL}/news`);
-      return back ? null : "no dot after another member answered";
+      if (!back) return "no dot after another member answered";
+      // What Léa saw says nothing of Marc's news (his own answer, the newest, is not one of them).
+      const pick = async (name) => {
+        await submit(p, "form.me button");
+        await submit(p, `button:has-text("${name}")`);
+      };
+      await pick("Marc");
+      const marcDot = await bellDot(p);
+      await pick("Léa");
+      await p.goto(`${groupURL}/news`);
+      return marcDot ? null : "no dot for the next member on this phone";
     },
   },
   // « Notifications sur ce téléphone » (push.js, on « Quoi de neuf »), PushManager stubbed by stubPush below.

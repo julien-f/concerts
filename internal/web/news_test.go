@@ -164,7 +164,7 @@ func TestBell(t *testing.T) {
 	lea, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
 	bell := `<a class="bell" href="` + g + `/news" aria-label="Quoi de neuf"`
-	latest := regexp.MustCompile(`<a class="bell"[^>]* data-latest="([^"]*)" data-group="1">`)
+	latest := regexp.MustCompile(`<a class="bell"[^>]* data-latest="([^"]*)" data-group="1" data-member="1">`)
 	latestOf := func(path string) string {
 		t.Helper()
 		_, body := lea.get(t, path)

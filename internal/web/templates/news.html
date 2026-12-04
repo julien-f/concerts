@@ -1,7 +1,7 @@
 {{define "title"}}Quoi de neuf · {{.Group.Name}} · Concerts{{end}}
 {{define "meta"}}<link rel="manifest" href="{{.Base}}/manifest.webmanifest">
 {{end}}
-{{define "bell"}} aria-current="page" data-latest="{{.Latest}}" data-group="{{.Group.ID}}"{{end}}
+{{define "bell"}} aria-current="page" data-latest="{{.Latest}}" data-group="{{.Group.ID}}" data-member="{{.Me.ID}}"{{end}}
 {{define "content"}}
 <h1>Quoi de neuf</h1>
 {{with .Soon}}<section aria-labelledby="soon-title">
