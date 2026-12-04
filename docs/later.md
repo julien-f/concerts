@@ -10,6 +10,16 @@ A risk to close, not a feature awaiting a request. Nothing set up yet. Leads:
 - Without an always-on machine: restic to BorgBase or a storage box in append-only mode, pruned from a trusted machine.
 - A periodic restore test (`PRAGMA integrity_check`, `list-groups`) and an alert when the newest snapshot is over 36 h old. The app sends no mail, and its push notifications go to members, so the alert comes from the puller (its cron mail) or an outside check service.
 
+## Notifications
+
+Left from the review of [Web Push](decisions/0013-web-push.md) (2026-12-04), most worth doing first. The aims: discover concerts, and think of getting tickets in time. Then, 1 member of 13 had turned notifications on, kinds `added reminders`.
+- « Ça m'intéresse » without « J'y vais »: a reminder about a week before (« Pomme dans 7 jours : tu y vas ? », opening the concert and its ticket link), once per concert; « La veille » comes too late to buy. 30 such answers on upcoming concerts then. An on-sale reminder would help little: 1 concert of 170 had an on-sale date.
+- « Nouveaux à l'affiche » on by default: it is the discovery kind, yet opt-in. After the first sync, venues add about 10 concerts a week, at most one notification a day. Name its artists up to 3, as added concerts are.
+- Offer notifications where they pay off, after « J'y vais » (« Te rappeler la veille ? Activer »); they sit unseen in the footer. Plus a one-off message in the WhatsApp group, nothing to build. Brought on if subscriptions stay rare.
+- « Quelqu'un te rejoint », on by default: an answer on a concert I go to or added, without the noise of « Réponses des amis ».
+- A followed concert sold out, deleted or moved: 12 upcoming concerts of 170 were « Complet ».
+- iPhone: preselect the member in the home-screen app (its start URL), so one needn't pick a name again there; unverified whether Safari keeps the URL as given.
+
 ## Left from the production data review (2026-12-04)
 
 The review found duplicates, venue spellings, tracking links and bare prices (now prevented at the form and the import). Left, most worth doing first:
