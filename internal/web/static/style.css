@@ -238,6 +238,30 @@ textarea { resize: vertical; }
 .mine .legend { flex: 1 0 100%; align-self: center; font-size: 0.9rem; }
 .mine.spare button { flex: 0 0 auto; min-width: 2.75rem; }
 
+/* A card's status lines on one wrapping line, then the strip: my answers, unframed until pressed
+   (the pressed pill is a cue beyond colour), at the foot under a perforation. */
+.card .who-list { display: flex; flex-wrap: wrap; gap: 0 1rem; margin-top: 0.15rem; }
+.card .who { margin: 0; }
+.card .strip {
+  position: relative; z-index: 1; /* above the card-wide artist link, gaps included */
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem;
+  margin: 0.6rem -0.75rem -0.75rem; padding: 0.125rem 0.25rem;
+  border-top: var(--perforation); border-radius: 0 0 calc(0.625rem - 1px) 0;
+  background: color-mix(in srgb, var(--bg) 45%, var(--paper));
+}
+.card .strip:not(:last-child) { margin-bottom: 0; border-radius: 0; } /* a note follows */
+.card .mine { margin: 0; }
+.card .mine [role="group"] { gap: 0.25rem; }
+.card .mine button { flex: none; padding: 0 0.5rem; border-color: transparent; border-radius: 999px; color: var(--muted); }
+.card .mine button[aria-pressed="true"] { color: var(--bg); border-color: var(--ink); }
+.card .rating button { min-width: 2.75rem; padding: 0; }
+.card .rating .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* « Billets » beside the price, above the card-wide link; the padding widens its target, the margin keeps the line's height. */
+.card .tickets {
+  position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 0.25rem;
+  padding: 0.6rem 0.4rem; margin: -0.6rem -0.4rem -0.6rem -0.15rem; font-weight: 600; white-space: nowrap;
+}
+
 /* « À l'affiche »: the venue filter; its concerts are the list's tickets. */
 .venues { align-items: center; margin: 0.5rem 0; }
 .venues span { color: var(--muted); font-size: 0.875rem; }
@@ -274,35 +298,16 @@ textarea { resize: vertical; }
 /* Mouse only: smaller answer buttons; any touch input keeps 44 px targets. */
 @media not (any-pointer: coarse) {
   .statuses .mine button { min-height: 2.25rem; }
+  .card .rating button { min-width: 2.25rem; }
 }
 
 /* Computers and tablets: wider column, compact tickets, two-column concert page and form. */
 @media (width >= 48rem) {
   .top, main, .foot { max-width: 56rem; }
 
-  .card .body {
-    /* Info centred in rows 2-7 (an absent line takes no height), buttons on the right. */
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr auto auto auto auto auto auto 1fr;
-    column-gap: 1rem; padding: 0.5rem 0.75rem;
-  }
-  .card .statuses { display: contents; }
-  .card .artist { grid-area: 2 / 1; }
-  .card .meta { grid-area: 3 / 1; }
-  .card .genre { grid-area: 4 / 1; }
-  .card .announced { grid-area: 5 / 1; }
-  .card .mine { grid-area: 1 / 2 / -1; align-self: center; margin: 0; }
-  .card .mine [role="group"] { flex-wrap: nowrap; }
-  .card .mine button { flex: none; }
-  /* Four ratings, two by two, in their own column: sharing « J'y étais »'s, they overlapped it. */
-  .card .body:has(.mine.rating) { grid-template-columns: minmax(0, 1fr) auto auto; }
-  .card .mine.rating { grid-area: 1 / 3 / -1; }
-  .card .mine.rating [role="group"] { display: grid; grid-template-columns: auto auto; }
   .card .stub { padding-block: 0.4rem; }
   .card { margin-bottom: 0.5rem; }
-  .card .who-list { grid-area: 6 / 1; display: flex; flex-wrap: wrap; gap: 0 1rem; margin-top: 0.15rem; }
-  .card .who { margin: 0; }
   .mine .legend { flex: none; }
-  .card .note { grid-area: 7 / 1; margin: 0.15rem 0 0; } /* below the names a refused rating leaves */
 
   .ticket p { margin: 0 0 0.5rem; }
   .ticket .facts, .ticket .side { min-width: 0; }

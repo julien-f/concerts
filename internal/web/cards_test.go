@@ -9,7 +9,7 @@ import (
 )
 
 // « Billets » on a card: upcoming concerts with a ticket link, in every list, sold out included,
-// kept by a swap; never on a past card or the concert page.
+// beside the price; never on a past card or the concert page.
 func TestCardTicketLink(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t) // 2026-06-01
@@ -47,5 +47,22 @@ func TestCardTicketLink(t *testing.T) {
 	req := b.postRequest(t, g+"/concerts/2/status", url.Values{"status": {"interested"}, "back": {"list"}})
 	req.Header.Set("HX-Request", "true")
 	_, body = b.do(t, req)
-	assertContains(t, body, `<div class="strip">`, link("2", "Complet"))
+	// The link sits in the meta line, which an answer's swap leaves alone.
+	assertContains(t, body, `<div class="strip">`)
+	assertLacks(t, body, `class="tickets"`)
+}
+
+// A card's rating buttons show their icon only: the label stays in the button, and a mouse
+// gets it as a tooltip; the concert page keeps its labelled buttons, without tooltips.
+func TestCardRatingTooltip(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := ratingGroup(t, ts)
+	g := "/g/" + secret
+	_, body := lea.get(t, g+"?past=all")
+	assertContains(t, body, `id="c1-loved" name="rating" value="loved" aria-pressed="false" title="J&#39;ai adoré"><svg class="icon" aria-hidden="true"><use href="#i-loved"/></svg><span class="label">J&#39;ai adoré</span></button>`)
+	assertLacks(t, body, `id="c1-going" name="status" value="" aria-pressed="true" title=`)
+	_, body = lea.follow(t, g+"/concerts/1")
+	assertContains(t, body, `<span class="label">J&#39;ai adoré</span>`)
+	assertLacks(t, body, `title="`)
 }

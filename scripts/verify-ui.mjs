@@ -31,23 +31,31 @@ const screens = [
   {
     name: "group",
     go: (p) => submit(p, 'button:has-text("Léa")'),
-    // A card's answer buttons once painted over the fixed « Ajouter » bar and took its clicks.
+    // A card's answer buttons and « Billets » once could paint over the fixed « Ajouter » bar and take its clicks.
     check: async (p) => {
       if (!(await p.$(`.others a[href="${new URL(otherURL).pathname}"]`))) return "no link to the other group";
-      const top = await p.$eval(".mine button", (b) => b.getBoundingClientRect().top);
-      await p.setViewportSize({ width: 390, height: Math.round(top) + 30 });
-      const hit = await p.$eval(".mine button", (b) => {
-        const r = b.getBoundingClientRect();
-        return document.elementFromPoint(r.left + r.width / 2, r.top + 5)?.closest(".add-bar") !== null;
-      });
-      if (!hit) return "an answer button covers the « Ajouter » bar";
-      // From 48 rem the answer buttons sit on the right of the ticket's info.
-      await p.setViewportSize({ width: 768, height: 844 });
-      const beside = await p.$eval(".card", (c) =>
-        c.querySelector(".mine").getBoundingClientRect().left >= c.querySelector(".artist").getBoundingClientRect().right,
+      for (const sel of [".card .mine button", ".card .tickets"]) {
+        const top = await p.$eval(sel, (b) => b.getBoundingClientRect().top);
+        await p.setViewportSize({ width: 390, height: Math.round(top) + 30 });
+        const hit = await p.$eval(sel, (b) => {
+          const r = b.getBoundingClientRect();
+          return document.elementFromPoint(r.left + r.width / 2, r.top + 5)?.closest(".add-bar") !== null;
+        });
+        await p.setViewportSize({ width: 390, height: 844 });
+        if (!hit) return `${sel} covers the « Ajouter » bar`;
+      }
+      // The strip's answers on one line; a card's status lines flow on shared lines.
+      const oneLine = await p.$$eval(".card .strip", (ss) =>
+        ss.every((s) => new Set([...s.querySelectorAll("button")].map((b) => b.getBoundingClientRect().top)).size === 1),
       );
-      await p.setViewportSize({ width: 390, height: 844 });
-      return beside ? null : "at 768 px the answer buttons are not beside the ticket's info";
+      if (!oneLine) return "at 390 px a strip's answers wrap";
+      const shared = await p.$$eval(".card .who-list", (ls) =>
+        ls.some((l) => {
+          const [a, b] = [...l.querySelectorAll(".who")].map((w) => w.getBoundingClientRect().top);
+          return b !== undefined && a === b;
+        }),
+      );
+      return shared ? null : "at 390 px no card has two status lines on one line";
     },
   },
   {
@@ -66,8 +74,9 @@ const screens = [
     },
   },
   {
-    // Air (concert 4): Léa went, unrated; Sam rated it. Four ratings must not widen the page, nor
-    // cover « J'y étais » at 768 px (they once shared its grid cell).
+    // Air (concert 4): Léa went, unrated; Sam rated it. Four ratings must not widen the page, and share
+    // « J'y étais »'s line at 390 px without covering it (they once shared its grid cell); the pressed one
+    // is told by its fill, not its colour alone.
     name: "rate-htmx",
     go: async (p) => {
       await p.click("#c4-liked");
@@ -78,23 +87,25 @@ const screens = [
       if (!(await focusOn(p, "c4-liked"))) return "focus left the pressed rating button";
       const lines = await p.$$eval("#c4 .who", (ws) => ws.map((w) => w.textContent));
       if (!lines.some((l) => l.startsWith("A aimé") && l.includes("Léa"))) return "no « A aimé » line with Léa";
+      const fill = await p.$eval("#c4-liked", (b) => getComputedStyle(b).backgroundColor);
+      if (fill === "rgba(0, 0, 0, 0)") return "the pressed rating has no fill";
       await p.setViewportSize({ width: 320, height: 844 });
       const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
-      await p.setViewportSize({ width: 768, height: 844 });
-      const covered = await p.$eval("#c4", (c) => {
+      await p.setViewportSize({ width: 390, height: 844 });
+      const layout = await p.$eval("#c4", (c) => {
         const a = c.querySelector(".mine:not(.rating)").getBoundingClientRect();
         const b = c.querySelector(".mine.rating").getBoundingClientRect();
-        return a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top;
+        return { covered: a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top, same: a.top === b.top };
       });
-      await p.setViewportSize({ width: 390, height: 844 });
       if (wide) return "at 320 px the page scrolls horizontally";
-      return covered ? "at 768 px the ratings cover « J'y étais »" : null;
+      if (layout.covered) return "at 390 px the ratings cover « J'y étais »";
+      return layout.same ? null : "at 390 px the ratings are not on « J'y étais »'s line";
     },
   },
   { name: "concert-past", go: (p) => p.goto(`${groupURL}/concerts/4`) },
   {
-    // A stale tab: Léa switched Air to « Ça m'intéresse » elsewhere, then rates. At 768 px the
-    // refusal once overlapped the card's names.
+    // A stale tab: Léa switched Air to « Ça m'intéresse » elsewhere, then rates. The refusal once
+    // overlapped the card's names at 768 px; it goes below the strip at every width.
     name: "rate-refused",
     go: async (p) => {
       await p.goto(`${groupURL}?past=all`);
@@ -107,14 +118,16 @@ const screens = [
     },
     check: async (p) => {
       if ((await p.evaluate(() => document.activeElement?.className)) !== "note") return "focus is not on the reason";
-      await p.setViewportSize({ width: 768, height: 844 });
-      const overlap = await p.$eval("#c4", (c) => {
-        const a = c.querySelector(".who-list").getBoundingClientRect();
-        const b = c.querySelector(".note").getBoundingClientRect();
-        return a.bottom > b.top && b.bottom > a.top;
-      });
-      await p.setViewportSize({ width: 390, height: 844 });
-      return overlap ? "at 768 px the reason overlaps the names" : null;
+      for (const width of [390, 768]) {
+        await p.setViewportSize({ width, height: 844 });
+        const below = await p.$eval("#c4", (c) => {
+          const above = c.querySelector(".strip") ?? c.querySelector(".who-list");
+          return c.querySelector(".note").getBoundingClientRect().top >= above.getBoundingClientRect().bottom;
+        });
+        await p.setViewportSize({ width: 390, height: 844 });
+        if (!below) return `at ${width} px the reason is not below the answers and names`;
+      }
+      return null;
     },
   },
   { name: "mine", go: (p) => p.goto(`${groupURL}?mine=1`) },

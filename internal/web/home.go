@@ -16,6 +16,7 @@ type card struct {
 	Statuses  statusBlock
 	Announced string // under « À l'affiche », the venue's name for « annoncé par »
 	New       bool   // under « À l'affiche », see isNew
+	Upcoming  bool   // not past: the card links to the ticketing site
 }
 
 const (
@@ -150,7 +151,7 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	}
 	lastMonth := ""
 	for _, c := range upcoming {
-		cd := card{Concert: c, Statuses: newStatusBlock(gr, c, statuses[c.ID], back, true)}
+		cd := card{Concert: c, Statuses: newStatusBlock(gr, c, statuses[c.ID], back, true), Upcoming: true}
 		if p.Affiche {
 			cd.Announced, cd.Statuses.Salle, cd.New = s.venue(c.Source), p.Salle, isNew(c, first, now)
 		}
