@@ -137,15 +137,17 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 // gone (404, 410) is kept empty; a row read again keeps what the new read leaves out. A hop cut
 // short (budget, deadline, 429 or 503) keeps the page's result to read both again next run, so a
 // venue busy run after run costs 2 units per such event each run; a hop failing otherwise keeps
-// the page's result as read, with the event page as the link. It stops at a 429 or 503, and
+// the page's result as read, with the event page as the link (unless the listing gave one). It stops at a 429 or 503, and
 // fails when it read pages and none had a date: prefill no longer reads them.
 func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events []listed, now func() time.Time,
 	budget *int, log *slog.Logger,
 ) (fetched, undated, left int, err error) {
 	var unread [3][]*listed                 // no row and no time, no row, a row to read again
 	kept := map[*listed]store.EventDetail{} // the rows read again: what a new read leaves out stays
+	fromListing := map[*listed]bool{}       // the listing gave a ticket link: read every run, it stays
 	for i := range events {
 		l := &events[i]
+		fromListing[l] = l.ticket != ""
 		if l.date == "" {
 			continue
 		}
@@ -231,7 +233,7 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 			if d.TicketURL == dead {
 				d.TicketURL = ""
 			}
-			if l.ticket == dead {
+			if l.ticket == dead && !fromListing[l] {
 				l.ticket = ""
 			}
 		}

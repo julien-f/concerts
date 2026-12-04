@@ -651,6 +651,34 @@ func TestSyncHopBudget(t *testing.T) {
 	}
 }
 
+// TestSyncHopListingLink: a ticket link the listing gives stays the import's when the event
+// page's hop to it fails: the listing, read every run, would give it back the next run.
+func TestSyncHopListingLink(t *testing.T) {
+	t.Parallel()
+	env := newSyncEnv(t, map[string]string{
+		"/l":   "a|A|2026-11-28||/e/a\n",
+		"/e/a": bellePage("28.11.26", "27 €", 1), // its billetterie: 404
+	})
+	g := env.group("g", "belle")
+	v := belleVenue()
+	v.parse = func(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.URL, error) {
+		items, next, err := pipeParser(page, body, today)
+		for i := range items {
+			items[i].ticket = belleHop(1)
+		}
+		return items, next, err
+	}
+	for run := range 2 {
+		if logs, err := env.sync([]Venue{v}); err != nil {
+			t.Fatalf("run %d: %v\n%s", run+1, err, logs)
+		}
+		cs, err := env.st.Concerts(context.Background(), g)
+		if err != nil || len(cs) != 1 || cs[0].TicketURL != belleHop(1) {
+			t.Errorf("run %d: concerts = %+v, %v; want the listing's link", run+1, cs, err)
+		}
+	}
+}
+
 // headerTimeout is the error of an http.Client timing out (ResponseHeaderTimeout, Timeout): it
 // matches context.DeadlineExceeded, as net/http's own does, while the venue's time is not up.
 type headerTimeout struct{}
