@@ -49,11 +49,12 @@ N=$(id -un)
 eval "export $(systemctl show -P Environment $N.service)"
 : "${CONCERTS_BASE_URL:?missing from $N.service: rerun make install}"
 : "${CONCERTS_DB:?missing from $N.service}"
-# Else the sudoers grants below, which name the sync units, are refused midway through a rollback.
+# Else the sudoers grants below, which name the sync and notify units, are refused midway through a rollback.
 systemctl cat $N-sync.timer >/dev/null 2>&1 || { echo "$N-sync.timer missing: rerun make install" >&2; exit 1; }
+systemctl cat $N-notify.timer >/dev/null 2>&1 || { echo "$N-notify.timer missing: rerun make install" >&2; exit 1; }
 
 logs() {
-	sudo -n /usr/bin/journalctl -u $N.service -u $N-backup.service -u $N-sync.service -n 200 --no-pager
+	sudo -n /usr/bin/journalctl -u $N.service -u $N-backup.service -u $N-sync.service -u $N-notify.service -n 200 --no-pager
 }
 
 # Through Caddy on loopback: the deployer cannot open the socket, and no hairpin NAT or DNS.
@@ -84,18 +85,18 @@ healthz() {
 }
 
 # Nothing may open the database while it is swapped: a request would start the service,
-# a backup or sync would create an empty database or delete the new one's -wal on close.
+# a backup, sync or notify would create an empty database or delete the new one's -wal on close.
 # Until start_all, nothing may die of a write: once the client is gone (Ctrl-C, dropped connection),
 # SIGPIPE would leave the service stopped. Hence PIPE ignored (systemctl inherits it) and no echo.
 stop_all() {
 	trap '' PIPE
-	trap 'echo "failed with the service stopped: fix the cause, then $SYSTEMCTL start $N.socket $N-backup.timer $N-sync.timer" >&2' EXIT
-	$SYSTEMCTL stop $N.socket $N.service $N-backup.timer $N-backup.service $N-sync.timer $N-sync.service
+	trap 'echo "failed with the service stopped: fix the cause, then $SYSTEMCTL start $N.socket $N-backup.timer $N-sync.timer $N-notify.timer" >&2' EXIT
+	$SYSTEMCTL stop $N.socket $N.service $N-backup.timer $N-backup.service $N-sync.timer $N-sync.service $N-notify.timer $N-notify.service
 }
 
 start_all() {
-	$SYSTEMCTL reset-failed $N.service $N.socket $N-sync.service
-	$SYSTEMCTL start $N.socket $N-backup.timer $N-sync.timer
+	$SYSTEMCTL reset-failed $N.service $N.socket $N-sync.service $N-notify.service
+	$SYSTEMCTL start $N.socket $N-backup.timer $N-sync.timer $N-notify.timer
 	trap - EXIT
 }
 
@@ -124,8 +125,8 @@ deploy)
 		touch "$FAILED"
 	fi
 	mv bin/concerts.new bin/concerts
-	# The sync timer may have run the old binary, which has no sync, since the install.
-	$SYSTEMCTL reset-failed $N.service $N.socket $N-sync.service
+	# The sync and notify timers may have run an old binary, without those commands, since the install.
+	$SYSTEMCTL reset-failed $N.service $N.socket $N-sync.service $N-notify.service
 	$SYSTEMCTL restart $N.service
 	healthz
 	;;
@@ -163,11 +164,18 @@ sync)
 	sudo -n /usr/bin/journalctl -u $N-sync.service -n 50 --no-pager
 	exit $status
 	;;
+notify)
+	# As sync: in its unit.
+	status=0
+	$SYSTEMCTL start $N-notify.service || status=$?
+	sudo -n /usr/bin/journalctl -u $N-notify.service -n 50 --no-pager
+	exit $status
+	;;
 logs)
 	case ${2-} in
 	"") logs ;;
-	-f) exec sudo -n /usr/bin/journalctl -f -u $N.service -u $N-backup.service -u $N-sync.service --no-pager ;;
-	week) exec sudo -n /usr/bin/journalctl -S -7d -u $N.service -u $N-backup.service -u $N-sync.service --no-pager ;;
+	-f) exec sudo -n /usr/bin/journalctl -f -u $N.service -u $N-backup.service -u $N-sync.service -u $N-notify.service --no-pager ;;
+	week) exec sudo -n /usr/bin/journalctl -S -7d -u $N.service -u $N-backup.service -u $N-sync.service -u $N-notify.service --no-pager ;;
 	*) echo "$usage" >&2; exit 2 ;;
 	esac
 	;;

@@ -217,6 +217,32 @@ func TestUsage(t *testing.T) {
 	}
 }
 
+// TestDeployNotifyLikeSync: wherever a deploy file names a sync unit, it names the notify one
+// too (same line, or the same line for notify), so a restore stops both before swapping the
+// database and every sudo grant admin uses exists.
+func TestDeployNotifyLikeSync(t *testing.T) {
+	t.Parallel()
+	files, err := filepath.Glob("../../deploy/*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(string(b), "\n")
+		for i, l := range lines {
+			if !strings.Contains(l, "-sync.") || strings.Contains(l, "-notify.") {
+				continue
+			}
+			if want := strings.ReplaceAll(l, "-sync.", "-notify."); !slices.Contains(lines, want) {
+				t.Errorf("%s:%d names a sync unit and no notify one: %s", filepath.Base(f), i+1, l)
+			}
+		}
+	}
+}
+
 func TestNewGroupCleansName(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

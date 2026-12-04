@@ -19,8 +19,8 @@ read -r answer
 [ "$answer" = "$NAME" ] || die "aborted"
 
 # One unit per call: a missing one (an install older than the sync) must not leave the others running.
-for u in .socket -backup.timer -sync.timer; do systemctl disable --now "$NAME$u" 2>/dev/null || true; done
-for u in .service -backup.service -sync.service; do systemctl stop "$NAME$u" 2>/dev/null || true; done
+for u in .socket -backup.timer -sync.timer -notify.timer; do systemctl disable --now "$NAME$u" 2>/dev/null || true; done
+for u in .service -backup.service -sync.service -notify.service; do systemctl stop "$NAME$u" 2>/dev/null || true; done
 loginctl terminate-user "$NAME" 2>/dev/null || true
 pkill -KILL -u "$NAME" 2>/dev/null || true
 userdel "$NAME"
@@ -28,7 +28,7 @@ userdel "$NAME"
 rm -rf --one-file-system "$H"
 
 for s in $UNITS; do rm -f "/etc/systemd/system/$NAME$s"; done
-rm -rf "/etc/systemd/system/$NAME.service.d"
+rm -rf "/etc/systemd/system/$NAME.service.d" "/etc/systemd/system/$NAME-notify.service.d"
 rm -f "/etc/sudoers.d/$NAME" "/run/$NAME.sock"
 if command -v selinuxenabled >/dev/null && selinuxenabled && semanage fcontext -l | grep -q "^$H/bin(/\.\*)?"; then
 	semanage fcontext -d "$H/bin(/.*)?"

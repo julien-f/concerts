@@ -11,4 +11,10 @@ snap=$(ssh -n -T "$host" 'ls -t backups/concerts-*.db | head -1')
 [ -n "$snap" ] || { echo "no nightly snapshot in backups/" >&2; exit 1; }
 rm -f prod.db prod.db-wal prod.db-shm
 scp -q "$host:$snap" prod.db
+# Members' push subscriptions go: a local concerts notify must never reach their phones.
+# -init /dev/null: a ~/.sqliterc (.echo, .mode box) would change the output read here.
+sql() { sqlite3 -init /dev/null -batch -noheader -list prod.db "$1"; }
+if [ "$(sql "SELECT count(*) FROM sqlite_schema WHERE name = 'push_subscriptions'")" != 0 ]; then
+	sql 'DELETE FROM push_subscriptions'
+fi
 echo "prod.db: $snap"

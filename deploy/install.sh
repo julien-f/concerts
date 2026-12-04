@@ -46,6 +46,9 @@ for s in $UNITS; do
 done
 install -d -m 0755 "/etc/systemd/system/$NAME.service.d"
 printf '[Service]\nEnvironment=CONCERTS_BASE_URL=%s\n' "$base_url" >"/etc/systemd/system/$NAME.service.d/base-url.conf"
+# notify needs it too, as the VAPID contact.
+install -d -m 0755 "/etc/systemd/system/$NAME-notify.service.d"
+cp "/etc/systemd/system/$NAME.service.d/base-url.conf" "/etc/systemd/system/$NAME-notify.service.d/base-url.conf"
 systemctl daemon-reload
 
 # User and home. The home is root-owned so the user cannot swap bin/data/backups/.ssh for symlinks.
@@ -82,14 +85,16 @@ S=/usr/bin/systemctl
 cat >"/etc/sudoers.d/$NAME.new" <<EOF
 # Installed by concerts install.sh; used by $H/bin/admin.
 $NAME ALL=(root) NOPASSWD: $S restart $NAME.service, \\
-	$S stop $NAME.socket $NAME.service $NAME-backup.timer $NAME-backup.service $NAME-sync.timer $NAME-sync.service, \\
-	$S start $NAME.socket $NAME-backup.timer $NAME-sync.timer, \\
-	$S reset-failed $NAME.service $NAME.socket $NAME-sync.service, \\
+	$S stop $NAME.socket $NAME.service $NAME-backup.timer $NAME-backup.service $NAME-sync.timer $NAME-sync.service $NAME-notify.timer $NAME-notify.service, \\
+	$S start $NAME.socket $NAME-backup.timer $NAME-sync.timer $NAME-notify.timer, \\
+	$S reset-failed $NAME.service $NAME.socket $NAME-sync.service $NAME-notify.service, \\
 	$S start $NAME-sync.service, \\
+	$S start $NAME-notify.service, \\
 	/usr/bin/journalctl -u $NAME-sync.service -n 50 --no-pager, \\
-	/usr/bin/journalctl -u $NAME.service -u $NAME-backup.service -u $NAME-sync.service -n 200 --no-pager, \\
-	/usr/bin/journalctl -f -u $NAME.service -u $NAME-backup.service -u $NAME-sync.service --no-pager, \\
-	/usr/bin/journalctl -S -7d -u $NAME.service -u $NAME-backup.service -u $NAME-sync.service --no-pager
+	/usr/bin/journalctl -u $NAME-notify.service -n 50 --no-pager, \\
+	/usr/bin/journalctl -u $NAME.service -u $NAME-backup.service -u $NAME-sync.service -u $NAME-notify.service -n 200 --no-pager, \\
+	/usr/bin/journalctl -S -7d -u $NAME.service -u $NAME-backup.service -u $NAME-sync.service -u $NAME-notify.service --no-pager, \\
+	/usr/bin/journalctl -f -u $NAME.service -u $NAME-backup.service -u $NAME-sync.service -u $NAME-notify.service --no-pager
 EOF
 chmod 0440 "/etc/sudoers.d/$NAME.new"
 visudo -cqf "/etc/sudoers.d/$NAME.new" || { rm -f "/etc/sudoers.d/$NAME.new"; die "sudoers check failed"; }
@@ -99,7 +104,7 @@ mv "/etc/sudoers.d/$NAME.new" "/etc/sudoers.d/$NAME"
 # (restarting the socket alone drops queued requests).
 systemctl stop "$NAME.socket" "$NAME.service"
 systemctl reset-failed "$NAME.service" "$NAME.socket" 2>/dev/null || true
-systemctl enable --now "$NAME.socket" "$NAME-backup.timer" "$NAME-sync.timer"
+systemctl enable --now "$NAME.socket" "$NAME-backup.timer" "$NAME-sync.timer" "$NAME-notify.timer"
 
 # The proxy's configuration is the operator's: print the site block, never edit it.
 cat <<EOF
