@@ -10,6 +10,12 @@ A risk to close, not a feature awaiting a request. Nothing set up yet. Leads:
 - Without an always-on machine: restic to BorgBase or a storage box in append-only mode, pruned from a trusted machine.
 - A periodic restore test (`PRAGMA integrity_check`, `list-groups`) and an alert when the newest snapshot is over 36 h old. The app sends no mail or notification, so the alert comes from the puller (its cron mail) or an outside check service, unless [Notifications](#notifications) bring a mail sender.
 
+## Prefill: wrong date or hour on two venues' pages
+
+Bugs seen on live pages (2026-12-04), to fix when a member pastes such a link or before reading those pages in the sync; each needs a fixture trimmed from a live page:
+- La Belle Électrique, an event over two days (« Du 05.02.27 / 20h au 06.02.27 / 1h »): prefill gives today's date. The sync is safe (it drops a page whose date differs from the listing's).
+- MC2 event pages: prefill gives the hour one off (19:00 for a 20:00 concert), likely a time zone read wrong; its artist comes out as « Organization ». MC2's pages aren't read by the sync.
+
 ## Filters on the lists
 
 When a list gets long to scan: beyond « Mes concerts » and the venue filter of « À l'affiche », criteria to settle, e.g. venue, genre (free text today, so loose matching), who goes or is interested, and the [kind of event](#other-kinds-of-events) if added. Filters live in the query string, like `mine=1` and `salle`. Another answer to the long list than [a window on « À l'affiche »](#a-window-on--à-laffiche-).
