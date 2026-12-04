@@ -4,6 +4,7 @@ package validate
 import (
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -72,6 +73,8 @@ func Concert(c store.Concert) (store.Concert, map[string]string) {
 		c.Price = ""
 	} else if c.Price, ok = Text(c.Price, MaxPriceRunes); !ok {
 		errs["price"] = fmt.Sprintf("Prix invalide (%d caractères au plus).", MaxPriceRunes)
+	} else {
+		c.Price = price(c.Price)
 	}
 	if strings.TrimSpace(c.Genre) == "" {
 		c.Genre = ""
@@ -166,6 +169,17 @@ func TicketURL(s string) bool {
 	}
 	u, err := url.Parse(s)
 	return err == nil && HTTPURL(u) && !strings.ContainsFunc(u.Host, func(r rune) bool { return r > '~' })
+}
+
+// bareAmount is a price typed as a number alone: « 12 », « 12,50 ».
+var bareAmount = regexp.MustCompile(`^[0-9]{1,4}([.,][0-9]{1,2})?$`)
+
+// price writes a bare amount in euros, as the venues' prices read (« 12 € »); any other text stays.
+func price(s string) string {
+	if bareAmount.MatchString(s) {
+		return s + " €"
+	}
+	return s
 }
 
 // StripTracking drops from s's query the parameters that only tell a site where a click came

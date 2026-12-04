@@ -27,6 +27,8 @@ func TestConcert(t *testing.T) {
 		{"ticket link without tracking", store.Concert{Artist: "Zaz", Date: "2027-03-14", Venue: "La Source",
 			TicketURL: "https://t.example/a?session=863&fbclid=Iw&UTM_Source=x#top"},
 			store.Concert{Artist: "Zaz", Date: "2027-03-14", Venue: "La Source", TicketURL: "https://t.example/a?session=863#top"}, nil},
+		{"bare price in euros", store.Concert{Artist: "Zaz", Date: "2027-03-14", Venue: "La Source", Price: "12,50"},
+			store.Concert{Artist: "Zaz", Date: "2027-03-14", Venue: "La Source", Price: "12,50 €"}, nil},
 		{"invalid", store.Concert{Artist: " ", Date: "14/03/2027", Time: "25:00", Venue: strings.Repeat("a", 101),
 			TicketURL: "javascript:alert(1)", OnSaleDate: "1999-12-31", Price: strings.Repeat("€", 31), Genre: strings.Repeat("é", 61)},
 			store.Concert{Date: "14/03/2027", Time: "25:00", Venue: strings.Repeat("a", 101),
@@ -60,6 +62,18 @@ func TestStripTracking(t *testing.T) {
 	} {
 		if got := StripTracking(in); got != want {
 			t.Errorf("StripTracking(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestPrice(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"12": "12 €", "12.5": "12.5 €", "12,50": "12,50 €", "12 €": "12 €", "12€": "12€",
+		"Gratuit": "Gratuit", "26–31 €": "26–31 €", "1234567": "1234567",
+	} {
+		if got := price(in); got != want {
+			t.Errorf("price(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
