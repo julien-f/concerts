@@ -88,7 +88,8 @@ $NAME ALL=(root) NOPASSWD: $S restart $NAME.service, \\
 	$S start $NAME-sync.service, \\
 	/usr/bin/journalctl -u $NAME-sync.service -n 50 --no-pager, \\
 	/usr/bin/journalctl -u $NAME.service -u $NAME-backup.service -u $NAME-sync.service -n 200 --no-pager, \\
-	/usr/bin/journalctl -f -u $NAME.service -u $NAME-backup.service -u $NAME-sync.service --no-pager
+	/usr/bin/journalctl -f -u $NAME.service -u $NAME-backup.service -u $NAME-sync.service --no-pager, \\
+	/usr/bin/journalctl -S -7d -u $NAME.service -u $NAME-backup.service -u $NAME-sync.service --no-pager
 EOF
 chmod 0440 "/etc/sudoers.d/$NAME.new"
 visudo -cqf "/etc/sudoers.d/$NAME.new" || { rm -f "/etc/sudoers.d/$NAME.new"; die "sudoers check failed"; }
