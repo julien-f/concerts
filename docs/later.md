@@ -14,6 +14,10 @@ A risk to close, not a feature awaiting a request. Nothing set up yet. Leads:
 
 Seen once (2026-12-04): prefill gave 19:00 for a 20:00 concert on an MC2 event page. Not reproduced the same day on three live pages (winter and summer offsets, a recurring date: `startDate` carries the right offset, read as 20:00; fixture `internal/prefill/testdata/mc2.html`). If seen again, keep the page's URL and its `startDate`. MC2's pages aren't read by the sync.
 
+## Sync: retry a ticketing page that failed
+
+When imports are seen missing a description or on-sale date because their billetterie failed during the sync (5xx, reset, timeout): today such a hop is stored as read and never retried, « Relire la billetterie » covering the member who cares. A retry would need a cap (a count of failures per row, say) so a page broken for good isn't fetched every run.
+
 ## Filters on the lists
 
 When a list gets long to scan: beyond « Mes concerts » and the venue filter of « À l'affiche », criteria to settle, e.g. venue, genre (free text today, so loose matching), who goes or is interested, and the [kind of event](#other-kinds-of-events) if added. Filters live in the query string, like `mine=1` and `salle`. Another answer to the long list than [a window on « À l'affiche »](#a-window-on--à-laffiche-).
