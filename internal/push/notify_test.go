@@ -36,6 +36,7 @@ type notifyEnv struct {
 	mu       sync.Mutex
 	status   int
 	received []Payload
+	hung     int // requests to /hang…, which never get an answer
 }
 
 func newNotifyEnv(t *testing.T) *notifyEnv {
@@ -60,6 +61,18 @@ func newNotifyEnv(t *testing.T) *notifyEnv {
 
 	sub := newSubscriber(t)
 	e.srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/hang"):
+			e.mu.Lock()
+			e.hung++
+			e.mu.Unlock()
+			_, _ = io.Copy(io.Discard, r.Body) // the server notices the client leaving only once the body is read
+			<-r.Context().Done()
+			return
+		case r.URL.Path == "/busy":
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		b, _ := io.ReadAll(r.Body)
 		plain, err := sub.decrypt(b)
 		if err != nil {
@@ -378,6 +391,48 @@ func TestNotifyFailures(t *testing.T) {
 	e.run()
 	if subs, err := e.st.Subscriptions(e.ctx); err != nil || len(subs) != 0 {
 		t.Errorf("after 410: %+v, %v", subs, err)
+	}
+}
+
+// A push service that hangs is tried once a run, so the others still get their turn.
+func TestNotifyHangingHost(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.sender.Client.Timeout = 200 * time.Millisecond
+	other := newSubscriber(t)
+	for _, p := range []string{"/hang1", "/hang2"} {
+		if err := e.st.Subscribe(e.ctx, e.group, e.lea, e.srv.URL+p, other.p256dh(), other.auth, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.at("2027-03-01 09:05") // after the subscriptions
+	e.concert(e.tom, "Pomme", "2027-04-01")
+	e.at("2027-03-01 09:15")
+	if got := e.run(); len(got) != 1 {
+		t.Errorf("the working subscription got %q", got)
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.hung != 1 {
+		t.Errorf("%d requests to the hanging host, want 1", e.hung)
+	}
+}
+
+// A member with two phones gets « La veille » on each, even when one push service fails at first.
+func TestNotifyReminderRetried(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	other := newSubscriber(t)
+	if err := e.st.Subscribe(e.ctx, e.group, e.lea, e.srv.URL+"/busy", other.p256dh(), other.auth, false); err != nil {
+		t.Fatal(err)
+	}
+	pomme := e.concert(e.lea, "Pomme", "2027-03-02")
+	e.answer(e.lea, pomme, store.Going)
+	e.at("2027-03-01 10:05")
+	want(t, "10:05", e.run(), "Demain\u202f: Pomme → /c/"+e.token(pomme))
+	subs, err := e.st.Subscriptions(e.ctx)
+	if err != nil || len(subs) != 2 || subs[1].RemindedOn != "" {
+		t.Fatalf("after a failed reminder: %+v, %v; want Léa not marked reminded", subs, err)
 	}
 }
 

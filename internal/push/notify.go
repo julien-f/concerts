@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	neturl "net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,7 +53,7 @@ type Payload struct {
 // Nothing goes out at night: events wait for the first run after quietUntil. It fails on a
 // database error or when every send failed; one failed subscription is only logged.
 func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log *slog.Logger) error {
-	start := time.Now()
+	start := s.Now()
 	paris := now.In(validate.Paris)
 	if h := paris.Hour(); h >= quietFrom || h < quietUntil {
 		return nil
@@ -65,7 +67,8 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 	to := now.Add(-lag)
 	var (
 		concerts           = map[int64][]store.Concert{} // per group, for « Nouveaux à l'affiche »
-		reminded           = map[int64]bool{}
+		reminded           = map[int64]bool{}            // per member: false while one of their reminders awaits a retry
+		down               = map[string]bool{}           // hosts that timed out this run
 		sent, gone, failed int
 	)
 	for _, sub := range subs {
@@ -96,7 +99,15 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 		if err != nil {
 			return err
 		}
-		out, err := s.Send(ctx, sub.Endpoint, sub.P256dh, sub.Auth, body)
+		// One hanging push service must not use up the unit's time limit before the others' turn.
+		host := hostOf(sub.Endpoint)
+		out, err := Retry, fmt.Errorf("push to %s: skipped, timed out earlier in this run", host)
+		if !down[host] {
+			out, err = s.Send(ctx, sub.Endpoint, sub.P256dh, sub.Auth, body)
+			if ne := net.Error(nil); errors.As(err, &ne) && ne.Timeout() {
+				down[host] = true
+			}
+		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -123,22 +134,33 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 				return err
 			}
 		}
-		if len(m.reminders) > 0 && out != Retry {
-			reminded[sub.MemberID] = true
+		if len(m.reminders) > 0 {
+			ok, seen := reminded[sub.MemberID]
+			reminded[sub.MemberID] = out != Retry && (ok || !seen)
 		}
 	}
-	for id := range reminded {
+	for id, ok := range reminded {
+		if !ok {
+			continue
+		}
 		if err := st.SetReminded(ctx, id, today); err != nil {
 			return err
 		}
 	}
 	if sent+gone+failed > 0 {
-		log.InfoContext(ctx, "notify", "sent", sent, "gone", gone, "failed", failed, "duration", time.Since(start).Round(time.Millisecond))
+		log.InfoContext(ctx, "notify", "sent", sent, "gone", gone, "failed", failed, "duration", s.Now().Sub(start).Round(time.Millisecond))
 	}
 	if failed > 0 && sent == 0 {
 		return errors.New("every push failed")
 	}
 	return nil
+}
+
+func hostOf(endpoint string) string {
+	if u, err := neturl.Parse(endpoint); err == nil {
+		return u.Host
+	}
+	return ""
 }
 
 // message is one subscription's events of a run.
