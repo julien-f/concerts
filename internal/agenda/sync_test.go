@@ -297,6 +297,26 @@ func TestSyncDetailBudget(t *testing.T) {
 	}
 }
 
+// TestSyncMeasures: each venue and the run log their requests, failed ones included, the bytes
+// read and the waits between requests.
+func TestSyncMeasures(t *testing.T) {
+	t.Parallel()
+	listing := "e1|A|2027-01-01||/e/1\ne2|B|2027-01-02||/e/2\n"
+	page := eventPage("2027-01-01T20:00:00+01:00")
+	env := newSyncEnv(t, map[string]string{"/l": listing, "/e/1": page}) // /e/2: 404
+	env.group("g", "l")
+	logs, err := env.sync([]Venue{syncVenue("l", "/l", true, false)})
+	if err != nil {
+		t.Fatalf("Sync: %v\n%s", err, logs)
+	}
+	stats := fmt.Sprintf("requests=3 bytes=%d compressed=0 wait=6s", len(listing)+len(page)) // minDelay twice
+	for _, want := range []string{"took=0s " + stats, "msg=\"sync done\" " + stats + " took=0s failed=0"} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("logs lack %q:\n%s", want, logs)
+		}
+	}
+}
+
 // TestSyncCancelled: a cancel mid-run keeps what the venues read before it applied.
 func TestSyncCancelled(t *testing.T) {
 	t.Parallel()

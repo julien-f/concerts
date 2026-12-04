@@ -113,6 +113,7 @@ scripts/admin sync                            # run the unit now, then show its 
 - `no date on any event page` (with `event page without date` warnings): `prefill` no longer reads that venue's event pages; their times, prices and ticket links wait, retried each run. `event_pages_left` above 0 is normal for a few runs after a venue is followed (40 pages a run, about 10 for La Belle Électrique), and after the deploy of migrations 0018 and 0019, which each have every page read once more (listening links; description, on-sale date and the billetterie it names). Fix `internal/prefill` with a fixture of the page.
 - `no upcoming concert` (0 events) means the venue's parser broke, since a venue always lists some. Fix: save the current listing (trimmed to a few items) over `internal/agenda/testdata/<key>.*`, adjust the venue's parser in `internal/agenda/parsers.go` until `go test ./internal/agenda` passes, then deploy. Until then that venue's imports just stop; nothing is deleted.
 - Logs never hold URLs or concerts: per venue and group, counts (`inserted`, `updated`, `duplicate`, `kept`, `full`…). `full` above 0: the group has 400 upcoming concerts, imports wait.
+- Cost of a run, to judge a change to the sync: `venue read` per venue and `sync done` for the run give `requests` (failed ones included), `bytes` (bodies read, decompressed), `compressed` (answers the site gzipped), `wait` (crawl delays) and `took`. Last week's: `scripts/admin logs week | grep 'sync done'`.
 
 ## Backup
 

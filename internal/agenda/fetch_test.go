@@ -2,6 +2,7 @@ package agenda
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"net"
@@ -150,6 +151,30 @@ func TestGet(t *testing.T) {
 				t.Errorf("final URL %s", final)
 			}
 		})
+	}
+}
+
+// TestGetCompressed: a gzipped answer counts as compressed, its bytes once decompressed.
+func TestGetCompressed(t *testing.T) {
+	t.Parallel()
+	page := strings.Repeat("<p>concert</p>", 100)
+	client := testSite(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Accept-Encoding") != "gzip" {
+			t.Errorf("Accept-Encoding = %q", r.Header.Get("Accept-Encoding"))
+		}
+		w.Header().Set("Content-Type", "text/html")
+		w.Header().Set("Content-Encoding", "gzip")
+		gz := gzip.NewWriter(w)
+		_, _ = gz.Write([]byte(page))
+		_ = gz.Close()
+	})
+	f := newFetcher(client, &sleeps{})
+	u, _ := neturl.Parse("https://www.example.com/gz")
+	if _, _, err := f.get(context.Background(), &Venue{Site: []string{"www.example.com"}}, u, "text/html"); err != nil {
+		t.Fatal(err)
+	}
+	if want := (fetchStats{requests: 1, bytes: len(page), compressed: 1}); f.stats != want {
+		t.Errorf("stats = %+v, want %+v", f.stats, want)
 	}
 }
 

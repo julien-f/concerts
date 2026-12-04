@@ -35,7 +35,8 @@ const (
 func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Venue,
 	now func() time.Time, sleep func(context.Context, time.Duration) error, log *slog.Logger,
 ) error {
-	today := validate.Today(now())
+	start := now()
+	today := validate.Today(start)
 	f := &fetcher{client: client, sleep: sleep, now: now, last: map[string]time.Time{}}
 	var failed []string
 	details := maxDetails
@@ -81,6 +82,7 @@ func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Ve
 	if _, err := st.PruneEventDetails(ctx, today); err != nil {
 		return err
 	}
+	log.InfoContext(ctx, "sync done", append(f.stats.attrs(), "took", now().Sub(start), "failed", len(failed))...)
 	if len(failed) > 0 {
 		return fmt.Errorf("venues failed: %s", strings.Join(failed, ", "))
 	}
@@ -103,6 +105,7 @@ func (v *Venue) host() string {
 func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today string, now func() time.Time,
 	budget *int, log *slog.Logger,
 ) ([]store.Event, error) {
+	start, before := now(), f.stats
 	items, pages, err := f.listing(ctx, v, today)
 	var upcoming []listed
 	for _, l := range items {
@@ -127,8 +130,9 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 			events = append(events, e)
 		}
 	}
-	log.InfoContext(ctx, "venue read", "venue", v.Key, "host", v.host(), "pages", pages, "listed", len(items),
-		"past", past, "over_cap", len(items)-past-len(upcoming), "invalid", len(upcoming)-len(events), "event_pages", fetched, "undated", undated, "event_pages_left", left)
+	log.InfoContext(ctx, "venue read", append([]any{"venue", v.Key, "host", v.host(), "pages", pages, "listed", len(items),
+		"past", past, "over_cap", len(items) - past - len(upcoming), "invalid", len(upcoming) - len(events), "event_pages", fetched,
+		"undated", undated, "event_pages_left", left, "took", now().Sub(start)}, f.stats.sub(before).attrs()...)...)
 	return events, err
 }
 

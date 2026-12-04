@@ -59,6 +59,24 @@ type fetcher struct {
 	sleep  func(context.Context, time.Duration) error
 	now    func() time.Time
 	last   map[string]time.Time // when each host last answered in this run
+	stats  fetchStats           // the run's, so far
+}
+
+// fetchStats measures a run's requests, to judge changes to the sync on real runs.
+type fetchStats struct {
+	requests   int           // sent, failed ones included
+	bytes      int           // bodies read, after decompression
+	compressed int           // responses the server compressed
+	wait       time.Duration // asked of sleep between requests
+}
+
+func (s fetchStats) sub(o fetchStats) fetchStats {
+	return fetchStats{s.requests - o.requests, s.bytes - o.bytes, s.compressed - o.compressed, s.wait - o.wait}
+}
+
+// attrs are s as log attributes.
+func (s fetchStats) attrs() []any {
+	return []any{"requests", s.requests, "bytes", s.bytes, "compressed", s.compressed, "wait", s.wait}
 }
 
 // get reads u, which must be https on one of v's site hosts, and checks its media type.
@@ -70,6 +88,7 @@ func (f *fetcher) get(ctx context.Context, v *Venue, u *neturl.URL, mediaType st
 	host := hostname(u)
 	if last, ok := f.last[host]; ok {
 		if wait := max(v.Delay, minDelay) - f.now().Sub(last); wait > 0 {
+			f.stats.wait += wait
 			if err := f.sleep(ctx, wait); err != nil {
 				return nil, nil, err
 			}
@@ -94,11 +113,15 @@ func (f *fetcher) get(ctx context.Context, v *Venue, u *neturl.URL, mediaType st
 		}
 		return nil
 	}
+	f.stats.requests++
 	resp, err := c.Do(req)
 	if err != nil {
 		return nil, nil, withoutURL(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.Uncompressed {
+		f.stats.compressed++
+	}
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable:
 		return nil, nil, fmt.Errorf("%w: status %d", errBusy, resp.StatusCode)
@@ -112,6 +135,7 @@ func (f *fetcher) get(ctx context.Context, v *Venue, u *neturl.URL, mediaType st
 	}
 	// One byte over the limit tells a cut page from a whole one: a cut listing would parse as fewer events.
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	f.stats.bytes += len(body)
 	if err != nil {
 		return nil, nil, err
 	}
