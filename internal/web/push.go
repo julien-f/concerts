@@ -22,10 +22,10 @@ var serviceWorkerJS string
 
 // kindLabels name push.Kinds in the settings.
 var kindLabels = map[string]string{
-	push.KindAdded:     "Concerts ajoutés",
-	push.KindAnswers:   "Réponses des amis",
-	push.KindAffiche:   "Nouveaux à l'affiche",
-	push.KindReminders: "Rappels\u202f: la veille si j'y vais, 7 jours avant si ça m'intéresse",
+	push.KindAdded:     "Nouveautés de notre liste",
+	push.KindAnswers:   "Toutes les réponses",
+	push.KindAffiche:   "Nouveautés à l'affiche",
+	push.KindReminders: "Rappels avant mes concerts",
 }
 
 type kindOption struct {
@@ -33,7 +33,7 @@ type kindOption struct {
 	Checked, Shown bool
 }
 
-// pushKinds lists the kinds for the settings' checkboxes, checked as m chose; « Nouveaux à
+// pushKinds lists the kinds for the settings' checkboxes, checked as m chose; « Nouveautés à
 // l'affiche » shown only where the group has imports (affiche), else kept as chosen.
 func pushKinds(m *store.Member, affiche bool) []kindOption {
 	opts := make([]kindOption, len(push.Kinds))

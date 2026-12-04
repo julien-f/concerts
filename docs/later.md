@@ -13,11 +13,11 @@ A risk to close, not a feature awaiting a request. Nothing set up yet. Leads:
 ## Notifications
 
 Left from the review of [Web Push](decisions/0013-web-push.md) (2026-12-04), most worth doing first. The aims: discover concerts, and think of getting tickets in time. Then, 1 member of 13 had turned notifications on, kinds `added reminders`.
-- « Nouveaux à l'affiche » on by default: it is the discovery kind, yet opt-in. After the first sync, venues add about 10 concerts a week, at most one notification a day. Name its artists up to 3, as added concerts are. Then, if a member unticks it as too much: let each member pick the venues it tells (the group follows them all; La Belle Électrique was half the imports).
+- « Nouveautés à l'affiche » on by default: it is the discovery kind, yet opt-in. After the first sync, venues add about 10 concerts a week, at most one notification a day. Name its artists up to 3, as added concerts are. Then, if a member unticks it as too much: let each member pick the venues it tells (the group follows them all; La Belle Électrique was half the imports).
 - Offer notifications where they pay off, after « J'y vais » (« Te rappeler la veille ? Activer »); since slice 23 they sit behind the bell, first on « Quoi de neuf » while off. Plus a one-off message in the WhatsApp group, nothing to build. Brought on if subscriptions stay rare.
-- « Quelqu'un te rejoint », on by default: an answer on a concert I go to or added, without the noise of « Réponses des amis ».
+- « Quelqu'un te rejoint », on by default: an answer on a concert I go to or added, without the noise of « Toutes les réponses ».
 - An on-sale reminder would help little: 1 concert of 170 had an on-sale date.
-- Spare places (slice 17) in the notifications: today neither « Place en trop » nor « Cherche un billet » notifies. A member offering spare places is worth telling whoever answered « Ça m'intéresse » or seeks a ticket on that concert (« Léa a une place en trop pour Pomme »), and a ticket sought to those with spare places; settle whether it is a kind of its own or part of « Réponses des amis ».
+- Spare places (slice 17) in the notifications: today neither « Place en trop » nor « Cherche un billet » notifies. A member offering spare places is worth telling whoever answered « Ça m'intéresse » or seeks a ticket on that concert (« Léa a une place en trop pour Pomme »), and a ticket sought to those with spare places; settle whether it is a kind of its own or part of « Toutes les réponses ».
 - A followed concert sold out, deleted or moved: 12 upcoming concerts of 170 were « Complet ».
 - iPhone: preselect the member in the home-screen app (its start URL), so one needn't pick a name again there; unverified whether Safari keeps the URL as given.
 

@@ -32,7 +32,7 @@ type newsPage struct {
 	Soon []newsItem // « Ça m'intéresse » from tomorrow to newsDays ahead
 	week
 	Days        []newsDay // week.Events by Paris day
-	AfficheLink bool      // as homePage's: « Nouveaux à l'affiche » among the kinds
+	AfficheLink bool      // as homePage's: « Nouveautés à l'affiche » among the kinds
 }
 
 // news is « Quoi de neuf »: what others did this week, my concerts soon, and the push settings.

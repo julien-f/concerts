@@ -20,10 +20,10 @@ import (
 
 // Event kinds a member can choose, in the settings' order.
 const (
-	KindAdded     = "added"     // « Concerts ajoutés »: added by hand, or an import's first answer
-	KindAnswers   = "answers"   // « Réponses des amis »
-	KindAffiche   = "affiche"   // « Nouveaux à l'affiche »
-	KindReminders = "reminders" // « Rappels : la veille si j'y vais, 7 jours avant si ça m'intéresse »
+	KindAdded     = "added"     // « Nouveautés de notre liste »: added by hand, or an import's first answer
+	KindAnswers   = "answers"   // « Toutes les réponses »
+	KindAffiche   = "affiche"   // « Nouveautés à l'affiche »
+	KindReminders = "reminders" // « Rappels avant mes concerts »: the day before if going, 7 days before if interested
 )
 
 // Kinds lists every kind, in the settings' order.
@@ -76,7 +76,7 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 	ahead := paris.AddDate(0, 0, interestedAhead).Format(time.DateOnly)
 	to := now.Add(-lag)
 	var (
-		concerts           = map[int64][]store.Concert{} // per group, for « Nouveaux à l'affiche »
+		concerts           = map[int64][]store.Concert{} // per group, for « Nouveautés à l'affiche »
 		reminded           = map[int64]bool{}            // per member: false while one of their reminders awaits a retry
 		down               = map[string]bool{}           // hosts that timed out this run
 		sent, gone, failed int
