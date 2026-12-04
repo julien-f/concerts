@@ -72,17 +72,17 @@ const screens = [
       if (levels[0] !== 1 || levels.some((l, i) => i > 0 && l > levels[i - 1] + 1)) return `heading levels ${levels}`;
       for (const h of ["Bientôt", "Cette semaine"]) if (!(await p.$(`h2:text-is("${h}")`))) return `no « ${h} »`;
       if (!(await p.$("main h3"))) return "« Cette semaine » is empty";
-      // Bell, name and « Ce n'est pas moi » on one line at 320 px.
+      // The bell and the name's switch button on one line at 320 px.
       await p.setViewportSize({ width: 320, height: 844 });
       const header = await p.$eval(".me", (me) => {
-        const mids = [me.querySelector(".bell"), me.querySelector(":scope > span"), me.querySelector(":scope > button")].map((e) => {
+        const mids = [me.querySelector(".bell"), me.querySelector(".switch")].map((e) => {
           const r = e.getBoundingClientRect();
           return r.top + r.height / 2;
         });
         return { oneLine: Math.max(...mids) - Math.min(...mids) < 4, wide: document.documentElement.scrollWidth > 320 };
       });
       await p.setViewportSize({ width: 390, height: 844 });
-      if (!header.oneLine) return "at 320 px the bell, the name and « Ce n'est pas moi » wrap";
+      if (!header.oneLine) return "at 320 px the bell and the name wrap";
       if (header.wide) return "at 320 px the page scrolls horizontally";
       // Back to the main screen, its cached page included: no dot.
       await p.goBack();
