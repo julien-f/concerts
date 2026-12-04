@@ -172,11 +172,11 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 Web Push ([ADR 0013](decisions/0013-web-push.md)), revealed by `push.js` where the browser has it (no JS, no control):
 
 - Off: « Activer »; the tap asks the permission, registers `/sw.js` and subscribes, then shows a first notification at once (« Notifications activées sur ce téléphone. »), proof the phone displays them. Permission granted but no subscription: « Activer » again.
-- On: « Me prévenir pour » with the member's kinds as checkboxes (« Concerts ajoutés », « Réponses des amis », « Nouveaux à l'affiche » where the group follows a venue, « La veille d'un concert où je vais »), saved on change (htmx), then « Enregistré. » (« Non enregistré : réessaie. » on a failure); « Désactiver ».
+- On: « Me prévenir pour » with the member's kinds as checkboxes (« Concerts ajoutés », « Réponses des amis », « Nouveaux à l'affiche » where the group follows a venue, « Rappels : la veille si j'y vais, 7 jours avant si ça m'intéresse »), saved on change (htmx), then « Enregistré. » (« Non enregistré : réessaie. » on a failure); « Désactiver ».
 - Blocked: « Notifications bloquées : réactive-les dans les réglages du téléphone (iPhone : Réglages → Notifications → Concerts). »
 - iPhone Safari outside the home-screen app: « Sur iPhone : depuis cette page, ⋯ → Partager → Sur l'écran d'accueil, puis ouvre l'appli et retouche ton nom. »
 - Each load re-posts an existing subscription, refreshing only a row this group has (it follows the member picked on this phone; a phone subscribed for another group, or turned off here, stays off here); « Ce n'est pas moi » first deletes it, and the browser drops it once no other group uses it.
-- A notification: the group name as title, one line merging the run's events (« Léa va à Pomme », « Demain : Pomme (20 h, La Cigale). 2 nouveautés : Tom a ajouté Zaz, Léa va à Pomme »; past 3 added concerts or answers, a count: « 4 concerts ajoutés »); a tap opens the concert, « À l'affiche » limited to « Nouveau » when only new imports are told, or the group (`/n/<group id>`).
+- A notification: the group name as title, one line merging the run's events (« Léa va à Pomme », « Demain : Pomme (20 h, La Cigale). 2 nouveautés : Tom a ajouté Zaz, Léa va à Pomme »; past 3 added concerts or answers, a count: « 4 concerts ajoutés »; 7 days before a concert I answered « Ça m'intéresse », after 10:00: « Dans 7 jours : Pomme (20 h, La Cigale). Tu y vas ? », so one thinks of tickets while there are some); a tap opens the concert, « À l'affiche » limited to « Nouveau » when only new imports are told, or the group (`/n/<group id>`).
 
 ### Concert (`/c/<token>`, with the group cookie)
 

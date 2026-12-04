@@ -186,12 +186,12 @@ func (s *Store) Answers(ctx context.Context, groupID, memberID int64, from, to t
 		ORDER BY s.answered_at, c.id`, groupID, today, memberID, utc(from), utc(to))
 }
 
-// Going lists the group's live concerts dated date that memberID answered « J'y vais », by time.
-func (s *Store) Going(ctx context.Context, groupID, memberID int64, date string) ([]PushEvent, error) {
+// Answered lists the group's live concerts dated date that memberID answered status, by time.
+func (s *Store) Answered(ctx context.Context, groupID, memberID int64, date, status string) ([]PushEvent, error) {
 	return queryAll(ctx, s.db, pushEventFields, `
 		SELECT c.token, c.artist, coalesce(c.time, ''), c.venue, '', s.status FROM statuses s JOIN concerts c ON c.id = s.concert_id
-		WHERE c.group_id = ? AND c.deleted_at IS NULL AND c.date = ? AND s.member_id = ? AND s.status = 'going'
-		ORDER BY c.time IS NOT NULL, c.time, c.id`, groupID, date, memberID)
+		WHERE c.group_id = ? AND c.deleted_at IS NULL AND c.date = ? AND s.member_id = ? AND s.status = ?
+		ORDER BY c.time IS NOT NULL, c.time, c.id`, groupID, date, memberID, status)
 }
 
 func pushEventFields(e *PushEvent) []any {

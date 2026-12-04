@@ -23,20 +23,21 @@ const (
 	KindAdded     = "added"     // « Concerts ajoutés »
 	KindAnswers   = "answers"   // « Réponses des amis »
 	KindAffiche   = "affiche"   // « Nouveaux à l'affiche »
-	KindReminders = "reminders" // « La veille d'un concert où je vais »
+	KindReminders = "reminders" // « Rappels : la veille si j'y vais, 7 jours avant si ça m'intéresse »
 )
 
 // Kinds lists every kind, in the settings' order.
 var Kinds = []string{KindAdded, KindAnswers, KindAffiche, KindReminders}
 
 const (
-	lag        = time.Minute    // events this recent wait: a write may commit with an older time
-	maxAge     = 24 * time.Hour // older events are dropped, as a push service would drop them
-	quietFrom  = 22             // Paris hour from which nothing is sent…
-	quietUntil = 8              // …until this one
-	remindFrom = 10             // Paris hour from which « La veille » reminders go
-	maxBody    = 2 << 10        // bytes of body text, so the payload stays in one record
-	maxNamed   = 3              // added concerts or answers named one by one; more are counted
+	lag             = time.Minute    // events this recent wait: a write may commit with an older time
+	maxAge          = 24 * time.Hour // older events are dropped, as a push service would drop them
+	quietFrom       = 22             // Paris hour from which nothing is sent…
+	quietUntil      = 8              // …until this one
+	remindFrom      = 10             // Paris hour from which reminders go
+	interestedAhead = 7              // days before a concert one is interested in, its « tu y vas ? » reminder
+	maxBody         = 2 << 10        // bytes of body text, so the payload stays in one record
+	maxNamed        = 3              // added concerts or answers named one by one; more are counted
 )
 
 // NewAtVenues is the group page's query for « À l'affiche » limited to its new imports: a
@@ -68,6 +69,7 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 	}
 	today := validate.Today(now)
 	tomorrow := paris.AddDate(0, 0, 1).Format(time.DateOnly)
+	ahead := paris.AddDate(0, 0, interestedAhead).Format(time.DateOnly)
 	to := now.Add(-lag)
 	var (
 		concerts           = map[int64][]store.Concert{} // per group, for « Nouveaux à l'affiche »
@@ -87,7 +89,10 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 			}
 		}
 		if slices.Contains(sub.Kinds, KindReminders) && paris.Hour() >= remindFrom && sub.RemindedOn < today {
-			if m.reminders, err = st.Going(ctx, sub.GroupID, sub.MemberID, tomorrow); err != nil {
+			if m.reminders, err = st.Answered(ctx, sub.GroupID, sub.MemberID, tomorrow, store.Going); err != nil {
+				return err
+			}
+			if m.interested, err = st.Answered(ctx, sub.GroupID, sub.MemberID, ahead, store.Interested); err != nil {
 				return err
 			}
 		}
@@ -138,7 +143,7 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 				return err
 			}
 		}
-		if len(m.reminders) > 0 {
+		if len(m.reminders)+len(m.interested) > 0 {
 			ok, seen := reminded[sub.MemberID]
 			reminded[sub.MemberID] = out != Retry && (ok || !seen)
 		}
@@ -169,11 +174,12 @@ func hostOf(endpoint string) string {
 
 // message is one subscription's events of a run.
 type message struct {
-	group     int64
-	added     []store.PushEvent
-	answers   []store.PushEvent
-	affiche   int
-	reminders []store.PushEvent
+	group      int64
+	added      []store.PushEvent
+	answers    []store.PushEvent
+	affiche    int
+	reminders  []store.PushEvent // « J'y vais » tomorrow
+	interested []store.PushEvent // « Ça m'intéresse » in interestedAhead days
 }
 
 func (m *message) collect(ctx context.Context, st *store.Store, sub store.Subscription, from, to time.Time, today string,
@@ -208,7 +214,7 @@ func (m *message) collect(ctx context.Context, st *store.Store, sub store.Subscr
 }
 
 func (m *message) empty() bool {
-	return len(m.added)+len(m.answers)+m.affiche+len(m.reminders) == 0
+	return len(m.added)+len(m.answers)+m.affiche+len(m.reminders)+len(m.interested) == 0
 }
 
 // payload merges the events into one notification: each kind's event, or its count when
@@ -254,26 +260,30 @@ func (m *message) payload(group string) Payload {
 	if n := len(m.added) + len(m.answers) + m.affiche; len(news) > 1 {
 		body = fmt.Sprintf("%d nouveautés%s: %s", n, nnbsp, body)
 	}
+	var reminders []string
 	if len(m.reminders) > 0 {
-		concerts := make([]string, len(m.reminders))
-		for i, e := range m.reminders {
-			where := e.Venue
-			if e.Time != "" {
-				where = validate.FrTime(e.Time) + ", " + where
-			}
-			concerts[i] = e.Artist + " (" + where + ")"
+		reminders = append(reminders, "Demain"+nnbsp+": "+concertList(m.reminders))
+	}
+	if len(m.interested) > 0 {
+		reminders = append(reminders, "Dans "+strconv.Itoa(interestedAhead)+" jours"+nnbsp+": "+concertList(m.interested)+". Tu y vas"+nnbsp+"?")
+	}
+	if body != "" {
+		reminders = append(reminders, body)
+	}
+	body = ""
+	for i, part := range reminders {
+		if i > 0 && !strings.HasSuffix(body, "?") {
+			body += "."
 		}
-		reminder := "Demain" + nnbsp + ": " + strings.Join(concerts, ", ")
-		if body == "" {
-			body = reminder
-		} else {
-			body = reminder + ". " + body
+		if i > 0 {
+			body += " "
 		}
+		body += part
 	}
 
 	url := "/n/" + strconv.FormatInt(m.group, 10)
 	tokens := map[string]bool{}
-	for _, es := range [][]store.PushEvent{m.added, m.answers, m.reminders} {
+	for _, es := range [][]store.PushEvent{m.added, m.answers, m.reminders, m.interested} {
 		for _, e := range es {
 			tokens[e.Token] = true
 		}
@@ -287,6 +297,19 @@ func (m *message) payload(group string) Payload {
 		url += "?" + NewAtVenues
 	}
 	return Payload{Title: group, Body: cut(body, maxBody), URL: url}
+}
+
+// concertList names each concert with its time and venue: « Pomme (20 h, La Cigale), Zaz (La Source) ».
+func concertList(es []store.PushEvent) string {
+	concerts := make([]string, len(es))
+	for i, e := range es {
+		where := e.Venue
+		if e.Time != "" {
+			where = validate.FrTime(e.Time) + ", " + where
+		}
+		concerts[i] = e.Artist + " (" + where + ")"
+	}
+	return strings.Join(concerts, ", ")
 }
 
 // frList joins items the French way: « A », « A et B », « A, B et C ».
