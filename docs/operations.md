@@ -78,6 +78,7 @@ scripts/admin logs          # last 200 lines, backup and sync runs included; log
 
 - `scripts/admin` runs `bin/admin` on `DEPLOY_HOST` (as `make deploy` reads it) with its arguments as typed. It, `make deploy`/`rollback` and the raw ssh commands below never request a PTY (`ssh -T`): the deploy key forbids them, and a client's `RequestTTY yes` makes that refusal fatal (« PTY allocation request failed on channel 0 »).
 - `scripts/prod-query '<sql>'` (or SQL on stdin) reads the production database while developing: `sqlite3 -readonly -safe` over the same ssh, so nothing can be written. Member names are personal data: keep them out of commits and issues.
+- `scripts/prod-copy` replaces the git-ignored `prod.db` with the newest nightly snapshot: run the app, a migration or a page on real data. On it, `CONCERTS_DB=prod.db bin/concerts rotate-secret <id>` gives a local group link without touching production; then `CONCERTS_DB=prod.db CONCERTS_BASE_URL=http://localhost:8080 bin/concerts serve`. Delete it once done.
 - `demo` and `serve` are for development: `demo` adds a sample group to the live database.
 - A member asks to change their name: `scripts/admin rename-member <id> "<name>" "<new-name>"` (`list-groups` gives the id). Answers and « ajouté par » follow; the picker's rules apply and an existing name is refused.
 
