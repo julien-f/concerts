@@ -22,6 +22,16 @@ When imports are seen missing a description or on-sale date because their billet
 
 When members keep pasting Shotgun links of concerts a followed venue already imported (slice 20): today they get the Shotgun message and no field, then the duplicate warning at save. The pasted link matched exactly against the group's upcoming imports' `ticket_url` (one query, nothing fetched) could open the existing concert instead, with « Voir ce concert ». Only helps for venues the group follows.
 
+## Uses of the ratings
+
+Debated 2026-12-04 by four reviewers (product, privacy, engineering, data), two rounds. Ratings are only shown on cards today. Data then: 7 ratings by 3 of 13 members for 21 past « J'y vais »; 197 distinct artists among 211 concerts (one real return); venue names spelled inconsistently; genre empty on 31 %. The bottleneck is how few people rate, so:
+- Worth doing first (all four agree): a private line « Tu as vu X hier, alors ? » for a past concert I went to and haven't rated, with the rating buttons the card already has; once per concert, no bare count (reads as homework), no total across members; a push version once [Web Push](#notifications) is merged. If the rate stays near a third, stop building on ratings.
+- Cheap memory: when a member adds a concert, « déjà vu le <date>, un membre a adoré » for the same artist in the past, beside the duplicate warning; positive only, no names. The duplicate check matches artist + date, so this is a second lookup, artist only (exact apart from case).
+- A one-off message in the WhatsApp group inviting members to rate the concerts they went to, and add the recent ones nobody added (a past date is accepted), nothing to build.
+- At ~30–50 ratings from ~6 members (≈ autumn 2027): artist memory on cards; « Avis partagés » only name-free and from 3 raters; filter of my past by rating (mine only); a December group recap, positive only, never per-person ranks, possibly attendance only (no ratings needed).
+- Dropped: taste affinity between members (ranks friends), recommendations and genre profile (no data, free-text genre), a count on the public card (identifies raters, crosses the public boundary), recent ratings feed (near comments, shows a « détesté » next to a name), watching an artist (artists almost never return), sharing a rating to WhatsApp (the group already talks there), ratings visible to me only (removes the social reward), back-filling ratings of concerts before the app.
+- Already done: clearing my rating (tap the pressed one); deleting a member or concert takes its ratings.
+
 ## Filters on the lists
 
 When a list gets long to scan: beyond « Mes concerts » and the venue filter of « À l'affiche », criteria to settle, e.g. venue, genre (free text today, so loose matching), who goes or is interested, and the [kind of event](#other-kinds-of-events) if added. Filters live in the query string, like `mine=1` and `salle`. Another answer to the long list than [a window on « À l'affiche »](#a-window-on--à-laffiche-).
