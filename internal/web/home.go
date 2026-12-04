@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"time"
 
 	"concerts/internal/store"
 )
@@ -15,19 +14,8 @@ type card struct {
 	store.Concert
 	Statuses  statusBlock
 	Announced string // under « À l'affiche », the venue's name for « annoncé par »
-	New       bool   // under « À l'affiche », see isNew
+	New       bool   // under « À l'affiche », see store.NewImports
 	Upcoming  bool   // not past: the card links to the ticketing site
-}
-
-const (
-	newFor    = 7 * 24 * time.Hour // how long an import is « Nouveau »
-	firstSync = 24 * time.Hour     // after a venue's first import, what its first sync brought
-)
-
-// isNew reports whether import c is « Nouveau »: imported within newFor, and not within firstSync
-// of its venue's first import in the group (first), which only shows the venue was followed.
-func isNew(c store.Concert, first map[string]time.Time, now time.Time) bool {
-	return c.Source != "" && now.Sub(c.CreatedAt) < newFor && c.CreatedAt.Sub(first[c.Source]) >= firstSync
 }
 
 type month struct {
@@ -118,13 +106,8 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	case p.Affiche:
 		back = "affiche"
 	}
-	today, now := s.today(), s.now() // once, so every card of the page agrees
-	first := map[string]time.Time{}  // each venue's first import still in the group
-	for _, c := range cs {
-		if t, ok := first[c.Source]; c.Source != "" && (!ok || c.CreatedAt.Before(t)) {
-			first[c.Source] = c.CreatedAt
-		}
-	}
+	today := s.today()                     // once, so every card of the page agrees
+	isNew := store.NewImports(cs, s.now()) // likewise
 	var upcoming, past []store.Concert
 	for _, c := range cs {
 		st := statuses[c.ID]
@@ -136,7 +119,7 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 			if c.Date < today || (p.Salle != "" && c.Source != p.Salle) {
 				continue
 			}
-			if isNew(c, first, now) {
+			if isNew(c) {
 				p.NewCount++
 			} else if p.Nouveau {
 				continue
@@ -154,7 +137,7 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		cd := card{Concert: c, Upcoming: true}
 		cd.Statuses = newStatusBlock(gr, c, statuses[c.ID], back, cd.Upcoming)
 		if p.Affiche {
-			cd.Statuses.Salle, cd.New = p.Salle, isNew(c, first, now)
+			cd.Statuses.Salle, cd.New = p.Salle, isNew(c)
 			if c.Source != "" {
 				cd.Announced = s.venue(c.Source)
 			}

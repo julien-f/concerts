@@ -91,9 +91,7 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 		INSERT INTO concert_revisions (id, concert_id, artist, date, venue, edited_by, edited_at)
 			VALUES (1, 1, 'Before', '2026-03-14', 'V', 1, '2026-01-02T00:00:00Z');
 		INSERT INTO event_details (source, source_id, date, time, description, read_at)
-			VALUES ('src', 'e', '2026-03-14', '20:30', 'Un.', '2026-01-01T00:00:00Z');
-		INSERT INTO venue_events (source, source_id, artist, date, venue, sold_out, seen_at)
-			VALUES ('src', 'e', 'A', '2026-03-14', 'V', 0, '2026-01-01T00:00:00Z');`,
+			VALUES ('src', 'e', '2026-03-14', '20:30', 'Un.', '2026-01-01T00:00:00Z');`,
 		hashSecret("old")); err != nil {
 		t.Fatal(err)
 	}
@@ -114,10 +112,13 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 	if err != nil || c.AddedBy != "Léa" || c.Price != "" || c.Description != "" || c.Source != "" || c.LastRevID != 1 || c.Token != "0123456789abcdef01234567" {
 		t.Fatalf("Concert = %+v, %v", c, err)
 	}
-	// The venues' agenda is gone; what event pages gave stays, read.
-	var tables int
-	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE name = 'venue_events'").Scan(&tables); err != nil || tables != 0 {
-		t.Errorf("venue_events: %d tables, %v", tables, err)
+	// Answers given before Web Push never notify; members get the default kinds.
+	var unset int
+	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM statuses WHERE answered_at IS NULL").Scan(&unset); err != nil || unset != 2 {
+		t.Errorf("statuses without answered_at: %d, %v", unset, err)
+	}
+	if k, err := s.PushKinds(ctx, 1); err != nil || fmt.Sprint(k) != "[added reminders]" {
+		t.Errorf("PushKinds = %v, %v", k, err)
 	}
 	if d, err := s.EventDetail(ctx, "src", "e"); err != nil || d.Time != "20:30" || d.Description != "Un." || d.ReadAt.IsZero() {
 		t.Fatalf("EventDetail = %+v, %v", d, err)

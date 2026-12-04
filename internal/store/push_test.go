@@ -1,0 +1,142 @@
+package store
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestSubscriptions(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := openTest(t)
+	g1, g2 := mustGroup(t, s, "Potes", "s1"), mustGroup(t, s, "Collègues", "s2")
+	lea, tom := mustMember(t, s, g1.ID, "Léa"), mustMember(t, s, g1.ID, "Tom")
+	lea2 := mustMember(t, s, g2.ID, "Léa")
+	const ep = "https://fcm.googleapis.com/fcm/send/abc"
+	key, auth := []byte("key"), []byte("auth")
+
+	list := func() []Subscription {
+		t.Helper()
+		subs, err := s.Subscriptions(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return subs
+	}
+
+	// Upsert: subscribing twice keeps one row, with the new keys.
+	if err := s.Subscribe(ctx, g1.ID, lea.ID, ep, key, auth); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Subscribe(ctx, g1.ID, lea.ID, ep, []byte("key2"), auth); err != nil {
+		t.Fatal(err)
+	}
+	subs := list()
+	if len(subs) != 1 || subs[0].MemberID != lea.ID || !bytes.Equal(subs[0].P256dh, []byte("key2")) ||
+		subs[0].GroupName != "Potes" || fmt.Sprint(subs[0].Kinds) != "[added reminders]" || !subs[0].NotifiedUntil.Equal(fixedNow()) {
+		t.Fatalf("after upsert: %+v", subs)
+	}
+
+	// Moved within the group: the phone changed hands.
+	if err := s.Subscribe(ctx, g1.ID, tom.ID, ep, key, auth); err != nil {
+		t.Fatal(err)
+	}
+	if subs := list(); len(subs) != 1 || subs[0].MemberID != tom.ID {
+		t.Fatalf("after move: %+v", subs)
+	}
+
+	// The same endpoint in another group is another row.
+	if err := s.Subscribe(ctx, g2.ID, lea2.ID, ep, key, auth); err != nil {
+		t.Fatal(err)
+	}
+	if subs := list(); len(subs) != 2 {
+		t.Fatalf("two groups: %+v", subs)
+	}
+	elsewhere, err := s.Unsubscribe(ctx, g1.ID, ep)
+	if err != nil || !elsewhere {
+		t.Fatalf("Unsubscribe g1 = %v, %v; want true (g2 still uses it)", elsewhere, err)
+	}
+	elsewhere, err = s.Unsubscribe(ctx, g2.ID, ep)
+	if err != nil || elsewhere {
+		t.Fatalf("Unsubscribe g2 = %v, %v; want false", elsewhere, err)
+	}
+
+	// Deleting a member deletes their subscriptions.
+	if err := s.Subscribe(ctx, g1.ID, lea.ID, ep, key, auth); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteMember(ctx, g1.ID, "léa"); err != nil {
+		t.Fatal(err)
+	}
+	if subs := list(); len(subs) != 0 {
+		t.Fatalf("after delete-member: %+v", subs)
+	}
+
+	// At most MaxSubscriptions per member; re-subscribing an existing one still works.
+	for i := range MaxSubscriptions {
+		if err := s.Subscribe(ctx, g1.ID, tom.ID, fmt.Sprint(ep, i), key, auth); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Subscribe(ctx, g1.ID, tom.ID, ep+"x", key, auth); !errors.Is(err, ErrLimit) {
+		t.Fatalf("subscription %d: %v, want ErrLimit", MaxSubscriptions+1, err)
+	}
+	if err := s.Subscribe(ctx, g1.ID, tom.ID, ep+"0", key, auth); err != nil {
+		t.Fatalf("re-subscribing at the limit: %v", err)
+	}
+}
+
+func TestPushKinds(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := openTest(t)
+	m := mustMember(t, s, mustGroup(t, s, "Potes", "s").ID, "Léa")
+	if err := s.SetPushKinds(ctx, m.ID, []string{"answers", "affiche"}); err != nil {
+		t.Fatal(err)
+	}
+	if k, err := s.PushKinds(ctx, m.ID); err != nil || fmt.Sprint(k) != "[answers affiche]" {
+		t.Fatalf("PushKinds = %v, %v", k, err)
+	}
+	if err := s.SetPushKinds(ctx, m.ID+1, nil); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown member: %v", err)
+	}
+}
+
+// serve and notify may create the key at the same time: both must end up with the same one.
+func TestPushKeyConcurrent(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "test.db")
+	stores := make([]*Store, 4)
+	for i := range stores {
+		s, err := Open(context.Background(), path, time.Now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = s.Close() })
+		stores[i] = s
+	}
+	keys := make([][]byte, len(stores))
+	var wg sync.WaitGroup
+	for i, s := range stores {
+		wg.Go(func() {
+			k, err := s.PushKey(context.Background(), []byte(strconv.Itoa(i)))
+			if err != nil {
+				t.Error(err)
+			}
+			keys[i] = k
+		})
+	}
+	wg.Wait()
+	for _, k := range keys[1:] {
+		if !bytes.Equal(k, keys[0]) || len(k) != 1 {
+			t.Fatalf("keys differ: %v", keys)
+		}
+	}
+}
