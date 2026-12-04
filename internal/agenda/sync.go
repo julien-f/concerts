@@ -181,7 +181,7 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 		*budget--
 		body, final, err := f.get(ctx, v, u, "text/html")
 		switch {
-		case errors.Is(err, context.DeadlineExceeded):
+		case errors.Is(ctx.Err(), context.DeadlineExceeded): // not a client's timeout, which fails like any error
 			return fetched, undated, len(queue) - i, nil // the venue's time is up: the listing still applies
 		case errors.Is(err, errBusy) || ctx.Err() != nil:
 			return fetched, undated, left, err
@@ -273,8 +273,10 @@ func (f *fetcher) hop(ctx context.Context, v *Venue, res prefill.Result, now fun
 	*budget--
 	body, final, err := f.get(ctx, v, u, "text/html")
 	switch {
-	case errors.Is(err, context.DeadlineExceeded) || errors.Is(err, errBusy):
+	case errors.Is(err, errBusy):
 		return prefill.Result{}, err, nil
+	case errors.Is(ctx.Err(), context.DeadlineExceeded): // the venue's, not a client's timeout
+		return prefill.Result{}, ctx.Err(), nil
 	case err != nil:
 		return prefill.Result{}, nil, err
 	}

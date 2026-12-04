@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	neturl "net/url"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 	"unicode/utf8"
 
@@ -92,13 +94,14 @@ func syncVenue(key, listing string, details, promoter bool) Venue {
 }
 
 type syncEnv struct {
-	st    *store.Store
-	db    string // the store's file, for what its API cannot set
-	site  *syncSite
-	sleep func(context.Context, time.Duration) error // the waits between requests; none by default
-	sync  func(venues []Venue) (string, error)       // returns the logs
-	run   func(ctx context.Context, venues []Venue) (string, error)
-	group func(name string, follows ...string) int64
+	st     *store.Store
+	db     string // the store's file, for what its API cannot set
+	site   *syncSite
+	client *http.Client                               // the sync's, its Transport replaceable before a run
+	sleep  func(context.Context, time.Duration) error // the waits between requests; none by default
+	sync   func(venues []Venue) (string, error)       // returns the logs
+	run    func(ctx context.Context, venues []Venue) (string, error)
+	group  func(name string, follows ...string) int64
 }
 
 func newSyncEnv(t *testing.T, pages map[string]string) *syncEnv {
@@ -113,7 +116,7 @@ func newSyncEnv(t *testing.T, pages map[string]string) *syncEnv {
 	t.Cleanup(func() { _ = st.Close() })
 	site := &syncSite{pages: pages, status: map[string]int{}, listings: map[string]int{}, hosts: map[string]int{}}
 	client := testSite(t, site.handle)
-	e := &syncEnv{st: st, db: db, site: site, sleep: (&sleeps{}).sleep}
+	e := &syncEnv{st: st, db: db, site: site, client: client, sleep: (&sleeps{}).sleep}
 	e.run = func(ctx context.Context, venues []Venue) (string, error) {
 		var logs bytes.Buffer
 		err := Sync(ctx, st, client, venues, now, e.sleep, slog.New(slog.NewTextHandler(&logs, nil)))
@@ -458,17 +461,23 @@ func TestSyncDetailDeadline(t *testing.T) {
 		"/e/b": eventPage("2026-12-02T20:00:00+01:00"),
 	})
 	g := env.group("g", "l")
-	waits := 0
-	env.sleep = func(context.Context, time.Duration) error {
-		if waits++; waits == 2 { // the wait before /e/b outlives the venue's deadline
-			return context.DeadlineExceeded
+	// In memory and with real waits, in a bubble: its clock moves only while every goroutine waits.
+	env.client.Transport = roundTripper(func(r *http.Request) (*http.Response, error) {
+		w := httptest.NewRecorder()
+		env.site.handle(w, r)
+		resp := w.Result()
+		resp.Request = r
+		return resp, nil
+	})
+	env.sleep = Sleep
+	v := syncVenue("l", "/l", true, false)
+	v.timeout = minDelay * 3 / 2 // the wait before /e/a ends at 3 s, the one before /e/b would at 6 s
+	synctest.Test(t, func(t *testing.T) {
+		logs, err := env.sync([]Venue{v})
+		if err != nil || !strings.Contains(logs, "event_pages_left=1") {
+			t.Fatalf("Sync = %v, want no failure and one page left\n%s", err, logs)
 		}
-		return nil
-	}
-	logs, err := env.sync([]Venue{syncVenue("l", "/l", true, false)})
-	if err != nil || !strings.Contains(logs, "event_pages_left=1") {
-		t.Fatalf("Sync = %v, want no failure and one page left\n%s", err, logs)
-	}
+	})
 	if got := env.concerts(t, g); !slices.Equal(got, []string{"l:A 2026-12-01 20:00", "l:B 2026-12-02"}) {
 		t.Errorf("concerts = %q", got)
 	}
@@ -639,6 +648,49 @@ func TestSyncHopBudget(t *testing.T) {
 	}
 	if d, err := env.st.EventDetail(context.Background(), "belle", id); err != nil || d.ReadAt.IsZero() || d.Time != "20:30" || d.TicketURL != belleHop(n) {
 		t.Errorf("event detail after the second run = %+v, %v", d, err)
+	}
+}
+
+// headerTimeout is the error of an http.Client timing out (ResponseHeaderTimeout, Timeout): it
+// matches context.DeadlineExceeded, as net/http's own does, while the venue's time is not up.
+type headerTimeout struct{}
+
+func (headerTimeout) Error() string        { return "net/http: timeout awaiting response headers" }
+func (headerTimeout) Is(target error) bool { return target == context.DeadlineExceeded }
+
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// TestSyncClientTimeout: a page or billetterie the client times out on fails like any other
+// error, not as the venue's deadline: the pages after it are still read.
+func TestSyncClientTimeout(t *testing.T) {
+	t.Parallel()
+	env := newSyncEnv(t, map[string]string{
+		"/l": "a|A|2026-11-28||/e/a\nb|B|2026-11-28||/e/b\nc|C|2026-11-29||/e/c\n",
+		// a's billetterie and b's page time out.
+		"/e/a": bellePage("28.11.26", "27 €", 1),
+		"/e/c": eventPage("2026-11-29T21:00:00+01:00"),
+	})
+	tr := env.client.Transport
+	env.client.Transport = roundTripper(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host == belleTickets || r.URL.Path == "/e/b" {
+			return nil, headerTimeout{}
+		}
+		return tr.RoundTrip(r)
+	})
+	g := env.group("g", "belle")
+	logs, err := env.sync([]Venue{belleVenue()})
+	if err != nil || !strings.Contains(logs, "event_pages_left=0") {
+		t.Fatalf("Sync = %v, want no failure and no page left\n%s", err, logs)
+	}
+	want := []string{"belle:A 2026-11-28 20:00", "belle:B 2026-11-28", "belle:C 2026-11-29 21:00"}
+	if got := env.concerts(t, g); !slices.Equal(got, want) {
+		t.Errorf("concerts = %q, want %q", got, want)
+	}
+	// a's hop failed for good, as a 500 would: read, the event page as the link.
+	if d, err := env.st.EventDetail(context.Background(), "belle", "a"); err != nil || d.ReadAt.IsZero() || d.TicketURL != "" {
+		t.Errorf("a's event detail = %+v, %v; want read, without the billetterie link", d, err)
 	}
 }
 
