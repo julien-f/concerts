@@ -80,6 +80,31 @@ func TestConcertLifecycle(t *testing.T) {
 	}
 }
 
+// TestConcertKnownVenue: « Salle » offers the group's venues, most used first; a venue typed
+// otherwise spelled is saved as the group spells it most, on add and on edit.
+func TestConcertKnownVenue(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	b, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+
+	if _, body := b.get(t, g+"/concerts/new"); strings.Contains(body, "datalist") {
+		t.Errorf("empty datalist rendered")
+	}
+	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "A", Date: "2026-06-10", Venue: "La Belle Électrique"},
+		store.Concert{Artist: "B", Date: "2026-06-11", Venue: "La Belle Électrique"},
+		store.Concert{Artist: "C", Date: "2026-06-12", Venue: "L'Olympia"})
+	b.postRedirect(t, g+"/concerts", concertValues("Zaz", "2026-06-13", "", "la belle electrique", "", "")) // 4
+	b.postRedirect(t, g+"/concerts", concertValues("Nova", "2026-06-14", "", "Ailleurs", "", ""))           // 5
+	b.postRedirect(t, g+"/concerts/5", concertValues("Nova", "2026-06-14", "", "L’OLYMPIA", "", ""))
+	for id, want := range map[string]string{"4": "<p>La Belle Électrique</p>", "5": "<p>L&#39;Olympia</p>"} {
+		_, body := b.follow(t, g+"/concerts/"+id)
+		assertContains(t, body, want)
+	}
+	_, body := b.get(t, g+"/concerts/new")
+	assertContains(t, body, `list="venues"`, `<datalist id="venues"><option value="La Belle Électrique"><option value="L&#39;Olympia"></datalist>`)
+}
+
 func TestConcertAddress(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)

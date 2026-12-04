@@ -70,6 +70,13 @@ func (s *Store) Followed(ctx context.Context, groupID int64) ([]string, error) {
 		"SELECT venue FROM group_venues WHERE group_id = ? ORDER BY venue", groupID)
 }
 
+// Venues returns the venues of the group's live concerts, past ones included, most used first, then by name.
+func (s *Store) Venues(ctx context.Context, groupID int64) ([]string, error) {
+	return queryAll(ctx, s.db, func(v *string) []any { return []any{v} },
+		`SELECT venue FROM concerts WHERE group_id = ? AND deleted_at IS NULL
+		GROUP BY venue ORDER BY count(*) DESC, venue`, groupID)
+}
+
 // EventDetail is what an event's page (and the ticketing page it links to) gave, "" for what
 // it had none of; ReadAt is when it was read, zero for a row to read again: read before
 // migration 0019, or its ticketing page not reached (migration 0014's meaning is superseded).

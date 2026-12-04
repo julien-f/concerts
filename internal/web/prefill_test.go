@@ -193,9 +193,10 @@ func TestRefreshConcert(t *testing.T) {
 	site, hits := ticketSite(t)
 	b, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
-	zenith := site.URL + "/zenith.html"                                                                                      // Nova Test, 2027-01-24 20:00, Arène Exemple, with an address
-	b.postRedirect(t, g+"/concerts", concertValues("Mine", "2027-01-25", "", "V", zenith, ""))                               // 1
-	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Importé", Date: "2027-01-25", Venue: "V", TicketURL: zenith}) // 2
+	zenith := site.URL + "/zenith.html"                                                        // Nova Test, 2027-01-24 20:00, Arène Exemple, with an address
+	b.postRedirect(t, g+"/concerts", concertValues("Mine", "2027-01-25", "", "V", zenith, "")) // 1
+	// Another link: with 1's the same day, the import would be 1's duplicate; refreshes read the posted one.
+	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Importé", Date: "2027-01-25", Venue: "V", TicketURL: site.URL + "/empty"}) // 2
 	// The same posted form gives the same answer for a concert added by hand (1) and an import (2).
 	for _, id := range []string{"1", "2"} {
 
@@ -222,7 +223,7 @@ func TestRefreshConcert(t *testing.T) {
 			{"filled values differing: offered under the field", full, []string{
 				`<p id="refresh-summary" class="prefill-msg">5 champs diffèrent : Artiste, Date, Heure, Salle, Adresse. Rien n&#39;est enregistré avant « Enregistrer ».</p>`,
 				`id="artist" name="artist" type="text" value="Mine" required maxlength="100" aria-describedby="refresh-summary artist-source" autofocus`,
-				`id="venue" name="venue" type="text" value="V" required maxlength="100" aria-describedby="venue-source">`,
+				`id="venue" name="venue" type="text" value="V" required maxlength="100" aria-describedby="venue-source" list="venues">`,
 				`<input type="hidden" name="source_artist" value="Nova Test">`,
 				`<p id="artist-source" class="source">La billetterie indique : Nova Test`,
 				`<p id="date-source" class="source">La billetterie indique : dim. 24 janv. 2027`,

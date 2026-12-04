@@ -220,6 +220,45 @@ func TestApplyImportsDedup(t *testing.T) {
 	}
 }
 
+// TestApplyImportsDedupTicket: a row that day with the event's ticket link is the same show,
+// whatever the titles (a member typed « Chinese Man Records : Independent Music Live », the
+// venue lists « Independent Music Live »).
+func TestApplyImportsDedupTicket(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, source, ticket, eventTicket string // existing row; source "" = added by hand
+		dup                               bool
+	}{
+		{"same link by hand", "", "https://t.example/858", "https://t.example/858", true},
+		{"same link, another source", "other", "https://t.example/858", "https://t.example/858", true},
+		{"same link, same source: another show", "src", "https://t.example/858", "https://t.example/858", false},
+		{"another link", "", "https://t.example/1", "https://t.example/2", false},
+		{"no links", "", "", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s := openTest(t)
+			g := mustGroup(t, s, "g", "s")
+			old := Concert{Artist: "Chinese Man Records : Independent Music Live", Date: later, Venue: "V", TicketURL: tt.ticket}
+			if tt.source == "" {
+				mustConcert(t, s, g.ID, mustMember(t, s, g.ID, "Léa").ID, old, testToday)
+			} else {
+				mustApply(t, s, g.ID, tt.source, testToday, Event{SourceID: "old", Concert: old})
+			}
+			want := ImportCounts{Inserted: 1}
+			if tt.dup {
+				want = ImportCounts{Duplicate: 1}
+			}
+			e := ev("new", "Independent Music Live", later)
+			e.TicketURL = tt.eventTicket
+			if got := mustApply(t, s, g.ID, "src", testToday, e); got != want {
+				t.Errorf("counts = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
 // TestApplyImportsHeadroom: imports stop at MaxConcerts-memberReserve upcoming concerts,
 // counted once per transaction, moves of a past row into the future included.
 func TestApplyImportsHeadroom(t *testing.T) {

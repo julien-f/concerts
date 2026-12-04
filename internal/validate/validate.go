@@ -4,6 +4,7 @@ package validate
 import (
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -62,7 +63,7 @@ func Concert(c store.Concert) (store.Concert, map[string]string) {
 	} else if c.Address, ok = Text(c.Address, MaxTextRunes); !ok {
 		errs["address"] = fmt.Sprintf("Adresse invalide (%d caractères au plus).", MaxTextRunes)
 	}
-	if c.TicketURL = strings.TrimSpace(c.TicketURL); c.TicketURL != "" && !TicketURL(c.TicketURL) {
+	if c.TicketURL = StripTracking(strings.TrimSpace(c.TicketURL)); c.TicketURL != "" && !TicketURL(c.TicketURL) {
 		errs["ticket_url"] = "Lien invalide : il doit commencer par http:// ou https://."
 	}
 	if c.OnSaleDate != "" && !Date(c.OnSaleDate) {
@@ -72,6 +73,8 @@ func Concert(c store.Concert) (store.Concert, map[string]string) {
 		c.Price = ""
 	} else if c.Price, ok = Text(c.Price, MaxPriceRunes); !ok {
 		errs["price"] = fmt.Sprintf("Prix invalide (%d caractères au plus).", MaxPriceRunes)
+	} else {
+		c.Price = price(c.Price)
 	}
 	if strings.TrimSpace(c.Genre) == "" {
 		c.Genre = ""
@@ -168,6 +171,43 @@ func TicketURL(s string) bool {
 	return err == nil && HTTPURL(u) && !strings.ContainsFunc(u.Host, func(r rune) bool { return r > '~' })
 }
 
+// bareAmount is a price typed as a number alone: « 12 », « 12,50 ».
+var bareAmount = regexp.MustCompile(`^[0-9]{1,4}([.,][0-9]{1,2})?$`)
+
+// price writes a bare amount in euros, as the venues' prices read (« 12 € »); any other text stays.
+func price(s string) string {
+	if bareAmount.MatchString(s) {
+		return s + " €"
+	}
+	return s
+}
+
+// StripTracking drops from s's query the parameters that only tell a site where a click came
+// from (utm_*, fbclid…), keeping the others as written; s is returned as is without any.
+func StripTracking(s string) string {
+	rest, frag, hasFrag := strings.Cut(s, "#")
+	base, query, ok := strings.Cut(rest, "?")
+	if !ok {
+		return s
+	}
+	params := strings.Split(query, "&")
+	kept := slices.DeleteFunc(slices.Clone(params), func(p string) bool {
+		name, _, _ := strings.Cut(p, "=")
+		name = strings.ToLower(name)
+		return strings.HasPrefix(name, "utm_") || slices.Contains([]string{"fbclid", "gclid", "igshid", "mc_cid", "mc_eid"}, name)
+	})
+	if len(kept) == len(params) {
+		return s
+	}
+	if len(kept) > 0 {
+		base += "?" + strings.Join(kept, "&")
+	}
+	if hasFrag {
+		base += "#" + frag
+	}
+	return base
+}
+
 // HTTPURL: absolute http(s), a host name, no user part; the rule base URLs and ticket links share.
 func HTTPURL(u *url.URL) bool {
 	return (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil
@@ -222,4 +262,17 @@ func FitParagraphs(v string, maxRunes int) string {
 		cut = win[:i]
 	}
 	return strings.TrimSpace(cut) + "…"
+}
+
+// KnownVenue is the first of known that reads as v, ignoring case, accents, spaces and
+// punctuation (« la belle electrique » is « La Belle Électrique »), else v.
+func KnownVenue(v string, known []string) string {
+	if k := letters(v); k != "" {
+		for _, n := range known {
+			if letters(n) == k {
+				return n
+			}
+		}
+	}
+	return v
 }

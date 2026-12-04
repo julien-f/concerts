@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -42,6 +43,7 @@ type concertForm struct {
 	Duplicate    *store.Concert // live concert with the same artist and date (add form only)
 	OnAffiche    bool           // Duplicate is an import nobody answered: answering it adds it, not « Ajouter quand même »
 	Listen       []listenInput  // « Liens d'écoute », one per artist of the line-up, under « Artiste »
+	Venues       []string       // offered under « Salle » (knownVenues)
 }
 
 // Offers reports whether a field offers the source's value.
@@ -145,9 +147,9 @@ func (s *server) done(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 
 // newConcert is the add form; with ?url= it first reads that ticketing page.
 func (s *server) newConcert(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
-	u := strings.TrimSpace(r.URL.Query().Get("url"))
+	u := validate.StripTracking(strings.TrimSpace(r.URL.Query().Get("url"))) // as the form keeps it, so c.TicketURL compares
 	if u == "" {
-		s.render(w, r, http.StatusOK, "form", newConcertForm(gr, store.Concert{}, nil))
+		s.renderForm(w, r, http.StatusOK, newConcertForm(gr, store.Concert{}, nil))
 		return
 	}
 	c, _, msg, bad := s.prefill(r, gr, u)
@@ -168,7 +170,7 @@ func (s *server) newConcert(w http.ResponseWriter, r *http.Request, gr *groupReq
 			}
 		}
 	}
-	s.render(w, r, http.StatusOK, "form", f)
+	s.renderForm(w, r, http.StatusOK, f)
 }
 
 func (s *server) createConcert(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
@@ -177,7 +179,10 @@ func (s *server) createConcert(w http.ResponseWriter, r *http.Request, gr *group
 	}
 	c, errs := parseConcert(r.PostForm)
 	if len(errs) > 0 {
-		s.render(w, r, http.StatusUnprocessableEntity, "form", newConcertForm(gr, c, errs))
+		s.renderForm(w, r, http.StatusUnprocessableEntity, newConcertForm(gr, c, errs))
+		return
+	}
+	if !s.knownVenue(w, r, gr, &c) {
 		return
 	}
 	if r.PostForm.Get("anyway") == "" {
@@ -193,7 +198,7 @@ func (s *server) createConcert(w http.ResponseWriter, r *http.Request, gr *group
 			if !visible(d, ss) && s.upcoming(d) { // a past one is in no view: the member may add it anyway
 				f.OnAffiche, f.Notice = true, "Déjà à l'affiche"
 			}
-			s.render(w, r, http.StatusUnprocessableEntity, "form", f)
+			s.renderForm(w, r, http.StatusUnprocessableEntity, f)
 			return
 		case !errors.Is(err, store.ErrNotFound):
 			s.fail(w, r, err)
@@ -329,7 +334,7 @@ func (s *server) showConcertPage(w http.ResponseWriter, r *http.Request, gr *gro
 
 func (s *server) editConcert(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	if c, ok := s.concert(w, r, gr); ok {
-		s.render(w, r, http.StatusOK, "form", newConcertForm(gr, c, nil))
+		s.renderForm(w, r, http.StatusOK, newConcertForm(gr, c, nil))
 	}
 }
 
@@ -345,11 +350,54 @@ func (s *server) updateConcert(w http.ResponseWriter, r *http.Request, gr *group
 			return
 		}
 		c.ID = id
-		s.render(w, r, http.StatusUnprocessableEntity, "form", newConcertForm(gr, c, errs))
+		s.renderForm(w, r, http.StatusUnprocessableEntity, newConcertForm(gr, c, errs))
+		return
+	}
+	if !s.knownVenue(w, r, gr, &c) {
 		return
 	}
 	rev, err := s.store.UpdateConcert(r.Context(), gr.Group.ID, gr.Me.ID, id, c, s.today())
 	s.done(w, r, gr, err, revisedURL(gr, id, "saved", rev))
+}
+
+// knownVenues lists the venues the form offers: those of the group's concerts, most used first,
+// one spelling each, the most used (validate.KnownVenue). Not the followed sources' names: some
+// are promoters whose events are elsewhere (Retour de Scène).
+func (s *server) knownVenues(ctx context.Context, groupID int64) ([]string, error) {
+	used, err := s.store.Venues(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	var known []string
+	for _, v := range used {
+		if validate.KnownVenue(v, known) == v && !slices.Contains(known, v) {
+			known = append(known, v)
+		}
+	}
+	return known, nil
+}
+
+// knownVenue spells c's venue as the group already does (« La Belle electrique » saved as
+// « La Belle Électrique »); it answers 500 and returns false if the venues cannot be read.
+func (s *server) knownVenue(w http.ResponseWriter, r *http.Request, gr *groupRequest, c *store.Concert) bool {
+	known, err := s.knownVenues(r.Context(), gr.Group.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return false
+	}
+	c.Venue = validate.KnownVenue(c.Venue, known)
+	return true
+}
+
+// renderForm renders the concert form, the group's venues offered under « Salle ».
+func (s *server) renderForm(w http.ResponseWriter, r *http.Request, status int, f *concertForm) {
+	vs, err := s.knownVenues(r.Context(), f.Group.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	f.Venues = vs
+	s.render(w, r, status, "form", f)
 }
 
 // revisedURL is the concert page after a write, with its banner naming revision rev (none if 0: nothing changed).
@@ -396,7 +444,7 @@ func (s *server) refreshConcert(w http.ResponseWriter, r *http.Request, gr *grou
 			f.Summary = used + " : valeur de la billetterie reprise. "
 		}
 		f.Summary += differ(diffs)
-		s.render(w, r, http.StatusOK, "form", f)
+		s.renderForm(w, r, http.StatusOK, f)
 		return
 	}
 	if errs["ticket_url"] == "" && c.TicketURL == "" {
@@ -404,7 +452,7 @@ func (s *server) refreshConcert(w http.ResponseWriter, r *http.Request, gr *grou
 	}
 	// Other errors wait for « Enregistrer »; 200 like the add form's prefill, as htmx swaps no 4xx.
 	if errs["ticket_url"] != "" {
-		s.render(w, r, http.StatusOK, "form", newConcertForm(gr, c, map[string]string{"ticket_url": errs["ticket_url"]}))
+		s.renderForm(w, r, http.StatusOK, newConcertForm(gr, c, map[string]string{"ticket_url": errs["ticket_url"]}))
 		return
 	}
 	src, soldOutKnown, problem, _ := s.prefill(r, gr, c.TicketURL)
@@ -414,7 +462,7 @@ func (s *server) refreshConcert(w http.ResponseWriter, r *http.Request, gr *grou
 	if problem != "" {
 		f := newConcertForm(gr, c, nil)
 		f.PrefillMsg, f.RefreshFocus = problem, true
-		s.render(w, r, http.StatusOK, "form", f)
+		s.renderForm(w, r, http.StatusOK, f)
 		return
 	}
 	hopped := src.TicketURL != c.TicketURL // the ticket link was a venue page's, replaced by the billetterie it names
@@ -458,7 +506,7 @@ func (s *server) refreshConcert(w http.ResponseWriter, r *http.Request, gr *grou
 			f.Fields[firstFilled].Autofocus, f.Fields[firstFilled].DescribedBy = true, "prefill-msg"
 		}
 	}
-	s.render(w, r, http.StatusOK, "form", f)
+	s.renderForm(w, r, http.StatusOK, f)
 }
 
 // offer marks the fields whose source value differs from the form's, and returns their labels.

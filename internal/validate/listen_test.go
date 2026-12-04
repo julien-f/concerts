@@ -68,6 +68,9 @@ func TestConcertListen(t *testing.T) {
 		{"empty link dropped", "", "Fontaines D.C.\t \nKneecap\thttps://youtu.be/k", "Kneecap\thttps://youtu.be/k", nil},
 		{"named twice", "Zaz + zaz", "Zaz\thttps://youtu.be/z", "Zaz\thttps://youtu.be/z", nil},
 		{"invalid kept with its error", "", "Kneecap\thttps://example.com/k", "Kneecap\thttps://example.com/k", []string{"listen-2"}},
+		{"tracking dropped, http upgraded", "Kneecap", "Kneecap\thttp://soundcloud.com/kneecap?utm_source=ig&fbclid=x",
+			"Kneecap\thttps://soundcloud.com/kneecap", nil},
+		{"invalid http kept as typed", "Kneecap", "Kneecap\thttp://example.com/k", "Kneecap\thttp://example.com/k", []string{"listen-1"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()

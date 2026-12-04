@@ -80,8 +80,10 @@ func cleanListen(artist, listen string, errs map[string]string) string {
 			continue
 		}
 		delete(byName, k) // an artist named twice has one link
-		if !ListenURL(u) {
+		if u = StripTracking(u); !ListenURL(u) {
 			errs[fmt.Sprintf("listen-%d", i+1)] = ListenError
+		} else if rest, ok := strings.CutPrefix(u, "http://"); ok {
+			u = "https://" + rest // every listening site serves https
 		}
 		ls = append(ls, Listen{a, u})
 	}
@@ -154,6 +156,11 @@ func fold(s string) string {
 	if u, err := url.PathUnescape(s); err == nil {
 		s = u
 	}
+	return letters(s)
+}
+
+// letters lowercases s, drops accents and keeps letters and digits only.
+func letters(s string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
 			return r

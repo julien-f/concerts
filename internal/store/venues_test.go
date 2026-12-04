@@ -36,6 +36,27 @@ func TestFollow(t *testing.T) {
 	}
 }
 
+// TestVenues: the group's live venues, most used first, then by name; deleted rows and other groups' left out.
+func TestVenues(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := openTest(t)
+	g := mustGroup(t, s, "g", "s1")
+	other := mustGroup(t, s, "other", "s2")
+	m := mustMember(t, s, g.ID, "Léa").ID
+	for _, v := range []string{"MC2", "La Source", "La Source", "Ailleurs"} {
+		mustConcert(t, s, g.ID, m, Concert{Artist: "A", Date: later, Venue: v}, testToday)
+	}
+	gone := mustConcert(t, s, g.ID, m, Concert{Artist: "A", Date: later, Venue: "Supprimée"}, testToday)
+	if err := s.DeleteConcert(ctx, g.ID, gone); err != nil {
+		t.Fatal(err)
+	}
+	mustConcert(t, s, other.ID, mustMember(t, s, other.ID, "Léa").ID, Concert{Artist: "A", Date: later, Venue: "Autre"}, testToday)
+	if vs, err := s.Venues(ctx, g.ID); err != nil || fmt.Sprint(vs) != "[La Source Ailleurs MC2]" {
+		t.Errorf("Venues = %v, %v", vs, err)
+	}
+}
+
 // TestUnfollow: the venue's live rows nobody answered or edited go, past ones included; the
 // others, its tombstones, other venues' rows and other groups' rows stay.
 func TestUnfollow(t *testing.T) {
