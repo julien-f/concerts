@@ -2,13 +2,13 @@ package web
 
 import (
 	"bytes"
-	"context"
 	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,11 +20,14 @@ const (
 	belleAgenda = "https://billetterie.la-belle-electrique.com/agenda/747-Les-Hiboux?session=747"
 )
 
-// ticketSite serves the prefill fixtures, plus a blocked page and a hostile one.
-func ticketSite(t *testing.T) *httptest.Server {
+// ticketSite serves the prefill fixtures, plus a blocked page and a hostile one; hits counts
+// the requests.
+func ticketSite(t *testing.T) (srv *httptest.Server, hits *atomic.Int64) {
 	t.Helper()
 	fixtures := http.FileServer(http.Dir("../prefill/testdata"))
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	hits = new(atomic.Int64)
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
 		w.Header().Set("Content-Type", "text/html")
 		switch r.URL.Path {
 		case "/empty":
@@ -53,7 +56,7 @@ func ticketSite(t *testing.T) *httptest.Server {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return srv
+	return srv, hits
 }
 
 // belleSites serves La Belle Électrique's venue and billetterie hosts from the prefill fixtures,
@@ -66,9 +69,16 @@ func (belleSites) RoundTrip(r *http.Request) (*http.Response, error) {
 	switch r.URL.Host {
 	case "www.la-belle-electrique.com":
 		file = "belle-electrique-site.html"
+		if strings.HasSuffix(r.URL.Path, "-listen") {
+			file = "belle-electrique-listen.html"
+		}
 	case "billetterie.la-belle-electrique.com":
-		if r.URL.Path == "/agenda/747-Les-Hiboux" {
+		switch r.URL.Path {
+		case "/agenda/747-Les-Hiboux":
 			file = "belle-electrique.html"
+		case "/agenda/748-Nova-Test":
+			return page(r, `<script type="application/ld+json">{"@type":"MusicEvent","name":"Nova Test live + Les Hiboux",
+"startDate":"2026-11-28T20:00","description":"Deux groupes."}</script>`), nil
 		}
 	default:
 		return http.DefaultTransport.RoundTrip(r)
@@ -92,10 +102,20 @@ func (belleSites) RoundTrip(r *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
+// page answers r with body as HTML.
+func page(r *http.Request, body string) *http.Response {
+	w := httptest.NewRecorder()
+	w.Header().Set("Content-Type", "text/html")
+	_, _ = w.Write([]byte(body))
+	resp := w.Result()
+	resp.Request = r
+	return resp
+}
+
 func TestPrefill(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
-	site := ticketSite(t)
+	site, _ := ticketSite(t)
 	b, secret := ts.member(t, "Léa")
 	newURL := "/g/" + secret + "/concerts/new?url="
 
@@ -158,102 +178,130 @@ func TestPrefill(t *testing.T) {
 func TestRefreshConcert(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
-	site := ticketSite(t)
+	site, hits := ticketSite(t)
 	b, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
-	zenith := site.URL + "/zenith.html" // Nova Test, 2027-01-24 20:00, Arène Exemple, with an address
-	b.postRedirect(t, g+"/concerts", concertValues("Mine", "2027-01-25", "", "V", zenith, ""))
+	zenith := site.URL + "/zenith.html"                                                                                      // Nova Test, 2027-01-24 20:00, Arène Exemple, with an address
+	b.postRedirect(t, g+"/concerts", concertValues("Mine", "2027-01-25", "", "V", zenith, ""))                               // 1
+	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Importé", Date: "2027-01-25", Venue: "V", TicketURL: zenith}) // 2
+	// The same posted form gives the same answer for a concert added by hand (1) and an import (2).
+	for _, id := range []string{"1", "2"} {
 
-	full := concertValues("Mine", "2027-01-25", "21:00", "V", zenith, "2026-12-01")
-	full.Set("address", "Ici")
-	same := concertValues("Nova Test", "2027-01-24", "20:00", "Arène Exemple", zenith, "2026-12-01")
-	same.Set("address", "12, esplanade Exemple, 38000 Grenoble")
-	// « Utiliser » takes the value the form carries, without reading the page again (/blocked would fail).
-	use := concertValues("Mine", "2027-01-25", "21:00", "V", site.URL+"/blocked", "")
-	use.Set("use", "date")
-	use.Set("source_date", "2027-01-24")
-	use.Set("source_artist", "Nova Test")
-	tests := []struct {
-		name string
-		form url.Values
-		want []string
-		lack []string
-	}{
-		{"empty fields filled, typed ones kept", concertValues("Nova Test", "", "", "Arène Exemple", zenith, ""), []string{
-			"Complété depuis la billetterie : Date, Heure, Adresse. Vérifie puis enregistre.",
-			`id="time" name="time" type="time" value="20:00">`,
-			`id="date" name="date" type="date" value="2027-01-24" required aria-describedby="prefill-msg" autofocus`,
-			`value="12, esplanade Exemple, 38000 Grenoble"`}, []string{"refresh-summary", "La billetterie indique"}},
-		{"filled values differing: offered under the field", full, []string{
-			`<p id="refresh-summary" class="prefill-msg">5 champs diffèrent : Artiste, Date, Heure, Salle, Adresse. Rien n&#39;est enregistré avant « Enregistrer ».</p>`,
-			`id="artist" name="artist" type="text" value="Mine" required maxlength="100" aria-describedby="refresh-summary artist-source" autofocus`,
-			`id="venue" name="venue" type="text" value="V" required maxlength="100" aria-describedby="venue-source">`,
-			`<input type="hidden" name="source_artist" value="Nova Test">`,
-			`<p id="artist-source" class="source">La billetterie indique : Nova Test`,
-			`<p id="date-source" class="source">La billetterie indique : dim. 24 janv. 2027`,
-			`<button class="button secondary" name="use" value="date" formaction="` + g + `/concerts/1/refresh" formnovalidate`,
-			`Utiliser<span class="visually-hidden"> pour Date</span></button>`,
-			// Enter saves: the first submit button of the form is « Enregistrer », not « Utiliser ».
-			`<button class="visually-hidden" tabindex="-1" aria-hidden="true">Enregistrer</button>`},
-			[]string{"sold_out-source", "on_sale_date-source", "Complété"}},
-		{"filled and differing", concertValues("Mine", "", "", "Arène Exemple", zenith, ""), []string{
-			"Complété depuis la billetterie : Date, Heure, Adresse. 1 champ diffère : Artiste. Rien n&#39;est"}, nil},
-		{"use one", use, []string{
-			`<p id="refresh-summary" class="prefill-msg">Date : valeur de la billetterie reprise. 1 champ diffère : Artiste.`,
-			`id="date" name="date" type="date" value="2027-01-24" required aria-describedby="refresh-summary" autofocus>`,
-			`id="artist" name="artist" type="text" value="Mine" required maxlength="100" aria-describedby="artist-source"`,
-			`<input type="hidden" name="source_artist" value="Nova Test">`},
-			[]string{"date-source", "Impossible"}},
-		{"price and description filled", concertValues("Mine", "2027-01-25", "21:00", "V", site.URL+"/belle-electrique.html", ""), []string{
-			"Complété depuis la billetterie\u202f: Adresse, Prix, Description.", `value="26–29 €"`,
-			">Une soirée, cinq figures du collectif."}, nil},
-		// The page's artist (Nova Test) does not replace one typed but invalid.
-		{"invalid field kept", concertValues("Mi\u200bne", "2027-01-25", "21:00", "V", zenith, ""), []string{
-			`id="artist" name="artist" type="text" value="Mi` + "\u200b" + `ne"`}, nil},
-		{"nothing new", same, []string{
-			"Rien de nouveau sur la billetterie.", `aria-describedby="prefill-msg" autofocus>Relire la billetterie`},
-			[]string{"refresh-summary"}},
-		{"unreadable page", concertValues("Mine", "2027-01-25", "", "V", site.URL+"/blocked", ""), []string{
-			"Impossible de lire cette page : essaie le lien de la salle", `aria-describedby="prefill-msg" autofocus>Relire la billetterie`}, nil},
-		// A venue page saved as the link: replaced by the billetterie it names, the one exception to empty fields only.
-		{"venue link replaced", concertValues("Mine", "2027-01-25", "21:00", "V", belleVenue, ""), []string{
-			"Adresse, Lien de billetterie, Prix, Description.", `id="ticket_url" name="ticket_url" type="url" value="` + belleAgenda + `"`}, nil},
-		{"empty link filled", listenRefresh(site.URL + "/listen"), []string{
-			"Liens d&#39;écoute. Vérifie puis enregistre.",
-			// Focus on the link filled, described by the message.
-			`<input id="listen-1" name="listen" type="url" value="https://soundcloud.com/kneecap" maxlength="2000" inputmode="url" aria-describedby="prefill-msg" autofocus>`}, nil},
-		{"Utiliser on Artiste: the links follow the line-up", useArtist(), []string{
-			`<label for="listen-1">Nova Test</label>`, `<label for="listen-2">Les Hiboux</label>`}, []string{`<label for="listen-1">Mine</label>`}},
-		{"typed link kept", listenTyped(site.URL+"/listen", "https://youtu.be/mine"), []string{
-			"Rien de nouveau sur la billetterie.", `<input id="listen-1" name="listen" type="url" value="https://youtu.be/mine"`},
-			[]string{"soundcloud.com/kneecap"}},
-		{"page sold out: « complet » offered", concertValues("Mine", "2027-01-25", "21:00", "V", site.URL+"/soldout", ""), []string{
-			"<p id=\"sold_out-source\" class=\"source\">La billetterie indique\u202f: complet", `<input type="hidden" name="source_sold_out" value="1">`,
-			`id="sold_out" name="sold_out" type="checkbox" value="1" aria-describedby="refresh-summary sold_out-source" autofocus>`}, nil},
-		{"page silent on sold out: nothing offered", soldOut(concertValues("Nova Test", "2027-01-24", "20:00", "Arène Exemple", zenith, "")), []string{
-			`id="sold_out" name="sold_out" type="checkbox" value="1" checked`}, []string{"sold_out-source"}},
-		{"no ticket link", concertValues("", "", "", "V", "", ""), []string{
-			`id="ticket_url-error" class="error">Indique d&#39;abord le lien de billetterie.`}, nil},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			resp, body := b.post(t, g+"/concerts/1/refresh", tt.form)
-			if resp.StatusCode != http.StatusOK {
-				t.Fatalf("status = %d", resp.StatusCode)
-			}
-			assertContains(t, body, tt.want...)
-			assertLacks(t, body, tt.lack...)
-			if strings.Contains(body, `id="artist-error"`) {
-				t.Errorf("other fields' errors shown before « Enregistrer »")
-			}
-		})
-		ts.clock.Advance(10 * time.Second) // so the table never hits fetchesPerMinute
+		full := concertValues("Mine", "2027-01-25", "21:00", "V", zenith, "2026-12-01")
+		full.Set("address", "Ici")
+		same := concertValues("Nova Test", "2027-01-24", "20:00", "Arène Exemple", zenith, "2026-12-01")
+		same.Set("address", "12, esplanade Exemple, 38000 Grenoble")
+		// « Utiliser » takes the value the form carries, without reading the page again (/blocked would fail).
+		use := concertValues("Mine", "2027-01-25", "21:00", "V", site.URL+"/blocked", "")
+		use.Set("use", "date")
+		use.Set("source_date", "2027-01-24")
+		use.Set("source_artist", "Nova Test")
+		tests := []struct {
+			name string
+			form url.Values
+			want []string
+			lack []string
+		}{
+			{"empty fields filled, typed ones kept", concertValues("Nova Test", "", "", "Arène Exemple", zenith, ""), []string{
+				"Complété depuis la billetterie : Date, Heure, Adresse. Vérifie puis enregistre.",
+				`id="time" name="time" type="time" value="20:00">`,
+				`id="date" name="date" type="date" value="2027-01-24" required aria-describedby="prefill-msg" autofocus`,
+				`value="12, esplanade Exemple, 38000 Grenoble"`}, []string{"refresh-summary", "La billetterie indique"}},
+			{"filled values differing: offered under the field", full, []string{
+				`<p id="refresh-summary" class="prefill-msg">5 champs diffèrent : Artiste, Date, Heure, Salle, Adresse. Rien n&#39;est enregistré avant « Enregistrer ».</p>`,
+				`id="artist" name="artist" type="text" value="Mine" required maxlength="100" aria-describedby="refresh-summary artist-source" autofocus`,
+				`id="venue" name="venue" type="text" value="V" required maxlength="100" aria-describedby="venue-source">`,
+				`<input type="hidden" name="source_artist" value="Nova Test">`,
+				`<p id="artist-source" class="source">La billetterie indique : Nova Test`,
+				`<p id="date-source" class="source">La billetterie indique : dim. 24 janv. 2027`,
+				`<button class="button secondary" name="use" value="date" formaction="` + g + `/concerts/` + id + `/refresh" formnovalidate`,
+				`Utiliser<span class="visually-hidden"> pour Date</span></button>`,
+				// Enter saves: the first submit button of the form is « Enregistrer », not « Utiliser ».
+				`<button class="visually-hidden" tabindex="-1" aria-hidden="true">Enregistrer</button>`},
+				[]string{"sold_out-source", "on_sale_date-source", "Complété"}},
+			{"filled and differing", concertValues("Mine", "", "", "Arène Exemple", zenith, ""), []string{
+				"Complété depuis la billetterie : Date, Heure, Adresse. 1 champ diffère : Artiste. Rien n&#39;est"}, nil},
+			{"use one", use, []string{
+				`<p id="refresh-summary" class="prefill-msg">Date : valeur de la billetterie reprise. 1 champ diffère : Artiste.`,
+				`id="date" name="date" type="date" value="2027-01-24" required aria-describedby="refresh-summary" autofocus>`,
+				`id="artist" name="artist" type="text" value="Mine" required maxlength="100" aria-describedby="artist-source"`,
+				`<input type="hidden" name="source_artist" value="Nova Test">`},
+				[]string{"date-source", "Impossible"}},
+			{"price and description filled", concertValues("Mine", "2027-01-25", "21:00", "V", site.URL+"/belle-electrique.html", ""), []string{
+				"Complété depuis la billetterie\u202f: Adresse, Prix, Description.", `value="26–29 €"`,
+				">Une soirée, cinq figures du collectif."}, nil},
+			// The page's artist (Nova Test) does not replace one typed but invalid.
+			{"invalid field kept", concertValues("Mi\u200bne", "2027-01-25", "21:00", "V", zenith, ""), []string{
+				`id="artist" name="artist" type="text" value="Mi` + "\u200b" + `ne"`}, nil},
+			{"nothing new", same, []string{
+				"Rien de nouveau sur la billetterie.", `aria-describedby="prefill-msg" autofocus>Relire la billetterie`},
+				[]string{"refresh-summary"}},
+			{"unreadable page", concertValues("Mine", "2027-01-25", "", "V", site.URL+"/blocked", ""), []string{
+				"Impossible de lire cette page : essaie le lien de la salle", `aria-describedby="prefill-msg" autofocus>Relire la billetterie`}, nil},
+			// A venue page saved as the link: replaced by the billetterie it names, the one exception to empty fields only.
+			{"venue link replaced", concertValues("Mine", "2027-01-25", "21:00", "V", belleVenue, ""), []string{
+				"Adresse, Lien de billetterie, Prix, Description.", `id="ticket_url" name="ticket_url" type="url" value="` + belleAgenda + `"`}, nil},
+			{"empty link filled", listenRefresh(site.URL + "/listen"), []string{
+				"Liens d&#39;écoute. Vérifie puis enregistre.",
+				// Focus on the link filled, described by the message.
+				`<input id="listen-1" name="listen" type="url" value="https://soundcloud.com/kneecap" maxlength="2000" inputmode="url" aria-describedby="prefill-msg" autofocus>`}, nil},
+			{"Utiliser on Artiste: the links follow the line-up", useArtist(), []string{
+				`<label for="listen-1">Nova Test</label>`, `<label for="listen-2">Les Hiboux</label>`}, []string{`<label for="listen-1">Mine</label>`}},
+			{"typed link kept", listenTyped(site.URL+"/listen", "https://youtu.be/mine"), []string{
+				"Rien de nouveau sur la billetterie.", `<input id="listen-1" name="listen" type="url" value="https://youtu.be/mine"`},
+				[]string{"soundcloud.com/kneecap"}},
+			{"page sold out: « complet » offered", concertValues("Mine", "2027-01-25", "21:00", "V", site.URL+"/soldout", ""), []string{
+				"<p id=\"sold_out-source\" class=\"source\">La billetterie indique\u202f: complet", `<input type="hidden" name="source_sold_out" value="1">`,
+				`id="sold_out" name="sold_out" type="checkbox" value="1" aria-describedby="refresh-summary sold_out-source" autofocus>`}, nil},
+			{"page silent on sold out: nothing offered", soldOut(concertValues("Nova Test", "2027-01-24", "20:00", "Arène Exemple", zenith, "")), []string{
+				`id="sold_out" name="sold_out" type="checkbox" value="1" checked`}, []string{"sold_out-source"}},
+			{"no ticket link", concertValues("", "", "", "V", "", ""), []string{
+				`id="ticket_url-error" class="error">Indique d&#39;abord le lien de billetterie.`}, nil},
+			{"page gone", concertValues("Mine", "2027-01-25", "", "V", site.URL+"/gone", ""), []string{
+				"Impossible de lire cette page", `aria-describedby="prefill-msg" autofocus>Relire la billetterie`}, nil},
+			{"nothing found", concertValues("Mine", "2027-01-25", "", "V", site.URL+"/empty", ""), []string{
+				"Rien trouvé sur cette page", `aria-describedby="prefill-msg" autofocus>Relire la billetterie`}, nil},
+			// The venue page hops to the billetterie: its link, description and the venue page's listening links.
+			{"venue page with listening links", listenVenue(), []string{
+				`id="ticket_url" name="ticket_url" type="url" value="https://billetterie.la-belle-electrique.com/agenda/748-Nova-Test?session=748"`,
+				">Deux groupes.</textarea>", `value="https://www.youtube.com/@novatest"`, `value="https://www.youtube.com/@LesHibouxOfficiel"`}, nil},
+			{"use complet", useSoldOut(zenith, "", "1"), []string{
+				`id="sold_out" name="sold_out" type="checkbox" value="1" checked aria-describedby="refresh-summary" autofocus>`}, []string{"sold_out-source"}},
+			{"use pas complet", useSoldOut(zenith, "1", ""), []string{
+				`id="sold_out" name="sold_out" type="checkbox" value="1" aria-describedby="refresh-summary" autofocus>`}, nil},
+		}
+		for _, tt := range tests {
+			t.Run(id+": "+tt.name, func(t *testing.T) {
+				before := hits.Load()
+				resp, body := b.post(t, g+"/concerts/"+id+"/refresh", tt.form)
+				if resp.StatusCode != http.StatusOK {
+					t.Fatalf("status = %d", resp.StatusCode)
+				}
+				if n := hits.Load() - before; tt.form.Has("use") && n != 0 {
+					t.Errorf("« Utiliser » read %d pages", n)
+				}
+				assertContains(t, body, tt.want...)
+				assertLacks(t, body, tt.lack...)
+				if strings.Contains(body, `id="artist-error"`) {
+					t.Errorf("other fields' errors shown before « Enregistrer »")
+				}
+			})
+			ts.clock.Advance(10 * time.Second) // so the table never hits fetchesPerMinute
+		}
 	}
 
 	// Nothing is saved before « Enregistrer ».
-	if _, body := b.follow(t, g+"/concerts/1"); strings.Contains(body, "esplanade Exemple") || !strings.Contains(body, "2027-01-25") {
-		t.Errorf("refresh saved the concert:\n%s", body)
+	for _, id := range []string{"1", "2"} {
+		if _, body := b.follow(t, g+"/concerts/"+id); strings.Contains(body, "esplanade Exemple") || !strings.Contains(body, "2027-01-25") {
+			t.Errorf("refresh saved concert %s:\n%s", id, body)
+		}
 	}
+	// The limiter refuses an import's reads as any other's.
+	var body string
+	for range fetchesPerMinute + 1 {
+		_, body = b.post(t, g+"/concerts/2/refresh", concertValues("Mine", "2027-01-25", "", "V", zenith, ""))
+	}
+	assertContains(t, body, "Trop de lectures en cours")
 	if _, body := b.get(t, g+"/concerts/new"); strings.Contains(body, "Relire") {
 		t.Errorf("« Relire la billetterie » on the add form")
 	}
@@ -271,65 +319,23 @@ func soldOut(v url.Values) url.Values {
 	return v
 }
 
-// TestRefreshFromVenue: an import compares with what its venue's agenda last said, without reading any page.
-func TestRefreshFromVenue(t *testing.T) {
-	t.Parallel()
-	ts := newTestServer(t)
-	b, secret := ts.member(t, "Léa")
-	g := "/g/" + secret
-	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Importé A", Date: "2026-07-02", Time: "20:00", Venue: "Salle A", Price: "20 €"})
-	edited := concertValues("Importé A", "2026-07-02", "21:00", "Salle A", "", "")
-	edited.Set("price", "18 €")
-	edited.Set("genre", "Pop")
-	b.postRedirect(t, g+"/concerts/1", edited)
-	// Since then the venue moved it a day, sold out, no longer gives a price, and calls it rock.
-	if err := ts.store.PutVenueEvents(context.Background(), "salle-a", []store.Event{{SourceID: "salle-a/Importé A",
-		Concert: store.Concert{Artist: "Importé A", Date: "2026-07-03", Time: "20:00", Venue: "Salle A", Genre: "Rock", SoldOut: true}}}); err != nil {
-		t.Fatal(err)
-	}
-	with := func(kv ...string) url.Values {
-		v := url.Values{}
-		for k, vs := range edited {
-			v[k] = vs
-		}
-		for i := 0; i < len(kv); i += 2 {
-			v.Set(kv[i], kv[i+1])
-		}
-		return v
-	}
-	for _, tc := range []struct {
-		name       string
-		form       url.Values
-		want, lack []string
-	}{
-		{"differences, no link needed", edited, []string{
-			"4 champs diffèrent : Date, Heure, Genre, Complet.",
-			`id="date" name="date" type="date" value="2026-07-02" required aria-describedby="refresh-summary date-source" autofocus>`,
-			"La billetterie indique : ven. 3 juil.", "La billetterie indique : 20 h",
-			`<p id="genre-source" class="source">La billetterie indique : Rock`, `<input type="hidden" name="source_genre" value="Rock">`,
-			`<p id="sold_out-source" class="source">La billetterie indique : complet`,
-			`<input type="hidden" name="source_sold_out" value="1">`,
-			`id="sold_out" name="sold_out" type="checkbox" value="1" aria-describedby="sold_out-source">`},
-			// A price the venue no longer gives is never offered to clear.
-			[]string{"price-source", "Indique d&#39;abord", "Rien de nouveau"}},
-		{"use complet", with("use", "sold_out", "source_sold_out", "1", "source_date", "2026-07-03"), []string{
-			`id="sold_out" name="sold_out" type="checkbox" value="1" checked aria-describedby="refresh-summary" autofocus>`,
-			"Complet : valeur de la billetterie reprise. 1 champ diffère : Date."}, []string{"sold_out-source"}},
-		{"use pas complet", with("sold_out", "1", "use", "sold_out", "source_sold_out", ""), []string{
-			`id="sold_out" name="sold_out" type="checkbox" value="1" aria-describedby="refresh-summary" autofocus>`}, nil},
-		{"« pas complet » still offered after another use", with("sold_out", "1", "use", "date", "source_date", "2026-07-03", "source_sold_out", ""), []string{
-			"La billetterie indique : pas complet", `<input type="hidden" name="source_sold_out" value="">`}, nil},
-	} {
-		resp, body := b.post(t, g+"/concerts/1/refresh", tc.form)
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("%s: status = %d", tc.name, resp.StatusCode)
-		}
-		assertContains(t, body, tc.want...)
-		assertLacks(t, body, tc.lack...)
-	}
-	// The same values: nothing new.
-	_, body := b.post(t, g+"/concerts/1/refresh", with("date", "2026-07-03", "time", "20:00", "sold_out", "1", "genre", "Rock"))
-	assertContains(t, body, "Rien de nouveau sur la billetterie.")
+// listenVenue is a La Belle Électrique venue page with listening links, as the posted link.
+func listenVenue() url.Values {
+	f := concertValues("Nova Test live + Les Hiboux", "2026-11-28", "20:00", "V", belleVenue+"-listen", "")
+	f.Add("listen_artist", "Nova Test live")
+	f.Add("listen", "")
+	f.Add("listen_artist", "Les Hiboux")
+	f.Add("listen", "")
+	return f
+}
+
+// useSoldOut is « Utiliser » on Complet, ticked or not, the page saying source.
+func useSoldOut(link, ticked, source string) url.Values {
+	f := concertValues("Mine", "2027-01-25", "21:00", "V", link, "")
+	f.Set("sold_out", ticked)
+	f.Set("use", "sold_out")
+	f.Set("source_sold_out", source)
+	return f
 }
 
 // TestFieldAttrs: an invalid field also described by a message gets one aria-describedby naming both.

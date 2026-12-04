@@ -361,11 +361,12 @@ func revisedURL(gr *groupRequest, id int64, banner string, rev int64) string {
 	return u
 }
 
-// refreshConcert is « Relire la billetterie »: it fills the empty fields of the edit form, as
-// posted, from what the ticketing source says (and replaces a venue page's ticket link by the billetterie it names), offers its other differing values under their
-// field, and shows the form again without saving. The source is the venue's agenda for an
-// import the sync kept it of, else the ticket link's page. With use=<field>, « Utiliser »
-// takes that field's offered value, posted back with the form, and reads nothing.
+// refreshConcert is « Relire la billetterie »: it reads the posted ticket link's page (s.prefill,
+// the hop to a venue's billetterie included), fills the empty fields of the edit form, as posted,
+// from it (and replaces a venue page's ticket link by the billetterie it names), offers its other
+// differing values under their field, « Complet » only when the page tells, and shows the form
+// again without saving. One path for every concert, imported or added by hand. With use=<field>,
+// « Utiliser » takes that field's offered value, posted back with the form, and reads nothing.
 func (s *server) refreshConcert(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	saved, ok := s.concert(w, r, gr)
 	if !ok || !parseForm(w, r) {
@@ -398,33 +399,24 @@ func (s *server) refreshConcert(w http.ResponseWriter, r *http.Request, gr *grou
 		s.render(w, r, http.StatusOK, "form", f)
 		return
 	}
-	src, err := s.store.SourceEvent(r.Context(), gr.Group.ID, saved.ID)
-	soldOutKnown := err == nil
-	hopped := false // the ticket link was a venue page's, replaced by the billetterie it names
-	switch {
-	case errors.Is(err, store.ErrNotFound):
-		if errs["ticket_url"] == "" && c.TicketURL == "" {
-			errs["ticket_url"] = "Indique d'abord le lien de billetterie."
-		}
-		// Other errors wait for « Enregistrer »; 200 like the add form's prefill, as htmx swaps no 4xx.
-		if errs["ticket_url"] != "" {
-			s.render(w, r, http.StatusOK, "form", newConcertForm(gr, c, map[string]string{"ticket_url": errs["ticket_url"]}))
-			return
-		}
-		var problem string
-		if src, soldOutKnown, problem, _ = s.prefill(r, gr, c.TicketURL); problem != "" {
-			f := newConcertForm(gr, c, nil)
-			f.PrefillMsg, f.RefreshFocus = problem, true
-			s.render(w, r, http.StatusOK, "form", f)
-			return
-		}
-		hopped = src.TicketURL != c.TicketURL
-	case err != nil:
-		s.fail(w, r, err)
+	if errs["ticket_url"] == "" && c.TicketURL == "" {
+		errs["ticket_url"] = "Indique d'abord le lien de billetterie."
+	}
+	// Other errors wait for « Enregistrer »; 200 like the add form's prefill, as htmx swaps no 4xx.
+	if errs["ticket_url"] != "" {
+		s.render(w, r, http.StatusOK, "form", newConcertForm(gr, c, map[string]string{"ticket_url": errs["ticket_url"]}))
 		return
 	}
+	src, soldOutKnown, problem, _ := s.prefill(r, gr, c.TicketURL)
+	if problem != "" {
+		f := newConcertForm(gr, c, nil)
+		f.PrefillMsg, f.RefreshFocus = problem, true
+		s.render(w, r, http.StatusOK, "form", f)
+		return
+	}
+	hopped := src.TicketURL != c.TicketURL // the ticket link was a venue page's, replaced by the billetterie it names
 	f := newConcertForm(gr, c, nil)
-	values := map[string]string{} // by field name; sold_out only when the source tells (a page: offers.availability)
+	values := map[string]string{} // by field name; sold_out only when the page tells (offers.availability)
 	for _, fd := range newConcertForm(nil, src, nil).Fields {
 		if fd.Type != "checkbox" || soldOutKnown {
 			values[fd.Name] = fd.Value
