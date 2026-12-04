@@ -651,7 +651,31 @@ func TestSyncHopBudget(t *testing.T) {
 	}
 }
 
-// TestSyncHopOtherDate: an event page for another date than the listing's is not followed to its
+// TestSyncPastOnSale: an on-sale date kept from an earlier read is dropped once past, as prefill
+// drops one: it is no longer news.
+func TestSyncPastOnSale(t *testing.T) {
+	t.Parallel()
+	env := newSyncEnv(t, map[string]string{"/l": "a|A|2026-12-01|20:00|/e/a\nb|B|2026-12-02|20:00|/e/b\n"})
+	g := env.group("g", "l")
+	ctx := context.Background()
+	for id, d := range map[string]store.EventDetail{
+		"a": {Date: "2026-12-01", OnSaleDate: "2026-11-17"}, // yesterday
+		"b": {Date: "2026-12-02", OnSaleDate: "2026-11-18"}, // today
+	} {
+		if err := env.st.PutEventDetail(ctx, "l", id, d, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if logs, err := env.sync([]Venue{syncVenue("l", "/l", true, false)}); err != nil {
+		t.Fatalf("Sync: %v\n%s", err, logs)
+	}
+	cs, err := env.st.Concerts(ctx, g)
+	if err != nil || len(cs) != 2 || cs[0].OnSaleDate != "" || cs[1].OnSaleDate != "2026-11-18" {
+		t.Errorf("concerts = %+v, %v; want a's past on-sale date dropped, b's kept", cs, err)
+	}
+}
+
+// TestSyncHopOtherDate:an event page for another date than the listing's is not followed to its
 // billetterie: what the merge would take from the page (time, price) is not this event's.
 func TestSyncHopOtherDate(t *testing.T) {
 	t.Parallel()

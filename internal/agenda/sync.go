@@ -120,6 +120,9 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 	}
 	var events []store.Event
 	for _, l := range upcoming {
+		if l.onSale < today { // kept from an earlier read: past, no longer news, as prefill drops it
+			l.onSale = ""
+		}
 		if e, ok := v.event(l); ok {
 			events = append(events, e)
 		}
