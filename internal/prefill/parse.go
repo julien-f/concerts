@@ -567,13 +567,13 @@ func onSale(offers any, now time.Time) string {
 }
 
 // soldOut reads the offers' schema.org availability, however nested: sold out when some offer
-// is SoldOut and none is on sale, not when one is on sale, nil when none tells either.
+// is SoldOut or OutOfStock and none is on sale, not when one is on sale, nil when none tells either.
 func soldOut(offers any) *bool {
 	var sold, onSale bool
 	walk(offers, func(n map[string]any) {
 		a := str(n["availability"])
 		switch strings.ToLower(a[strings.LastIndex(a, "/")+1:]) { // a full URL or the bare name
-		case "soldout":
+		case "soldout", "outofstock": // not Discontinued: an offer withdrawn, not every seat taken
 			sold = true
 		case "instock", "limitedavailability", "onlineonly", "instoreonly", "preorder", "presale":
 			onSale = true
