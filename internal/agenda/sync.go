@@ -187,7 +187,7 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 		case errors.Is(err, errBusy) || ctx.Err() != nil:
 			return fetched, undated, left, err
 		case errors.Is(err, errGone):
-			if err := st.PutEventDetail(ctx, v.Key, l.id, cmp.Or(kept[l], store.EventDetail{Date: l.date})); err != nil {
+			if err := st.PutEventDetail(ctx, v.Key, l.id, cmp.Or(kept[l], store.EventDetail{Date: l.date}), false); err != nil {
 				return fetched, undated, left, err
 			}
 			continue
@@ -209,7 +209,7 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 			d.Listen = cmp.Or(validate.AssignListen(l.artist, res.Listen), d.Listen)
 		}
 		fill(l, d)
-		if err := st.PutEventDetail(ctx, v.Key, l.id, d); err != nil {
+		if err := st.PutEventDetail(ctx, v.Key, l.id, d, false); err != nil {
 			return fetched, undated, left, err
 		}
 	}

@@ -94,7 +94,7 @@ func TestEventDetails(t *testing.T) {
 	s := openTest(t)
 	put := func(source, id string, d EventDetail) {
 		t.Helper()
-		if err := s.PutEventDetail(ctx, source, id, d); err != nil {
+		if err := s.PutEventDetail(ctx, source, id, d, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -105,6 +105,11 @@ func TestEventDetails(t *testing.T) {
 	put("src", "full", EventDetail{Date: later, Price: "6–12 €", TicketURL: "https://t.example/1", Address: "1 rue X, 38000 Y", Listen: "A\thttps://youtu.be/x"})
 	put("src", "full2", EventDetail{Date: later, Price: "5 €", ReadAt: time.Unix(1, 0)}) // ReadAt ignored
 	put("src", "full2", EventDetail{Date: later})                                        // replaced: fields cleared
+	put("src", "more", EventDetail{Date: later, Description: "Un.\nDeux.", OnSaleDate: "2026-06-15"})
+	// The ticketing page not reached: kept, but to read again.
+	if err := s.PutEventDetail(ctx, "src", "cut", EventDetail{Date: later, Time: "21:00", ReadAt: time.Unix(1, 0)}, true); err != nil {
+		t.Fatal(err)
+	}
 	read := fixedNow()
 
 	for _, tt := range []struct {
@@ -116,6 +121,8 @@ func TestEventDetails(t *testing.T) {
 		{"other", "a", EventDetail{Date: testToday, Time: "19:00", ReadAt: read}, nil},
 		{"src", "full", EventDetail{Date: later, Price: "6–12 €", TicketURL: "https://t.example/1", Address: "1 rue X, 38000 Y", Listen: "A\thttps://youtu.be/x", ReadAt: read}, nil},
 		{"src", "full2", EventDetail{Date: later, ReadAt: read}, nil},
+		{"src", "more", EventDetail{Date: later, Description: "Un.\nDeux.", OnSaleDate: "2026-06-15", ReadAt: read}, nil},
+		{"src", "cut", EventDetail{Date: later, Time: "21:00"}, nil},
 		{"src", "unknown", EventDetail{}, ErrNotFound},
 		{"src", "", EventDetail{}, ErrSourceID},
 	} {
@@ -123,7 +130,7 @@ func TestEventDetails(t *testing.T) {
 			t.Errorf("EventDetail(%s, %q) = %+v, %v; want %+v, %v", tt.source, tt.id, got, err, tt.want, tt.err)
 		}
 	}
-	if err := s.PutEventDetail(ctx, "src", "\x01", EventDetail{Date: later}); !errors.Is(err, ErrSourceID) {
+	if err := s.PutEventDetail(ctx, "src", "\x01", EventDetail{Date: later}, false); !errors.Is(err, ErrSourceID) {
 		t.Errorf("PutEventDetail(bad id): err = %v, want ErrSourceID", err)
 	}
 	if n, err := s.PruneEventDetails(ctx, testToday); err != nil || n != 1 {
@@ -169,7 +176,7 @@ func TestVenueEvents(t *testing.T) {
 	}
 	// With the links its event page gave for that date, none for another.
 	for date, want := range map[string]string{later: "", moved.Date: "A\thttps://youtu.be/a"} {
-		if err := s.PutEventDetail(ctx, "src", "a", EventDetail{Date: date, Listen: "A\thttps://youtu.be/a"}); err != nil {
+		if err := s.PutEventDetail(ctx, "src", "a", EventDetail{Date: date, Listen: "A\thttps://youtu.be/a"}, false); err != nil {
 			t.Fatal(err)
 		}
 		if c, err := s.SourceEvent(ctx, g.ID, id); err != nil || c.Listen != want {

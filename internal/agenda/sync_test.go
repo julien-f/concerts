@@ -414,7 +414,7 @@ func TestSyncRereadsMarkedPages(t *testing.T) {
 	v := syncVenue("belle", "/l", true, false)
 	v.Site, v.Ticketing = []string{"www.la-belle-electrique.com"}, []string{"la-belle-electrique.com"}
 	v.Listings = []string{"https://www.la-belle-electrique.com/l"}
-	if err := env.st.PutEventDetail(context.Background(), "belle", "a", store.EventDetail{Date: "2026-11-28", Time: "19:30", Price: "9 €"}); err != nil {
+	if err := env.st.PutEventDetail(context.Background(), "belle", "a", store.EventDetail{Date: "2026-11-28", Time: "19:30", Price: "9 €"}, false); err != nil {
 		t.Fatal(err)
 	}
 	db, err := sql.Open("sqlite", env.db)

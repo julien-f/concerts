@@ -35,7 +35,9 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 		INSERT INTO statuses (concert_id, member_id, status, rating) VALUES (1, 1, 'going', 'hated'), (1, 2, 'interested', NULL);
 		INSERT INTO concert_revisions (id, concert_id, artist, date, venue, edited_by, edited_at)
 			VALUES (1, 1, 'Before', '2026-03-14', 'V', 1, '2026-01-02T00:00:00Z');
-		INSERT INTO event_details (source, source_id, date, time, read_at) VALUES ('src', 'e', '2026-03-14', '20:30', '2026-03-01T00:00:00Z');`,
+		INSERT INTO event_details (source, source_id, date, time, price, ticket_url, address, listen, read_at)
+			VALUES ('src', 'e', '2026-03-14', '20:30', '20 €', 'https://t.example/1', '1 rue X', 'A' || char(9) || 'https://a.bandcamp.com', '2026-01-01T00:00:00Z'),
+				('src', 'gone', '2026-03-14', NULL, NULL, NULL, NULL, NULL, '2026-01-01T00:00:00Z');`,
 		hashSecret("old")); err != nil {
 		t.Fatal(err)
 	}
@@ -56,9 +58,14 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 	if err != nil || c.AddedBy != "Léa" || c.Price != "" || c.Description != "" || c.Source != "" || c.LastRevID != 1 || c.Token != "0123456789abcdef01234567" {
 		t.Fatalf("Concert = %+v, %v", c, err)
 	}
-	// A page already read keeps what it gave, marked unread so its links are read.
-	if d, err := s.EventDetail(ctx, "src", "e"); err != nil || d != (EventDetail{Date: "2026-03-14", Time: "20:30"}) {
+	// Every page read keeps what it gave, to read again once for the new fields: a date-only
+	// row, gone or not, too.
+	if d, err := s.EventDetail(ctx, "src", "e"); err != nil ||
+		d != (EventDetail{Date: "2026-03-14", Time: "20:30", Price: "20 €", TicketURL: "https://t.example/1", Address: "1 rue X", Listen: "A\thttps://a.bandcamp.com"}) {
 		t.Fatalf("EventDetail = %+v, %v", d, err)
+	}
+	if d, err := s.EventDetail(ctx, "src", "gone"); err != nil || d != (EventDetail{Date: "2026-03-14"}) {
+		t.Fatalf("EventDetail(gone) = %+v, %v", d, err)
 	}
 	// Answers and ratings stay, with no ticket; a going member can then offer places.
 	statuses := func() string {
