@@ -53,13 +53,17 @@ var clockTime = regexp.MustCompile(`\b([01]\d|2[0-3]):([0-5]\d)\b`)
 // euroAmountBefore is an amount written right before « € » (« 5€ », « 12,30 € »).
 var euroAmountBefore = regexp.MustCompile(`(\d+(?:[.,]\d\d?)?)[ \x{a0}\x{202f}]?€`)
 
+// parenthesised is a note in brackets: « (+frais de loc.) », « (+1,50€ de frais) ».
+var parenthesised = regexp.MustCompile(`\([^()]*\)`)
+
 // amperagePrice reads « Préventes 5€ Early 7€ Regular (+frais de loc.) / Sur place 10€ »: the
-// range of the amounts before « € », passes over several nights (« / Pass 2 soirs 23,30€ ») left out.
+// range of the amounts before « € », without notes in brackets (fees) nor passes over several
+// nights (« / Pass 2 soirs 23,30€ », « - Pass 2 soirs 23€ »: from « pass » on, in each part).
 func amperagePrice(s string) string {
 	var lo, hi float64
-	for part := range strings.SplitSeq(s, "/") {
-		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(part)), "pass") {
-			continue
+	for part := range strings.SplitSeq(parenthesised.ReplaceAllString(s, ""), "/") {
+		if i := strings.Index(strings.ToLower(part), "pass"); i >= 0 {
+			part = part[:i]
 		}
 		for _, m := range euroAmountBefore.FindAllStringSubmatch(part, -1) {
 			lo, hi = widen(lo, hi, amount(m[1]))

@@ -2,6 +2,7 @@ package web
 
 import (
 	"cmp"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -54,6 +55,13 @@ func (l *fetchLimiter) acquire(group int64, now time.Time) (release func(), ok b
 	}, true
 }
 
+// Shotgun is never read (prefill.Unreadable): pasted, the member can try the venue's page;
+// on « Relire la billetterie » there is no link to paste.
+const (
+	unreadablePaste   = "Shotgun ne laisse pas lire ses pages : essaie la page du concert sur le site de la salle, ou remplis à la main."
+	unreadableRefresh = "Shotgun ne laisse pas lire ses pages : complète à la main."
+)
+
 // prefill reads the ticketing page u. It returns the concert found (only values the form
 // itself accepts), whether the page told if it is sold out (c.SoldOut), and when nothing was
 // found, why and whether the link itself is wrong.
@@ -63,7 +71,7 @@ func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.C
 	}
 	c.TicketURL = u
 	if prefill.Unreadable(u) { // before the limiter: no read, no slot
-		return c, false, "Shotgun ne laisse pas lire ses pages : essaie la page du concert sur le site de la salle, ou remplis à la main.", false
+		return c, false, unreadablePaste, false
 	}
 	release, ok := s.fetches.acquire(gr.Group.ID, s.now())
 	if !ok {
@@ -73,6 +81,9 @@ func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.C
 	res, hopErr, err := prefill.Fetch(r.Context(), s.fetch, u, s.now().In(validate.Paris))
 	if hopErr != nil { // host only, as err, see prefill.Fetch
 		s.log.InfoContext(r.Context(), "prefill hop failed", "err", hopErr)
+	}
+	if errors.Is(err, prefill.ErrUnreadable) { // redirected there
+		return c, false, unreadablePaste, false
 	}
 	if err != nil {
 		s.log.InfoContext(r.Context(), "prefill failed", "err", err)

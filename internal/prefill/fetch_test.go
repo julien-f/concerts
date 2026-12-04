@@ -62,6 +62,9 @@ func TestCheckRedirect(t *testing.T) {
 	if err := checkRedirect(req("https://b.example"), append(via, via[0], via[0], via[0])); err == nil {
 		t.Error("fourth redirect accepted")
 	}
+	if err := checkRedirect(req("https://www.shotgun.live/events/x"), via); !errors.Is(err, ErrUnreadable) {
+		t.Errorf("redirect to Shotgun: %v, want ErrUnreadable", err)
+	}
 }
 
 // TestNewClientChecksDial: the real client runs dialControl (here refusing the test server's
@@ -347,6 +350,20 @@ func TestFetchUnreadable(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "token") {
 		t.Errorf("error leaks the URL: %v", err)
+	}
+	// A short link redirecting to Shotgun: the redirect is not followed.
+	short := &http.Client{CheckRedirect: checkRedirect, Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != "short.example" {
+			t.Errorf("requested %s", r.URL.Host)
+		}
+		w := httptest.NewRecorder()
+		http.Redirect(w, r, "https://shotgun.live/events/x", http.StatusMovedPermanently)
+		resp := w.Result()
+		resp.Request = r
+		return resp, nil
+	})}
+	if _, _, err := Fetch(context.Background(), short, "https://short.example/x", now); !errors.Is(err, ErrUnreadable) {
+		t.Errorf("Fetch via a redirect = %v, want ErrUnreadable", err)
 	}
 	res, hopErr, err := Fetch(context.Background(), client, "https://www.amperage.fr/evenements/nova-test-8/", now)
 	if err != nil || hopErr != nil || res.TicketURL != "https://shotgun.live/events/nova-test-8" || res.Price != "5–10 €" ||

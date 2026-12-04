@@ -79,6 +79,9 @@ func checkRedirect(req *http.Request, via []*http.Request) error {
 	if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
 		return fmt.Errorf("redirect to %s scheme", req.URL.Scheme)
 	}
+	if Unreadable(req.URL.String()) { // a short link to Shotgun: not requested either
+		return ErrUnreadable
+	}
 	return nil
 }
 

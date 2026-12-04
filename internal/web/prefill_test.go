@@ -281,7 +281,7 @@ func TestRefreshConcert(t *testing.T) {
 				`id="sold_out" name="sold_out" type="checkbox" value="1" checked aria-describedby="refresh-summary" autofocus>`}, []string{"sold_out-source"}},
 			{"use pas complet", useSoldOut(zenith, "1", ""), []string{
 				`id="sold_out" name="sold_out" type="checkbox" value="1" aria-describedby="refresh-summary" autofocus>`}, nil},
-			// Never requested (amperageSites fails the test if it is); focus stays on the button, the link as typed.
+			// Never requested (belleSites fails the test if it is); focus stays on the button, the link as typed.
 			{"Shotgun link", concertValues("Mine", "2027-01-25", "", "V", shotgunEvent, ""), []string{
 				"Shotgun ne laisse pas lire ses pages : complète à la main.", `aria-describedby="prefill-msg" autofocus>Relire la billetterie`,
 				`id="ticket_url" name="ticket_url" type="url" value="` + shotgunEvent + `"`}, nil},
