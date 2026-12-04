@@ -35,7 +35,7 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 		INSERT INTO statuses (concert_id, member_id, status, rating) VALUES (1, 1, 'going', 'hated'), (1, 2, 'interested', NULL);
 		INSERT INTO concert_revisions (id, concert_id, artist, date, venue, edited_by, edited_at)
 			VALUES (1, 1, 'Before', '2026-03-14', 'V', 1, '2026-01-02T00:00:00Z');
-		INSERT INTO event_details (source, source_id, date, time) VALUES ('src', 'e', '2026-03-14', '20:30');`,
+		INSERT INTO event_details (source, source_id, date, time, read_at) VALUES ('src', 'e', '2026-03-14', '20:30', '2026-03-01T00:00:00Z');`,
 		hashSecret("old")); err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 	if err != nil || c.AddedBy != "Léa" || c.Price != "" || c.Description != "" || c.Source != "" || c.LastRevID != 1 || c.Token != "0123456789abcdef01234567" {
 		t.Fatalf("Concert = %+v, %v", c, err)
 	}
-	// A page read for its time keeps it, marked as read before the new fields.
+	// A page already read keeps what it gave, marked unread so its links are read.
 	if d, err := s.EventDetail(ctx, "src", "e"); err != nil || d != (EventDetail{Date: "2026-03-14", Time: "20:30"}) {
 		t.Fatalf("EventDetail = %+v, %v", d, err)
 	}
@@ -83,16 +83,16 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 		t.Fatalf("after SetTicket: Statuses = %v", got)
 	}
 	// The new columns take values, and an edit records the replaced ones.
-	c.Price, c.Description = "20 €", "Un.\n\nDeux."
+	c.Price, c.Description, c.Listen = "20 €", "Un.\n\nDeux.", "A\thttps://youtu.be/x"
 	if _, err := s.UpdateConcert(ctx, g.ID, 1, 1, c, testToday); err != nil {
 		t.Fatal(err)
 	}
-	c.Price, c.Description = "", ""
+	c.Price, c.Description, c.Listen = "", "", ""
 	if _, err := s.UpdateConcert(ctx, g.ID, 1, 1, c, testToday); err != nil {
 		t.Fatal(err)
 	}
 	rs, err := s.Revisions(ctx, g.ID, 1)
-	if err != nil || len(rs) != 3 || rs[0].Price != "20 €" || rs[0].Description != "Un.\n\nDeux." || rs[2].Artist != "Before" || rs[2].Price != "" {
+	if err != nil || len(rs) != 3 || rs[0].Price != "20 €" || rs[0].Description != "Un.\n\nDeux." || rs[0].Listen != "A\thttps://youtu.be/x" || rs[2].Artist != "Before" || rs[2].Price != "" {
 		t.Fatalf("Revisions = %+v, %v", rs, err)
 	}
 }

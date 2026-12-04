@@ -275,6 +275,24 @@ const screens = [
   },
   { name: "add", go: (p) => p.goto(`${groupURL}/concerts/new`) },
   {
+    // « Liens d'écoute » follow the line-up as « Artiste » changes, links kept by artist.
+    name: "listen-swap",
+    go: async (p) => {
+      await p.fill("#artist", "Bagarre + Pomme");
+      await p.press("#artist", "Tab");
+      await p.waitForSelector("#listen-2");
+      await p.fill("#listen-1", "https://soundcloud.com/bagarre");
+      await p.fill("#artist", "Pomme + Bagarre");
+      await p.press("#artist", "Tab");
+      await p.waitForSelector('label[for="listen-1"]:has-text("Pomme")');
+      return null;
+    },
+    check: async (p) => {
+      const kept = await p.inputValue("#listen-2");
+      return kept === "https://soundcloud.com/bagarre" ? null : `Bagarre's link is « ${kept} » after the swap`;
+    },
+  },
+  {
     name: "prefill-failed",
     go: async (p) => {
       await p.fill("#url", "https://concert.invalid/billets");

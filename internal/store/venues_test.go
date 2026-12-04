@@ -102,7 +102,7 @@ func TestEventDetails(t *testing.T) {
 	put("src", "a", EventDetail{Date: later})
 	put("src", " a ", EventDetail{Date: later, Time: "20:30"}) // same id once cleaned: replaced
 	put("other", "a", EventDetail{Date: testToday, Time: "19:00"})
-	put("src", "full", EventDetail{Date: later, Price: "6–12 €", TicketURL: "https://t.example/1", Address: "1 rue X, 38000 Y"})
+	put("src", "full", EventDetail{Date: later, Price: "6–12 €", TicketURL: "https://t.example/1", Address: "1 rue X, 38000 Y", Listen: "A\thttps://youtu.be/x"})
 	put("src", "full2", EventDetail{Date: later, Price: "5 €", ReadAt: time.Unix(1, 0)}) // ReadAt ignored
 	put("src", "full2", EventDetail{Date: later})                                        // replaced: fields cleared
 	read := fixedNow()
@@ -114,7 +114,7 @@ func TestEventDetails(t *testing.T) {
 	}{
 		{"src", "a", EventDetail{Date: later, Time: "20:30", ReadAt: read}, nil},
 		{"other", "a", EventDetail{Date: testToday, Time: "19:00", ReadAt: read}, nil},
-		{"src", "full", EventDetail{Date: later, Price: "6–12 €", TicketURL: "https://t.example/1", Address: "1 rue X, 38000 Y", ReadAt: read}, nil},
+		{"src", "full", EventDetail{Date: later, Price: "6–12 €", TicketURL: "https://t.example/1", Address: "1 rue X, 38000 Y", Listen: "A\thttps://youtu.be/x", ReadAt: read}, nil},
 		{"src", "full2", EventDetail{Date: later, ReadAt: read}, nil},
 		{"src", "unknown", EventDetail{}, ErrNotFound},
 		{"src", "", EventDetail{}, ErrSourceID},
@@ -166,6 +166,15 @@ func TestVenueEvents(t *testing.T) {
 	}
 	if c, err := s.SourceEvent(ctx, g.ID, id); err != nil || c != moved.Concert {
 		t.Errorf("SourceEvent = %+v, %v; want the last values read %+v", c, err, moved.Concert)
+	}
+	// With the links its event page gave for that date, none for another.
+	for date, want := range map[string]string{later: "", moved.Date: "A\thttps://youtu.be/a"} {
+		if err := s.PutEventDetail(ctx, "src", "a", EventDetail{Date: date, Listen: "A\thttps://youtu.be/a"}); err != nil {
+			t.Fatal(err)
+		}
+		if c, err := s.SourceEvent(ctx, g.ID, id); err != nil || c.Listen != want {
+			t.Errorf("page read for %s: SourceEvent.Listen = %q, %v; want %q", date, c.Listen, err, want)
+		}
 	}
 	for name, ids := range map[string][2]int64{"added by hand": {g.ID, byHand}, "another group": {mustGroup(t, s, "o", "s2").ID, id}} {
 		if _, err := s.SourceEvent(ctx, ids[0], ids[1]); !errors.Is(err, ErrNotFound) {

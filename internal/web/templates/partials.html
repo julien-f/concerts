@@ -20,7 +20,7 @@ readers get the full date. */}}
 <h1>{{.Artist}}</h1>
 </header>
 <p class="listen">
-{{- range .Listen}}<a href="{{.URL}}" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>{{with .Name}}<span class="visually-hidden">Écouter </span>{{.}}{{else}}Écouter{{end}}<span class="visually-hidden"> sur YouTube</span></a>
+{{- range .Listening}}<a href="{{.URL}}" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>{{with .Name}}<span class="visually-hidden">Écouter </span>{{.}}{{else}}Écouter{{end}} <span class="platform"><span class="visually-hidden">sur </span>{{.Platform}}</span></a>
 {{end}}</p>
 {{- end}}
 

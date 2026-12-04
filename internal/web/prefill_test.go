@@ -35,6 +35,9 @@ func ticketSite(t *testing.T) *httptest.Server {
 		case "/hostile":
 			_, _ = w.Write([]byte(`<script type="application/ld+json">{"@type":"MusicEvent","name":"` +
 				strings.Repeat("x", 101) + `","startDate":"2026-07-01T20:00","location":{"name":"Salle` + "\u200b" + `","address":"` + strings.Repeat("x", 101) + `"},"genre":"` + strings.Repeat("x", 61) + `"}</script>`))
+		case "/listen": // the artist's link, and the site's own channel in the footer
+			_, _ = w.Write([]byte(`<script type="application/ld+json">{"@type":"MusicEvent","name":"Kneecap","startDate":"2027-02-01T20:00"}</script>
+<a href="https://www.youtube.com/@ticketsite">YouTube</a> <a href="https://soundcloud.com/kneecap">Kneecap</a>`))
 		case "/rejected": // something found, but nothing the form accepts
 			_, _ = w.Write([]byte("<title>" + strings.Repeat("Concert ", 20) + "</title>"))
 		case "/long":
@@ -108,6 +111,8 @@ func TestPrefill(t *testing.T) {
 			`value="2027-04-23"`, `id="ticket_url" name="ticket_url" type="url" value="` + belleAgenda + `"`}},
 		{"venue page, billetterie gone: the pasted link kept", belleVenue + "-gone", []string{"Vérifie les champs pré-remplis",
 			`value="Les Hiboux &#43; Nova Test"`, `id="ticket_url" name="ticket_url" type="url" value="` + belleVenue + `-gone"`}},
+		{"the artist's link, not the site's channel", site.URL + "/listen", []string{
+			`<input id="listen-1" name="listen" type="url" value="https://soundcloud.com/kneecap"`}},
 		{"nothing found", site.URL + "/empty", []string{"Rien trouvé sur cette page\u202f: remplis", `aria-describedby="prefill-msg" autofocus`}},
 		{"nothing acceptable", site.URL + "/rejected", []string{"Rien trouvé sur cette page"}},
 		// Too long: dropped; an invisible character: stripped by prefill, the rest kept.
@@ -172,7 +177,7 @@ func TestRefreshConcert(t *testing.T) {
 			`value="12, esplanade Exemple, 38000 Grenoble"`}, []string{"refresh-summary", "La billetterie indique"}},
 		{"filled values differing: offered under the field", full, []string{
 			`<p id="refresh-summary" class="prefill-msg">5 champs diffèrent : Artiste, Date, Heure, Salle, Adresse. Rien n&#39;est enregistré avant « Enregistrer ».</p>`,
-			`id="artist" name="artist" type="text" value="Mine" required maxlength="100" aria-describedby="refresh-summary artist-source" autofocus>`,
+			`id="artist" name="artist" type="text" value="Mine" required maxlength="100" aria-describedby="refresh-summary artist-source" autofocus`,
 			`id="venue" name="venue" type="text" value="V" required maxlength="100" aria-describedby="venue-source">`,
 			`<input type="hidden" name="source_artist" value="Nova Test">`,
 			`<p id="artist-source" class="source">La billetterie indique : Nova Test`,
@@ -187,7 +192,7 @@ func TestRefreshConcert(t *testing.T) {
 		{"use one", use, []string{
 			`<p id="refresh-summary" class="prefill-msg">Date : valeur de la billetterie reprise. 1 champ diffère : Artiste.`,
 			`id="date" name="date" type="date" value="2027-01-24" required aria-describedby="refresh-summary" autofocus>`,
-			`id="artist" name="artist" type="text" value="Mine" required maxlength="100" aria-describedby="artist-source">`,
+			`id="artist" name="artist" type="text" value="Mine" required maxlength="100" aria-describedby="artist-source"`,
 			`<input type="hidden" name="source_artist" value="Nova Test">`},
 			[]string{"date-source", "Impossible"}},
 		{"price and description filled", concertValues("Mine", "2027-01-25", "21:00", "V", site.URL+"/belle-electrique.html", ""), []string{
@@ -204,6 +209,15 @@ func TestRefreshConcert(t *testing.T) {
 		// A venue page saved as the link: replaced by the billetterie it names, the one exception to empty fields only.
 		{"venue link replaced", concertValues("Mine", "2027-01-25", "21:00", "V", belleVenue, ""), []string{
 			"Adresse, Lien de billetterie, Prix, Description.", `id="ticket_url" name="ticket_url" type="url" value="` + belleAgenda + `"`}, nil},
+		{"empty link filled", listenRefresh(site.URL + "/listen"), []string{
+			"Liens d&#39;écoute. Vérifie puis enregistre.",
+			// Focus on the link filled, described by the message.
+			`<input id="listen-1" name="listen" type="url" value="https://soundcloud.com/kneecap" maxlength="2000" inputmode="url" aria-describedby="prefill-msg" autofocus>`}, nil},
+		{"Utiliser on Artiste: the links follow the line-up", useArtist(), []string{
+			`<label for="listen-1">Nova Test</label>`, `<label for="listen-2">Les Hiboux</label>`}, []string{`<label for="listen-1">Mine</label>`}},
+		{"typed link kept", listenTyped(site.URL+"/listen", "https://youtu.be/mine"), []string{
+			"Rien de nouveau sur la billetterie.", `<input id="listen-1" name="listen" type="url" value="https://youtu.be/mine"`},
+			[]string{"soundcloud.com/kneecap"}},
 		{"no ticket link", concertValues("", "", "", "V", "", ""), []string{
 			`id="ticket_url-error" class="error">Indique d&#39;abord le lien de billetterie.`}, nil},
 	}

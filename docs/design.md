@@ -29,7 +29,7 @@ A WhatsApp group of friends (5–30 people) shares concerts and sees who goes to
 - **Storage**: only the SHA-256 of the secret, under a unique index; lookup by hash. A database leak does not reveal working links.
 - **Leaks through the browser**: `Referrer-Policy: no-referrer`; `X-Robots-Tag: noindex`; group pages send `Cache-Control: private, no-cache`.
 - **Leaks through the server**: request logs record the matched route pattern (`GET /g/{secret}/concerts/{id}`, `GET /c/{token}`), never the raw path, so no spelling (`//g/…`, `/./g/…`) can leak the secret; no IP addresses. The reverse proxy writes no access log for the site. Its error log does record the path when the app cannot answer: not on a deploy (requests wait in the socket), but during a rollback, a restore, a crash loop or an install; it goes to the journal, readable by root and, depending on the distro, the `adm`, `wheel` or `systemd-journal` groups.
-- **Leaks through features**: the `.ics` holds no page URL; preview images are static files, outside `/g/`; the prefill fetcher sends no cookie or `Referer`; the « Voir sur la carte » link sends only venue and address to OpenStreetMap; « Écouter » sends only the artist to YouTube; absolute URLs come from `CONCERTS_BASE_URL` (`http(s)://host` only, checked by every command that prints a link), never from `Host`.
+- **Leaks through features**: the `.ics` holds no page URL; preview images are static files, outside `/g/`; the prefill fetcher sends no cookie or `Referer`; the « Voir sur la carte » link sends only venue and address to OpenStreetMap; « Écouter » sends only the artist to YouTube, unless it opens an artist's own link (a member's or a venue page's, on a listening site only), which the page never loads: a tap opens it; absolute URLs come from `CONCERTS_BASE_URL` (`http(s)://host` only, checked by every command that prints a link), never from `Host`.
 - **Identity cookie**: `HttpOnly`, `SameSite=Lax`, `Path=/g/<secret>`, `Secure` when the base URL is https (`serve` logs a warning for a plain-http one outside localhost), `Max-Age` 400 days. It holds the member id, checked against the group on every request.
 - **Public concert link** ([ADR 0009](decisions/0009-public-concert-link.md)): a concert page's address is `/c/<token>`, so what members copy or share (address bar, share sheet, « Partager ») never holds the secret.
   - Token: 12 random bytes in hex (96 bits), per concert, stored in clear (it must be rendered into links); a database leak exposes only public cards. It never rotates: deleting the concert is the only revocation.
@@ -54,7 +54,7 @@ A WhatsApp group of friends (5–30 people) shares concerts and sees who goes to
 1. **Join**: tap the link in WhatsApp → picker screen → tap « C'est moi » on one's name, or type a new name → main screen. Later visits skip the picker (cookie). Opening a concert link after the group link but without identity, the concert page shows « Choisis ton nom pour répondre », and the picker returns to that concert (`next`); the add and edit forms send there too, with `next`.
 2. **Add**: tap « Ajouter un concert » (fixed at the bottom on a phone, beside the filters on a computer) → paste a ticket URL, tap « Pré-remplir » → check or type the fields → « Enregistrer » → main screen with a banner « Concert ajouté » and « Partager » (the share sheet, else WhatsApp, with artist, date and the concert link; [ADR 0010](decisions/0010-share-sheet.md)).
 3. **Respond**: on a card, tap « Ça m'intéresse » or « J'y vais »; tapping the active one clears it. The status block updates in place (htmx) or after a full reload (no JS).
-4. **Plan**: filter « Mes concerts »; open a concert → « Écouter » searches the artist on YouTube (one « Écouter <artiste> » per artist of a line-up written with a spaced « + » or « / », the separator prefill joins the performers with); « Ajouter à mon agenda » downloads its `.ics`; « Billetterie » opens the ticket link.
+4. **Plan**: filter « Mes concerts »; open a concert → « Écouter » opens the artist's own link (Spotify, YouTube, SoundCloud, Bandcamp, Deezer, Apple Music) or else searches the artist on YouTube (one « Écouter <artiste> » per artist of a line-up written with a spaced « + » or « / », the separator prefill joins the performers with); « Ajouter à mon agenda » downloads its `.ics`; « Billetterie » opens the ticket link.
 5. **Fix**: open a concert → « Modifier » (banner with « Annuler ») or « Supprimer » (banner « Concert supprimé » with « Annuler la suppression »). A bad edit noticed later: « Voir l'historique » → « Revenir avant cette modification ».
 6. **Shared phone**: « Ce n'est pas moi » in every page header → picker again.
 7. **Invite a friend to one concert**: copy the concert page's address (or share it) → the friend sees the public card: the concert, « Billetterie », « Ajouter à mon agenda » and how many members go, nothing of the group. A member whose browser never opened the group link sees the same card, with a hint to open it once.
@@ -174,8 +174,9 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 ││20 h │                       │
 │└─────┘                       │
 │- - - - - - - - - - - - - - - │  perforation, notches
-│ (▶ Écouter)                  │  pills: one per artist, named
-│                              │  when several; YouTube search
+│ (▶ Écouter Spotify)          │  pills: one per artist, named
+│                              │  when several, platform muted;
+│                              │  own link, else YouTube search
 │ Zénith Paris                 │
 │ Prix : 29–32 € COMPLET       │  if set; tag if sold out
 │ Post-punk, Rap               │  genre if set (meta line)
@@ -232,6 +233,10 @@ Without identity: statuses shown, buttons and edit/delete replaced by « Choisis
 │  ou remplis à la main.)      │
 │ ─────────────────────────────│  main POST form below
 │ Artiste*      [____________] │  autofocus after prefill
+│ Liens d'écoute (facultatif…) │  one url input per artist of
+│ Fontaines D.C. [___________] │  the line-up; htmx swaps them
+│ Kneecap        [___________] │  on a change of Artiste
+│ Sans lien : une recherche…   │
 │ Date*  [jj/mm/aaaa] Heure [--:--]│
 │ Salle*        [____________] │
 │ Adresse       [____________] │  autocomplete=off
@@ -289,13 +294,14 @@ concerts (id PK, token UNIQUE, group_id → groups ON DELETE CASCADE,
           artist, date 'YYYY-MM-DD', time 'HH:MM' NULL, venue,
           address NULL, ticket_url NULL, on_sale_date 'YYYY-MM-DD' NULL,
           price NULL, description NULL, sold_out 0|1 DEFAULT 0, genre NULL,
+          listen NULL,  -- lines "<artist>\t<url>", line-up order
           created_by → members ON DELETE SET NULL, created_at,
           deleted_at NULL, source NULL, source_id NULL)  -- import: venue key, its event id
           INDEX (group_id, date)
           UNIQUE (group_id, source, source_id) WHERE source IS NOT NULL
 group_venues  (group_id → groups ON DELETE CASCADE, venue, PRIMARY KEY (group_id, venue)) WITHOUT ROWID
 event_details (source, source_id, date, time NULL, price NULL, ticket_url NULL, address NULL,
-          read_at NULL, PRIMARY KEY (source, source_id)) WITHOUT ROWID
+          listen NULL, read_at NULL, PRIMARY KEY (source, source_id)) WITHOUT ROWID
 venue_events  (source, source_id, artist, date, time NULL, venue, address NULL,
           ticket_url NULL, price NULL, sold_out, genre NULL, seen_at,
           PRIMARY KEY (source, source_id)) WITHOUT ROWID  -- what the agenda last said
@@ -307,7 +313,7 @@ statuses (concert_id → concerts ON DELETE CASCADE,
           PRIMARY KEY (concert_id, member_id)) WITHOUT ROWID
 concert_revisions (id PK, concert_id → concerts ON DELETE CASCADE,
           artist, date, time NULL, venue, address NULL, ticket_url NULL,
-          on_sale_date NULL, price NULL, description NULL, sold_out, genre NULL,
+          on_sale_date NULL, price NULL, description NULL, sold_out, genre NULL, listen NULL,
           -- values before the edit
           edited_by → members ON DELETE SET NULL, edited_at)
           INDEX (concert_id, id)
@@ -317,9 +323,9 @@ concert_revisions (id PK, concert_id → concerts ON DELETE CASCADE,
 - Main page = 3 queries per group (live concerts with creator name and source; their statuses with member names; the followed venues), assembled in Go: no N+1.
 - The identity cookie holds the member id; `inGroup` (web) resolves the secret, sets `Cache-Control` and ignores a cookie naming a member of another group or a deleted one (no identity).
 - One accessor `Concert(groupID, id)` filters `group_id` and returns a deleted concert flagged `Deleted`: every route answers 404 for it but restore, which updates only a deleted row of the group, and the deleted banner. Status writes also check the member belongs to the group.
-- Required: artist, date, venue. Optional: time, address, ticket link, on-sale date (a link is often not known yet), price, description, « Complet » (sold out, unticked by default), genre. At most 100 members and 500 upcoming concerts per group (422 beyond; edits and restores included; past ones never lock a group) and 1000 rows with past and deleted ones, so the disk cannot fill: at 1000 rows, a create purges, oldest first and with its statuses (ratings and tickets included) and revisions: a past row that is deleted or an unanswered import; another deleted row, except an upcoming import's; a past row; last, an upcoming import's tombstone (only abuse gets there; that import may then come back). Never a live upcoming row. At most 20 revisions per concert, older ones pruned on each edit: worst case ≈ 1000 × 20 × 11 kB (a 2000-rune description is up to 8 kB) ≈ 220 MB per group, bounded since only the operator creates groups. « Today » (Paris) is passed to the store by web.
+- Required: artist, date, venue. Optional: time, address, ticket link, on-sale date (a link is often not known yet), price, description, « Complet » (sold out, unticked by default), genre, a listening link per artist. At most 100 members and 500 upcoming concerts per group (422 beyond; edits and restores included; past ones never lock a group) and 1000 rows with past and deleted ones, so the disk cannot fill: at 1000 rows, a create purges, oldest first and with its statuses (ratings and tickets included) and revisions: a past row that is deleted or an unanswered import; another deleted row, except an upcoming import's; a past row; last, an upcoming import's tombstone (only abuse gets there; that import may then come back). Never a live upcoming row. At most 20 revisions per concert, older ones pruned on each edit: worst case ≈ 1000 × 20 × 11 kB (a 2000-rune description is up to 8 kB) ≈ 220 MB per group, bounded since only the operator creates groups. « Today » (Paris) is passed to the store by web.
 - An edit that changes something first copies the current values into a revision, in one transaction (`INSERT … SELECT` with NULL-safe `IS NOT`, so a no-op records nothing). Revision lookups join the concert, checking group and liveness in the same statement.
-- Validation (`internal/validate`, also applied to prefilled values; `CleanName` for member names; `parseForm` only caps the body): text trimmed, 1–100 runes (name 1–30), valid UTF-8, no invisible characters (control, format, variation selectors, default-ignorable, braille blank), member names starting with a letter or digit; dates `YYYY-MM-DD`, time `HH:MM`; ticket URL absolute `http`/`https` with an ASCII host and no user part (`fnac.com@evil.example`), ≤ 2000 bytes; price free text ≤ 30 runes; genre free text ≤ 60 runes; description ≤ 2000 runes, line feeds kept (blank-line runs folded into one).
+- Validation (`internal/validate`, also applied to prefilled values; `CleanName` for member names; `parseForm` only caps the body): text trimmed, 1–100 runes (name 1–30), valid UTF-8, no invisible characters (control, format, variation selectors, default-ignorable, braille blank), member names starting with a letter or digit; dates `YYYY-MM-DD`, time `HH:MM`; ticket URL absolute `http`/`https` with an ASCII host and no user part (`fnac.com@evil.example`), ≤ 2000 bytes; price free text ≤ 30 runes; genre free text ≤ 60 runes; a listening link is a ticket URL on a listening site (YouTube, youtu.be, SoundCloud, Bandcamp, open.spotify.com, Deezer, Apple Music, or their subdomains), kept per artist of the line-up, matched ignoring case, in its order and spelling, dropped once its artist leaves the line-up; description ≤ 2000 runes, line feeds kept (blank-line runs folded into one).
 - Prefill of price and description: schema.org `offers` give a euro range (« 29–32 € », currency inherited, absent = euros, 0 and ≥ 10,000 skipped); every JSON-LD text gets HTML entities decoded (WordPress encodes them); the event's `description` gets other blanks (tabs, braille blank) turned into spaces and invisible characters stripped (the form would reject the whole text; a site rule's description too) and words glued by stripped markup separated (« SNIPERGroupe », « énergie.KENZ »); one longer than 2000 runes is cut at a line or sentence end, else between words, in its second half (else at the limit) with « … ». JSON-LD `genre`, a string or an array, is joined with « , » (blank and repeated items dropped). Open Graph descriptions are never used (Retour de Scène serves its menu there); Retour de Scène's rule reads the price and artist blocks between « Billetterie » and « Lieu ».
 - Writes use `_txlock=immediate` and `busy_timeout`; status writes are upserts (idempotent). `synchronous(NORMAL)` may lose the last commits on power loss: accepted.
 
@@ -429,6 +435,10 @@ One slice per branch, merged with `--no-ff`. 0–11 shipped as v1.
 16. **Four ratings**: ratings run from love to hate, no neutral: « J'ai adoré », « J'ai aimé », « J'ai pas aimé », « J'ai détesté » (lines « A adoré / Ont adoré », …, « A détesté / Ont détesté »), in that order, replacing slice 14's three. Migration 0016 rebuilds `statuses` for the new CHECK and turns « ultra méga ou yé trop naze », which meant either end, into « détesté » (the user's choice).
 17. **Tickets**: on an upcoming concert, « Je cherche un billet » for a member who answered (« J'y vais » no longer implies holding one), « J'ai N places en trop » (N from 1 to 4) for one who goes; sold out or not. Lines on cards and the concert page, buttons on the concert page only. Migration 0017 adds `statuses.ticket`, one column since both at once means nothing.
    - Out of scope: buttons on cards, a count field, restricting « Je cherche » to sold-out concerts, ticket lines on the public card (no names there).
+18. **Listening links**: each artist of the line-up may have its own link (YouTube, SoundCloud, Bandcamp, Spotify, Deezer, Apple Music) behind its « Écouter » pill, which names the platform; without one, the YouTube search stays. Migration 0018 adds `listen` to concerts, revisions and `event_details`, and marks every event page unread so the sync reads each once more for its links.
+   - Form: « Liens d'écoute » under « Artiste », one input per artist (posted beside a hidden `listen_artist`, so pairs survive any re-render); with htmx, a change of « Artiste » GETs `/g/<secret>/concerts/listen` and swaps them, links kept by artist. History, revert, prefill and « Relire la billetterie » (empty links only) handle them as other fields.
+   - From pages (prefill, and the sync's event pages, venue's site only): `<a href>` and players (`<iframe>`, YouTube `/embed/` turned into its video's page; tarteaucitron's consent-held `youtube_player`) on a listening site. A link goes to the artist a path segment (or Bandcamp subdomain) names, folded: equal, containing the name (4 characters or more), or within it (5 or more, site words such as `watch` or `artist` excepted); a single artist left without one takes the first player, never a plain link, which may be the site's own channel.
+   - Out of scope: MC2's event pages (only MC2's own channel, an hour off), playing in the page (iframes: tracking).
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
 
