@@ -56,6 +56,7 @@ type server struct {
 	static    staticAssets
 	secure    bool   // cookies get the Secure attribute
 	baseURL   string // public URL without trailing slash, for absolute links
+	contact   string // « Une idée, un bug ? » link; none if empty
 	now       func() time.Time
 	fetch     *http.Client // ticketing pages, for prefill
 	fetches   *fetchLimiter
@@ -65,8 +66,11 @@ type server struct {
 // Config is what the app takes from its environment.
 type Config struct {
 	BaseURL string // public URL, e.g. https://concerts.example.com
-	Now     func() time.Time
-	Fetch   *http.Client // for ticketing pages; prefill.NewClient() if nil
+	// ContactURL is where members send ideas and bugs: a mailto: or https URL, or "" for no link.
+	// Set per deployment, so the maintainer's address stays out of the public repository.
+	ContactURL string
+	Now        func() time.Time
+	Fetch      *http.Client // for ticketing pages; prefill.NewClient() if nil
 	// VenueName gives a followed venue's display name from its key; nil, or "" for a key no
 	// longer known, shows the key itself.
 	VenueName func(key string) string
@@ -83,6 +87,16 @@ func ParseBaseURL(s string) (*url.URL, error) {
 	return u, nil
 }
 
+func parseContactURL(s string) error {
+	if s == "" {
+		return nil
+	}
+	if u, err := url.Parse(s); err == nil && (u.Scheme == "mailto" && u.Opaque != "" || u.Scheme == "https" && u.Host != "") {
+		return nil
+	}
+	return fmt.Errorf("contact URL %q: want mailto:… or https://…", s)
+}
+
 // validPort reports whether p, from url.URL.Port (digits only), is empty or 1–65535.
 func validPort(p string) bool {
 	n, err := strconv.Atoi(p)
@@ -93,6 +107,9 @@ func validPort(p string) bool {
 func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	u, err := ParseBaseURL(cfg.BaseURL)
 	if err != nil {
+		return nil, err
+	}
+	if err := parseContactURL(cfg.ContactURL); err != nil {
 		return nil, err
 	}
 	if h := u.Hostname(); u.Scheme == "http" && !strings.EqualFold(h, "localhost") && !net.ParseIP(h).IsLoopback() {
@@ -107,7 +124,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 		return nil, err
 	}
 	s := &server{store: st, log: log, static: static,
-		secure: u.Scheme == "https", baseURL: strings.TrimSuffix(cfg.BaseURL, "/"), now: cfg.Now,
+		secure: u.Scheme == "https", baseURL: strings.TrimSuffix(cfg.BaseURL, "/"), contact: cfg.ContactURL, now: cfg.Now,
 		fetch: cfg.Fetch, fetches: newFetchLimiter(), venueName: cfg.VenueName}
 	s.pages, err = parsePages(template.FuncMap{
 		"static":     static.url,
@@ -121,6 +138,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 		"datetime":   datetime,
 		"lines":      lines,
 		"venue":      s.venue,
+		"contact":    func() string { return s.contact },
 	})
 	if err != nil {
 		return nil, err

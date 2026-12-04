@@ -33,7 +33,7 @@ body {
   color: var(--ink);
   font: 100%/1.5 system-ui, sans-serif;
 }
-.top, main { max-width: 40rem; margin: 0 auto; padding: 0 1rem; }
+.top, main, .foot { max-width: 40rem; margin: 0 auto; padding: 0 1rem; }
 .top {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: 0 1rem; padding-top: 0.5rem;
@@ -42,6 +42,8 @@ body {
 a.brand { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .me { display: flex; align-items: center; gap: 0.25rem; color: var(--muted); }
 .others { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; color: var(--muted); font-size: 0.9rem; }
+.foot { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-top: 2rem; padding-bottom: 1rem; font-size: 0.9rem; }
+.foot a { display: inline-flex; align-items: center; min-height: 1.5rem; color: var(--muted); }
 .others a { display: inline-flex; align-items: center; min-height: 1.5rem; color: inherit; }
 h1 { font-size: 1.5rem; margin: 1rem 0; }
 h2 { font-size: 1.1rem; margin: 1.5rem 0 0.5rem; }
@@ -276,7 +278,7 @@ textarea { resize: vertical; }
 
 /* Computers and tablets: wider column, compact tickets, two-column concert page and form. */
 @media (width >= 48rem) {
-  .top, main { max-width: 56rem; }
+  .top, main, .foot { max-width: 56rem; }
 
   .card .body {
     /* Info centred in rows 2-7 (an absent line takes no height), buttons on the right. */

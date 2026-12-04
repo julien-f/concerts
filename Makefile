@@ -82,8 +82,8 @@ endif
 # could create first) and runs $(2) there under sudo. ssh -n: the first ssh would otherwise
 # swallow stdin, e.g. the answer piped to uninstall's confirmation.
 define as_root
-sh -c '. deploy/lib.sh; check_name NAME "$$1"; [ -z "$$2" ] || check_name PROXY_USER "$$2"; [ -z "$$3" ] || check_url "$$3"' \
-	make '$(NAME)' '$(PROXY_USER)' '$(BASE_URL)' && \
+sh -c '. deploy/lib.sh; check_name NAME "$$1"; [ -z "$$2" ] || check_name PROXY_USER "$$2"; [ -z "$$3" ] || check_url "$$3"; [ -z "$$4" ] || check_contact "$$4"' \
+	make '$(NAME)' '$(PROXY_USER)' '$(BASE_URL)' '$(CONTACT_URL)' && \
 d=$$(ssh -n $(ADMIN_HOST) mktemp -d) && \
 scp -q deploy/* $(1) $(ADMIN_HOST):"$$d/" && \
 ssh -t $(ADMIN_HOST) "sudo sh $$d/$(2); s=\$$?; rm -r $$d; exit \$$s"
@@ -91,7 +91,7 @@ endef
 
 install:
 	@{ test -n "$(PROXY_USER)" && test -n "$(BASE_URL)" && test -n "$(DEPLOY_KEY)" && test -f $(DEPLOY_KEY); } || { echo "PROXY_USER, BASE_URL and DEPLOY_KEY (a public key file) are required: set them in local.mk, see docs/operations.md" >&2; exit 1; }
-	$(call as_root,$(DEPLOY_KEY),install.sh $(NAME) $(PROXY_USER) $(BASE_URL) $$d/$(notdir $(DEPLOY_KEY)))
+	$(call as_root,$(DEPLOY_KEY),install.sh $(NAME) $(PROXY_USER) $(BASE_URL) $$d/$(notdir $(DEPLOY_KEY)) '$(CONTACT_URL)')
 
 uninstall:
 	$(call as_root,,uninstall.sh $(NAME))
