@@ -79,3 +79,11 @@ When a concert abroad or a member living in another time zone shows up: today ev
 - A concert outside Paris's zone gets a wrong `.ics` export: its time is read as Paris time before the conversion to UTC. Fix: a time zone per venue or per concert.
 - A concert turns past at midnight in Paris, not the member's midnight (about 18:00 the day before in New York).
 - Revision history timestamps are Paris time, with no zone shown.
+
+## Nicer URLs, in English
+
+Asked 2026-12-04, not designed yet. Today « À l'affiche » is `?affiche=1` (and `back=affiche` in the answer forms), a concert is its numeric id (`/g/{secret}/concerts/{id}`), its card anchored `#c<id>`. Leads:
+- English names for what is still French: `?affiche=1` as a path of its own (`/g/{secret}/listings`, say).
+- Readable concert URLs: artist and date after the id (`/concerts/42-artist-2026-12-12`), the id still the key, the rest ignored.
+- The secret and the `/c/{token}` share token stay as they are: they are the access keys.
+- Links already out (shared, home-screen apps, push notifications) keep working, redirected.
