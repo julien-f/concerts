@@ -295,7 +295,8 @@ func (m *message) payload(group string) Payload {
 		}
 	case len(tokens) == 0:
 		url += "?" + NewAtVenues
-	default:
+	// Reminders only stay on the main screen: « Quoi de neuf » lists none of my « J'y vais ».
+	case len(m.added) > 0 || len(m.answers) > 0 || m.affiche > 0:
 		url += "?" + News
 	}
 	return Payload{Title: group, Body: cut(body, maxBody), URL: url}

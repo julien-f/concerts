@@ -324,6 +324,12 @@ func TestNotifyReminders(t *testing.T) {
 	want(t, "09:50 next day", e.run())
 	e.at("2027-03-02 10:05")
 	want(t, "10:05 next day", e.run(), "Demain : Zaz (20\u00a0h\u00a030, La Cigale) → /c/"+e.token(zaz))
+
+	// « Quoi de neuf » lists none of my « J'y vais »: several reminders open the main screen.
+	e.answer(e.lea, e.concert(e.lea, "Iliona", "2027-03-04"), store.Going)
+	e.answer(e.lea, e.concert(e.lea, "Oete", "2027-03-04"), store.Going)
+	e.at("2027-03-03 10:05")
+	want(t, "two reminders", e.run(), "Demain : Iliona (La Source), Oete (La Source) → /n/1")
 }
 
 // « Ça m'intéresse » gets a « tu y vas ? » 7 days before, with « Demain » in the same message.
