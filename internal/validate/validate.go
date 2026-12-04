@@ -263,3 +263,16 @@ func FitParagraphs(v string, maxRunes int) string {
 	}
 	return strings.TrimSpace(cut) + "…"
 }
+
+// KnownVenue is the first of known that reads as v, ignoring case, accents, spaces and
+// punctuation (« la belle electrique » is « La Belle Électrique »), else v.
+func KnownVenue(v string, known []string) string {
+	if k := letters(v); k != "" {
+		for _, n := range known {
+			if letters(n) == k {
+				return n
+			}
+		}
+	}
+	return v
+}

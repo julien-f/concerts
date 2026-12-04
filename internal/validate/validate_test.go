@@ -66,6 +66,19 @@ func TestStripTracking(t *testing.T) {
 	}
 }
 
+func TestKnownVenue(t *testing.T) {
+	t.Parallel()
+	known := []string{"La Belle Électrique", "L'ilyade", "La Belle electrique", "?"}
+	for in, want := range map[string]string{
+		"La Belle électrique": "La Belle Électrique", "la belle electrique": "La Belle Électrique",
+		"L’Ilyade": "L'ilyade", "L Ilyade": "L'ilyade", "Austra Rocks": "Austra Rocks", "!": "!",
+	} {
+		if got := KnownVenue(in, known); got != want {
+			t.Errorf("KnownVenue(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestPrice(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{

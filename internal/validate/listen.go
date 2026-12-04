@@ -156,6 +156,11 @@ func fold(s string) string {
 	if u, err := url.PathUnescape(s); err == nil {
 		s = u
 	}
+	return letters(s)
+}
+
+// letters lowercases s, drops accents and keeps letters and digits only.
+func letters(s string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
 			return r

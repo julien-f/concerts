@@ -223,7 +223,7 @@ func TestRefreshConcert(t *testing.T) {
 			{"filled values differing: offered under the field", full, []string{
 				`<p id="refresh-summary" class="prefill-msg">5 champs diffèrent : Artiste, Date, Heure, Salle, Adresse. Rien n&#39;est enregistré avant « Enregistrer ».</p>`,
 				`id="artist" name="artist" type="text" value="Mine" required maxlength="100" aria-describedby="refresh-summary artist-source" autofocus`,
-				`id="venue" name="venue" type="text" value="V" required maxlength="100" aria-describedby="venue-source">`,
+				`id="venue" name="venue" type="text" value="V" required maxlength="100" aria-describedby="venue-source" list="venues">`,
 				`<input type="hidden" name="source_artist" value="Nova Test">`,
 				`<p id="artist-source" class="source">La billetterie indique : Nova Test`,
 				`<p id="date-source" class="source">La billetterie indique : dim. 24 janv. 2027`,
