@@ -37,4 +37,4 @@ Branch `admin-commands`, merged with `--no-ff`; this file is deleted just before
 
 ## Open questions
 
-- A conflict on a past concert: can the member still clear that answer in the app? If not, the refusal blocks for good; to settle once the code is read, asked with the change's open choices.
+None. (A conflict on a past concert can be cleared in the app: its only button, « J'y étais », clears when tapped while pressed, `internal/web/statuses.go:48`.)

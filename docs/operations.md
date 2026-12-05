@@ -81,7 +81,7 @@ make rollback   # previous binary and pre-deploy database back
 ## Admin commands
 
 ```sh
-scripts/admin               # every command
+scripts/admin               # every command (admin help)
 scripts/admin list-groups   # any concerts subcommand, with the service's configuration
 scripts/admin logs          # last 200 lines, backup, sync and notify runs included; logs -f follows, logs week: the last 7 days
 ```
@@ -90,8 +90,11 @@ scripts/admin logs          # last 200 lines, backup, sync and notify runs inclu
 - `scripts/prod-query '<sql>'` (or SQL on stdin) reads the production database while developing: `sqlite3 -readonly -safe` over the same ssh, so nothing can be written. Member names are personal data: keep them out of commits and issues.
 - `scripts/prod-copy` replaces the git-ignored `prod.db` with a fresh snapshot (through `scripts/backup-pull`): run the app, a migration or a page on real data. Its push subscriptions are deleted, so a local `notify` reaches no phone. On it, `CONCERTS_DB=prod.db bin/concerts rotate-secret <id>` gives a local group link without touching production; then `CONCERTS_DB=prod.db CONCERTS_BASE_URL=http://localhost:8080 bin/concerts serve`. Delete it once done.
 - `logs week` asks sudo for a password (« il est nécessaire de saisir un mot de passe »): its grant comes from `make install`, rerun it.
-- `demo` and `serve` are for development: `demo` adds a sample group to the live database.
+- `serve`, `serve-demo` and `demo` are refused: the units run `serve` themselves, and `demo` would add a sample group to the live database.
 - A member asks to change their name: `scripts/admin rename-member <id> "<name>" "<new-name>"` (`list-groups` gives the id). Answers and « ajouté par » follow; the picker's rules apply and an existing name is refused.
+- A member signed up under two names: `scripts/admin list-members <id>` to see each one's answers and concerts, then `scripts/admin merge-members <id> "<name>" "<into-name>"`: `<name>`'s answers, concerts, edits and devices go to `<into-name>`, then `<name>` is deleted; browsers that used it pick `<into-name>` again. Refused, changing nothing, while both names answered a concert differently: it lists those concerts; have the member clear one of the two answers in the app (on a past concert, tapping « J'y étais » twice), then rerun.
+- Rename a group: `scripts/admin rename-group <id> "<new-name>"` (the header members see).
+- Delete a group: `scripts/admin list-groups` (its members and concerts), then `scripts/admin delete-group <id> "<name>"`, the name as listed: everything it holds goes. Like `merge-members`, it first writes `backups/concerts-pre-<command>-<id>-<time>.db` and prints its path: `scripts/admin restore` on it undoes the command, losing what was written since. These snapshots are pruned with the nightly ones after 14 days.
 
 ## Monitoring
 
@@ -99,7 +102,7 @@ Nothing alerts on failure (automation: [later.md](later.md#off-server-backups-an
 
 ```sh
 curl -fsS https://concerts.example.com/healthz
-ssh -T concerts@server 'ls -t backups/concerts-* | head -3'   # newest nightly snapshot should be under a day old
+ssh -T concerts@server 'ls -t backups/concerts-2* | head -3'  # newest nightly snapshot should be under a day old
 ssh -T concerts@server 'ls backups'                # a pull-* or offsite-* left by an interrupted script: delete it
 scripts/admin logs                                 # errors, failed backups
 ssh -T concerts@server systemctl --failed          # a failed concerts-sync or -notify.service: see Venue agendas, Notifications
