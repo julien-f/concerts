@@ -292,8 +292,21 @@ Without identity: statuses shown, buttons and edit/delete replaced by « Choisis
 │ Sans lien : une recherche…   │
 │ Date*  [jj/mm/aaaa] Heure [--:--]│
 │ Salle*        [____________] │  datalist: the group's venues, most used first
-│ Adresse       [____________] │  autocomplete=off
 │ Lien de billetterie [_______]│  the prefilled URL (main form)
+│ ▸ Plus de détails (facultatif│  add form: the empty optional
+│   : adresse, prix, genre,    │  fields, closed <details>
+│   complet, mise en vente,    │
+│   description)               │
+│ [        Enregistrer        ]│  the form's only filled button
+└──────────────────────────────┘
+```
+
+Every field shown (edit form, or the add form after a failed read):
+
+```
+│ Salle*        [____________] │
+│ Adresse       [____________] │  autocomplete=off
+│ Lien de billetterie [_______]│
 │ Prix          [____________] │  free text (« Prix libre »)
 │ Genre         [____________] │  free text, ≤ 60 runes
 │ [✓] Complet (plus de billets │  checkbox inside its label
@@ -303,7 +316,6 @@ Without identity: statuses shown, buttons and edit/delete replaced by « Choisis
 │               [____________] │
 │ [        Enregistrer        ]│
 │ [Relire la billetterie]      │  edit only, after Enregistrer
-└──────────────────────────────┘
 ```
 
 After « Relire la billetterie », a differing field (edit form):
@@ -318,7 +330,8 @@ After « Relire la billetterie », a differing field (edit form):
 
 - The prefill block's label, « Pré-remplir depuis la billetterie (facultatif : colle le lien de la page d'achat) », says what it does, apart from the main form's « Lien de billetterie ».
 - The ticket link field of the main form carries the prefilled URL, so Enter in any field saves instead of prefilling.
-- After a prefill that read the page (add form), the optional fields still empty fold into a closed `<details>`, « Plus de détails (facultatif : adresse, prix, mise en vente, description) » naming them, just before « Enregistrer », which comes closer (1,589 → 1,191 px down at 390 px for the demo's Bagarre). A value prefilled or typed, and a field with an error, stay out of it, so autofocus and the error's link reach them without opening anything. The form posts `fold=1`, so its re-render (errors, the duplicate warning, which stays at the top) folds the same way. Nothing folds after a failed read or on the edit form (every field shown, the conservative choice), and « Liens d'écoute » stay under « Artiste ». A sticky « Enregistrer » bar was rejected: a second fixed bar.
+- On the add form, blank or after a prefill that read the page, the optional fields still empty fold into a closed `<details>`, « Plus de détails (facultatif : adresse, prix, mise en vente, description) » naming them, just before « Enregistrer », which comes closer (1,589 → 1,191 px down at 390 px for the demo's Bagarre). A value prefilled or typed, and a field with an error, stay out of it, so autofocus and the error's link reach them without opening anything; so do « Heure », beside « Date » from 48 rem, and « Lien de billetterie », the link the duplicate and prefill messages point to (slice 32). The form posts `fold=1`, so its re-render (errors, the duplicate warning, which stays at the top) folds the same way. Nothing folds after a failed read or on the edit form (every field shown, the conservative choice), and « Liens d'écoute » stay under « Artiste ». A shorter summary (« adresse, prix, genre… ») was rejected: naming every folded field is why it exists.
+- « Enregistrer » is the form's only filled accent button; « Pré-remplir » is secondary (slice 32). A sticky « Enregistrer » bar was rejected: a second fixed bar.
 - Errors: listed above the form and tied to each field (`aria-describedby`, `aria-invalid`); the first invalid field gets `autofocus`; fields come back as typed, rejected characters included.
 - « Utiliser » buttons come before « Enregistrer » in the form, so a visually hidden « Enregistrer » (`tabindex=-1`, `aria-hidden`) opens the form while one is shown: Enter still saves.
 
@@ -541,6 +554,7 @@ One slice per branch, merged with `--no-ff`. 0–11 shipped as v1.
    - Dropped: the hashed pattern kept under the genre tint (two signals, one meaningless); « Autres » in grey (55 of 174 upcoming concerts on 2026-12-05: a grey wall reads as sold out or past); a solid band for the concert head (dominates the page); horizontally scrolling chips (rejected by lot 2: hidden chips), a `<select>` (needs JS or a submit button), a panel floating over the cards (stays open without JS); the people row on its own line (adds height to every answered card); « + 2 intéressés » without names (hides who, shown before), « Tom et toi y allez » (agreement per person and gender), « Intéressée » (gendered); a tone from a hash of `name_key` (not exported; the rank by id in the group is stable and gives the first 8 members distinct tones, which `ID % 8` did not: ids are global, with gaps); a query counter proving one members read per request (the roster argument makes every caller explicit); counts in the selector (not asked). Left for later: [later.md](later.md#left-from-the-list-redesign-2026-12-05).
 30. **« Annoncé par » as a selector**: the genre's selector becomes one component (`.picker`, a `/* Component: */` section with its samples on `/catalogue`), used for the venues of « À l'affiche » too, after the genre's. Picked on mockups (2026-12-05, canvas « Concerts — écrans restants (design system) »): the venues in the genre's selector, over chips. See the À l'affiche screen.
 31. **Concert facts and sold out**: the concert page's and public card's facts become labelled rows (`.facts-list`, a `/* Component: */` section with its sample on `/catalogue`); a sold-out « Billetterie » turns secondary under a line saying resale may still offer places. Picked on mockups (2026-12-05): concert page A « Fiche », sold out 1 « bouton secondaire ». See the Concert and Public card screens.
+32. **The add form folds its optional fields**: blank or prefilled, the add form folds its empty optional fields under « Plus de détails », « Heure » and « Lien de billetterie » excepted; « Pré-remplir » turns secondary, « Enregistrer » the only filled button. Picked on mockups (2026-12-05): form A « un seul repli », over three sections (a new component, and a taller edit form for little gain). See the Concert form screen.
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
 

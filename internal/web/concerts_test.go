@@ -589,3 +589,62 @@ func TestTicketHeadFamily(t *testing.T) {
 		assertContains(t, body, tc.want)
 	}
 }
+
+// The add form folds its optional fields still empty under « Plus de détails », before « Enregistrer »,
+// but « Heure » and the ticket link; a value prefilled or typed, or a field with an error, stays out.
+// A failed read and the edit form fold nothing. « Enregistrer » is the form's only filled button.
+func TestFormFolds(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	site, _ := ticketSite(t)
+	b, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	b.postRedirect(t, g+"/concerts", validConcert())
+	folded, keep := `<details class="more-fields">`, `<input type="hidden" name="fold" value="1">`
+	summary := func(names string) string {
+		return "<summary><span>Plus de détails <span class=\"hint\">(facultatif\u202f: " + names + ")</span></span></summary>"
+	}
+	back := func(v url.Values) string {
+		ts.clock.Advance(10 * time.Second) // past the add rate limit
+		v.Set("fold", "1")
+		_, body := b.post(t, g+"/concerts", v)
+		return body
+	}
+	priced := concertValues("A", "2026-07-01", "", "V", "", "nope")
+	priced.Set("price", "10 €")
+	dup := concertValues("A", "2026-07-01", "", "V", "", "")
+	_, blank := b.get(t, g+"/concerts/new")
+	_, prefilled := b.get(t, g+"/concerts/new?url="+url.QueryEscape(site.URL+"/dice.html"))
+	_, failed := b.get(t, g+"/concerts/new?url="+url.QueryEscape(site.URL+"/blocked"))
+	_, edit := b.get(t, g+"/concerts/1/edit")
+
+	for _, tc := range []struct {
+		name, body string
+		order      []string // nil: nothing folded
+		filled     int      // exact class="button" or "button block" attributes
+	}{
+		{"blank", blank, []string{`id="artist"`, `id="date"`, `id="time"`, `id="venue"`, `id="ticket_url"`, folded,
+			summary("adresse, prix, genre, complet, mise en vente, description"),
+			`id="address"`, `id="price"`, `id="genre"`, `id="sold_out"`, `id="on_sale_date"`, `id="description"`, "</details>", keep, ">Enregistrer<"}, 1},
+		{"prefilled", prefilled, []string{`id="artist"`, `id="date"`, `id="time"`, `id="venue"`, `id="address"`, `id="ticket_url"`, `id="price"`, `id="genre"`, folded,
+			summary("complet, mise en vente, description"), `id="sold_out"`, `id="on_sale_date"`, `id="description"`, "</details>", keep, ">Enregistrer<"}, 1},
+		// Back with an error: the field in error, with autofocus, and the typed price out of the fold, which stays closed.
+		{"error in a folded field", back(priced), []string{`id="time"`, `id="price"`, `id="on_sale_date"`, `aria-invalid="true"`, "autofocus", folded,
+			summary("adresse, genre, complet, description"), `id="address"`, `id="description"`, "</details>", keep}, 1},
+		{"duplicate", back(dup), []string{`id="ticket_url"`, folded, keep, ">Enregistrer<", ">Ajouter quand même<"}, 1},
+		{"failed read", failed, nil, 1},
+		{"edit", edit, nil, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.order == nil {
+				assertLacks(t, tc.body, folded, `name="fold"`)
+			} else {
+				assertOrder(t, tc.body, tc.order...)
+				assertLacks(t, tc.body, `open>`)
+			}
+			if n := strings.Count(tc.body, `class="button"`) + strings.Count(tc.body, `class="button block"`); n != tc.filled {
+				t.Errorf("%d filled buttons, want %d", n, tc.filled)
+			}
+		})
+	}
+}

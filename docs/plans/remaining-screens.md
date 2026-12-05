@@ -18,12 +18,6 @@ Mockups picked by the user (2026-12-05, canvas « Concerts — écrans restants 
 
 Numbered across slices; each slice's items under its heading.
 
-### Slice 32: the add form folds its optional fields (`form-fold`)
-
-8. **Fold from the start.** The add form (`/concerts/new`, no prefill yet) folds its empty optional fields under « Plus de détails (facultatif : …) », as after a prefill (`concertForm.fold`, `concerts.go:54`), and posts `fold=1` so a re-render keeps it. « Heure » and « Lien de billetterie » never fold (Heure pairs with Date from 48 rem; the link is the one the duplicate and prefill messages point to): one rule in `fold`, which now also applies after a prefill. « Liens d'écoute » stay under « Artiste », never folded (U10). The summary keeps naming the folded fields (design.md: one knows what is inside). A failed read and the edit form fold nothing, as today. Proven by: `concerts_test` table (blank add form: the folded set and the summary's names; after a prefill: unchanged but Heure; a failed prefill: nothing folded, no `fold=1` (G10); an error in a folded field: out of the fold, autofocus on it; edit form: no `<details>`); `verify-ui` `add`, `add-errors`, `prefilled` (its check that prefilled fields are not folded stays), `prefill-failed`, `listen-swap`.
-9. **One red button.** « Pré-remplir » becomes `.button.secondary`; « Enregistrer » stays the form's only filled accent button (`form.html:67`). Proven by: a test counting exact `class="button"` / `class="button block"` attributes (not prefixes, G8) in the add form: one, in the blank, failed-prefill and duplicate (« Ajouter quand même ») states (F10); `shots-diff`.
-10. **Docs.** design.md « Concert form » (sketch: the fold on the blank form; the bullet « Nothing folds after a failed read or on the edit form » kept, « after a prefill » widened). Proven by: diff review.
-
 ### Slice 33: « Quoi de neuf » per concert (`news-by-concert`)
 
 11. **One block per concert.** « Cette semaine » groups `week.Events` by concert, ordered by each concert's newest event (`news.go:77`); the day headings go, and each block's meta line ends with the day of its newest event, muted (« aujourd'hui », « hier », « lun. 30 nov. », the labels `news.go:80-87` computes, U3). A block (new component `.panel`: paper, `--radius-lg`, bottom `--line` border like a card's; no `display` set, so `hidden` keeps working, F1) holds the artist as an `h3` link to the concert, its date and venue (`.meta`, « Complet » tag when sold out), « ajouté par <member> » (`.meta`) when the week added it, then the concert's current status lines, exactly the card's (« Y vont », « Intéresse », « Places en trop », « toi » included), without the answer strip (U2, round 2: all for this over the week's events). Why the block is there: the meta line names who acted this week before the day word, from the events' member names: « Nina, Inès ont répondu », « Tom a des places en trop » (« ajouté par » covers an added concert) (U, round 2). The lines come from a `statusLines(roster, statuses, me, upcoming)` split out of `newStatusBlock` (`statuses.go:114`, which empties the lines for `back=news` at `:200-202` and adds buttons, G1), rendered by a `whoList` template extracted from `statuses`; `s.store.Statuses(ctx, groupID, 0)` once, grouped by concert in Go as `home.go:116` does, and the roster once per request (G, round 2). `.who-list`/`.who` spacing, scoped to `.card` today (`style.css:331-332`), applies in `.panel` too (F4); `section > h3` and `.news` rules go once unused. A deleted member's added concert leaves the week (`Added` inner-joins members, `store/push.go:200`): stated in design.md (G6). Proven by: `news_test` (two events on one concert make one block; blocks ordered by newest event with its day word; a block with only « ajouté par »; the empty week « Rien de neuf cette semaine. »; a deleted member's concert absent; a concert I answered, « toi » last as on the card; the « ont répondu » / « a des places en trop » line; `push` tests unchanged: `Describe` still words notifications); `verify-ui` `news`.
@@ -50,14 +44,12 @@ Numbered across slices; each slice's items under its heading.
 
 ## Dropped
 
-- Form B, three sections: a new component and more height on the edit form for little gain.
 - « Quoi de neuf » B (the list cards): as long as a list, duplicates « Notre liste »; C (one sentence per concert): long sentences once several things happen.
 - Picker A, « Pas dans la liste ? » folded: hides the path a new member needs; the duplicate warning already exists.
 - History B, a dated timeline with icon buttons: heavier, the revert competes with the content.
 - Errors A, an empty ticket with « 404 »: jargon for the members.
 - « Rien n'a été enregistré » on the 500 page: not guaranteed after a partial write.
 - A disc found by name in the history: `r.edited_by` gives the id (G4).
-- A shorter fold summary (« adresse, prix, genre… », U10): naming every folded field is why the summary exists (design.md, « Concert form »).
 - `.soldout-note`: it is `.hint` (all reviewers).
 - « Cette semaine » blocks listing this week's events in the cards' format (« Y va : Sam »): reads as « only Sam goes » when six go; needs `PushEvent.MemberID` and merging each member's events (round 2, all three).
 - No `verify-ui` screen for the 500 page: its markup differs from the 404's (« Réessayer », the POST sentence, no group header) and only a live screen gets axe, vnu, dark and 200 % (round 2, all three).
