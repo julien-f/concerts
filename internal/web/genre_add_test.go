@@ -198,7 +198,31 @@ func TestAddGenreBanner(t *testing.T) {
 	}
 }
 
-// TestAddGenreForm: the form shows to a member while the genre is empty, never on the public card.
+// TestEditGenreBanner: « Modifier » changing only an import's genre gets the « Genre ajouté »
+// banner too, still once a sync moved the date after the save.
+func TestEditGenreBanner(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := genreImport(t, ts, "2026-07-01")
+	c1 := "/g/" + secret + "/concerts/1"
+	form := concertValues("A", "2026-07-01", "", "V", "", "")
+	form.Set("genre", "Jazz")
+	resp, _ := lea.post(t, c1, form)
+	if got := location(t, resp); got != c1+"?saved=1" {
+		t.Fatalf("Location = %q, want ?saved=1", got)
+	}
+	want := "Genre ajouté, rangé dans « Jazz &amp; monde »."
+	_, body := lea.follow(t, c1+"?saved=1")
+	assertContains(t, body, want, `action="`+c1+`/revisions/1/revert"`)
+	assertLacks(t, body, "Modifications enregistrées.")
+
+	ts.importInto(t, secret, "src", store.Concert{Artist: "A", Date: "2026-07-02", Venue: "V"})
+	_, body = lea.follow(t, c1+"?saved=1")
+	assertContains(t, body, `<time datetime="2026-07-02">`, want, `action="`+c1+`/revisions/1/revert"`)
+	assertLacks(t, body, "Modifications enregistrées.")
+}
+
+// TestAddGenreForm:the form shows to a member while the genre is empty, never on the public card.
 func TestAddGenreForm(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
