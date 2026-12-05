@@ -109,6 +109,11 @@ func TestAfficheViews(t *testing.T) {
 	if strings.Index(body, `<p class="hint">Notre liste`) < strings.Index(body, `aria-labelledby="venues-label"`) {
 		t.Error("the explanation comes before the sub-filters")
 	}
+	// « Ajouter » in the page, not the fixed bar that would cover the answer strips; fixed on the list.
+	assertContains(t, body, `<div><a class="button add" href="`+g+`/concerts/new">`)
+	assertLacks(t, body, `class="add-bar"`)
+	_, list := b.get(t, g)
+	assertContains(t, list, `<div class="add-bar"><a class="button add"`)
 
 	// An answer adds the import to the list and keeps it « À l'affiche », with its names;
 	// once past, an unanswered one shows nowhere.

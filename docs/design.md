@@ -54,7 +54,7 @@ A WhatsApp group of friends (5–30 people) shares concerts and sees who goes to
 ## User journeys
 
 1. **Join**: tap the link in WhatsApp → picker screen → tap one's name, or type a new name → main screen. Later visits skip the picker (cookie). Opening a concert link after the group link but without identity, the concert page shows « Choisis ton nom pour répondre », and the picker returns to that concert (`next`); the add and edit forms send there too, with `next`.
-2. **Add**: tap « Ajouter un concert » (fixed at the bottom on a phone, beside the filters on a computer) → paste a ticket URL, tap « Pré-remplir » → check or type the fields → « Enregistrer » → main screen at the new card (outlined, tagged « Ajouté »: not colour alone), with a banner « Concert ajouté » and « Partager » (the share sheet, else WhatsApp, with artist, date and the concert link; [ADR 0010](decisions/0010-share-sheet.md)).
+2. **Add**: tap « Ajouter un concert » (fixed at the bottom on a phone but on « À l'affiche » or a short screen, beside the filters on a computer) → paste a ticket URL, tap « Pré-remplir » → check or type the fields → « Enregistrer » → main screen at the new card (outlined, tagged « Ajouté »: not colour alone), with a banner « Concert ajouté » and « Partager » (the share sheet, else WhatsApp, with artist, date and the concert link; [ADR 0010](decisions/0010-share-sheet.md)).
 3. **Respond**: on a card, tap « Ça m'intéresse » or « J'y vais »; tapping the active one clears it. The status block updates in place (htmx) or after a full reload (no JS).
 4. **Plan**: filter « Mes concerts »; open a concert → « Écouter » opens the artist's own link (Spotify, YouTube, SoundCloud, Bandcamp, Deezer, Apple Music) or else searches the artist on YouTube (one « Écouter <artiste> » per artist of a line-up written with a spaced « + » or « / », the separator prefill joins the performers with); « Ajouter à mon agenda » downloads its `.ics`; « Billetterie » opens the ticket link.
 5. **Fix**: open a concert → « Modifier » (banner with « Annuler ») or « Supprimer le concert » (banner « Concert supprimé pour tout le groupe : <Artiste>. » with « Annuler la suppression »). A bad edit noticed later: « Voir l'historique » → « Revenir avant cette modification ».
@@ -125,6 +125,7 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 │ ▸ Afficher les concerts…     │  « Afficher les concerts passés »; names, [✓ J'y étais],
 │                              │  rating buttons if I went
 │ [   + Ajouter un concert   ] │  fixed bar, main screen only
+│                              │  (not « À l'affiche »)
 └──────────────────────────────┘
 ```
 
@@ -147,8 +148,10 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 
 ```
 ┌──────────────────────────────┐
-│ (Notre liste) (Mes concerts… │  « À l'affiche » aria-current;
-│                              │  a visually hidden h2 follows
+│ (Notre liste) (Mes concerts… │  « À l'affiche » aria-current
+│ [+ Ajouter un concert]       │  in the page, not fixed: a
+│                              │  fixed bar would cover the
+│                              │  strips; a hidden h2 follows
 │ (2 nouveaux concerts cette s…│  toggle chip for &nouveau=1
 │ Annoncé par (MC2) (La Source)│  nav, &salle=<key>, aria-current
 │ Notre liste et les annonces  │  explanation, after the filters
@@ -314,7 +317,7 @@ After « Relire la billetterie », a differing field (edit form):
 - Month headings: small monospace caps in the accent color.
 - Pressed status = filled ink button + icon + `aria-pressed`; never color alone. On a card, unpressed answers are outlined pills in the strip. Picked on mockups (2026-12-05): outlined, over unframed text.
 - `system-ui` fonts, fields ≥ 16 px, targets ≥ 44 px on touch screens (36 px answer buttons on cards and the concert page without any touch input), `:focus-visible` outline, `prefers-reduced-motion` respected.
-- « Ajouter un concert »: one link right after the filters in the DOM (so the keyboard reaches it before the cards). Below 48 rem a fixed bar on the main screen only, above the cards (each a stacking context), padded by `env(safe-area-inset-bottom)`; `scroll-padding-bottom` and list padding keep focused and last cards visible. From 48 rem a plain button on the right of the filters.
+- « Ajouter un concert »: one link right after the filters in the DOM (so the keyboard reaches it before the cards). Below 48 rem a fixed bar on the main screen only, above the cards (each a stacking context), padded by `env(safe-area-inset-bottom)`; `scroll-padding-bottom` and list padding keep focused and last cards visible. Not fixed, a plain button after the filters, on « À l'affiche » (it covered the answer strips passing under it) and on a screen shorter than 32 rem (large text, landscape: it took a fifth of the screen). Hiding it on scroll was rejected: it surprises magnifier and keyboard users. From 48 rem a plain button on the right of the filters.
 - From 48 rem: tickets laid out as on phones (info, status lines on shared wrapping lines, the answers' strip at the foot), the column wider; concert page in two columns (facts | actions and statuses); concert form in pairs (Date | Heure, Salle | Adresse, Prix | Genre, Complet | Mise en vente; Artiste, Lien and Description full width), « Enregistrer » right-aligned. One column, not a grid of cards: dates keep reading top to bottom.
 - Icons: inline Lucide SVG (`star`, `check`, `play`, `share`, `calendar`, `heart`, `thumbs-up`, `thumbs-down`, `heart-crack`, `ticket` for spare places, `external-link` for « Billets »; none on the spare digits), `aria-hidden`; never emoji.
 - App icon and preview images: the `ticket` stub filled brick, perforation in paper colour (`icon.svg`; PNGs rendered from `scripts/*.svg` by `scripts/og-image.mjs`).

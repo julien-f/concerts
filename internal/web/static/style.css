@@ -344,9 +344,11 @@ textarea { resize: vertical; }
 /* History: a link changed (ticket, listening) must not widen the page. */
 .edit li { overflow-wrap: anywhere; }
 
-/* Phones: « Ajouter » bar fixed at the bottom, main screen only, within thumb reach. */
-@media (width < 48rem) {
-  html { scroll-padding-bottom: 6rem; }
+/* Phones: « Ajouter » bar fixed at the bottom, main screen only (not « À l'affiche »), within thumb reach; in the page
+   on a screen short in rem (large text, landscape), where it would cover a fifth of it. No hiding on scroll: it
+   would surprise magnifier and keyboard users. */
+@media (width < 48rem) and (height >= 32rem) {
+  html:has(.add-bar) { scroll-padding-bottom: 6rem; }
   body:has(.add-bar) { padding-bottom: 6rem; } /* below the footer, which the bar would cover */
   .add-bar {
     /* Above the cards, which come later in the DOM and are each a stacking context. */

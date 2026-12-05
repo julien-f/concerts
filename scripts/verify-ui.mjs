@@ -79,15 +79,26 @@ const screens = [
         }
       });
       if (at200) return at200;
+      // Each scrolled to 30 px above the screen's bottom, where the bar is.
       for (const sel of [".card .mine button", ".card .tickets"]) {
-        const top = await p.$eval(sel, (b) => b.getBoundingClientRect().top);
-        await p.setViewportSize({ width: 390, height: Math.round(top) + 30 });
-        const hit = await p.$eval(sel, (b) => {
+        const hit = await p.$$eval(sel, (bs) => {
+          const b = bs.find((b) => b.getBoundingClientRect().top + scrollY > innerHeight);
+          if (!b) return null;
+          scrollBy(0, b.getBoundingClientRect().top - (innerHeight - 30));
           const r = b.getBoundingClientRect();
-          return document.elementFromPoint(r.left + r.width / 2, r.top + 5)?.closest(".add-bar") !== null;
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 5)?.closest(".add-bar") !== null;
+          scrollTo(0, 0);
+          return hit;
         });
-        await p.setViewportSize({ width: 390, height: 844 });
+        if (hit === null) return `no ${sel} below the first screen`;
         if (!hit) return `${sel} covers the « Ajouter » bar`;
+      }
+      // A screen short in rem (large text, landscape) keeps the bar in the page, not fixed over the cards.
+      for (const [height, want] of [[844, "fixed"], [480, "static"]]) {
+        await p.setViewportSize({ width: 390, height });
+        const got = await p.$eval(".add", (a) => getComputedStyle(a.parentElement).position);
+        await p.setViewportSize({ width: 390, height: 844 });
+        if (got !== want) return `at 390x${height} the « Ajouter » bar is ${got}`;
       }
       // « Billets » once spilled onto the line below: a tap on the genre opened the ticketing site.
       const spill = await p.$$eval(".card:has(.tickets):has(.genre)", (cs) => {
@@ -366,6 +377,8 @@ const screens = [
       if (!cards.some((c) => c.lines)) return "no answered import with its status lines";
       if ((await p.$$(".card .artist .new")).length !== 1) return "not one « Nouveau » tag";
       if (!(await p.$(".card .genre"))) return "no genre line";
+      // « Ajouter » sits after the filters here, never fixed over the answer strips.
+      if ((await p.$eval(".add", (a) => getComputedStyle(a.parentElement).position)) === "fixed") return "the « Ajouter » bar is fixed";
       await p.setViewportSize({ width: 320, height: 844 });
       const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       await p.setViewportSize({ width: 390, height: 844 });
