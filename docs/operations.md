@@ -88,7 +88,7 @@ scripts/admin logs          # last 200 lines, backup, sync and notify runs inclu
 
 - `scripts/admin` runs `bin/admin` on `DEPLOY_HOST` (as `make deploy` reads it) with its arguments as typed. It, `make deploy`/`rollback` and the raw ssh commands below never request a PTY (`ssh -T`): the deploy key forbids them, and a client's `RequestTTY yes` makes that refusal fatal (« PTY allocation request failed on channel 0 »).
 - `scripts/prod-query '<sql>'` (or SQL on stdin) reads the production database while developing: `sqlite3 -readonly -safe` over the same ssh, so nothing can be written. Member names are personal data: keep them out of commits and issues.
-- `scripts/prod-copy` replaces the git-ignored `prod.db` with the newest nightly snapshot: run the app, a migration or a page on real data. Its push subscriptions are deleted, so a local `notify` reaches no phone. On it, `CONCERTS_DB=prod.db bin/concerts rotate-secret <id>` gives a local group link without touching production; then `CONCERTS_DB=prod.db CONCERTS_BASE_URL=http://localhost:8080 bin/concerts serve`. Delete it once done.
+- `scripts/prod-copy` replaces the git-ignored `prod.db` with a fresh snapshot (through `scripts/backup-pull`): run the app, a migration or a page on real data. Its push subscriptions are deleted, so a local `notify` reaches no phone. On it, `CONCERTS_DB=prod.db bin/concerts rotate-secret <id>` gives a local group link without touching production; then `CONCERTS_DB=prod.db CONCERTS_BASE_URL=http://localhost:8080 bin/concerts serve`. Delete it once done.
 - `logs week` asks sudo for a password (« il est nécessaire de saisir un mot de passe »): its grant comes from `make install`, rerun it.
 - `demo` and `serve` are for development: `demo` adds a sample group to the live database.
 - A member asks to change their name: `scripts/admin rename-member <id> "<name>" "<new-name>"` (`list-groups` gives the id). Answers and « ajouté par » follow; the picker's rules apply and an existing name is refused.
@@ -99,7 +99,8 @@ Nothing alerts on failure (automation: [later.md](later.md#off-server-backups-an
 
 ```sh
 curl -fsS https://concerts.example.com/healthz
-ssh -T concerts@server 'ls -t backups | head -3'   # newest nightly snapshot should be under a day old
+ssh -T concerts@server 'ls -t backups/concerts-* | head -3'   # newest nightly snapshot should be under a day old
+ssh -T concerts@server 'ls backups'                # a pull-* or offsite-* left by an interrupted script: delete it
 scripts/admin logs                                 # errors, failed backups
 ssh -T concerts@server systemctl --failed          # a failed concerts-sync or -notify.service: see Venue agendas, Notifications
 ```
@@ -146,6 +147,15 @@ scripts/admin backup backups/manual-2026-11-17.db
 
 Only `concerts-*.db` files are pruned: delete manual ones once done, they hold names and answers.
 
+### A copy off the server
+
+```sh
+scripts/backup-pull ~/secure/concerts-2026-12-05.db   # fresh snapshot, unchanged; the file must not exist
+```
+
+- It takes a snapshot on the server, downloads it, checks it (`integrity_check`, a concerts database) and deletes the server's copy, even when interrupted; if that deletion fails it names the `backups/pull-*` file left.
+- The copy holds names, answers, the VAPID private key and the push subscriptions: whoever has it can read the groups and send notifications to members' phones (the key cannot be rotated yet: [later.md](later.md#vapid-key-rotation)). Keep it on an encrypted disk, out of synced or cloud folders and of the laptop's own backups, and delete it once no longer needed. It holds no working group link (only their hashes).
+
 ## Leaked link
 
 ```sh
@@ -157,6 +167,7 @@ scripts/admin rotate-secret <id>  # prints the new link; the old one returns 404
 - Review every concert, ticket links included: the intruder may have added or edited them under any name, an existing one too, and nothing tells such a change from the real person's. Fix or delete them in the app.
 - Then remove a name nobody in the group claims: `scripts/admin delete-member <id> "<name>"`. Its answers go with it, whoever used it is sent back to the picker, and its concerts lose « ajouté par », so review those first.
 - Restoring a backup or `make rollback` brings the old secret back: run `rotate-secret` again afterwards.
+- A lost database copy (see [A copy off the server](#a-copy-off-the-server)) holds no working link, but its names and answers are disclosed, and its VAPID key lets its holder notify members' phones, with no rotation yet.
 - Concert links (`/c/…`) survive the rotation and keep showing their public card; deleting a concert is the only way to cut its link.
 - Once, after first deploying the public concert link ([ADR 0009](decisions/0009-public-concert-link.md)): rotate every group, since concert links posted before it carry the secret.
 
@@ -165,12 +176,13 @@ scripts/admin rotate-secret <id>  # prints the new link; the old one returns 404
 ```sh
 ssh -T concerts@server 'ls backups'
 scripts/admin restore backups/concerts-2026-11-16T040012.db
+scripts/backup-restore ~/secure/concerts-2026-12-05.db   # a copy pulled by scripts/backup-pull
 ```
 
 - Same steps as `rollback`, without touching the binary; the current database is kept as `data/concerts.db.pre-restore-<time>`. If a step fails, the service stays stopped and the message gives the command that starts it again.
 - Never copy over `concerts.db` by hand while the service runs or next to a leftover `-wal`: SQLite writes the old WAL into the snapshot, corrupting it without any error.
 - An older snapshot is migrated at startup; one from a newer binary is refused (`/healthz` fails, the reason is in `scripts/admin logs`).
-- A copy from off the server: only one you made yourself (a tampered database can hold a secret someone knows). Upload it under another prefix than `concerts-`, or the nightly pruning may delete it (`scp -p` keeps its old date): `scp copy.db concerts@server:backups/offsite-2026-11-16.db`, then restore it as above.
+- A copy from off the server: only one you pulled yourself (a tampered database can hold a secret someone knows). `scripts/backup-restore` checks it, refuses one with a `-wal` or `-journal` beside it (close what has it open) or from a newer version than the server's, warns when it has no push subscriptions (`prod.db`, a dev database), asks for confirmation on the terminal, uploads it as `backups/offsite-*` (never pruned) and runs `restore`. The upload is deleted once restored, kept if the restore fails.
 - Snapshots hold the VAPID key and the push subscriptions: a restore may re-send the events of the last quarter hour before the snapshot; a member who turned notifications on since sees « Activer » again on the group page.
 - A snapshot older than a `rotate-secret` brings the old link back: rotate again (see [Leaked link](#leaked-link)).
 

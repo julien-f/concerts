@@ -5,6 +5,7 @@
 set -eu
 umask 022
 cd "$(dirname "$0")"
+# shellcheck source=deploy/lib.sh
 . ./lib.sh
 
 [ $# = 4 ] || die "usage: install.sh <name> <proxy-user> <base-url> <deploy-public-key-file>"

@@ -1,0 +1,51 @@
+#!/bin/sh
+# Restores <file>, a copy made by scripts/backup-pull, onto production: uploads it and runs admin restore,
+# which keeps the live database aside. Only a copy you pulled yourself: a tampered database can hold a link
+# someone knows. See docs/operations.md, Restore a backup.
+set -eu
+# shellcheck source=scripts/prod-lib.sh
+. "$(dirname "$0")/prod-lib.sh"
+[ $# = 1 ] || { echo "usage: $0 <file>   (a copy you pulled yourself with scripts/backup-pull)" >&2; exit 2; }
+
+file=$(local_path "$1")
+# scp would send the main file alone, without the writes these hold.
+for s in -wal -journal; do
+	if [ -e "$file$s" ]; then
+		echo "$file$s exists: close every program using $file (sqlite3 folds it in when it quits)" >&2
+		exit 1
+	fi
+done
+check_db "$file"
+
+# A copy from a newer binary would be refused at startup, with the service already stopped.
+mine=$(db_sql "$file" 'PRAGMA user_version')
+theirs=$(ssh -n -T "$host" "sqlite3 -init /dev/null -readonly -batch -noheader -list data/concerts.db 'PRAGMA user_version'")
+case $theirs in '' | *[!0-9]*) echo "server's database version unreadable: $theirs" >&2; exit 1 ;; esac
+if [ "$mine" -gt "$theirs" ]; then
+	echo "$file is from a newer version (migration $mine, server $theirs): deploy that version first" >&2
+	exit 1
+fi
+
+groups=$(db_sql "$file" 'SELECT count(*) FROM groups')
+if [ "$(db_sql "$file" "SELECT count(*) FROM sqlite_schema WHERE name = 'push_subscriptions'")" = 1 ] &&
+	[ "$(db_sql "$file" 'SELECT count(*) FROM push_subscriptions')" = 0 ]; then
+	echo "warning: $file has no push subscriptions (prod.db or a dev database?): every member would have to turn notifications on again" >&2
+fi
+# Unlike admin restore, which takes only the server's own snapshots, this takes any file: confirm on a terminal.
+[ -t 0 ] || { echo "confirmation needed: run it from a terminal" >&2; exit 1; }
+printf 'Replace the database on %s with %s (%s groups)? [y/N] ' "$host" "$file" "$groups" >&2
+read -r answer || answer=
+case $answer in
+y | Y | yes) ;;
+*) echo "nothing done" >&2; exit 1 ;;
+esac
+
+clean_on_exit
+# Not concerts-*: the nightly pruning would delete it.
+remote=backups/offsite-$(date -u +%Y%m%dT%H%M%SZ)-$$.db
+scp -q "$file" "$host:$remote"
+# Kept, and named on exit, if the restore fails or is interrupted: it may have stopped midway, and its messages
+# say what to do.
+keep=1
+"$scripts/admin" restore "$remote"
+keep=

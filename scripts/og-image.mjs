@@ -1,9 +1,13 @@
 // Renders the link-preview and app icon PNGs from their SVG sources into internal/web/static/; rerun after editing a source.
-// Usage: node scripts/og-image.mjs <main checkout>/bin/tools (installed by `make verify-ui`).
+// Usage: node scripts/og-image.mjs [tools dir], by default the main checkout's bin/tools (installed by `make verify-ui`).
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 
-const tools = process.argv[2];
+// Shared by every worktree, as scripts/ui-lib.sh computes it.
+const tools =
+  process.argv[2] ??
+  `${execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: new URL(".", import.meta.url).pathname, encoding: "utf8" }).trim()}/../bin/tools`;
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= `${tools}/browsers`;
 const { chromium } = createRequire(`${tools}/node_modules/`)("playwright-core");
 const dir = new URL("..", import.meta.url).pathname;

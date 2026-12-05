@@ -21,7 +21,7 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 - `internal/push/`: Web Push encryption and VAPID (standard library), sending, and `Notify` (`concerts notify`).
 - `deploy/`: templates of the systemd units (app, backup, sync and notify) and Caddy site (`@NAME@`, `@PROXY_USER@`, `@HOST@`: nothing server-specific), `install.sh`/`uninstall.sh` (root) with `lib.sh`, and `admin` (run on the server as the service user).
 - `docs/`: design, later ideas, operations and ADRs.
-- `scripts/`: dev and ops tooling (`admin`: runs `bin/admin` on `DEPLOY_HOST`; `prod-query`: read-only SQL on the production database; `prod-copy`: newest snapshot to `prod.db`; `verify-ui` and `measure-scroll`, sharing `ui-lib.sh`; `measure`, `og-image` for the preview PNGs).
+- `scripts/`: dev and ops tooling (`admin`: runs `bin/admin` on `DEPLOY_HOST`; `prod-query`: read-only SQL on the production database; `prod-copy`: fresh snapshot to `prod.db`; `backup-pull`/`backup-restore`: an off-server copy, taken or restored; all sourcing `prod-lib.sh`; `verify-ui` and `measure-scroll`, sharing `ui-lib.sh`; `measure`, `og-image` for the preview PNGs).
 - No interface without a second implementation, no speculative layers.
 
 ## Conventions
@@ -48,7 +48,7 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 
 - `verify-ui` times out waiting for a swap that never came: `page.click("text=…")` is not strict and silently clicks the first match (e.g. a hint containing the button's word). Target the element: `button:has-text("…")`, `#id`.
 
-- `sqlite3` in a script reads an unexpected value (« SELECT … » echoed, a box table): `~/.sqliterc` applies to scripts too; pass `-init /dev/null -batch -noheader -list`, as `scripts/prod-copy` does.
+- `sqlite3` in a script reads an unexpected value (« SELECT … » echoed, a box table): `~/.sqliterc` applies to scripts too; pass `-init /dev/null -batch -noheader -list`, as `db_sql` in `scripts/prod-lib.sh` does.
 
 - A heading inside `<summary>` is not announced as a heading (the summary's button role hides it), and neither axe nor vnu flags it: keep headings outside `<summary>`.
 

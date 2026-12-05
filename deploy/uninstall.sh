@@ -2,6 +2,7 @@
 # Removes everything install.sh created for <name>, backups included; run as root by make uninstall.
 set -eu
 cd "$(dirname "$0")"
+# shellcheck source=deploy/lib.sh
 . ./lib.sh
 
 [ $# = 1 ] || die "usage: uninstall.sh <name>"

@@ -5,6 +5,7 @@ set -euo pipefail
 
 MAX_WEIGHT=40000 # bytes, gzip -9 of HTML + CSS + JS + icons of /g/<secret>
 
+# shellcheck source=scripts/ui-lib.sh
 source "$(dirname "$0")/ui-lib.sh"
 ensure_tools
 start_demo

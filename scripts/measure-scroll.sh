@@ -8,8 +8,9 @@ ref=${1:-main}
 case ${2:-list} in
 list) query= ;;
 affiche) query='?affiche=1' ;;
-*) echo "PAGE: list or affiche"; exit 1 ;;
+*) echo "PAGE: list or affiche" >&2; exit 1 ;;
 esac
+# shellcheck source=scripts/ui-lib.sh
 source "$(dirname "$0")/ui-lib.sh"
 ensure_tools
 ref_css=$(git -C "$repo" show "$ref:internal/web/static/style.css")

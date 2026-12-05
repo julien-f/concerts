@@ -1,20 +1,21 @@
 #!/bin/sh
-# Copies the newest nightly production snapshot to prod.db (git-ignored), replacing it: real data to run and test against locally.
+# Replaces prod.db (git-ignored) with a fresh production snapshot, push subscriptions removed: real data to run and test against locally.
 set -eu
-cd "$(dirname "$0")/.."
-# DEPLOY_HOST as make deploy reads it. MAKEFLAGS emptied: a caller's flags (e.g. --trace) would print into it.
-host=$(MAKEFLAGS='' make -s --no-print-directory print-deploy-host)
-[ -n "$host" ] || { echo "DEPLOY_HOST is required: set it in local.mk, see docs/operations.md" >&2; exit 1; }
+# shellcheck source=scripts/prod-lib.sh
+. "$(dirname "$0")/prod-lib.sh"
+cd "$scripts/.."
+db=prod.db
 
-# -T: see docs/operations.md, Admin commands.
-snap=$(ssh -n -T "$host" 'ls -t backups/concerts-*.db | head -1')
-[ -n "$snap" ] || { echo "no nightly snapshot in backups/" >&2; exit 1; }
-rm -f prod.db prod.db-wal prod.db-shm
-scp -q "$host:$snap" prod.db
-# Members' push subscriptions go: a local concerts notify must never reach their phones.
-# -init /dev/null: a ~/.sqliterc (.echo, .mode box) would change the output read here.
-sql() { sqlite3 -init /dev/null -batch -noheader -list prod.db "$1"; }
-if [ "$(sql "SELECT count(*) FROM sqlite_schema WHERE name = 'push_subscriptions'")" != 0 ]; then
-	sql 'DELETE FROM push_subscriptions'
+# A stale one would make backup-pull refuse; until its DELETE, prod.db.new holds members' real push endpoints.
+rm -f "$db.new" "$db.new.part" "$db.new-wal" "$db.new-shm" "$db.new-journal"
+part=$db.new
+clean_on_exit
+"$scripts/backup-pull" "$db.new"
+# A local concerts notify must never reach members' phones. The table is missing from a server older than Web Push.
+if [ "$(db_sql "$db.new" "SELECT count(*) FROM sqlite_schema WHERE name = 'push_subscriptions'")" = 1 ]; then
+	sqlite3 -init /dev/null -batch "$db.new" 'DELETE FROM push_subscriptions'
 fi
-echo "prod.db: $snap"
+rm -f "$db-wal" "$db-shm"
+mv "$db.new" "$db"
+part=
+echo "$db: fresh snapshot, push subscriptions removed"

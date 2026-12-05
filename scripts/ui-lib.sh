@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by verify-ui.sh and measure-scroll.sh, which set `set -euo pipefail`.
 # start_demo creates $work and owns the only EXIT trap: callers set no trap and keep files under $work.
 
