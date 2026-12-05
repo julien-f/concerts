@@ -1,18 +1,34 @@
 #!/bin/sh
-# Copies a fresh snapshot of the production database, unchanged, to <file> (must not exist): an off-server backup.
-# It holds names, answers and the push keys: keep it on an encrypted disk, see docs/operations.md, Backup.
+# Copies a fresh snapshot of the production database to <folder>/concerts-<UTC time>.db.gz, by default the main
+# checkout's backups/: an off-server backup. Checked on the server, compressed there, and proven identical by
+# its SHA-256, so the raw database never lands here. It holds names, answers and the push keys: see
+# docs/operations.md, A copy off the server.
 set -eu
 # shellcheck source=scripts/prod-lib.sh
 . "$(dirname "$0")/prod-lib.sh"
-[ $# = 1 ] || { echo "usage: $0 <file>" >&2; exit 2; }
+[ $# -le 1 ] || { echo "usage: $0 [folder]" >&2; exit 2; }
 
-file=$(local_path "$1")
-# A leftover -wal or -journal would be replayed into the copy when it is first opened.
-for f in "$file" "$file.part" "$file-wal" "$file-journal"; do
+if [ $# = 1 ]; then
+	dir=$(local_path "$1")
+	[ -d "$dir" ] && [ -w "$dir" ] || { echo "$dir: missing or not writable" >&2; exit 1; }
+else
+	# The main checkout's, even from a worktree: git worktree remove deletes a worktree's ignored files.
+	common=$(unset GIT_DIR GIT_WORK_TREE && cd "$scripts" && git rev-parse --path-format=absolute --git-common-dir)
+	[ "$(git -C "$common" rev-parse --is-bare-repository)" = false ] || { echo "$common: a bare repository" >&2; exit 1; }
+	dir=$(dirname "$common")/backups
+	if [ -e "$dir" ]; then
+		case $(stat -c %a "$dir") in
+		*00) ;;
+		*) echo "$dir: readable by others: chmod 700 it" >&2; exit 1 ;;
+		esac
+	else
+		mkdir -m 700 "$dir"
+	fi
+fi
+name=$dir/concerts-$(date -u +%Y%m%dT%H%M%SZ).db.gz
+for f in "$name" "$name.part"; do
 	if [ -e "$f" ]; then echo "$f exists" >&2; exit 1; fi
 done
-dir=$(dirname "$file")
-[ -d "$dir" ] && [ -w "$dir" ] || { echo "$dir: missing or not writable" >&2; exit 1; }
 umask 077
 clean_on_exit
 
@@ -21,12 +37,15 @@ remote=backups/pull-$(date -u +%Y%m%dT%H%M%SZ)-$$.db
 pending=1
 "$scripts/admin" backup "$remote"
 pending=
-part=$file.part
-scp -q "$host:$remote" "$part"
-check_db "$part"
+info=$(remote_db "$remote")
+remote_check "$info"
+part=$name.part
+ssh -n -T "$host" "$(remote_quote gzip -9c -- "$remote")" >"$part"
+gzip -t -- "$part" 2>/dev/null || { echo "the download is not a valid gzip stream" >&2; exit 1; }
+sha_ok "$(field "$info" sha256)" "$(local_sha "$part")"
 # ln never replaces a file created meanwhile; mv where hard links fail (FAT, some FUSE mounts).
-if ! ln "$part" "$file" 2>/dev/null; then
-	if [ -e "$file" ]; then echo "$file appeared meanwhile: not replaced" >&2; exit 1; fi
-	mv "$part" "$file"
+if ! ln "$part" "$name" 2>/dev/null; then
+	if [ -e "$name" ]; then echo "$name appeared meanwhile: not replaced" >&2; exit 1; fi
+	mv "$part" "$name"
 fi
-echo "$file: $(wc -c <"$file" | tr -d ' ') bytes, $(db_sql "$file" 'SELECT count(*) FROM groups') groups"
+echo "$name: $(wc -c <"$name" | tr -d ' ') bytes, $(field "$info" groups) groups"
