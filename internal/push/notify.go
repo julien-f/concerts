@@ -219,6 +219,10 @@ func (m *message) collect(ctx context.Context, st *store.Store, sub store.Subscr
 		if m.tickets, err = st.Tickets(ctx, sub.GroupID, sub.MemberID, from, to, today, true); err != nil {
 			return err
 		}
+		// A ticket tells its member's answer too: spare places come with « J'y vais », a ticket sought with interest.
+		m.answers = slices.DeleteFunc(m.answers, func(a store.PushEvent) bool {
+			return slices.ContainsFunc(m.tickets, func(e store.PushEvent) bool { return e.ID == a.ID && e.Member == a.Member })
+		})
 	}
 	if slices.Contains(sub.Kinds, KindAffiche) {
 		cs, ok := concerts[sub.GroupID]

@@ -514,8 +514,20 @@ func TestNotifyTicketsMerged(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.at("2027-03-01 10:05")
-	want(t, "one concert", e.run(),
-		"Demain : Pomme (La Source). 2 nouveautés : Tom cherche un billet pour Pomme, Pomme intéresse Tom → /c/"+e.token(pomme))
+	// Tom's answer to Pomme goes without saying beside his ticket.
+	want(t, "one concert", e.run(), "Demain : Pomme (La Source). Tom cherche un billet pour Pomme → /c/"+e.token(pomme))
+
+	// His answer elsewhere is told, after the ticket.
+	yael := e.concert(e.tom, "Yael", "2027-04-01")
+	e.answer(e.tom, yael, store.Interested)
+	if err := e.st.SetTicket(e.ctx, e.group, pomme, e.tom, "", "2027-03-01"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SetTicket(e.ctx, e.group, pomme, e.tom, store.Seek, "2027-03-01"); err != nil {
+		t.Fatal(err)
+	}
+	e.at("2027-03-01 10:20")
+	want(t, "two concerts", e.run(), "2 nouveautés : Tom cherche un billet pour Pomme, Yael intéresse Tom → /n/1?news")
 
 	// With new imports, « Quoi de neuf ».
 	e.kinds(KindAffiche, KindTickets)
