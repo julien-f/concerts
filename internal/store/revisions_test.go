@@ -49,7 +49,7 @@ func TestRevisions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.ID != first || r.Artist != "A" || r.Time != "" || r.Venue != "V" || r.EditedBy != "Tom" || !r.EditedAt.Equal(fixedNow()) {
+	if r.ID != first || r.Artist != "A" || r.Time != "" || r.Venue != "V" || r.EditedBy != "Tom" || r.EditedByID != tom.ID || !r.EditedAt.Equal(fixedNow()) {
 		t.Fatalf("revision = %+v", r)
 	}
 	// Clearing an optional field is a change too.
@@ -100,7 +100,7 @@ func TestRevisions(t *testing.T) {
 	if err := s.DeleteMember(ctx, g.ID, "Tom"); err != nil {
 		t.Fatal(err)
 	}
-	if r, err := s.Revision(ctx, g.ID, id, first); err != nil || r.EditedBy != "" {
+	if r, err := s.Revision(ctx, g.ID, id, first); err != nil || r.EditedBy != "" || r.EditedByID != 0 {
 		t.Fatalf("after deleting the author: %+v, %v", r, err)
 	}
 

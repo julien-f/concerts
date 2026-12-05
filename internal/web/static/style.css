@@ -421,6 +421,20 @@ textarea { resize: vertical; }
 .panel .meta { margin-top: var(--space-1); }
 /* « Billetterie » in its line: a 24 px target, as the cards' « Billets ». */
 .panel .tickets { display: inline-flex; align-items: center; min-height: var(--target-min); }
+/* History: the editor's disc before the name. */
+.panel .by { margin: 0; font-size: var(--text-md); font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* Component: .diff */
+/* An edit's changes: each field's label in the month headings' caps, the old value struck and muted, the new one
+   bold; a link changed (ticket, listening) must not widen the page. */
+.diff { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); }
+.diff li { overflow-wrap: anywhere; }
+.diff .label {
+  display: block; color: var(--muted); font-family: var(--font-mono); font-size: var(--text-xs);
+  text-transform: uppercase; letter-spacing: var(--tracking);
+}
+.diff del { color: var(--muted); }
+.diff ins { font-weight: 700; text-decoration: none; }
 
 /* Components end */
 
@@ -485,8 +499,6 @@ textarea { resize: vertical; }
 }
 .listen .icon { width: 0.8em; height: 0.8em; fill: var(--accent); stroke: none; } /* literal: em, sized with its text */
 .listen .platform { color: var(--muted); font-size: var(--text-xs); }
-/* History: a link changed (ticket, listening) must not widen the page. */
-.edit li { overflow-wrap: anywhere; }
 
 /* Phones: « Ajouter » bar fixed at the bottom, main screen only (not « À l'affiche »), within thumb reach; in the page
    on a screen short in rem (large text, landscape), where it would cover a fifth of it. No hiding on scroll: it
