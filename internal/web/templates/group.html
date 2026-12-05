@@ -30,7 +30,7 @@
 <p class="hint">Tous les concerts à venir, notre liste comme les annonces des salles suivies. Réponds à une annonce pour l'ajouter à notre liste.</p>
 {{- /* « nouveaux » toggles its filter, shown while on even at 0 so one can leave it; then genres and venues. */}}
 {{if or .Venues .NewCount .Nouveau .ShowGenres}}<div class="sub-filters">
-{{if or .NewCount .Nouveau}}<a class="new-count{{if .Nouveau}} on{{end}}" href="{{.Base}}?affiche=1{{with .Salle}}&amp;salle={{.}}{{end}}{{with .Genre.Key}}&amp;genre={{.}}{{end}}{{if not .Nouveau}}&amp;nouveau=1{{end}}"{{if .Nouveau}} aria-current="true"{{end}}>{{.NewCount}} {{if eq .NewCount 1}}nouveau{{else}}nouveaux{{end}} cette semaine
+{{if or .NewCount .Nouveau}}<a class="new-count{{if .Nouveau}} on{{end}}" href="{{.Base}}?affiche=1{{with .Salle}}&amp;salle={{.}}{{end}}{{with .Genre.Key}}&amp;genre={{.}}{{end}}{{if not .Nouveau}}&amp;nouveau=1{{end}}"{{if .Nouveau}} aria-current="true"{{end}}>{{.NewCount}} {{if eq .NewCount 1}}nouveau concert{{else}}nouveaux concerts{{end}} cette semaine
 {{- if .Nouveau}}<span class="visually-hidden">, retirer ce filtre</span><span aria-hidden="true"> ×</span>{{end}}</a>
 {{end -}}
 {{template "genreFilter" .}}
@@ -54,8 +54,8 @@
 {{else if $in}}<p class="empty">Aucun concert à venir{{$in}}.</p>
 {{else if and .Mine .Past}}<p class="empty">Aucun concert à venir parmi les tiens.</p>
 {{else if .Mine}}<p class="empty">Touche « J'y vais » ou « Ça m'intéresse » sur un concert : il apparaîtra ici.</p>
-{{else if .Past}}<p class="empty">Aucun concert à venir. Ajoute le prochain !</p>
-{{else}}<p class="empty">Aucun concert pour l'instant. Ajoute le premier !</p>{{end}}
+{{else if .Past}}<p class="empty">Aucun concert à venir. Ajoute le prochain !</p>
+{{else}}<p class="empty">Aucun concert pour l'instant. Ajoute le premier !</p>{{end}}
 {{end}}
 {{with .Past}}
 {{- /* The heading stays outside <summary>, whose button role hides headings from screen readers. */}}

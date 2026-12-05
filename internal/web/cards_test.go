@@ -65,11 +65,11 @@ func TestListEmptyMessages(t *testing.T) {
 	b, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
 	_, body := b.get(t, g)
-	assertContains(t, body, "Aucun concert pour l'instant. Ajoute le premier !")
+	assertContains(t, body, "Aucun concert pour l'instant. Ajoute le premier\u202f!")
 	b.postRedirect(t, g+"/concerts", concertValues("Passé", "2026-05-01", "", "V", "", ""))
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Ancien", Date: "2026-05-02", Venue: "Salle A"})
 	for _, tc := range []struct{ query, want string }{
-		{"", "Aucun concert à venir. Ajoute le prochain !"},
+		{"", "Aucun concert à venir. Ajoute le prochain\u202f!"},
 		{"?mine=1", "Touche « J'y vais » ou « Ça m'intéresse » sur un concert : il apparaîtra ici."},
 		{"?affiche=1", "Rien à l'affiche pour l'instant."},
 		{"?affiche=1&nouveau=1", "Rien de nouveau cette semaine."},
@@ -112,7 +112,7 @@ func TestAfficheNouveauWithoutVenues(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, body := b.get(t, g+"?affiche=1")
-	assertContains(t, body, `<a class="new-count" href="`+g+`?affiche=1&amp;nouveau=1">1 nouveau cette semaine</a>`)
+	assertContains(t, body, `<a class="new-count" href="`+g+`?affiche=1&amp;nouveau=1">1 nouveau concert cette semaine</a>`)
 	assertLacks(t, body, "Annoncé par")
 }
 

@@ -11,7 +11,7 @@ listen_artist), so the pairs survive any re-render; htmx swaps the div when « A
 {{define "listenFields"}}<div id="listen-fields">
 {{- with .Listen}}
 <fieldset class="listen-fields">
-<legend>Liens d'écoute <span class="hint">(facultatif : Spotify, YouTube, SoundCloud, Bandcamp, Deezer, Apple Music)</span></legend>
+<legend>Liens d'écoute <span class="hint">(facultatif : Spotify, YouTube, SoundCloud, Bandcamp, Deezer, Apple Music)</span></legend>
 {{range .}}{{$l := .}}<div class="field">
 <input type="hidden" name="listen_artist" value="{{.Artist}}">
 <label for="listen-{{.N}}">{{.Artist}}</label>
@@ -20,7 +20,7 @@ listen_artist), so the pairs survive any re-render; htmx swaps the div when « A
 {{- if or .Error .DescribedBy}} aria-describedby="{{if .Error}}listen-{{.N}}-error{{if .DescribedBy}} {{end}}{{end}}{{.DescribedBy}}"{{end}}{{if .Autofocus}} autofocus{{end}}>
 {{with .Error}}<p id="listen-{{$l.N}}-error" class="error">{{.}}</p>{{end}}
 </div>
-{{end}}<p class="hint">Sans lien : une recherche YouTube.</p>
+{{end}}<p class="hint">Sans lien : une recherche YouTube.</p>
 </fieldset>
 {{end}}</div>{{end}}
 {{define "content"}}

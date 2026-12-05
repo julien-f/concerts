@@ -40,10 +40,10 @@ var spareLabels = []answer{
 }
 
 // notRateable answers a rating of a concert not past or not answered « J'y vais ».
-const notRateable = "Pour noter un concert passé, il faut avoir répondu “J'y vais”."
+const notRateable = "Pour noter un concert passé, il faut avoir répondu «\u202fJ'y vais\u202f»."
 
 // noTicket answers spare places on a concert not upcoming or not answered « J'y vais ».
-const noTicket = "Pour proposer des places sur un concert à venir, réponds “J'y vais”."
+const noTicket = "Pour proposer des places sur un concert à venir, réponds «\u202fJ'y vais\u202f»."
 
 // wentLabel replaces going's labels on a past concert: an interest no longer matters, being there does.
 var wentLabel = answer{Value: store.Going, Button: "J'y étais", One: "Y était", Many: "Y étaient"}
