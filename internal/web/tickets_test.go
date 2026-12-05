@@ -71,7 +71,7 @@ func TestTicketWithHTMX(t *testing.T) {
 	// Posted from anywhere, the block stays the concert page's, spare buttons included.
 	body := htmxPost(t, lea, path, url.Values{"ticket": {"spare1"}, "back": {"list"}})
 	assertContains(t, body, `name="back" value="concert"`, `data-hx-post="`+path+`"`, `class="mine spare"`,
-		pressed("1", "spare1", true), pressed("1", "spare2", false), `aria-labelledby="c1-spare-label"`,
+		pressed("1", "spare1", true), pressed("1", "spare2", false), `aria-labelledby="c1-ticket-label"`,
 		who("Place en trop", "toi"))
 	assertLacks(t, body, "autofocus")
 
@@ -250,7 +250,7 @@ func TestTicketBlock(t *testing.T) {
 	yan.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"interested"}})
 	_, body = yan.follow(t, g+"/concerts/1")
 	assertContains(t, body, `id="c1-interested"`)
-	assertLacks(t, body, `name="ticket"`, "c1-spare-label")
+	assertLacks(t, body, `name="ticket"`, "c1-ticket-label")
 	xavier := ts.browser(t)
 	xavier.join(t, secret, "Xavier")
 	_, body = xavier.follow(t, g+"/concerts/1")

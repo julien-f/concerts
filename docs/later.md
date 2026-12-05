@@ -46,12 +46,6 @@ When imports are seen missing a description or on-sale date because their billet
 
 When members keep pasting Shotgun links of concerts a followed venue already imported (slice 20): today they get the Shotgun message and no field, then the duplicate warning at save. The pasted link matched exactly against the group's upcoming imports' `ticket_url` (one query, nothing fetched) could open the existing concert instead, with « Voir ce concert ». Only helps for venues the group follows.
 
-## Left from the list redesign (2026-12-05)
-
-Seen in the design review behind slice 29, out of its scope; each when the screen is next touched.
-
-- « Quoi de neuf » grouped per concert.
-
 ## Uses of the ratings
 
 Debated 2026-12-04 by four reviewers (product, privacy, engineering, data), two rounds. Ratings are only shown on cards today. Data then: 7 ratings by 3 of 13 members for 21 past « J'y vais »; 197 distinct artists among 211 concerts (one real return); venue names spelled inconsistently; genre empty on 31 %. The bottleneck is how few people rate, so:

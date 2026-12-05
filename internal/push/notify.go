@@ -341,7 +341,7 @@ func (m *message) payload(group string) Payload {
 	return Payload{Title: group, Body: cut(body, maxBody), URL: url}
 }
 
-// Describe phrases one added concert, answer or ticket, as notifications and « Quoi de neuf » show it.
+// Describe phrases one added concert, answer or ticket, as notifications show it.
 func Describe(e store.PushEvent) string {
 	switch e.Ticket {
 	case "":

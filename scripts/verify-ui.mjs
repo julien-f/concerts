@@ -179,7 +179,16 @@ const screens = [
       for (const h of ["Bientôt", "Cette semaine"]) if (!(await p.$(`h2:text-is("${h}")`))) return `no « ${h} »`;
       if (!(await p.$("main h3"))) return "« Cette semaine » is empty";
       if ((await p.$$('[aria-labelledby="soon-title"] .answer button')).length < 2) return "« Bientôt » lacks its answer buttons";
-      if (!(await p.$('main a:text-is("Tom a 2 places en trop pour Yuksek")'))) return "no spare places in « Cette semaine »";
+      // A block per concert: its artist, why it is there, its status lines.
+      const yuksek = await p.$$eval("[aria-labelledby=week-title] .panel", (ps) =>
+        ps
+          .filter((b) => b.querySelector("h3").textContent === "Yuksek")
+          .map((b) => ({ text: b.textContent.replace(/\s+/g, " "), lines: b.querySelectorAll(".who").length })),
+      );
+      if (yuksek.length !== 1) return `${yuksek.length} Yuksek blocks in « Cette semaine »`;
+      if (!yuksek[0].text.includes("Tom a des places en trop")) return `no spare places in « Cette semaine »: ${yuksek[0].text}`;
+      if (!yuksek[0].lines) return "the Yuksek block lacks its status lines";
+      if (!(await p.$('[aria-labelledby="soon-title"] [role=group] .legend:text-is("Tu y vas\u202f?")'))) return "« Bientôt » does not ask « Tu y vas ? »";
       // The bell and the name's switch button on one line at 320 px.
       await p.setViewportSize({ width: 320, height: 844 });
       const header = await p.$eval(".me", (me) => {
@@ -250,6 +259,7 @@ const screens = [
       await p.click("[data-push-on]");
       await p.waitForSelector('#push [role=status]:has-text("Notifications activées")');
       if (!(await bellOff(p, false))) throw new Error("push-on: bell still crossed out once on");
+      if (await p.isVisible("[data-push-on]")) throw new Error("push-on: « Activer » still shown");
       // A first notification shows at once, as proof this phone displays them.
       await p.waitForFunction(async () => {
         const reg = await navigator.serviceWorker.getRegistration("/");
@@ -301,6 +311,7 @@ const screens = [
       await p.waitForSelector('#push [role=status]:has-text("désactivées")');
       await p.goto(`${groupURL}/news`);
       await p.waitForSelector('#push [role=status]:has-text("bloquées")');
+      if (await p.isVisible("[data-push-on]")) throw new Error("push-denied: « Activer » shown");
       return null;
     },
   },
@@ -310,6 +321,7 @@ const screens = [
       await p.evaluate(() => localStorage.setItem("pushStub", "ios"));
       await p.goto(`${groupURL}/news`);
       await p.waitForSelector('#push [role=status]:has-text("Partager")');
+      if (await p.isVisible("[data-push-on]")) throw new Error("push-ios: « Activer » shown");
       return null;
     },
     check: async (p) => {
@@ -1093,6 +1105,24 @@ for (const s of screens) {
     console.log(`storage off: dot ${dot}, page errors ${JSON.stringify(errors)}, at ${p.url()}`);
   }
   console.log("storage off: checked");
+  await ctx.close();
+}
+
+// No Push API (an old browser): the notifications section stays hidden, « Activer » included.
+{
+  const ctx = await browser.newContext();
+  await ctx.addInitScript(() => delete window.PushManager);
+  const p = await ctx.newPage();
+  await p.goto(groupURL);
+  await submit(p, 'button:has-text("Léa")');
+  await p.goto(`${groupURL}/news`);
+  await p.waitForLoadState("load");
+  const shown = await p.evaluate(() => [...document.querySelectorAll("#push, #push [data-push-on]")].some((e) => e.checkVisibility()));
+  if (shown) {
+    failures++;
+    console.log("no Push API: the notifications section shows");
+  }
+  console.log("no Push API: checked");
   await ctx.close();
 }
 

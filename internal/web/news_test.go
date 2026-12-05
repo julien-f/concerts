@@ -13,11 +13,16 @@ import (
 
 const nbsp = "\xc2\xa0" // in « 20 h »
 
-// newsItems lists the day headings and concert links of a page part, in order.
-func newsItems(body string) []string {
+// newsBlocks lists the blocks of a page part, in order: the artist, then under « Cette semaine » why it is there.
+func newsBlocks(body string) []string {
 	var items []string
-	for _, m := range regexp.MustCompile(`<h3>([^<]+)</h3>|<a href="/c/[0-9a-f]+">([^<]+)</a>`).FindAllStringSubmatch(body, -1) {
-		items = append(items, m[1]+m[2])
+	re := regexp.MustCompile(`<h3><a href="/c/[0-9a-f]+">([^<]+)</a></h3>\n<p class="meta">.*</p>\n(?:<p class="meta">([^<]+)</p>)?`)
+	for _, m := range re.FindAllStringSubmatch(body, -1) {
+		item := m[1]
+		if m[2] != "" {
+			item += ": " + m[2]
+		}
+		items = append(items, item)
 	}
 	return items
 }
@@ -48,9 +53,9 @@ func TestNews(t *testing.T) {
 	for _, c := range []url.Values{
 		concertValues("Ce soir", "2026-06-09", "", "V", "", ""), // 1
 		demain, // 2
-		concertValues("Dans sept jours", "2026-06-16", "", "V", "", ""), // 3
-		concertValues("Dans huit jours", "2026-06-17", "", "V", "", ""), // 4
-		concertValues("Certain", "2026-06-12", "", "V", "", ""),         // 5
+		concertValues("Dans sept jours", "2026-06-16", "", "V", "https://billets.example/sept", ""), // 3
+		concertValues("Dans huit jours", "2026-06-17", "", "V", "", ""),                             // 4
+		concertValues("Certain", "2026-06-12", "", "V", "", ""),                                     // 5
 	} {
 		lea.postRedirect(t, g+"/concerts", c)
 	}
@@ -61,6 +66,7 @@ func TestNews(t *testing.T) {
 
 	at("2026-06-01T22:30:00Z")
 	tom.postRedirect(t, g+"/concerts", concertValues("Vieux", "2026-07-01", "", "V", "", "")) // 6: exactly 7 days old at the end
+	answer(lea, "6", "going")                                                                 // hers: no news to her
 	at("2026-06-01T22:30:01Z")
 	pomme := concertValues("Pomme", "2026-07-02", "20:00", "La Cigale", "", "")
 	pomme.Set("sold_out", "1")
@@ -85,31 +91,34 @@ func TestNews(t *testing.T) {
 	soon, week, _ := strings.Cut(body, "Cette semaine</h2>")
 	_, soon, _ = strings.Cut(soon, "Bientôt</h2>")
 	assertContains(t, body, "<h1>Quoi de neuf</h1>", `<link rel="manifest" href="`+g+`/manifest.webmanifest">`,
-		`<section id="push" class="push" hidden`,
+		`<section id="push" class="push panel" hidden`,
 		// Off, the button says what it turns on, described by what one then receives.
 		`<p id="push-what" data-push-what hidden>Reçois une notification quand un concert rejoint notre liste,`,
 		`aria-describedby="push-what" hidden>Activer les notifications</button>`)
-	if got, want := strings.Join(newsItems(soon), " | "), strings.Join([]string{
-		"Demain · mer. 10 juin · 20" + nbsp + "h, La Cigale\u202f: tu y vas\u202f?",
-		"Dans sept jours · mar. 16 juin, V\u202f: tu y vas\u202f?",
-	}, " | "); got != want {
+	if got, want := strings.Join(newsBlocks(soon), " | "), "Demain | Dans sept jours"; got != want {
 		t.Errorf("Bientôt = %q, want %q", got, want)
 	}
-	// Sold out: « Complet », no « Billetterie ». My answers, as on the cards, back here without JS.
-	assertContains(t, soon, `tu y vas`+"\u202f"+`?</a> <span class="tag">Complet</span>`,
-		`<div class="answer" role="group" aria-label="Ma réponse pour Demain">`, `<input type="hidden" name="back" value="news">`,
+	// Sold out: « Complet », no « Billetterie ». My answers, as on the cards, asking « Tu y vas ? », back here without JS.
+	assertContains(t, soon, `<p class="meta">mer. 10 juin · 20`+nbsp+`h, La Cigale <span class="tag">Complet</span></p>`,
+		`<p class="meta">mar. 16 juin, V · <a class="tickets" href="https://billets.example/sept" rel="noopener noreferrer">Billetterie<span class="visually-hidden"> pour Dans sept jours</span> ↗</a></p>`,
+		`<div class="answer" role="group" aria-labelledby="c2-status-label"><span id="c2-status-label" class="legend">Tu y vas`+"\u202f"+`?</span>`,
+		`<input type="hidden" name="back" value="news">`,
 		`id="c2-interested" name="status" value="" aria-pressed="true">`, `J&#39;y vais<span class="visually-hidden"> pour Demain</span></button>`,
 		`id="c3-going" name="status" value="going" aria-pressed="false">`)
-	assertLacks(t, soon, "billets.example", `class="who"`)
+	assertLacks(t, soon, "billets.example/demain", `class="who"`)
 	assertContains(t, body, `<p id="answer-status" class="visually-hidden" role="status"></p>`)
-	if got, want := strings.Join(newsItems(week), " | "), strings.Join([]string{
-		"Aujourd&#39;hui", "Tom a ajouté Récent",
-		"Hier", "Tom va à Vieux",
-		"mar. 2 juin", "Pomme intéresse Tom", "Tom a ajouté Pomme",
+	// A block per concert, by its newest event, ending with that event's day; its adder's answer goes unsaid.
+	if got, want := strings.Join(newsBlocks(week), " | "), strings.Join([]string{
+		"Récent: ajouté par Tom · aujourd&#39;hui",
+		"Vieux: Tom a répondu · hier",
+		"Pomme: ajouté par Tom · mar. 2 juin",
 	}, " | "); got != want {
 		t.Errorf("Cette semaine = %q, want %q", got, want)
 	}
-	assertContains(t, week, `<p class="meta">jeu. 2 juil. · 20`+nbsp+`h, La Cigale <span class="tag">Complet</span></p>`)
+	// The status lines, as on the card: « toi » last, discs included.
+	assertContains(t, week, `<p class="meta">jeu. 2 juil. · 20`+nbsp+`h, La Cigale <span class="tag">Complet</span></p>`,
+		`Y vont`+"\u202f"+`: Tom, toi</p>`, `Y va`+"\u202f"+`: toi</p>`, `Intéresse`+"\u202f"+`: Tom</p>`, `<span class="disc tone-0 disc-me">`)
+	assertLacks(t, week, "<h3>Aujourd")
 	assertLacks(t, body, "Rien de neuf", "Passé", "Mien", "nouveau=1", `value="affiche"`)
 
 	// The settings left the main screen for this one.
@@ -159,9 +168,10 @@ func TestNewsTickets(t *testing.T) {
 	post(tom, "ticket", "spare1")
 	_, body = lea.get(t, g+"/news")
 	_, week, _ := strings.Cut(body, "Cette semaine</h2>")
-	if got, want := strings.Join(newsItems(week), " | "), "Aujourd&#39;hui | Tom a une place en trop pour Pomme | Tom va à Pomme"; got != want {
+	if got, want := strings.Join(newsBlocks(week), " | "), "Pomme: Tom a des places en trop · aujourd&#39;hui"; got != want {
 		t.Errorf("Cette semaine = %q, want %q", got, want)
 	}
+	assertContains(t, week, `Places en trop`+"\u202f"+`: Tom, toi (2)</p>`)
 	assertLacks(t, week, "Léa a")
 	assertContains(t, body, `data-latest="2026-06-01T22:00:00Z"`)
 
@@ -172,7 +182,45 @@ func TestNewsTickets(t *testing.T) {
 	ts.clock.Advance(time.Minute)
 	tom.postRedirect(t, g+"/concerts/2/ticket", url.Values{"ticket": {"spare1"}, "back": {"list"}})
 	_, body = lea.get(t, g+"/news")
-	assertContains(t, body, ">Tom a une place en trop pour Zaz</a>", `data-latest="2026-06-01T23:01:00Z"`)
+	assertContains(t, body, ">Zaz</a></h3>", "Tom a des places en trop · aujourd&#39;hui", `data-latest="2026-06-01T23:01:00Z"`)
+}
+
+// Who acted names each member once, answers grouped; a deleted member's concert leaves the week.
+func TestNewsWhy(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	join := func(name string) *browser {
+		b := ts.browser(t)
+		b.join(t, secret, name)
+		return b
+	}
+	tom, nina, ines, zoe := join("Tom"), join("Nina"), join("Inès"), join("Zoé")
+	post := func(b *browser, id, field, value string) {
+		t.Helper()
+		ts.clock.Advance(time.Minute)
+		b.postRedirect(t, g+"/concerts/"+id+"/"+field, url.Values{field: {value}, "back": {"list"}})
+	}
+	tom.postRedirect(t, g+"/concerts", concertValues("Ajouté", "2026-07-01", "", "V", "", ""))  // 1
+	lea.postRedirect(t, g+"/concerts", concertValues("Répondu", "2026-07-02", "", "V", "", "")) // 2
+	zoe.postRedirect(t, g+"/concerts", concertValues("Parti", "2026-07-03", "", "V", "", ""))   // 3
+	post(nina, "2", "status", "interested")
+	post(ines, "2", "status", "going")
+	post(nina, "1", "status", "interested")
+	post(ines, "1", "status", "going")
+	post(ines, "1", "ticket", "spare1")
+	if err := ts.store.DeleteMember(t.Context(), 1, "Zoé"); err != nil {
+		t.Fatal(err)
+	}
+	_, body := lea.get(t, g+"/news")
+	_, week, _ := strings.Cut(body, "Cette semaine</h2>")
+	if got, want := strings.Join(newsBlocks(week), " | "), strings.Join([]string{
+		"Ajouté: ajouté par Tom · Nina a répondu · Inès a des places en trop · aujourd&#39;hui",
+		"Répondu: Inès, Nina ont répondu · aujourd&#39;hui",
+	}, " | "); got != want {
+		t.Errorf("Cette semaine = %q, want %q", got, want)
+	}
 }
 
 func TestNewsAffiche(t *testing.T) {

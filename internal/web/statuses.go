@@ -69,6 +69,7 @@ type buttonForm struct {
 	Field, Class string // Class: "", "rating" or "spare"
 	Group        string // the buttons' group label, hidden unless Legend
 	Legend       bool   // Group is shown beside the buttons, with « pour <artist> » hidden
+	Asks         bool   // Legend is a question, shown as is
 	Buttons      []statusButton
 }
 
@@ -103,20 +104,13 @@ func answerOf(statuses []store.Status, memberID int64) store.Status {
 	return store.Status{}
 }
 
-// newStatusBlock builds the block. Upcoming: status lines, and status buttons for an identified
-// member. Past: rated members on their rating's line, before « Y était » and « Intéresse »; one
-// status button, « J'y étais » (going), then rating buttons for a member who went. A rating kept on
-// a concert moved to the future is ignored, as tickets kept on one moved to the past. Upcoming, the
-// spare places line follows, and on the concert page, a member going gets spare places buttons.
-// « Quoi de neuf » (back "news") shows the buttons only: its line already asks « tu y vas ? ».
-// Within a line, my name is « toi », last; roster (nil on « Quoi de neuf ») gives the discs, mine kept
-// when « +N » folds the rest.
-func newStatusBlock(gr *groupRequest, roster map[int64]person, c store.Concert, statuses []store.Status, back string, upcoming bool) statusBlock {
-	b := statusBlock{Base: gr.Base, ConcertID: c.ID, Artist: c.Artist, Back: back}
-	var me int64
-	if gr.Me != nil {
-		me = gr.Me.ID
-	}
+// statusLines is the names per status (and rating, once past): upcoming, the status lines then the
+// spare places line; past, rated members on their rating's line, before « Y était » and « Intéresse ».
+// A rating kept on a concert moved to the future is ignored, as tickets kept on one moved to the past.
+// Within a line, me is « toi », last; roster (nil for none) gives the discs, mine kept when « +N » folds
+// the rest.
+func statusLines(roster map[int64]person, statuses []store.Status, me int64, upcoming bool) []statusLine {
+	var lines []statusLine
 	members := map[string][]store.Member{}
 	for _, st := range meLast(statuses, me) {
 		key := st.Status
@@ -168,19 +162,35 @@ func newStatusBlock(gr *groupRequest, roster map[int64]person, c store.Concert, 
 				line.People = append(line.People, disc{person: p, Me: m.ID == me})
 			}
 		}
-		b.Lines = append(b.Lines, line)
+		lines = append(lines, line)
 	}
 	if upcoming {
-		b.Lines = append(b.Lines, ticketLines(meLast(statuses, me), me)...)
+		lines = append(lines, ticketLines(meLast(statuses, me), me)...)
 	}
-	if back == "news" {
-		b.Lines = nil
+	return lines
+}
+
+// newStatusBlock builds the block: statusLines, and for an identified member, their buttons. Upcoming:
+// status buttons. Past: one status button, « J'y étais » (going), then rating buttons for a member who
+// went. Upcoming, on the concert page, a member going gets spare places buttons. « Quoi de neuf » (back
+// "news") shows the buttons only, asking « Tu y vas ? ». roster is nil on « Quoi de neuf ».
+func newStatusBlock(gr *groupRequest, roster map[int64]person, c store.Concert, statuses []store.Status, back string, upcoming bool) statusBlock {
+	b := statusBlock{Base: gr.Base, ConcertID: c.ID, Artist: c.Artist, Back: back}
+	if back != "news" {
+		var me int64
+		if gr.Me != nil {
+			me = gr.Me.ID
+		}
+		b.Lines = statusLines(roster, statuses, me, upcoming)
 	}
 	if gr.Me == nil {
 		return b
 	}
 	mine := answerOf(statuses, gr.Me.ID)
 	status := buttonForm{Field: "status", Group: "Ma réponse pour " + c.Artist}
+	if back == "news" { // the block's heading names the concert; each button, its artist
+		status.Group, status.Legend, status.Asks = "Tu y vas\u202f?", true, true
+	}
 	if !upcoming {
 		status.Buttons = []statusButton{{Status: store.Going, Label: wentLabel.Button, Icon: store.Going, Pressed: mine.Status == store.Going}}
 		b.Forms = append(b.Forms, status)
