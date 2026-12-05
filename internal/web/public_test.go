@@ -128,7 +128,8 @@ func TestPublicLinkNotFound(t *testing.T) {
 	lea.postRedirect(t, g+"/concerts/1/delete", nil)
 
 	_, want := ts.get(t, "/c/unknown")
-	assertContains(t, want, "Concert introuvable : il a été supprimé")
+	assertContains(t, want, `<html lang="fr">`, "<h1>Concert introuvable</h1>", "Il a été supprimé ou ce lien est incomplet.")
+	assertLacks(t, want, "/g/")
 	for name, get := range map[string]func() (*http.Response, string){
 		"deleted, outsider": func() (*http.Response, string) { return ts.get(t, deleted) },
 		"deleted, member":   func() (*http.Response, string) { return lea.get(t, deleted) },

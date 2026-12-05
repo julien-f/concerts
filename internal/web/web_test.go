@@ -110,7 +110,7 @@ func TestLogsNeverContainSecret(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
 	secret := ts.newGroup(t, "g")
-	// Unclean spellings get a ServeMux redirect, logged without a route.
+	// Unclean spellings get a ServeMux redirect; unknown paths, the catch-all's 404.
 	for _, p := range []string{"/g/" + secret, "/g/" + secret + "/sub", "//g/" + secret, "/./g/" + secret, "/g/" + secret + "/../x"} {
 		ts.get(t, p)
 	}
@@ -120,7 +120,7 @@ func TestLogsNeverContainSecret(t *testing.T) {
 	if strings.Contains(logs, secret) {
 		t.Fatalf("logs leak the secret:\n%s", logs)
 	}
-	for _, want := range []string{`route="GET /g/{secret}"`, `route="POST /g/{secret}/me"`, `route="GET (unmatched)"`} {
+	for _, want := range []string{`route="GET /g/{secret}"`, `route="POST /g/{secret}/me"`, `route="GET /"`} {
 		if !strings.Contains(logs, want) {
 			t.Errorf("logs lack %s:\n%s", want, logs)
 		}

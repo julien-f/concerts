@@ -555,6 +555,8 @@ const screens = [
   },
   // The concert deleted above, as reached from a shared link: 404 page.
   { name: "not-found", go: (p) => p.goto(`${groupURL}/concerts/1`) },
+  // Outside any group: the same page for an unknown path, secret or the site's root.
+  { name: "not-found-page", go: (p) => p.goto(new URL("/pas-une-page", groupURL).href) },
   // A live concert's public link opened by an outsider (last: it drops the cookies).
   {
     name: "public",

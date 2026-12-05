@@ -63,7 +63,7 @@ func TestManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp, body = b.get(t, "/g/"+secret+"/manifest.webmanifest")
-	if resp.StatusCode != http.StatusNotFound || !strings.Contains(body, "supprime l'appli et rajoute-la depuis le nouveau lien") {
+	if resp.StatusCode != http.StatusNotFound || !strings.Contains(body, "supprime l&#39;appli et rajoute-la depuis le nouveau lien") {
 		t.Fatalf("rotated: %d %q", resp.StatusCode, body)
 	}
 }

@@ -1,6 +1,8 @@
-{{define "title"}}Concert introuvable · {{.Group.Name}}{{end}}
+{{- /* An errorPage: inside a group, its header and a way back; else the site's name only. */}}
+{{define "title"}}{{.Title}} · {{or .Group.Name "Concerts"}}{{end}}
+{{define "brand"}}{{if .Base}}<a class="brand" href="{{.Base}}">{{.Group.Name}}</a>{{else}}<span class="brand">Concerts</span>{{end}}{{end}}
 {{define "content"}}
-<p><a class="back" href="{{.Base}}">← Notre liste</a></p>
-<h1>Concert introuvable</h1>
-<p>Ce concert a été supprimé ou n'existe pas.</p>
+{{with .Base}}<p><a class="back" href="{{.}}">← Notre liste</a></p>{{end}}
+<h1>{{.Title}}</h1>
+<p>{{.Text}}</p>
 {{end}}

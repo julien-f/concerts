@@ -251,7 +251,7 @@ func (s *server) setTicket(w http.ResponseWriter, r *http.Request, gr *groupRequ
 }
 
 // setChoice records my rating or ticket; htmx gets the new status block (with the reason if
-// refused: htmx swaps no 4xx), a browser without JS a 303 back or a plain 422.
+// refused: htmx swaps no 4xx), a browser without JS a 303 back or a 422 page.
 func (s *server) setChoice(w http.ResponseWriter, r *http.Request, gr *groupRequest, ch choice) {
 	c, ok := s.concert(w, r, gr)
 	if !ok || !parseForm(w, r) {
@@ -270,7 +270,7 @@ func (s *server) setChoice(w http.ResponseWriter, r *http.Request, gr *groupRequ
 	refused := errors.Is(err, ch.refusal)
 	switch {
 	case refused && !isHTMX(r):
-		http.Error(w, ch.refused, http.StatusUnprocessableEntity)
+		s.errorPage(w, r, gr, http.StatusUnprocessableEntity, "Réponse refusée", ch.refused)
 		return
 	case !refused && (err != nil || !isHTMX(r)):
 		s.done(w, r, gr, err, target)
