@@ -5,3 +5,4 @@
 /local.mk
 /.worktrees/
 .playwright-mcp/
+/backups/

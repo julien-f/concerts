@@ -150,11 +150,15 @@ Only `concerts-*.db` files are pruned: delete manual ones once done, they hold n
 ### A copy off the server
 
 ```sh
-scripts/backup-pull ~/secure/concerts-2026-12-05.db   # fresh snapshot, unchanged; the file must not exist
+scripts/backup-pull                  # backups/concerts-<UTC time>.db.gz in the main checkout, even from a worktree
+scripts/backup-pull /media/usb/gigs  # another folder
+(umask 077; gzip -dc -- backups/concerts-….db.gz > copy.db)   # to open one; delete copy.db once done
 ```
 
-- It takes a snapshot on the server, downloads it, checks it (`integrity_check`, a concerts database) and deletes the server's copy, even when interrupted; if that deletion fails it names the `backups/pull-*` file left.
-- The copy holds names, answers, the VAPID private key and the push subscriptions: whoever has it can read the groups and send notifications to members' phones (the key cannot be rotated yet: [later.md](later.md#vapid-key-rotation)). Keep it on an encrypted disk, out of synced or cloud folders and of the laptop's own backups, and delete it once no longer needed. It holds no working group link (only their hashes).
+- It takes a snapshot on the server, checks it there (`integrity_check`, a concerts database), downloads it gzip-compressed and proves it identical by its SHA-256, so the raw database never lands on the laptop; then it deletes the server's copy, even when interrupted, and names a `backups/pull-*` it could not delete.
+- The default `backups/` (git-ignored) is created mode 700, and refused if group or others can read it. `git clean -fdx` and `git stash -a` in the main checkout delete or move it.
+- The copy holds names, answers, the VAPID private key and the push subscriptions: whoever has it can read the groups and send notifications to members' phones (the key cannot be rotated yet: [later.md](later.md#vapid-key-rotation)). It holds no working group link (only their hashes). Keep it on an encrypted disk, out of synced or cloud folders and of the laptop's own backups, and delete it once no longer needed; the main checkout is also read by editors, indexers and agents.
+- Linux only as is (`sha256sum`, GNU `stat`).
 
 ## Leaked link
 
@@ -176,13 +180,13 @@ scripts/admin rotate-secret <id>  # prints the new link; the old one returns 404
 ```sh
 ssh -T concerts@server 'ls backups'
 scripts/admin restore backups/concerts-2026-11-16T040012.db
-scripts/backup-restore ~/secure/concerts-2026-12-05.db   # a copy pulled by scripts/backup-pull
+scripts/backup-restore backups/concerts-20261205T134159Z.db.gz   # a copy pulled by scripts/backup-pull
 ```
 
 - Same steps as `rollback`, without touching the binary; the current database is kept as `data/concerts.db.pre-restore-<time>`. If a step fails, the service stays stopped and the message gives the command that starts it again.
 - Never copy over `concerts.db` by hand while the service runs or next to a leftover `-wal`: SQLite writes the old WAL into the snapshot, corrupting it without any error.
 - An older snapshot is migrated at startup; one from a newer binary is refused (`/healthz` fails, the reason is in `scripts/admin logs`).
-- A copy from off the server: only one you pulled yourself (a tampered database can hold a secret someone knows). `scripts/backup-restore` checks it, refuses one with a `-wal` or `-journal` beside it (close what has it open) or from a newer version than the server's, warns when it has no push subscriptions (`prod.db`, a dev database), asks for confirmation on the terminal, uploads it as `backups/offsite-*` (never pruned) and runs `restore`. The upload is deleted once restored, kept if the restore fails.
+- A copy from off the server: only one you pulled yourself (a tampered database can hold a secret someone knows). `scripts/backup-restore` takes a `.db.gz` (for a plain database: close what has it open, then `gzip -9k -- <file>`), refuses one decompressing to over 1 GB, uploads it decompressed as `backups/offsite-*` (never pruned), and checks it on the server: the SHA-256 against the local one, a concerts database, not from a newer version than the server's; it warns when the copy has no push subscriptions (`prod.db`, a dev database), then asks for confirmation on the terminal and runs `restore`. The upload is deleted on any refusal and once restored, kept and named if the restore fails or is interrupted.
 - Snapshots hold the VAPID key and the push subscriptions: a restore may re-send the events of the last quarter hour before the snapshot; a member who turned notifications on since sees « Activer » again on the group page.
 - A snapshot older than a `rotate-secret` brings the old link back: rotate again (see [Leaked link](#leaked-link)).
 
