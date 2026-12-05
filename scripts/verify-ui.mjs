@@ -53,6 +53,7 @@ const cssNames = (p) =>
     if (!families.length || !tones.length) throw new Error("the stylesheet defines no --fam-*-bg or no --tone-*");
     return { families, tones };
   });
+let catalogueStatus; // set by the catalogue screen's go, which the loop checks only for a 5xx
 const screens = [
   // The second group's picker first, so the list shows « Autres groupes ».
   { name: "picker", go: (p) => p.goto(otherURL).then(() => p.goto(groupURL)) },
@@ -761,6 +762,41 @@ const screens = [
   { name: "not-found", go: (p) => p.goto(`${groupURL}/concerts/1`) },
   // Outside any group: the same page for an unknown path, secret or the site's root.
   { name: "not-found-page", go: (p) => p.goto(new URL("/pas-une-page", groupURL).href) },
+  // The demo's catalogue: every named value and component in each state (axe, vnu and the widths come from the loop).
+  {
+    name: "catalogue",
+    go: async (p) => {
+      const resp = await p.goto(new URL("/catalogue", groupURL).href);
+      catalogueStatus = resp.status();
+      return resp;
+    },
+    check: async (p) => {
+      if (catalogueStatus !== 200) return `HTTP ${catalogueStatus}`;
+      const problems = [];
+      await p.setViewportSize({ width: 320, height: 844 });
+      if (await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth))
+        problems.push("at 320 px the page scrolls horizontally");
+      await p.setViewportSize({ width: 390, height: 844 });
+      const stubs = await p.$$eval(".stub", (ss) =>
+        ss.map((s) => ({ narrow: !!s.closest(".cat-narrow"), band: s.offsetWidth > s.offsetHeight })),
+      );
+      if (!stubs.some((s) => s.narrow)) problems.push("no card in the narrow box");
+      if (stubs.some((s) => s.narrow !== s.band)) problems.push("a stub is a band outside the narrow box, or not one inside");
+      // Touch targets (the context has touch); the footer links, « Billets » and the card-wide artist link are 24 px
+      // targets by design.
+      const small = await p.$$eval("button, a, summary", (els) =>
+        els
+          .filter((e) => e.getClientRects().length && !e.closest(".visually-hidden, .foot") && !e.matches(".tickets, .artist a"))
+          .filter((e) => e.getBoundingClientRect().height < 44)
+          .map((e) => e.textContent.trim().slice(0, 30)),
+      );
+      if (small.length) problems.push(`under 44 px tall: ${small.join(" | ")}`);
+      await p.emulateMedia({ forcedColors: "active" });
+      await p.screenshot({ path: `${shotsDir}/catalogue-forced.png`, fullPage: true, animations: "disabled" });
+      await p.emulateMedia({ forcedColors: "none" });
+      return problems.join("; ") || null;
+    },
+  },
   // A live concert's public link opened by an outsider (last: it drops the cookies).
   {
     name: "public",

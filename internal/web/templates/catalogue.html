@@ -56,13 +56,6 @@ mockups reuse as they are. Its samples come from the real partials where markup 
 <ol class="concerts" role="list">{{template "card" .Past}}</ol>
 </details>
 
-<h3>Ticket de la page d'un concert</h3>
-<article class="ticket">
-{{template "ticketHead" .Ticket}}
-{{template "statuses" .Ticket.Statuses}}
-{{template "statuses" .Ticket.Rating}}
-</article>
-
 <h3>Champ</h3>
 <div class="stack">
 <div class="field"><label for="cat-artist">Artiste</label><input id="cat-artist" value="Pomme"></div>
@@ -72,6 +65,14 @@ mockups reuse as they are. Its samples come from the real partials where markup 
 <div class="field"><label for="cat-about">Description</label><textarea id="cat-about"></textarea></div>
 <div class="field check-field"><label class="check"><input id="cat-sold" type="checkbox" checked>Complet</label></div>
 </div>
+
+{{- /* Last of the components: its head is an h1, and the h2 that follows keeps the heading order. */}}
+<h3>Ticket de la page d'un concert</h3>
+<article class="ticket">
+{{template "ticketHead" .Ticket}}
+{{template "statuses" .Ticket.Statuses}}
+{{template "statuses" .Ticket.Rating}}
+</article>
 
 <h2>Motifs</h2>
 <h3>Bandeau</h3>
