@@ -187,8 +187,8 @@ func TestTestPush(t *testing.T) {
 		{http.StatusCreated, http.StatusNoContent, ""},
 		{http.StatusTooManyRequests, http.StatusBadGateway, "réessaie plus tard"},
 		{http.StatusBadRequest, http.StatusBadGateway, "réessaie plus tard"},
-		{http.StatusGone, http.StatusGone, "touche « Activer »"},
-		{http.StatusCreated, http.StatusGone, "touche « Activer »"}, // the row went with the 410
+		{http.StatusGone, http.StatusGone, "touche « Activer les notifications »"},
+		{http.StatusCreated, http.StatusGone, "touche « Activer les notifications »"}, // the row went with the 410
 	} {
 		status.Store(int64(tc.service))
 		got.Store(nil)
@@ -216,7 +216,7 @@ func TestPushKinds(t *testing.T) {
 	g := "/g/" + secret
 	_, body := b.get(t, g+"/news")
 	assertContains(t, body, `<section id="push" class="push" hidden`,
-		`value="added" checked>`, `value="answers">`, `value="reminders" checked>`, `value="night"> Aussi la nuit (22`+"\xc2\xa0"+`h`)
+		`value="added" checked> Concerts ajoutés à notre liste</label>`, `value="answers">`, `value="reminders" checked>`, `value="night"> Aussi la nuit (22`+"\xc2\xa0"+`h`)
 	assertLacks(t, body, `value="affiche"`) // the group follows no venue
 
 	// Without JS, the save returns to « Quoi de neuf », where the form is.

@@ -15,9 +15,11 @@ const messages = {
   failed: "Impossible d'activer les notifications ici.",
 };
 
-// show reveals the control in one state: off (« Activer »), on (kinds, « Désactiver »), or a message only.
+// show reveals the control in one state: off (what they bring, « Activer les notifications »), on (kinds,
+// « Désactiver »), or a message only.
 function show(state, message = messages[state] || "") {
   setPushOff(state !== "on");
+  box.querySelector("[data-push-what]").hidden = state !== "off";
   box.querySelector("[data-push-on]").hidden = state !== "off";
   box.querySelector("[data-push-off]").hidden = state !== "on";
   box.querySelector("[data-push-test]").hidden = state !== "on";

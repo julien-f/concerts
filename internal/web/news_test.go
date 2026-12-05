@@ -85,7 +85,10 @@ func TestNews(t *testing.T) {
 	soon, week, _ := strings.Cut(body, "Cette semaine</h2>")
 	_, soon, _ = strings.Cut(soon, "Bientôt</h2>")
 	assertContains(t, body, "<h1>Quoi de neuf</h1>", `<link rel="manifest" href="`+g+`/manifest.webmanifest">`,
-		`<section id="push" class="push" hidden`)
+		`<section id="push" class="push" hidden`,
+		// Off, the button says what it turns on, described by what one then receives.
+		`<p id="push-what" data-push-what hidden>Reçois une notification quand un concert rejoint notre liste,`,
+		`aria-describedby="push-what" hidden>Activer les notifications</button>`)
 	if got, want := strings.Join(newsItems(soon), " | "), strings.Join([]string{
 		"Demain · mer. 10 juin · 20" + nbsp + "h, La Cigale\u202f: tu y vas\u202f?",
 		"Dans sept jours · mar. 16 juin, V\u202f: tu y vas\u202f?",
