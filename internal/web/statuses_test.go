@@ -186,7 +186,7 @@ func TestStatusPast(t *testing.T) {
 }
 
 // TestStatusPeople: who answered, as names with mine « toi », last, in every line kind; discs on
-// the going and interested lines only, 5 at most then « +N »; none on « Quoi de neuf ».
+// the going and interested lines only, 5 at most (mine kept) then « +N »; none on « Quoi de neuf ».
 func TestStatusPeople(t *testing.T) {
 	t.Parallel()
 	ms := []store.Member{{ID: 1, Name: "Léa"}, {ID: 2, Name: "Marc"}, {ID: 3, Name: "Sam"}, {ID: 4, Name: "Tom"},
@@ -231,7 +231,7 @@ func TestStatusPeople(t *testing.T) {
 		{"five discs", []store.Status{st(2, "going", "", ""), st(3, "going", "", ""), st(4, "going", "", ""),
 			st(5, "going", "", ""), st(6, "going", "", "")}, true, "list", []line{{"Y vont : Marc, Sam, Tom, Ugo, Vera", "MSTUV", 0}}},
 		{"six discs", []store.Status{st(1, "going", "", ""), st(2, "going", "", ""), st(3, "going", "", ""), st(4, "going", "", ""),
-			st(5, "going", "", ""), st(6, "going", "", "")}, true, "list", []line{{"Y vont : Marc, Sam, Tom, Ugo, Vera, toi", "MSTUV", 1}}},
+			st(5, "going", "", ""), st(6, "going", "", "")}, true, "list", []line{{"Y vont : Marc, Sam, Tom, Ugo, Vera, toi", "MSTUL*", 1}}},
 		{"past", []store.Status{st(1, "going", "liked", ""), st(2, "going", "liked", ""), st(3, "going", "", ""),
 			st(4, "interested", "", ""), st(5, "going", "", "")}, false, "list", []line{
 			{"Ont aimé : Marc, toi", "", 0}, {"Y étaient : Sam, Ugo", "SU", 0}, {"Intéresse : Tom", "T", 0}}},

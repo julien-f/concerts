@@ -109,7 +109,8 @@ func answerOf(statuses []store.Status, memberID int64) store.Status {
 // a concert moved to the future is ignored, as tickets kept on one moved to the past. Upcoming, the
 // spare places line follows, and on the concert page, a member going gets spare places buttons.
 // « Quoi de neuf » (back "news") shows the buttons only: its line already asks « tu y vas ? ».
-// Within a line, my name is « toi », last; roster (nil on « Quoi de neuf ») gives the discs.
+// Within a line, my name is « toi », last; roster (nil on « Quoi de neuf ») gives the discs, mine kept
+// when « +N » folds the rest.
 func newStatusBlock(gr *groupRequest, roster map[int64]person, c store.Concert, statuses []store.Status, back string, upcoming bool) statusBlock {
 	b := statusBlock{Base: gr.Base, ConcertID: c.ID, Artist: c.Artist, Back: back}
 	var me int64
@@ -150,11 +151,15 @@ func newStatusBlock(gr *groupRequest, roster map[int64]person, c store.Concert, 
 		}
 		line.Names = strings.Join(names, ", ")
 		if roster != nil && (l.Value == store.Going || l.Value == store.Interested) {
-			for i, m := range ms {
-				if i == maxDiscs {
-					line.More = len(ms) - maxDiscs
-					break
+			shown := ms
+			if len(ms) > maxDiscs {
+				line.More = len(ms) - maxDiscs
+				shown = ms[:maxDiscs]
+				if last := ms[len(ms)-1]; last.ID == me { // mine is last: fold another instead
+					shown = append(slices.Clone(ms[:maxDiscs-1]), last)
 				}
+			}
+			for _, m := range shown {
 				p, ok := roster[m.ID]
 				if !ok { // joined since the roster was read
 					p = newRoster([]store.Member{m})[m.ID]
