@@ -38,11 +38,10 @@
 {{range .}}<a href="{{$.Base}}?affiche=1&amp;salle={{.Key}}{{with $.Genre.Key}}&amp;genre={{.}}{{end}}{{if $.Nouveau}}&amp;nouveau=1{{end}}"{{if eq .Key $.Salle}} aria-current="page"{{end}}>{{.Name}}</a>
 {{end}}</nav>
 {{end}}</div>{{end}}
-{{- /* Present before the first answer, so screen readers announce what an answer's swap writes into it. */}}
-<p id="affiche-status" class="visually-hidden" role="status"></p>
 {{else if .ShowGenres}}<div class="sub-filters">
 {{template "genreFilter" .}}</div>
 {{end}}
+{{- template "answerStatus"}}
 {{- /* One list for every filter; « À l'affiche » has no past section (its Past is empty). */}}
 {{range .Months}}
 <h2 class="month">{{.Label}}</h2>

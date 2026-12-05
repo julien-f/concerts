@@ -408,8 +408,10 @@ const screens = [
       const card = await p.getAttribute(".card:has(.announced)", "id");
       if (!(await focusOn(p, `${card}-going`))) return "focus left « J'y vais » after the swap";
       const artist = await p.textContent(`#${card} .artist a`);
-      const said = await p.textContent("#affiche-status[role=status]");
-      return said === `${artist} : J'y vais. Ajouté à la liste du groupe.` ? null : `status region says « ${said} »`;
+      const said = await p.textContent("#answer-status[role=status]");
+      if (said !== `${artist} : J'y vais. Ajouté à la liste du groupe.`) return `status region says « ${said} »`;
+      // Shown on the card too, for the eyes.
+      return (await p.isVisible(`#${card} .note:text-is("Ajouté à la liste du groupe.")`)) ? null : "no visible note on the card";
     },
   },
   { name: "concert", go: (p) => p.goto(`${groupURL}/concerts/1`) },

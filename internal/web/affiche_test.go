@@ -71,7 +71,7 @@ func TestAfficheViews(t *testing.T) {
 			`href="` + g + `?affiche=1" aria-current="page">À l'affiche</a>`,
 			`<nav class="filters venues" aria-labelledby="venues-label"><span id="venues-label">Annoncé par</span>`,
 			`<a href="` + g + `?affiche=1&amp;salle=salle-b">salle-b</a>`,
-			`<p id="affiche-status" class="visually-hidden" role="status"></p>`,
+			`<p id="answer-status" class="visually-hidden" role="status"></p>`,
 			`<h2 class="month">juin 2026</h2>`, `<span class="sold">Complet</span>`, `datetime="2026-07-03T20:00"`,
 			// The list's ticket, with its source and both answers.
 			`<article class="card" id="c2">`, `<p class="meta announced">annoncé par salle-a</p>`,
@@ -262,7 +262,9 @@ func TestAfficheToggle(t *testing.T) {
 		}
 		return body
 	}
-	said := func(s string) string { return `<p id="affiche-status" data-hx-swap-oob="innerHTML">` + s + `</p>` }
+	said := func(s string) string { return `<p id="answer-status" data-hx-swap-oob="innerHTML">` + s + `</p>` }
+	// Shown on the card, without a live region of its own: the status region announces it.
+	note := func(s string) string { return `<p class="note">` + s + `</p>` }
 	for _, tc := range []struct {
 		name, id, status string
 		who              *browser
@@ -270,21 +272,21 @@ func TestAfficheToggle(t *testing.T) {
 	}{
 		{"interested", "2", "interested", b, []string{`id="c2-interested" name="status" value="" aria-pressed="true"`,
 			`id="c2-going" name="status" value="going" aria-pressed="false"`,
-			said("Importé A\u202f: Ça m&#39;intéresse. Ajouté à la liste du groupe.")}},
+			said("Importé A\u202f: Ça m&#39;intéresse. Ajouté à la liste du groupe."), note("Ajouté à la liste du groupe.")}},
 		// Exclusive: « J'y vais » replaces « Ça m'intéresse ».
 		{"going", "2", "going", b, []string{`id="c2-interested" name="status" value="interested" aria-pressed="false"`,
 			`id="c2-going" name="status" value="" aria-pressed="true"`,
 			said("Importé A\u202f: J&#39;y vais.")}},
 		{"remove", "2", "", b, []string{`id="c2-going" name="status" value="going" aria-pressed="false"`,
-			said("Retiré de la liste du groupe.")}},
+			said("Importé A\u202f: réponse retirée. Retiré de la liste du groupe."), note("Retiré de la liste du groupe.")}},
 		// Again, from a stale tab: nothing left the list.
-		{"remove again", "2", "", b, []string{said("Importé A\u202f: pas de réponse.")}},
+		{"remove again", "2", "", b, []string{said("Importé A\u202f: réponse retirée.")}},
 		// Another member's answer keeps it in the list.
 		{"remove mine, not Marc's", "3", "", b, []string{`aria-pressed="false"`,
-			said("Complet A\u202f: réponse retirée, toujours dans la liste du groupe.")}},
+			said("Complet A\u202f: réponse retirée. Toujours dans la liste du groupe."), note("Toujours dans la liste du groupe.")}},
 		// A member's concert is in the list whatever the answers.
 		{"member's concert", "1", "interested", b, []string{said("Manuel\u202f: Ça m&#39;intéresse.")}},
-		{"member's concert, removed", "1", "", b, []string{said("Manuel\u202f: réponse retirée, toujours dans la liste du groupe.")}},
+		{"member's concert, removed", "1", "", b, []string{said("Manuel\u202f: réponse retirée. Toujours dans la liste du groupe.")}},
 	} {
 		if tc.id == "3" {
 			htmx(marc, "3", "going")
@@ -371,8 +373,11 @@ func TestClearLastAnswerHTMX(t *testing.T) {
 		_, body := b.do(t, req)
 		return body
 	}
-	assertContains(t, unanswer("2"), `<p class="note" role="status">Retiré de la liste du groupe, toujours à l&#39;affiche.</p>`)
-	assertLacks(t, unanswer("1"), "Retiré")
+	assertContains(t, unanswer("2"), `<p class="note">Retiré de la liste du groupe, toujours à l&#39;affiche.</p>`,
+		`<p id="answer-status" data-hx-swap-oob="innerHTML">Importé A`+"\u202f"+`: réponse retirée. Retiré de la liste du groupe, toujours à l&#39;affiche.</p>`)
+	body := unanswer("1")
+	assertLacks(t, body, "Retiré", `class="note"`)
+	assertContains(t, body, `<p id="answer-status" data-hx-swap-oob="innerHTML">Manuel`+"\u202f"+`: réponse retirée.</p>`)
 }
 
 func TestImportConcertPage(t *testing.T) {

@@ -9,6 +9,7 @@
 <p>{{if .Saved}}Modifications enregistrées.{{else}}Version rétablie.{{end}}</p>
 {{if and .UndoRev .Me}}<form method="post" action="{{.Base}}/concerts/{{.ID}}/revisions/{{.UndoRev}}/revert"><button class="button secondary">Annuler</button></form>{{end}}
 </div>{{end}}
+{{if .Me}}{{template "answerStatus"}}{{end}}
 <article class="ticket">
 {{template "ticketHead" .}}
 <div class="facts">

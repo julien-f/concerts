@@ -70,7 +70,7 @@ func TestRatingWithHTMX(t *testing.T) {
 	assertContains(t, body, `action="`+g+`/concerts/1/rating" class="mine rating"`, `data-hx-post="`+g+`/concerts/1/rating"`,
 		`name="back" value="list"`, `id="c1-hated" name="rating" value="" aria-pressed="true"`,
 		`<use href="#i-hated"/></svg>`+who("A détesté", "Léa"))
-	assertLacks(t, body, "affiche-status", "autofocus")
+	assertLacks(t, body, "answer-status", "autofocus")
 
 	// Stale tabs. htmx swaps no 4xx, so a refusal comes as the fresh block with the reason,
 	// focused: the pressed rating button is gone either way.
@@ -82,7 +82,7 @@ func TestRatingWithHTMX(t *testing.T) {
 		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(body, `<div class="statuses">`) {
 			t.Fatalf("refused: want the status block, got %d:\n%s", resp.StatusCode, body)
 		}
-		assertContains(t, body, `<p class="note" role="status" tabindex="-1" autofocus>`+html.EscapeString(notRateable)+`</p>`)
+		assertContains(t, body, `<p class="note" tabindex="-1" autofocus>`+html.EscapeString(notRateable)+`</p>`)
 		assertLacks(t, body, `name="rating"`, "détesté")
 		return body
 	}

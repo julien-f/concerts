@@ -31,7 +31,8 @@ readers get the full date. */}}
 {{define "agendaLink"}}<p><a class="with-icon" href="/c/{{.Token}}/agenda.ics"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Ajouter à mon agenda</a></p>{{end}}
 
 {{- /* statuses is a statusBlock; htmx replaces the whole div after an answer, keeping the buttons' ids
-(and so the focus); under « À l'affiche » it also fills the status region out of band. */}}
+(and so the focus), and fills the page's status region out of band: the note shown here is no live region
+of its own, since one inserted already filled is not reliably announced. */}}
 {{define "statuses"}}<div class="statuses">
 {{with .Lines}}<div class="who-list">
 {{range .}}<p class="who"><svg class="icon" aria-hidden="true"><use href="#i-{{.Icon}}"/></svg>{{.Label}} : {{.Names}}</p>
@@ -60,10 +61,14 @@ readers get the full date. */}}
 </div>{{end}}
 {{- with .Note}}
 {{- /* A refusal may have removed the pressed button: focus moves to the reason, which is read out. */}}
-<p class="note" role="status"{{if $.Refused}} tabindex="-1" autofocus{{end}}>{{.}}</p>{{end}}
+<p class="note"{{if $.Refused}} tabindex="-1" autofocus{{end}}>{{.}}</p>{{end}}
 </div>
 {{- with .Said}}
-<p id="affiche-status" data-hx-swap-oob="innerHTML">{{.}}</p>{{end}}{{end}}
+<p id="answer-status" data-hx-swap-oob="innerHTML">{{.}}</p>{{end}}{{end}}
+
+{{- /* answerStatus is the status region an answer's swap writes into (statusBlock.Said), present
+before the first answer so screen readers announce the change. */}}
+{{define "answerStatus"}}<p id="answer-status" class="visually-hidden" role="status"></p>{{end}}
 
 {{- /* The « Genre » filter of a list (homePage); the selected family links back to the view without it. */}}
 {{define "genreFilter"}}{{if .ShowGenres}}<nav class="filters venues" aria-labelledby="genres-label"><span id="genres-label">Genre</span>
