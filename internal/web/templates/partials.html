@@ -44,6 +44,8 @@ readers get the full date. */}}
 <input type="hidden" name="back" value="{{$.Back}}">
 {{if eq $.Back "affiche"}}<input type="hidden" name="salle" value="{{$.Salle}}">
 {{end -}}
+{{with $.Genre}}<input type="hidden" name="genre" value="{{.}}">
+{{end -}}
 {{if .Legend}}<div role="group" aria-labelledby="c{{$.ConcertID}}-{{.Class}}-label"><span id="c{{$.ConcertID}}-{{.Class}}-label" class="legend">{{.Group}}<span class="visually-hidden"> pour {{$.Artist}}</span> :</span>
 {{- else}}<div role="group" aria-label="{{.Group}}">{{end}}
 {{- /* Pressed sends empty, so a tap clears; a card's ratings hide their label but for screen readers and a tooltip. */}}

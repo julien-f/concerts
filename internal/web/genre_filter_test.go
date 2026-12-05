@@ -150,3 +150,37 @@ func TestGenreFilterWithoutVenue(t *testing.T) {
 		t.Errorf("chips %q, want %q", got, want)
 	}
 }
+
+// TestGenreFilterAnswers: a no-JS answer or rating returns to the view under its genre, a known one only.
+func TestGenreFilterAnswers(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	b, secret := genreGroup(t, ts)
+	g := "/g/" + secret
+	_, body := b.get(t, g+"?genre=rock")
+	assertContains(t, body, `<input type="hidden" name="genre" value="rock">`)
+	for _, tc := range []struct {
+		name, path, field, value, back, salle, genre, want string
+	}{
+		{"list", "1/status", "status", "interested", "list", "", "rock", g + "?genre=rock#c1"},
+		{"mine", "1/status", "status", "going", "mine", "", "rock", g + "?mine=1&genre=rock#c1"},
+		{"affiche, venue", "5/status", "status", "interested", "affiche", "salle-a", "rock", g + "?affiche=1&salle=salle-a&genre=rock#c5"},
+		{"affiche, no genre", "3/status", "status", "interested", "affiche", "", "", g + "?affiche=1#c3"},
+		{"unknown genre", "4/status", "status", "interested", "affiche", "", "inconnu", g + "?affiche=1#c4"},
+		// Its only answer cleared, the import leaves the list: followed to « À l'affiche », under the genre.
+		{"leaving the list", "5/status", "status", "", "list", "", "rock", g + "?affiche=1&genre=rock#c5"},
+		{"rating, list", "2/rating", "rating", "liked", "list", "", "jazz", g + "?past=all&genre=jazz#c2"},
+		{"rating, mine", "2/rating", "rating", "loved", "mine", "", "jazz", g + "?mine=1&past=all&genre=jazz#c2"},
+		{"rating, concert page", "2/rating", "rating", "liked", "concert", "", "jazz", g + "/concerts/2"},
+	} {
+		resp, _ := b.post(t, g+"/concerts/"+tc.path, url.Values{tc.field: {tc.value}, "back": {tc.back}, "salle": {tc.salle}, "genre": {tc.genre}})
+		if loc := location(t, resp); loc != tc.want {
+			t.Errorf("%s: Location = %q, want %q", tc.name, loc, tc.want)
+		}
+	}
+	// Under htmx, the swapped block keeps the genre for the next answer or rating.
+	for _, tc := range [][3]string{{"1/status", "status", "going"}, {"2/rating", "rating", "liked"}} {
+		body := htmxPost(t, b, g+"/concerts/"+tc[0], url.Values{tc[1]: {tc[2]}, "back": {"list"}, "genre": {"rock"}})
+		assertContains(t, body, `<input type="hidden" name="genre" value="rock">`)
+	}
+}

@@ -74,6 +74,7 @@ type statusBlock struct {
 	Artist    string
 	Back      string // where a no-JS answer returns: "list", "mine", "concert" or "affiche"
 	Salle     string // under « À l'affiche », the view's venue filter, kept by a no-JS answer
+	Genre     string // in a list, the view's genre filter, kept by a no-JS answer or rating
 	Lines     []statusLine
 	Forms     []buttonForm // the status buttons, then the rating (past, if I went) or ticket buttons
 	Note      string       // after a swap that took the import out of the list or my spare places, or refused a rating or ticket
@@ -262,6 +263,8 @@ func (s *server) setChoice(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		return
 	}
 	back, target := ch.targets(gr, c.ID, r.PostForm.Get("back"))
+	genre := postedGenre(r, back)
+	target = withGenre(target, genre)
 	today := s.today() // once, so a refusal at midnight comes with the block of the same day
 	err := ch.set(s.store, r.Context(), gr.Group.ID, c.ID, gr.Me.ID, value, today)
 	refused := errors.Is(err, ch.refusal)
@@ -279,6 +282,7 @@ func (s *server) setChoice(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		return
 	}
 	b := newStatusBlock(gr, c, ss, back, c.Date >= today)
+	b.Genre = genre
 	if refused {
 		b.Note, b.Refused = ch.refused, true
 	}
@@ -309,6 +313,7 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 	if back == "affiche" && !isHTMX(r) {
 		target = afficheURL(gr, r.PostForm.Get("salle"), c.ID)
 	}
+	genre := postedGenre(r, back) // added to the redirect once it is settled
 	// Under htmx, the answers before this one: whether the import was in the list (« À l'affiche »)
 	// and whether this answer drops my spare places.
 	var before []store.Status
@@ -323,7 +328,7 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 	// Without JS, clearing an import's answer in the list may take its card out of the list.
 	leaving := c.Source != "" && status == "" && (back == "list" || back == "mine")
 	if err != nil || (!isHTMX(r) && !leaving) {
-		s.done(w, r, gr, err, target)
+		s.done(w, r, gr, err, withGenre(target, genre))
 		return
 	}
 	ss, err := s.store.Statuses(r.Context(), gr.Group.ID, c.ID)
@@ -342,9 +347,10 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		default:
 			target = gr.Base
 		}
-		seeOther(w, r, target)
+		seeOther(w, r, withGenre(target, genre))
 	default:
 		b := newStatusBlock(gr, c, ss, back, s.upcoming(c))
+		b.Genre = genre
 		switch {
 		case leaving && !visible(c, ss) && s.upcoming(c):
 			b.Note = "Retiré de la liste du groupe, toujours à l'affiche."
@@ -357,6 +363,31 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		}
 		s.fragment(w, r, "statuses", b)
 	}
+}
+
+// postedGenre is the genre filter a card's form posted, if a known family and back is a list.
+func postedGenre(r *http.Request, back string) string {
+	if f, ok := familyOf(r.PostForm.Get("genre")); ok && back != "concert" {
+		return f.Key
+	}
+	return ""
+}
+
+// withGenre adds the genre filter, unless "", to target, a list's URL with an optional fragment.
+func withGenre(target, genre string) string {
+	if genre == "" {
+		return target
+	}
+	u, frag, hasFrag := strings.Cut(target, "#")
+	if strings.Contains(u, "?") {
+		u += "&genre=" + genre
+	} else {
+		u += "?genre=" + genre
+	}
+	if hasFrag {
+		u += "#" + frag
+	}
+	return u
 }
 
 // afficheURL is « À l'affiche », under venue salle unless "", at concert id; the page ignores

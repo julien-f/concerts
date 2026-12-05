@@ -196,6 +196,7 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	for _, c := range upcoming {
 		cd := card{Concert: c, Upcoming: true}
 		cd.Statuses = newStatusBlock(gr, c, statuses[c.ID], back, cd.Upcoming)
+		cd.Statuses.Genre = p.Genre.Key
 		if p.Affiche {
 			cd.Statuses.Salle, cd.New = p.Salle, isNew(c)
 			if c.Source != "" {
@@ -246,6 +247,7 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	for _, c := range past {
 		cd := card{Concert: c}
 		cd.Statuses = newStatusBlock(gr, c, statuses[c.ID], back, cd.Upcoming)
+		cd.Statuses.Genre = p.Genre.Key
 		p.Past = append(p.Past, cd)
 	}
 	if id, err := strconv.ParseInt(q.Get("deleted"), 10, 64); err == nil {
