@@ -253,7 +253,7 @@ Without identity: statuses shown, buttons and edit/delete replaced by « Choisis
 ┌──────────────────────────────┐
 │ ← Annuler                    │
 │ Ajouter un concert           │
-│ Lien de la billetterie       │  own GET form (new only),
+│ Pré-remplir depuis la billet…│  own GET form (new only),
 │ [https://…        ][Pré-remplir]│ hx-sync drop, role=status
 │ (Impossible de lire cette    │  « Lecture de la page… »;
 │  page : essaie le lien de la │  failure/limit: described-by
@@ -291,6 +291,7 @@ After « Relire la billetterie », a differing field (edit form):
 │ 20 h 30 [Utiliser]           │  posts use=time, swaps <main>
 ```
 
+- The prefill block's label, « Pré-remplir depuis la billetterie (facultatif : colle le lien de la page d'achat) », says what it does, apart from the main form's « Lien de billetterie ».
 - The ticket link field of the main form carries the prefilled URL, so Enter in any field saves instead of prefilling.
 - Errors: listed above the form and tied to each field (`aria-describedby`, `aria-invalid`); the first invalid field gets `autofocus`; fields come back as typed, rejected characters included.
 - « Utiliser » buttons come before « Enregistrer » in the form, so a visually hidden « Enregistrer » (`tabindex=-1`, `aria-hidden`) opens the form while one is shown: Enter still saves.

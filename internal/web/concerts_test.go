@@ -189,7 +189,9 @@ func TestConcertSoldOut(t *testing.T) {
 	g := "/g/" + secret
 
 	_, body := b.get(t, g+"/concerts/new")
-	assertContains(t, body, `<label class="check"><input id="sold_out" name="sold_out" type="checkbox" value="1">Complet <span class="hint">(plus de billets en vente)</span></label>`)
+	assertContains(t, body, `<label class="check"><input id="sold_out" name="sold_out" type="checkbox" value="1">Complet <span class="hint">(plus de billets en vente)</span></label>`,
+		// The prefill block says what it does, apart from the main form's « Lien de billetterie ».
+		`<label for="url">Pré-remplir depuis la billetterie <span class="hint">(facultatif`, `colle le lien de la page d'achat)</span></label>`)
 	form := concertValues("Zaz", "2026-06-13", "", "L'Olympia", "", "")
 	form.Set("sold_out", "1")
 	b.postRedirect(t, g+"/concerts", form)
