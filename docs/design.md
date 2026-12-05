@@ -59,7 +59,7 @@ A WhatsApp group of friends (5–30 people) shares concerts and sees who goes to
 4. **Plan**: filter « Mes concerts »; open a concert → « Écouter » opens the artist's own link (Spotify, YouTube, SoundCloud, Bandcamp, Deezer, Apple Music) or else searches the artist on YouTube (one « Écouter <artiste> » per artist of a line-up written with a spaced « + » or « / », the separator prefill joins the performers with); « Ajouter à mon agenda » downloads its `.ics`; « Billetterie » opens the ticket link.
 5. **Fix**: open a concert → « Modifier » (banner with « Annuler ») or « Supprimer le concert » (banner « Concert supprimé pour tout le groupe : <Artiste>. » with « Annuler la suppression »). A bad edit noticed later: « Voir l'historique » → « Revenir avant cette modification ».
 6. **Shared phone**: « Ce n'est pas moi » in every page header → picker again.
-7. **Invite a friend to one concert**: copy the concert page's address (or share it) → the friend sees the public card: the concert, « Billetterie », « Ajouter à mon agenda » and how many members go, nothing of the group. A member whose browser never opened the group link sees the same card, with a hint to open it once.
+7. **Invite a friend to one concert**: copy the concert page's address (or share it; under « Partager », « Le lien montre le concert, pas les noms du groupe. ») → the friend sees the public card, under « Un ami t'a envoyé ce concert. »: the concert, « Billetterie », « Ajouter à mon agenda » and how many members go, nothing of the group. A member whose browser never opened the group link sees the same card, with a hint to open it once.
 8. **Spot**: filter « À l'affiche » (every upcoming concert, the group's and those announced by the venues it follows) → « Ça m'intéresse » or « J'y vais » on an announced one → it joins « Notre liste » for everyone.
 9. **Operator**: [operations.md](operations.md).
 
@@ -74,8 +74,8 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 │ Les copains du concert       │
 │ Qui es-tu ?                  │  h1
 │ Pas de compte ni de mot de   │  hint: the link is the key
-│ passe : ce lien suffit. Ne   │  (members had no other way
-│ le partage pas hors du groupe│  to learn it)
+│ passe : ce lien suffit.      │  (members had no other way
+│ Garde-le entre vous.         │  to learn it)
 │ Touche ton nom.              │  names alone: a « C'est moi : »
 │ ┌───────────┐  ┌───────────┐ │  label was copied as a name
 │ │    Léa    │  │   Marc    │ │  one big button per member,
@@ -215,6 +215,7 @@ Web Push ([ADR 0013](decisions/0013-web-push.md)), revealed by `push.js` where t
 │ modifié par Tom · Voir l'his…│  if edited
 │ [Billetterie ↗] [Partager]   │  the only orange button, if
 │                              │  set; share sheet (ADR 0010)
+│ Le lien montre le concert, … │  hint: sharing is safe
 │ statuses + my 2 buttons      │  same block as the card (past:
 │                              │  « J'y étais », then ratings)
 │ Places en trop : [1][2][3][4]│  upcoming, if I go
@@ -236,11 +237,12 @@ Without identity: statuses shown, buttons and edit/delete replaced by « Choisis
 ```
 ┌──────────────────────────────┐
 │ Concerts                     │  no group name
+│ Un ami t'a envoyé ce concert.│  why the outsider is here
 │ head and pills               │  same as the member page
 │ Zénith Paris                 │
 │ Mise en vente : ven. 3 oct.  │  if set
 │ 📅 Ajouter à mon agenda      │
-│ 3 personnes du groupe y vont │  « J'y vais », if any; « y
+│ 3 amis y vont                │  « J'y vais », if any; « y
 │                              │  étaient » once past
 │ [Billetterie ↗]              │
 │ Tu fais partie du groupe ? … │  open the group link once

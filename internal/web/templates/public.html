@@ -3,10 +3,12 @@
 {{define "meta"}}{{template "ogCommon" .}}{{template "concertMeta" .}}{{end}}
 {{define "brand"}}<span class="brand">Concerts</span>{{end}}
 {{define "content"}}
+{{- /* An outsider lands here from a message: say why, without naming anyone. */}}
+<p class="hint">Un ami t'a envoyé ce concert.</p>
 <article class="ticket">
 {{template "ticketHead" .}}
 <div class="facts">
-{{template "concertFacts" .}}{{with .Going}}<p class="meta">{{.}} {{if eq . 1}}personne du groupe y {{if $.Past}}était{{else}}va{{end}}{{else}}personnes du groupe y {{if $.Past}}étaient{{else}}vont{{end}}{{end}}</p>{{end}}
+{{template "concertFacts" .}}{{with .Going}}<p class="meta">{{.}} {{if eq . 1}}ami y {{if $.Past}}était{{else}}va{{end}}{{else}}amis y {{if $.Past}}étaient{{else}}vont{{end}}{{end}}</p>{{end}}
 </div>
 {{with .TicketURL}}<div class="side">
 <p class="actions"><a class="button" href="{{.}}" rel="noopener noreferrer">Billetterie</a></p>

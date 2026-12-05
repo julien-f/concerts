@@ -7,7 +7,7 @@
 {{end}}
 {{define "content"}}
 <h1>Qui es-tu ?</h1>
-<p class="hint">Pas de compte ni de mot de passe : ce lien suffit. Ne le partage pas hors du groupe.</p>
+<p class="hint">Pas de compte ni de mot de passe : ce lien suffit. Garde-le entre vous.</p>
 <form method="post" action="{{.Base}}/me" id="pick">
 {{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
 {{if .Members}}

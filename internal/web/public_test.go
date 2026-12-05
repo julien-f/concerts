@@ -26,12 +26,12 @@ func TestPublicCard(t *testing.T) {
 		`<span class="stub-label" aria-hidden="true"><span>mer.</span><b>1</b><span>juil.</span><span class="hour">20`+"\u00a0h\u00a0"+`30</span></span>`,
 		"20 €", ">Écouter <span class=\"platform\">",
 		"Olympia", "Mise en vente : ", `href="https://tickets.example/z"`, `href="`+c+`/agenda.ics"`,
-		"Tu fais partie du groupe ?")
-	assertLacks(t, body, "Léa", "/g/", secret, "/logout", "personne", "Concerts · g")
+		"Tu fais partie du groupe ?", "Un ami t'a envoyé ce concert.")
+	assertLacks(t, body, "Léa", "/g/", secret, "/logout", " y va", "Concerts · g", "noms du groupe")
 
 	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
 	_, body = outsider.get(t, c)
-	assertContains(t, body, "1 personne du groupe y va")
+	assertContains(t, body, "1 ami y va")
 	tom := ts.browser(t)
 	tom.join(t, secret, "Tom")
 	tom.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
@@ -39,11 +39,11 @@ func TestPublicCard(t *testing.T) {
 	sam.join(t, secret, "Sam")
 	sam.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"interested"}})
 	resp, body := outsider.get(t, c+"?saved=1")
-	assertContains(t, body, "2 personnes du groupe y vont")
+	assertContains(t, body, "2 amis y vont")
 	assertLacks(t, body, "Léa", "Tom", "Sam", "Modifications enregistrées")
 	ts.clock.Advance(31 * 24 * time.Hour) // the concert is past
 	_, body = outsider.get(t, c)
-	assertContains(t, body, "2 personnes du groupe y étaient")
+	assertContains(t, body, "2 amis y étaient")
 	if got := resp.Header.Get("Vary"); got != "Cookie" {
 		t.Errorf("Vary = %q, want Cookie", got)
 	}
@@ -114,7 +114,7 @@ func TestAnswerWithoutGroupCookie(t *testing.T) {
 	}
 	old.client.Jar.SetCookies(u, []*http.Cookie{{Name: memberCookie, Value: "1", Path: g, HttpOnly: true, SameSite: http.SameSiteLaxMode}}) //nolint:gosec // G124: the test server is plain http
 	_, body := old.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"concert"}})
-	assertContains(t, body, "ce n'est pas moi", "Y va : Léa")
+	assertContains(t, body, "ce n'est pas moi", "Le lien montre le concert, pas les noms du groupe.", "Y va : Léa")
 }
 
 // TestPublicLinkNotFound: unknown and deleted tokens answer alike, cookie or not.
