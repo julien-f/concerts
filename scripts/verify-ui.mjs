@@ -1,7 +1,8 @@
 // Driven by verify-ui.sh: visits each screen at 390 px, runs each screen's own
 // check, then at 390 and 768 px (phone, narrowest desktop layout) checks for
 // horizontal overflow (also at 390 px with text at 200 %) and runs axe-core in
-// light and dark mode, saving a screenshot of each; saves the server HTML for vnu
+// light and dark mode, saving a screenshot of each; saves the server HTML for vnu,
+// checks the colours axe cannot see (stub fills, member tones, pressed borders)
 // and checks the group page weight.
 import { createRequire } from "node:module";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -34,6 +35,8 @@ const bellOff = (p, off) =>
     .then(() => true, () => false);
 const focusOn = (p, id) =>
   p.waitForFunction((id) => document.activeElement?.id === id, id, { timeout: 2000 }).then(() => true, () => false);
+// Genre families with a stub fill (familyClass, genre.go), « Autres » excluded.
+const families = ["rock", "pop", "electro", "rap", "jazz", "classique", "scene"];
 const screens = [
   // The second group's picker first, so the list shows « Autres groupes ».
   { name: "picker", go: (p) => p.goto(otherURL).then(() => p.goto(groupURL)) },
@@ -431,7 +434,7 @@ const screens = [
       if (!(await p.$(".card .genre"))) return "no genre line";
       // One card per genre family, so axe and the colour check below see every stub fill.
       const fams = await p.$$eval(".card .stub", (ss) => ss.flatMap((s) => [...s.classList].filter((c) => c.startsWith("fam-"))));
-      for (const f of ["rock", "pop", "electro", "rap", "jazz", "classique", "scene"]) {
+      for (const f of families) {
         if (!fams.includes(`fam-${f}`)) return `no card in fam-${f}`;
       }
       // « Ajouter » sits after the filters here, never fixed over the answer strips.
@@ -815,6 +818,58 @@ for (const s of screens) {
     console.log(`check ${s.name} (390 px, text at 200 %): the page scrolls horizontally`);
   }
   console.log(`axe ${s.name}: checked 390 and 768 px, light and dark`);
+}
+
+// Colours axe cannot reach (an aria-hidden stub's fill, a ring, a border), from the served custom properties, light
+// and dark: each family's date on its fill and ink on its pale tint (past stubs, the concert head), each member tone
+// against its disc text and as a ring lettered on paper, the pressed answer's text and its border on the strip.
+{
+  const p = await context.newPage();
+  await p.goto(groupURL);
+  for (const colorScheme of ["light", "dark"]) {
+    await p.emulateMedia({ colorScheme });
+    const v = await p.evaluate((names) => {
+      const cs = getComputedStyle(document.documentElement);
+      return Object.fromEntries(names.map((n) => [n, cs.getPropertyValue(`--${n}`).trim()]));
+    }, [
+      "fam-fg", "ink", "paper", "on-tone", "accent", "strip", "pressed-bg", "pressed-fg",
+      ...families.flatMap((f) => [`fam-${f}-bg`, `fam-${f}-tint`]),
+      ...Array.from({ length: 8 }, (_, i) => `tone-${i}`),
+    ]);
+    const lum = (hex) => {
+      const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex);
+      if (!m) throw new Error(`colour check: « ${hex} » is not a hex colour`);
+      const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
+      const [r, g, b] = [0, 2, 4].map((i) => {
+        const c = parseInt(h.slice(i, i + 2), 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a, b) => {
+      const [x, y] = [lum(v[a]), lum(v[b])].sort((p, q) => q - p);
+      return (x + 0.05) / (y + 0.05);
+    };
+    const pairs = [
+      ...families.flatMap((f) => [[`fam-${f}-bg`, "fam-fg", 4.5], [`fam-${f}-tint`, "ink", 4.5]]),
+      ...Array.from({ length: 8 }, (_, i) => [[`tone-${i}`, "on-tone", 4.5], [`tone-${i}`, "paper", 4.5]]).flat(),
+      ["pressed-bg", "pressed-fg", 4.5],
+      ["accent", "strip", 3],
+      ["accent", "paper", 3],
+    ];
+    let low = 0;
+    for (const [a, b, min] of pairs) {
+      const r = ratio(a, b);
+      if (r < min) {
+        low++;
+        console.log(`colour check (${colorScheme}): --${a} ${v[a]} on --${b} ${v[b]} is ${r.toFixed(2)}:1, want ${min}:1`);
+      }
+    }
+    failures += low;
+    console.log(`colour check (${colorScheme}): ${pairs.length - low} of ${pairs.length} pairs pass`);
+  }
+  await p.emulateMedia({ colorScheme: "light" });
+  await p.close();
 }
 
 // The service worker under the real CSP (no bypassCSP): the group page loads, its manifest and worker
