@@ -152,6 +152,6 @@ func TestStatusPast(t *testing.T) {
 	req := lea.postRequest(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"concert"}})
 	req.Header.Set("HX-Request", "true")
 	_, body = lea.do(t, req)
-	assertContains(t, body, "Y étaient\u202f: ", `id="c1-going" name="status" value="" aria-pressed="true"`, "J&#39;y étais</button>")
+	assertContains(t, body, "Y étaient\u202f: ", `id="c1-going" name="status" value="" aria-pressed="true"`, `J&#39;y étais<span class="visually-hidden"> pour A</span></button>`)
 	assertLacks(t, body, "Intérêt", `id="c1-interested"`)
 }

@@ -124,7 +124,7 @@ func TestCardRatingTooltip(t *testing.T) {
 	lea, secret := ratingGroup(t, ts)
 	g := "/g/" + secret
 	_, body := lea.get(t, g+"?past=all")
-	assertContains(t, body, `id="c1-loved" name="rating" value="loved" aria-pressed="false" title="J&#39;ai adoré"><svg class="icon" aria-hidden="true"><use href="#i-loved"/></svg><span class="label">J&#39;ai adoré</span></button>`)
+	assertContains(t, body, `id="c1-loved" name="rating" value="loved" aria-pressed="false" title="J&#39;ai adoré"><svg class="icon" aria-hidden="true"><use href="#i-loved"/></svg><span class="label">J&#39;ai adoré</span><span class="visually-hidden"> pour A</span></button>`)
 	assertLacks(t, body, `id="c1-going" name="status" value="" aria-pressed="true" title=`)
 	_, body = lea.follow(t, g+"/concerts/1")
 	assertContains(t, body, `<span class="label">J&#39;ai adoré</span>`)

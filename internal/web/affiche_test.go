@@ -76,8 +76,8 @@ func TestAfficheViews(t *testing.T) {
 			// The list's ticket, with its source and both answers.
 			`<article class="card" id="c2">`, `<p class="meta announced">annoncé par salle-a</p>`,
 			`<div role="group" aria-label="Ma réponse pour Importé A">`,
-			`id="c2-interested" name="status" value="interested" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-interested"/></svg>Ça m&#39;intéresse</button>`,
-			`id="c2-going" name="status" value="going" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-going"/></svg>J&#39;y vais</button>`,
+			`id="c2-interested" name="status" value="interested" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-interested"/></svg>Ça m&#39;intéresse<span class="visually-hidden"> pour Importé A</span></button>`,
+			`id="c2-going" name="status" value="going" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-going"/></svg>J&#39;y vais<span class="visually-hidden"> pour Importé A</span></button>`,
 			`name="back" value="affiche"`, `<input type="hidden" name="salle" value="">`,
 			// A member's concert, among the imports, announced by no venue.
 			`<article class="card" id="c1">`, `<div role="group" aria-label="Ma réponse pour Manuel">`}},
