@@ -62,9 +62,9 @@ func foldRune(r rune) rune {
 }
 
 // initials is each member's first letter, uppercased; members sharing it (accents folded) get a
-// second letter, the first where their name differs from the others' at the same place and not
-// already taken among them (Marc and Martin: « MC », « MT »); with none, their rank among them by
-// id (« J1 »), stable as members join.
+// second letter, the first letter (never a digit) where their name differs from the others at the
+// same place and not already taken among them (Marc and Martin: « MC », « MT »); with none, their
+// rank among them by id (« J1 »), stable as members join.
 func initials(ms []store.Member) map[int64]string {
 	type entry struct {
 		id           int64
@@ -102,7 +102,7 @@ func initials(ms []store.Member) map[int64]string {
 			}
 			for i := 1; i < len(e.name); i++ {
 				r := e.folded[i]
-				if taken[r] || !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+				if taken[r] || !unicode.IsLetter(r) { // a digit could repeat a rank (« J2x », « J2 »)
 					continue
 				}
 				if !slices.ContainsFunc(g, func(o entry) bool { return o.id != e.id && i < len(o.folded) && o.folded[i] == r }) {

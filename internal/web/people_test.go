@@ -22,12 +22,21 @@ func TestInitials(t *testing.T) {
 		{"nothing differs", []string{"Jo", "Joe", "Jos"}, []string{"J1", "JE", "JS"}},
 		{"a digit first", []string{"2Pac", "Zoé"}, []string{"2", "Z"}},
 		{"no uppercase", []string{"ßigi", "Sam"}, []string{"ß", "S"}},
+		// A digit is never a second letter: « J2 » is the fallback rank of Jô.
+		{"a digit second", []string{"Jo", "Jô", "J2x"}, []string{"J1", "J2", "JX"}},
 	} {
 		var ms []store.Member
 		for i, n := range tc.names {
 			ms = append(ms, store.Member{ID: int64(i + 1), Name: n})
 		}
 		got := initials(ms)
+		seen := map[string]bool{}
+		for _, g := range got {
+			if seen[g] {
+				t.Errorf("%s: %q given twice", tc.name, g)
+			}
+			seen[g] = true
+		}
 		for i, w := range tc.want {
 			if g := got[int64(i+1)]; g != w {
 				t.Errorf("%s: %q → %q, want %q", tc.name, tc.names[i], g, w)
