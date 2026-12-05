@@ -24,10 +24,11 @@ const (
 	KindAnswers   = "answers"   // « Toutes les réponses »
 	KindAffiche   = "affiche"   // « Nouveautés à l'affiche »
 	KindReminders = "reminders" // « Rappels avant mes concerts »: the day before if going, 7 days before if interested
+	KindTickets   = "tickets"   // « Places en trop et billets cherchés »: spare places where I'm interested or seek, a ticket sought where I have some
 )
 
 // Kinds lists every kind, in the settings' order.
-var Kinds = []string{KindAdded, KindAnswers, KindAffiche, KindReminders}
+var Kinds = []string{KindAdded, KindAnswers, KindAffiche, KindReminders, KindTickets}
 
 const (
 	lag             = time.Minute    // events this recent wait: a write may commit with an older time
@@ -182,6 +183,7 @@ type message struct {
 	added      []store.PushEvent
 	answers    []store.PushEvent
 	affiche    int
+	tickets    []store.PushEvent // spare places or a ticket sought that concern the member
 	reminders  []store.PushEvent // « J'y vais » tomorrow
 	interested []store.PushEvent // « Ça m'intéresse » in interestedAhead days
 }
@@ -213,6 +215,11 @@ func (m *message) collect(ctx context.Context, st *store.Store, sub store.Subscr
 			})
 		})
 	}
+	if slices.Contains(sub.Kinds, KindTickets) {
+		if m.tickets, err = st.Tickets(ctx, sub.GroupID, sub.MemberID, from, to, today, true); err != nil {
+			return err
+		}
+	}
 	if slices.Contains(sub.Kinds, KindAffiche) {
 		cs, ok := concerts[sub.GroupID]
 		if !ok {
@@ -232,13 +239,17 @@ func (m *message) collect(ctx context.Context, st *store.Store, sub store.Subscr
 }
 
 func (m *message) empty() bool {
-	return len(m.added)+len(m.answers)+m.affiche+len(m.reminders)+len(m.interested) == 0
+	return len(m.added)+len(m.answers)+m.affiche+len(m.tickets)+len(m.reminders)+len(m.interested) == 0
 }
 
 // payload merges the events into one notification: each kind's event, or its count when
-// several, after the reminder of tomorrow's concerts.
+// several, after the reminder of tomorrow's concerts. Tickets, rare and the most actionable,
+// come first and are all named.
 func (m *message) payload(group string) Payload {
 	var news []string
+	for _, e := range m.tickets {
+		news = append(news, Describe(e))
+	}
 	switch n := len(m.added); {
 	case n > maxNamed:
 		news = append(news, strconv.Itoa(n)+" concerts ajoutés")
@@ -278,7 +289,7 @@ func (m *message) payload(group string) Payload {
 		news = append(news, strconv.Itoa(m.affiche)+" nouveaux à l'affiche")
 	}
 	body := strings.Join(news, ", ")
-	if n := len(m.added) + len(m.answers) + m.affiche; len(news) > 1 {
+	if n := len(m.tickets) + len(m.added) + len(m.answers) + m.affiche; len(news) > 1 {
 		body = fmt.Sprintf("%d nouveautés%s: %s", n, nnbsp, body)
 	}
 	var reminders []string
@@ -304,7 +315,7 @@ func (m *message) payload(group string) Payload {
 
 	url := "/n/" + strconv.FormatInt(m.group, 10)
 	tokens := map[string]bool{}
-	for _, es := range [][]store.PushEvent{m.added, m.answers, m.reminders, m.interested} {
+	for _, es := range [][]store.PushEvent{m.added, m.answers, m.tickets, m.reminders, m.interested} {
 		for _, e := range es {
 			tokens[e.Token] = true
 		}
@@ -317,14 +328,23 @@ func (m *message) payload(group string) Payload {
 	case len(tokens) == 0:
 		url += "?" + NewAtVenues
 	// Reminders only stay on the main screen: « Quoi de neuf » lists none of my « J'y vais ».
-	case len(m.added) > 0 || len(m.answers) > 0 || m.affiche > 0:
+	case len(m.added) > 0 || len(m.answers) > 0 || len(m.tickets) > 0 || m.affiche > 0:
 		url += "?" + News
 	}
 	return Payload{Title: group, Body: cut(body, maxBody), URL: url}
 }
 
-// Describe phrases one added concert or answer, as notifications and « Quoi de neuf » show it.
+// Describe phrases one added concert, answer or ticket, as notifications and « Quoi de neuf » show it.
 func Describe(e store.PushEvent) string {
+	switch e.Ticket {
+	case "":
+	case store.Seek:
+		return e.Member + " cherche un billet pour " + e.Artist
+	case store.Spare1:
+		return e.Member + " a une place en trop pour " + e.Artist
+	default:
+		return e.Member + " a " + strings.TrimPrefix(e.Ticket, "spare") + " places en trop pour " + e.Artist
+	}
 	switch e.Status {
 	case store.Going:
 		return e.Member + " va à " + e.Artist
