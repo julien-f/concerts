@@ -145,6 +145,8 @@ func demoAgendas(day func(int) string) (first map[string][]store.Concert, late s
 			"la-source": {
 				{Artist: "Pomme", Date: day(18), Venue: "La Source", Genre: "Chanson, Folk"},
 				{Artist: "Kompromat", Date: day(45), Time: "21:00", Venue: "La Source", Genre: "Électro, Techno"},
+				// No genre, as L'ilyade and MC2 publish none: verify-ui adds one from its page.
+				{Artist: "Maîtrise de Grenoble", Date: day(28), Time: "20:00", Venue: "La Source"},
 			},
 		}, store.Concert{Artist: "Bolis Pupul", Date: day(50), Time: "20:00",
 			Venue: "La Belle Électrique", Genre: "Électro"}

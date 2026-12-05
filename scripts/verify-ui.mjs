@@ -532,6 +532,28 @@ const screens = [
       return (await p.$("#time-source")) ? null : "the other difference is no longer offered";
     },
   },
+  {
+    // The demo's import without a genre: its page offers to add one.
+    name: "genre-new",
+    go: async (p) => {
+      await p.goto(`${groupURL}?affiche=1`);
+      const id = (await p.getAttribute('.card:has-text("Maîtrise de Grenoble")', "id")).slice(1);
+      return p.goto(`${groupURL}/concerts/${id}`);
+    },
+    check: async (p) => ((await p.isVisible("#genre-new #genre")) ? null : "no « Genre » field"),
+  },
+  {
+    name: "genre-added",
+    go: async (p) => {
+      await p.fill("#genre", "Classique");
+      return submit(p, "#genre-new button");
+    },
+    check: async (p) => {
+      const said = await p.textContent(".banner p");
+      if (!said.startsWith("Genre ajouté, rangé dans")) return `banner says « ${said} »`;
+      return (await p.$("#genre-new")) ? "the form is still there" : null;
+    },
+  },
   { name: "add", go: (p) => p.goto(`${groupURL}/concerts/new`) },
   {
     // « Liens d'écoute » follow the line-up as « Artiste » changes, links kept by artist.
