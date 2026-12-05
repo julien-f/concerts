@@ -50,9 +50,24 @@ func TestGenreFamilies(t *testing.T) {
 		"Baroque":             "classique",
 		"Musique de chambre":  "classique",
 		"Danse contemporaine": "scene",
+		"Chœur":               "classique",
+		"Choeur d'enfants":    "classique",
+		"Chorale":             "classique",
+		"Musique sacrée":      "classique",
+		"Gospel":              "jazz",
 	} {
 		if got := genreFamilies(genre); !slices.Equal(got, strings.Fields(want)) {
 			t.Errorf("genreFamilies(%q) = %q, want %q", genre, got, want)
+		}
+	}
+}
+
+// TestGenreSuggestions: every suggestion takes the concert out of « Autres ».
+func TestGenreSuggestions(t *testing.T) {
+	t.Parallel()
+	for _, g := range genreSuggestions {
+		if fs := genreFamilies(g); slices.Contains(fs, otherFamily) {
+			t.Errorf("suggestion %q falls in %q", g, fs)
 		}
 	}
 }

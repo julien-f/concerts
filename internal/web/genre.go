@@ -28,14 +28,19 @@ var families = foldKeywords([]family{
 	{"rap", "Rap & RnB", []string{"rap", "hip hop", "trap", "r&b", "rnb"}},
 	{"jazz", "Jazz & monde", []string{"jazz", "soul", "funk", "blues", "reggae", "dub", "dancehall", "shatta",
 		"du monde", "latin", "latino", "cumbia", "afro", "afrobeat", "afrobeats", "maghreb", "rai", "reggaeton",
-		"fanfare"}},
+		"fanfare", "gospel"}},
 	// Not « symphonique »: « Métal symphonique » is rock.
 	{"classique", "Classique", []string{"classique", "baroque", "opera", "lyrique", "orchestre",
-		"musique de chambre", "oratorio", "requiem"}},
+		"musique de chambre", "oratorio", "requiem", "choeur", "chorale", "sacree"}},
 	{"scene", "Théâtre & spectacles", []string{"theatre", "danse", "humour", "cabaret", "cine concert",
 		"recit concert", "conte", "spectacle", "spectacles", "seule en scene", "seul en scene"}},
 	{otherFamily, "Autres", nil},
 })
+
+// genreSuggestions are offered when a member adds a missing genre: each falls in a family, so the
+// concert leaves « Autres ».
+var genreSuggestions = []string{"Rock", "Métal", "Pop", "Chanson", "Électro", "Rap", "Jazz", "Musiques du monde",
+	"Classique", "Opéra", "Théâtre", "Danse", "Humour"}
 
 // familyOf is the family of key, if any.
 func familyOf(key string) (family, bool) {
@@ -46,10 +51,10 @@ func familyOf(key string) (family, bool) {
 	return families[i], true
 }
 
-// unaccent strips French accents from lowered text.
+// unaccent strips French accents and ligatures from lowered text: « Chœur » is « choeur ».
 var unaccent = strings.NewReplacer(
 	"à", "a", "â", "a", "ä", "a", "é", "e", "è", "e", "ê", "e", "ë", "e", "î", "i", "ï", "i",
-	"ô", "o", "ö", "o", "ù", "u", "û", "u", "ü", "u", "ç", "c")
+	"ô", "o", "ö", "o", "ù", "u", "û", "u", "ü", "u", "ç", "c", "œ", "oe", "æ", "ae")
 
 // genreWords is s lowered, unaccented and split on anything but letters and digits, as " w1 w2 ":
 // the same for genres and keywords, so « R&B », « Rap/Hip-hop » and « Rock'n'roll » match.

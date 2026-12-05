@@ -49,6 +49,17 @@ func (s *server) showHistory(w http.ResponseWriter, r *http.Request, gr *groupRe
 	s.render(w, r, http.StatusOK, "history", p)
 }
 
+// editChanges lists what revision rev's edit changed, after being the values it produced: the
+// genre alone for a genre-only revision, as a sync's later updates of the other fields leave no revision.
+func (s *server) editChanges(rev store.Revision, after store.Concert) []change {
+	if rev.GenreOnly {
+		genre := after.Genre
+		after = rev.Concert
+		after.Genre = genre
+	}
+	return s.changes(rev.Concert, after)
+}
+
 // changes lists the form fields that differ between before and after, labelled as in the form.
 func (s *server) changes(before, after store.Concert) []change {
 	b, a := newConcertForm(nil, before, nil).Fields, newConcertForm(nil, after, nil).Fields
