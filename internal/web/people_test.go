@@ -36,11 +36,13 @@ func TestInitials(t *testing.T) {
 	}
 }
 
-// TestRosterTone: a member's tone follows the id, not the name.
+// TestRosterTone: a member's tone is their rank by id in the group, not the name nor the global id
+// (ids 3 and 11 would share tone 3 modulo 8); the 9th member wraps around.
 func TestRosterTone(t *testing.T) {
 	t.Parallel()
-	r := newRoster([]store.Member{{ID: 3, Name: "A"}, {ID: 11, Name: "B"}, {ID: 8, Name: "C"}})
-	for id, want := range map[int64]int64{3: 3, 11: 3, 8: 0} {
+	r := newRoster([]store.Member{{ID: 3, Name: "A"}, {ID: 11, Name: "B"}, {ID: 8, Name: "C"}, {ID: 20, Name: "D"},
+		{ID: 21, Name: "E"}, {ID: 22, Name: "F"}, {ID: 23, Name: "G"}, {ID: 24, Name: "H"}, {ID: 30, Name: "I"}})
+	for id, want := range map[int64]int64{3: 0, 8: 1, 11: 2, 24: 7, 30: 0} {
 		if got := r[id].Tone; got != want {
 			t.Errorf("member %d: tone %d, want %d", id, got, want)
 		}

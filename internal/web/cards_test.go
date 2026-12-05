@@ -183,5 +183,5 @@ func TestCardPeopleSameRow(t *testing.T) {
 	if want == "" || got != want {
 		t.Errorf("« À l'affiche » row %q, « Notre liste » row %q", got, want)
 	}
-	assertContains(t, want, `Y vont`+"\u202f"+`: Marc, toi`, `<span class="disc tone-1 me">L</span>`)
+	assertContains(t, want, `Y vont`+"\u202f"+`: Marc, toi`, `<span class="disc tone-0 me">L</span>`)
 }

@@ -163,6 +163,7 @@ func newStatusBlock(gr *groupRequest, roster map[int64]person, c store.Concert, 
 				p, ok := roster[m.ID]
 				if !ok { // joined since the roster was read
 					p = newRoster([]store.Member{m})[m.ID]
+					p.Tone = int64(len(roster) % tones) // their rank once the roster is read again
 				}
 				line.People = append(line.People, disc{person: p, Me: m.ID == me})
 			}

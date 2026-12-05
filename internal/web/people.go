@@ -11,8 +11,9 @@ import (
 	"concerts/internal/store"
 )
 
-// tones is the count of .tone-N classes in style.css: a member's disc colour is tone-<ID % tones>,
-// stable across renames, distinct for the first members.
+// tones is the count of .tone-N classes in style.css: a member's disc colour is tone-<rank % tones>,
+// their rank by id in the group: stable across renames and as members join, distinct for the first
+// 8 members (global ids have gaps, so ID % tones could repeat a tone).
 const tones = 8
 
 // maxDiscs bounds the discs of a status line; « +N » counts the rest.
@@ -41,9 +42,15 @@ func (s *server) roster(ctx context.Context, groupID int64) (map[int64]person, e
 
 // newRoster gives each member their initials and tone.
 func newRoster(ms []store.Member) map[int64]person {
+	ids := make([]int64, len(ms))
+	for i, m := range ms {
+		ids[i] = m.ID
+	}
+	slices.Sort(ids)
+	in := initials(ms)
 	r := map[int64]person{}
-	for id, in := range initials(ms) {
-		r[id] = person{Initials: in, Tone: id % tones}
+	for rank, id := range ids {
+		r[id] = person{Initials: in[id], Tone: int64(rank % tones)}
 	}
 	return r
 }
