@@ -958,37 +958,42 @@ for (const s of screens) {
   await ctx.close();
 }
 
-// Page weight: everything the group page loads with an empty cache, each body gzip -9'd,
-// for a member picked in a context of its own (the screens above may have dropped cookies).
+// Page weight: everything a list loads with an empty cache, each body gzip -9'd, for a member picked in a context
+// of its own (the screens above may have dropped cookies): the group page, and its longest views (past all open,
+// « À l'affiche » with every import).
 const login = await browser.newContext();
 const loginPage = await login.newPage();
 await loginPage.goto(otherURL);
 await loginPage.goto(groupURL);
 await submit(loginPage, 'button:has-text("Léa")');
-const fresh = await browser.newContext({ storageState: await login.storageState() });
+const state = await login.storageState();
 await login.close();
-const weightPage = await fresh.newPage();
-const sizes = {};
-const pending = [];
-weightPage.on("response", (r) => {
-  if (r.request().resourceType() === "document" || /\.(css|js|svg|png|ico)$/.test(new URL(r.url()).pathname)) {
-    pending.push(r.body().then((b) => (sizes[r.url()] = gzipSync(b, { level: 9 }).length)));
+for (const [name, url] of [["group page", groupURL], ["past=all", `${groupURL}?past=all`], ["affiche", `${groupURL}?affiche=1`]]) {
+  const fresh = await browser.newContext({ storageState: state });
+  const weightPage = await fresh.newPage();
+  const sizes = {};
+  const pending = [];
+  weightPage.on("response", (r) => {
+    if (r.request().resourceType() === "document" || /\.(css|js|svg|png|ico)$/.test(new URL(r.url()).pathname)) {
+      pending.push(r.body().then((b) => (sizes[r.url()] = gzipSync(b, { level: 9 }).length)));
+    }
+  });
+  await weightPage.goto(url, { waitUntil: "networkidle" });
+  await Promise.all(pending);
+  if (!(await weightPage.content()).includes("Ajouter un concert")) {
+    console.log(`page weight (${name}): not the group's list`);
+    failures++;
   }
-});
-await weightPage.goto(groupURL, { waitUntil: "networkidle" });
-await Promise.all(pending);
-if (!(await weightPage.content()).includes("Ajouter un concert")) {
-  console.log("page weight: not the group's list");
-  failures++;
-}
-// Headless Chromium skips favicons; fetch the declared icons explicitly.
-for (const href of await weightPage.$$eval("link[rel=icon]", (ls) => ls.map((l) => l.href))) {
-  sizes[href] = gzipSync(await (await weightPage.request.get(href)).body(), { level: 9 }).length;
+  // Headless Chromium skips favicons; fetch the declared icons explicitly.
+  for (const href of await weightPage.$$eval("link[rel=icon]", (ls) => ls.map((l) => l.href))) {
+    sizes[href] = gzipSync(await (await weightPage.request.get(href)).body(), { level: 9 }).length;
+  }
+  await fresh.close();
+  const weight = Object.values(sizes).reduce((a, b) => a + b, 0);
+  console.log(`page weight (${name}): ${weight} bytes gzip -9 (${Object.keys(sizes).length} files, limit ${maxWeight})`);
+  if (weight >= Number(maxWeight)) failures++;
 }
 await browser.close();
-const weight = Object.values(sizes).reduce((a, b) => a + b, 0);
-console.log(`page weight: ${weight} bytes gzip -9 (${Object.keys(sizes).length} files, limit ${maxWeight})`);
-if (weight >= Number(maxWeight)) failures++;
 
 if (failures) {
   console.log(`${failures} failure(s)`);
