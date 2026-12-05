@@ -9,7 +9,7 @@ db=prod.db
 umask 077
 
 # A stale one would be replayed into the next copy.
-rm -f "$db.new" "$db.new-wal" "$db.new-shm" "$db.new-journal"
+rm -rf "$db.new" "$db.new.part" "$db.new-wal" "$db.new-shm" "$db.new-journal" "$db".tmp.*
 part=$db.new
 clean_on_exit
 # Beside prod.db rather than in /tmp, which may be on another, unencrypted disk; git-ignored by *.db*.
