@@ -19,10 +19,10 @@
 <form method="post" action="{{$.Base}}/concerts/{{.ID}}/restore"><button class="button secondary">Annuler la suppression</button></form>
 </div>{{end}}
 <div class="toolbar">
-<nav class="filters" aria-label="Filtre">
-<a href="{{.Base}}"{{if not (or .Mine .Affiche)}} aria-current="page"{{end}}>Notre liste</a>
-<a href="{{.Base}}?mine=1"{{if .Mine}} aria-current="page"{{end}}>Mes concerts</a>
-{{if .AfficheLink}}<a href="{{.Base}}?affiche=1"{{if .Affiche}} aria-current="page"{{end}}>À l'affiche</a>{{end}}
+<nav class="tabs" aria-label="Filtre">
+<a class="tab" href="{{.Base}}"{{if not (or .Mine .Affiche)}} aria-current="page"{{end}}>Notre liste</a>
+<a class="tab" href="{{.Base}}?mine=1"{{if .Mine}} aria-current="page"{{end}}>Mes concerts</a>
+{{if .AfficheLink}}<a class="tab" href="{{.Base}}?affiche=1"{{if .Affiche}} aria-current="page"{{end}}>À l'affiche</a>{{end}}
 </nav>
 {{- /* Fixed at the bottom on phones, within thumb reach, but on « À l'affiche », where it would cover the answer strips;
      beside the filters from 48 rem. */}}
@@ -32,13 +32,13 @@
 <h2 class="visually-hidden">À l'affiche</h2>
 {{- /* « nouveaux » toggles its filter, shown while on even at 0 so one can leave it; then genres and venues. */}}
 {{if or .Venues .NewCount .Nouveau .ShowGenres}}<div class="sub-filters">
-{{if or .NewCount .Nouveau}}<a class="new-count{{if .Nouveau}} on{{end}}" href="{{.Base}}?affiche=1{{with .Salle}}&amp;salle={{.}}{{end}}{{with .Genre.Key}}&amp;genre={{.}}{{end}}{{if not .Nouveau}}&amp;nouveau=1{{end}}"{{if .Nouveau}} aria-current="true"{{end}}>{{.NewCount}} {{if eq .NewCount 1}}nouveau concert{{else}}nouveaux concerts{{end}} cette semaine
+{{if or .NewCount .Nouveau}}<a class="filter accent" href="{{.Base}}?affiche=1{{with .Salle}}&amp;salle={{.}}{{end}}{{with .Genre.Key}}&amp;genre={{.}}{{end}}{{if not .Nouveau}}&amp;nouveau=1{{end}}"{{if .Nouveau}} aria-current="true"{{end}}>{{.NewCount}} {{if eq .NewCount 1}}nouveau concert{{else}}nouveaux concerts{{end}} cette semaine
 {{- if .Nouveau}}<span class="visually-hidden">, retirer ce filtre</span><span aria-hidden="true"> ×</span>{{end}}</a>
 {{end -}}
 {{template "genreFilter" .}}
-{{- with .Venues}}<nav class="filters venues" aria-labelledby="venues-label"><span id="venues-label">Annoncé par</span>
-{{range .}}{{if eq .Key $.Salle}}<a href="{{$.Base}}?affiche=1{{with $.Genre.Key}}&amp;genre={{.}}{{end}}{{if $.Nouveau}}&amp;nouveau=1{{end}}" aria-current="true">{{.Name}}<span class="visually-hidden">, retirer ce filtre</span><span aria-hidden="true"> ×</span></a>
-{{else}}<a href="{{$.Base}}?affiche=1&amp;salle={{.Key}}{{with $.Genre.Key}}&amp;genre={{.}}{{end}}{{if $.Nouveau}}&amp;nouveau=1{{end}}">{{.Name}}</a>
+{{- with .Venues}}<nav class="filters" aria-labelledby="venues-label"><span id="venues-label">Annoncé par</span>
+{{range .}}{{if eq .Key $.Salle}}<a class="filter" href="{{$.Base}}?affiche=1{{with $.Genre.Key}}&amp;genre={{.}}{{end}}{{if $.Nouveau}}&amp;nouveau=1{{end}}" aria-current="true">{{.Name}}<span class="visually-hidden">, retirer ce filtre</span><span aria-hidden="true"> ×</span></a>
+{{else}}<a class="filter" href="{{$.Base}}?affiche=1&amp;salle={{.Key}}{{with $.Genre.Key}}&amp;genre={{.}}{{end}}{{if $.Nouveau}}&amp;nouveau=1{{end}}">{{.Name}}</a>
 {{end}}{{end}}</nav>
 {{end}}</div>{{end}}
 {{- /* After the filters, so they stay at the top of a phone screen. */}}

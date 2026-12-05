@@ -96,8 +96,8 @@ func TestNews(t *testing.T) {
 		t.Errorf("Bientôt = %q, want %q", got, want)
 	}
 	// Sold out: « Complet », no « Billetterie ». My answers, as on the cards, back here without JS.
-	assertContains(t, soon, `tu y vas`+"\u202f"+`?</a> <span class="sold">Complet</span>`,
-		`<div role="group" aria-label="Ma réponse pour Demain">`, `<input type="hidden" name="back" value="news">`,
+	assertContains(t, soon, `tu y vas`+"\u202f"+`?</a> <span class="tag">Complet</span>`,
+		`<div class="answer" role="group" aria-label="Ma réponse pour Demain">`, `<input type="hidden" name="back" value="news">`,
 		`id="c2-interested" name="status" value="" aria-pressed="true">`, `J&#39;y vais<span class="visually-hidden"> pour Demain</span></button>`,
 		`id="c3-going" name="status" value="going" aria-pressed="false">`)
 	assertLacks(t, soon, "billets.example", `class="who"`)
@@ -109,7 +109,7 @@ func TestNews(t *testing.T) {
 	}, " | "); got != want {
 		t.Errorf("Cette semaine = %q, want %q", got, want)
 	}
-	assertContains(t, week, `<p class="meta">jeu. 2 juil. · 20`+nbsp+`h, La Cigale <span class="sold">Complet</span></p>`)
+	assertContains(t, week, `<p class="meta">jeu. 2 juil. · 20`+nbsp+`h, La Cigale <span class="tag">Complet</span></p>`)
 	assertLacks(t, body, "Rien de neuf", "Passé", "Mien", "nouveau=1", `value="affiche"`)
 
 	// The settings left the main screen for this one.

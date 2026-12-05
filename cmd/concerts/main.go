@@ -83,12 +83,12 @@ func run(args []string, log *slog.Logger) error {
 	case len(args) == 1 && args[0] == "serve":
 		needsURL = true
 		cmd = func(st *store.Store) error {
-			return serve(ctx, log, st, env("CONCERTS_ADDR", "127.0.0.1:8080"), baseURL, nil)
+			return serve(ctx, log, st, env("CONCERTS_ADDR", "127.0.0.1:8080"), baseURL, false)
 		}
 	case len(args) == 1 && args[0] == "serve-demo":
 		needsURL = true
 		cmd = func(st *store.Store) error {
-			return serve(ctx, log, st, env("CONCERTS_ADDR", "127.0.0.1:8080"), baseURL, demoFetch(time.Now()))
+			return serve(ctx, log, st, env("CONCERTS_ADDR", "127.0.0.1:8080"), baseURL, true)
 		}
 	case len(args) == 2 && args[0] == "new-group":
 		needsURL = true
@@ -316,9 +316,13 @@ func listen(addr string) (net.Listener, error) {
 	return net.FileListener(f)
 }
 
-// serve serves the app; fetch reads ticketing pages, prefill.NewClient() if nil.
-func serve(ctx context.Context, log *slog.Logger, st *store.Store, addr, baseURL string, fetch *http.Client) error {
-	h, err := web.New(st, log, web.Config{BaseURL: baseURL, ContactURL: contactURL, Now: time.Now, Fetch: fetch, VenueName: agenda.Name})
+// serve serves the app; demo answers ticketing pages offline and serves /catalogue.
+func serve(ctx context.Context, log *slog.Logger, st *store.Store, addr, baseURL string, demo bool) error {
+	cfg := web.Config{BaseURL: baseURL, ContactURL: contactURL, Now: time.Now, VenueName: agenda.Name, Catalogue: demo}
+	if demo {
+		cfg.Fetch = demoFetch(time.Now())
+	}
+	h, err := web.New(st, log, cfg)
 	if err != nil {
 		return err
 	}

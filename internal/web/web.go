@@ -80,6 +80,7 @@ type Config struct {
 	// longer known, shows the key itself.
 	VenueName func(key string) string
 	Push      *http.Client // for push services; push.NewClient() if nil
+	Catalogue bool         // serves /catalogue, the demo's sample of every style (catalogue.go)
 }
 
 // ParseBaseURL accepts only http(s)://host[:port], optionally with a trailing slash: absolute
@@ -199,6 +200,9 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	mux.HandleFunc("POST /g/{secret}/concerts/{id}/revisions/{rev}/revert", s.inGroup(requireMe(s.revertConcert)))
 	mux.HandleFunc("GET /c/{token}", s.publicConcert)
 	mux.HandleFunc("GET /c/{token}/agenda.ics", s.agenda)
+	if cfg.Catalogue {
+		mux.HandleFunc("GET /catalogue", s.catalogue)
+	}
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) { s.notFound(w, r, nil) })
 	return s.logRequests(securityHeaders(http.NewCrossOriginProtection().Handler(mux))), nil
 }

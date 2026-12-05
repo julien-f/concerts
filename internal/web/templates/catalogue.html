@@ -1,0 +1,84 @@
+{{- /* /catalogue (demo only): style.css's named values, then each component section in each state, then patterns
+mockups reuse as they are. Its samples come from the real partials where markup repeats. */}}
+{{define "title"}}Catalogue · Concerts{{end}}
+{{define "meta"}}<link rel="stylesheet" href="{{static "catalogue.css"}}">
+{{end}}
+{{define "content"}}
+<h1>Catalogue</h1>
+<p class="hint">Les valeurs nommées et les composants de style.css, dans chaque état. Les formulaires ne mènent nulle part.</p>
+{{template "answerStatus"}}
+
+<h2>Valeurs nommées</h2>
+{{range .Values}}{{$kind := .Kind}}<h3>{{.Title}}</h3>
+<ul class="cat-values cat-{{.Kind}}s" role="list">
+{{range .Names}}<li><span class="cat-sample v-{{.}}" aria-hidden="true">{{if eq $kind "text"}}Concert{{end}}</span><code>--{{.}}</code></li>
+{{end}}</ul>
+{{end}}
+
+<h2>Composants</h2>
+<h3>Bouton principal</h3>
+<p class="actions"><a class="button" href="#c1">Billetterie</a><button class="button" type="button">Ajouter</button></p>
+<p><button class="button block" type="button">Rejoindre</button></p>
+<div class="submit"><button class="button block" type="button">Enregistrer</button></div>
+
+<h3>Bouton secondaire</h3>
+<p class="actions"><a class="button secondary" href="#c1">Partager</a><button class="button secondary" type="button">Modifier</button></p>
+<ul class="names" role="list"><li><button class="button secondary block" type="button">Inès</button></li><li><button class="button secondary block" type="button">Marc</button></li></ul>
+
+<h3>Étiquette</h3>
+<p><span class="tag">Complet</span> <span class="tag accent">Nouveau</span></p>
+
+<h3>Onglet</h3>
+<nav class="tabs" aria-label="Onglets (exemple)">
+<a class="tab" href="#c1" aria-current="page">Notre liste</a>
+<a class="tab" href="#c2">Mes concerts</a>
+<a class="tab" href="#c3">À l'affiche</a>
+</nav>
+
+<h3>Filtre</h3>
+<div class="sub-filters">
+<a class="filter accent" href="#c2">3 nouveaux concerts cette semaine</a>
+<a class="filter accent" href="#c2" aria-current="true">3 nouveaux concerts cette semaine<span class="visually-hidden">, retirer ce filtre</span><span aria-hidden="true"> ×</span></a>
+<nav class="filters" aria-label="Filtres (exemple)"><span>Annoncé par</span>
+<a class="filter" href="#c3" aria-current="true">La Cigale<span class="visually-hidden">, retirer ce filtre</span><span aria-hidden="true"> ×</span></a>
+<a class="filter" href="#c3">Le Trabendo</a>
+</nav>
+</div>
+
+<h3>Carte et réponses</h3>
+<p class="month">Décembre</p>
+<ol class="concerts" role="list">
+{{range .Cards}}{{template "card" .}}{{end}}{{template "card" .Long}}</ol>
+<p>Étroite (texte agrandi) : la souche devient un bandeau.</p>
+<div class="cat-narrow"><ol class="concerts" role="list">{{template "card" .Band}}</ol></div>
+<details class="past" open>
+<summary>Afficher les concerts passés</summary>
+<ol class="concerts" role="list">{{template "card" .Past}}</ol>
+</details>
+
+<h3>Champ</h3>
+<div class="stack">
+<div class="field"><label for="cat-artist">Artiste</label><input id="cat-artist" value="Pomme"></div>
+<div class="field"><label for="cat-date">Date</label><p id="cat-date-hint" class="hint">jj/mm/aaaa</p>
+<input id="cat-date" value="32/13" aria-invalid="true" aria-describedby="cat-date-hint cat-date-error">
+<p id="cat-date-error" class="error">Cette date n'existe pas.</p></div>
+<div class="field"><label for="cat-about">Description</label><textarea id="cat-about"></textarea></div>
+<div class="field check-field"><label class="check"><input id="cat-sold" type="checkbox" checked>Complet</label></div>
+</div>
+
+{{- /* Last of the components: its head is an h1, and the h2 that follows keeps the heading order. */}}
+<h3>Ticket de la page d'un concert</h3>
+<article class="ticket">
+{{template "ticketHead" .Ticket}}
+{{template "statuses" .Ticket.Statuses}}
+{{template "statuses" .Ticket.Rating}}
+</article>
+
+<h2>Motifs</h2>
+<h3>Bandeau</h3>
+<div class="banner"><p>Concert ajouté : Pomme.</p><a class="button secondary" href="#c2">Partager</a></div>
+<h3>Bouton texte</h3>
+<p><button class="link" type="button">Ce n'est pas moi</button> <button class="inline" type="button">Utiliser</button></p>
+<h3>Genre</h3>
+{{template "genreFilter" .Picker}}
+{{end}}

@@ -113,7 +113,7 @@ func TestAfficheNouveauWithoutVenues(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, body := b.get(t, g+"?affiche=1")
-	assertContains(t, body, `<a class="new-count" href="`+g+`?affiche=1&amp;nouveau=1">1 nouveau concert cette semaine</a>`)
+	assertContains(t, body, `<a class="filter accent" href="`+g+`?affiche=1&amp;nouveau=1">1 nouveau concert cette semaine</a>`)
 	assertLacks(t, body, "Annoncé par")
 }
 

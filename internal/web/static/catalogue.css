@@ -1,0 +1,46 @@
+/* /catalogue (demo only): the samples of style.css's named values, one .v-NAME per name (TestCatalogue). */
+.cat-values { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.cat-values li { display: flex; align-items: center; gap: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+.cat-colours, .cat-radiuss { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); } /* literal: a sample's column */
+.cat-bars li, .cat-lines li { flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+.cat-sample { flex: none; }
+.cat-colours .cat-sample, .cat-radiuss .cat-sample { width: var(--target); height: var(--target); border: 1px solid var(--muted); }
+.cat-colours .cat-sample { border-radius: var(--radius-md); }
+.cat-bars .cat-sample { max-width: 100%; height: var(--space-3); background: var(--accent); }
+.cat-lines .cat-sample { width: 100%; height: var(--target); background: var(--paper); }
+/* Narrower than 18em: a card's stub becomes a band (style.css). */
+.cat-narrow { max-width: 16em; } /* literal: em, below the band's threshold */
+
+.v-bg { background: var(--bg); } .v-paper { background: var(--paper); } .v-ink { background: var(--ink); }
+.v-muted { background: var(--muted); } .v-accent { background: var(--accent); } .v-on-accent { background: var(--on-accent); }
+.v-line { background: var(--line); } .v-error { background: var(--error); } .v-strip { background: var(--strip); }
+.v-pressed-bg { background: var(--pressed-bg); } .v-pressed-fg { background: var(--pressed-fg); }
+.v-fam-rock-bg { background: var(--fam-rock-bg); } .v-fam-pop-bg { background: var(--fam-pop-bg); }
+.v-fam-electro-bg { background: var(--fam-electro-bg); } .v-fam-rap-bg { background: var(--fam-rap-bg); }
+.v-fam-jazz-bg { background: var(--fam-jazz-bg); } .v-fam-classique-bg { background: var(--fam-classique-bg); }
+.v-fam-scene-bg { background: var(--fam-scene-bg); } .v-fam-fg { background: var(--fam-fg); }
+.v-fam-rock-tint { background: var(--fam-rock-tint); } .v-fam-pop-tint { background: var(--fam-pop-tint); }
+.v-fam-electro-tint { background: var(--fam-electro-tint); } .v-fam-rap-tint { background: var(--fam-rap-tint); }
+.v-fam-jazz-tint { background: var(--fam-jazz-tint); } .v-fam-classique-tint { background: var(--fam-classique-tint); }
+.v-fam-scene-tint { background: var(--fam-scene-tint); }
+.v-tone-0 { background: var(--tone-0); } .v-tone-1 { background: var(--tone-1); } .v-tone-2 { background: var(--tone-2); }
+.v-tone-3 { background: var(--tone-3); } .v-tone-4 { background: var(--tone-4); } .v-tone-5 { background: var(--tone-5); }
+.v-tone-6 { background: var(--tone-6); } .v-tone-7 { background: var(--tone-7); } .v-on-tone { background: var(--on-tone); }
+
+.v-space-1 { width: var(--space-1); } .v-space-2 { width: var(--space-2); } .v-space-3 { width: var(--space-3); }
+.v-space-4 { width: var(--space-4); } .v-space-5 { width: var(--space-5); } .v-space-6 { width: var(--space-6); }
+.v-target { width: var(--target); } .v-target-fine { width: var(--target-fine); } .v-target-min { width: var(--target-min); }
+.v-band { width: var(--band); } .v-add-bar { width: var(--add-bar); } .v-stub { width: var(--stub); }
+.v-notch { width: var(--notch); } .v-block { width: var(--block); } .v-page { width: var(--page); }
+.v-page-wide { width: var(--page-wide); }
+
+.v-text-xs { font-size: var(--text-xs); } .v-text-sm { font-size: var(--text-sm); } .v-text-md { font-size: var(--text-md); }
+.v-text-lg { font-size: var(--text-lg); } .v-text-xl { font-size: var(--text-xl); } .v-text-2xl { font-size: var(--text-2xl); }
+.v-font-mono { font-family: var(--font-mono); } .v-tracking { letter-spacing: var(--tracking); }
+.v-tracking-wide { letter-spacing: var(--tracking-wide); }
+
+.v-radius-sm { border-radius: var(--radius-sm); } .v-radius-md { border-radius: var(--radius-md); }
+.v-radius-lg { border-radius: var(--radius-lg); } .v-radius-pill { border-radius: var(--radius-pill); }
+
+.v-perforation { border-top: var(--perforation); } .v-focus { outline: var(--focus); outline-offset: 2px; }
+.v-rule { border-left: var(--rule) solid var(--accent); }

@@ -206,17 +206,17 @@ func TestConcertSoldOut(t *testing.T) {
 		name, path string
 		want       []string
 	}{
-		{"card", g, []string{`L&#39;Olympia <span class="sold">Complet</span></p>`}},
-		{"affiche card", g + "?affiche=1", []string{`Salle A <span class="price">· 20 €</span> <span class="sold">Complet</span></p>`}},
-		{"page without price", g + "/concerts/1", []string{`<p><span class="sold">Complet</span></p>`}},
-		{"page with a price", g + "/concerts/3", []string{"<p>Prix : 20 € <span class=\"sold\">Complet</span></p>"}},
+		{"card", g, []string{`L&#39;Olympia <span class="tag">Complet</span></p>`}},
+		{"affiche card", g + "?affiche=1", []string{`Salle A <span class="price">· 20 €</span> <span class="tag">Complet</span></p>`}},
+		{"page without price", g + "/concerts/1", []string{`<p><span class="tag">Complet</span></p>`}},
+		{"page with a price", g + "/concerts/3", []string{"<p>Prix : 20 € <span class=\"tag\">Complet</span></p>"}},
 		{"form", g + "/concerts/1/edit", []string{`id="sold_out" name="sold_out" type="checkbox" value="1" checked>`}},
 	}
 	for _, tc := range tests {
 		_, body := b.follow(t, tc.path)
 		assertContains(t, body, tc.want...)
 	}
-	if _, body := b.follow(t, g+"/concerts/2"); strings.Contains(body, `class="sold"`) {
+	if _, body := b.follow(t, g+"/concerts/2"); strings.Contains(body, `class="tag"`) {
 		t.Error("a concert not sold out is tagged « Complet »")
 	}
 
@@ -226,7 +226,7 @@ func TestConcertSoldOut(t *testing.T) {
 	assertContains(t, body, "<li>Complet : oui → non</li>")
 	b.postRedirect(t, g+"/concerts/1/revisions/1/revert", nil)
 	_, body = b.follow(t, g+"/concerts/1")
-	assertContains(t, body, `<span class="sold">Complet</span>`)
+	assertContains(t, body, `<span class="tag">Complet</span>`)
 }
 
 // TestConcertGenre: « Genre » is an optional text field, on its own line under the meta line, kept in the history.
