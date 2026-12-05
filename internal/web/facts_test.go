@@ -73,7 +73,7 @@ func TestConcertFacts(t *testing.T) {
 }
 
 // TestSoldOutTicket: « Billetterie » is the filled main button unless sold out, when it turns secondary under a
-// line saying why it stays; no ticket link, neither. On the concert page and the public card, upcoming or past.
+// line saying why it stays (upcoming only); no ticket link, neither. On the concert page and the public card.
 func TestSoldOutTicket(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
@@ -118,10 +118,11 @@ func TestSoldOutTicket(t *testing.T) {
 					t.Errorf("%s, %s, %s: « Billetterie » class %q, want %q", tc.name, when, p, class, tc.button)
 				}
 				soldOut := tc.button == "button secondary"
-				if shown := strings.Contains(body, hint); shown != soldOut {
+				// No resale once it is over: the line goes, the button stays secondary.
+				if shown := strings.Contains(body, hint); shown != (soldOut && when == "upcoming") {
 					t.Errorf("%s, %s, %s: sold-out line shown = %v", tc.name, when, p, shown)
 				}
-				if soldOut {
+				if soldOut && when == "upcoming" {
 					assertOrder(t, body, hint, ">Billetterie</a>")
 				}
 			}

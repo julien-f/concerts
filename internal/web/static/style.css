@@ -161,10 +161,11 @@ button { cursor: pointer; }
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: var(--space-2) var(--space-4); margin: var(--space-2) 0 var(--space-1);
 }
-.month {
-  font: 700 var(--text-xs)/1.2 var(--font-mono); letter-spacing: var(--tracking-wide); text-transform: uppercase;
-  color: var(--muted); margin: var(--space-5) 0 var(--space-2);
+/* Small monospace caps in muted ink: month headings and the facts' labels. */
+.month, .facts-list dt {
+  font: 700 var(--text-xs)/1.2 var(--font-mono); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--muted);
 }
+.month { margin: var(--space-5) 0 var(--space-2); }
 .past summary, .about summary, .more-fields summary { display: flex; align-items: center; min-height: var(--target); cursor: pointer; list-style: none; }
 .past .more { display: flex; align-items: center; min-height: var(--target); }
 .past summary::before, .about summary::before, .more-fields summary::before { content: "▸"; color: var(--accent); margin-right: var(--space-2); }
@@ -401,18 +402,15 @@ textarea { resize: vertical; }
   color: var(--ink); font-size: var(--text-xl); text-decoration: none;
 }
 /* Component: .facts-list */
-/* A concert's facts (concert page, public card): each label in the month headings' caps beside its value; above it
-   once the column is narrow (large text), as the cards' stub turns into a band. */
+/* A concert's facts (concert page, public card): each label in the month headings' caps (styled with them) beside
+   its value; above it once the column is narrow (large text; 15em keeps a 320 px phone at 100 % beside). */
 .facts { container-type: inline-size; }
 .facts-list { display: grid; grid-template-columns: max-content 1fr; align-items: baseline; gap: var(--space-2) var(--space-4); margin: var(--space-3) 0; }
-.facts-list dt {
-  font: 700 var(--text-xs)/1.2 var(--font-mono); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--muted);
-}
 .facts-list dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .facts-list dd p { margin: 0; }
 /* The map and agenda links: 44 px targets. */
 .facts-list dd > a { display: inline-flex; align-items: center; min-height: var(--target); }
-@container (width < 18em) {
+@container (width < 15em) {
   .facts-list { grid-template-columns: 1fr; row-gap: 0; }
   .facts-list dd { margin-bottom: var(--space-2); }
 }

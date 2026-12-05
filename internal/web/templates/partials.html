@@ -149,9 +149,9 @@ before the first answer so screen readers announce the change. */}}
 </dl>
 {{end}}
 {{- /* ticketButton and soldOutHint: « Billetterie », the page's main action unless sold out, when a line before
-     the buttons says why it stays. */}}
+     the buttons says why it stays, while upcoming: no resale once it is over. */}}
 {{define "ticketButton"}}{{with .TicketURL}}<a class="button{{if $.SoldOut}} secondary{{end}}" href="{{.}}" rel="noopener noreferrer">Billetterie</a>{{end}}{{end}}
-{{define "soldOutHint"}}{{if and .TicketURL .SoldOut}}<p class="hint">Complet : des places reviennent parfois en revente sur la billetterie.</p>
+{{define "soldOutHint"}}{{if and .TicketURL .SoldOut (not .Past)}}<p class="hint">Complet : des places reviennent parfois en revente sur la billetterie.</p>
 {{end}}{{end}}
 {{- /* Last in the ticket, full width; folded so a long text does not push the page down. No heading in <summary>.
      One paragraph per line: ticketing sites separate theirs with a single line feed. */}}

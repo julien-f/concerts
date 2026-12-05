@@ -812,6 +812,14 @@ const screens = [
       );
       if (!stubs.some((s) => s.narrow)) problems.push("no card in the narrow box");
       if (stubs.some((s) => s.narrow !== s.band)) problems.push("a stub is a band outside the narrow box, or not one inside");
+      const labels = await p.$$eval(".facts-list dt", (dts) =>
+        dts.map((dt) => ({
+          narrow: !!dt.closest(".cat-narrow"),
+          above: dt.getBoundingClientRect().bottom <= dt.nextElementSibling.getBoundingClientRect().top,
+        })),
+      );
+      if (!labels.some((l) => l.narrow)) problems.push("no facts list in the narrow box");
+      if (labels.some((l) => l.narrow !== l.above)) problems.push("a fact's label is above its value outside the narrow box, or beside it inside");
       // Touch targets (the context has touch); the footer links, « Billets » and the card-wide artist link are 24 px
       // targets by design.
       const small = await p.$$eval("button, a, summary", (els) =>
