@@ -231,20 +231,34 @@ var ErrHasGenre = errors.New("has a genre")
 // nothing. It returns the revision, genre only on an import not otherwise edited. ErrHasGenre if
 // the concert already has a genre, ErrNotFound if there is no such concert.
 func (s *Store) SetGenre(ctx context.Context, groupID, memberID, id int64, genre string) (revID int64, err error) {
-	return s.writeGenre(ctx, groupID, memberID, id, genre, ErrHasGenre, "genre IS NULL")
+	return s.writeGenre(ctx, groupID, memberID, id, genre,
+		func(*sql.Tx) error { return ErrHasGenre }, "genre IS NULL")
 }
 
-// RevertGenre is SetGenre whatever the current genre, "" emptying it: going back before a
-// genre-only revision restores its genre alone, the venue's later updates kept. revID is 0 if
-// nothing changed.
-func (s *Store) RevertGenre(ctx context.Context, groupID, memberID, id int64, genre string) (revID int64, err error) {
-	return s.writeGenre(ctx, groupID, memberID, id, genre, nil, "genre IS NOT nullif(?, '')", genre)
+// ErrEditedSince is returned by RevertGenre for a concert with a full revision newer than the
+// genre-only one to go back before: that is then an ordinary revert.
+var ErrEditedSince = errors.New("edited since")
+
+// RevertGenre is SetGenre whatever the current genre, "" emptying it: going back before the
+// genre-only revision before restores its genre alone, the venue's later updates kept. revID is 0
+// if nothing changed; ErrEditedSince if a full revision followed before.
+func (s *Store) RevertGenre(ctx context.Context, groupID, memberID, id, before int64, genre string) (revID int64, err error) {
+	const newer = "EXISTS (SELECT 1 FROM concert_revisions r WHERE r.concert_id = concerts.id AND r.id > ? AND r.genre_only = 0)"
+	editedSince := func(tx *sql.Tx) error {
+		var edited bool
+		if err := tx.QueryRowContext(ctx, "SELECT "+newer+" FROM concerts WHERE id = ?", before, id).Scan(&edited); err != nil || !edited {
+			return err
+		}
+		return ErrEditedSince
+	}
+	return s.writeGenre(ctx, groupID, memberID, id, genre, editedSince, "NOT "+newer+" AND genre IS NOT nullif(?, '')", before, genre)
 }
 
 // writeGenre sets the genre of the group's live concert id on behalf of memberID, if cond
 // (taking condArgs) holds for its row, first saving a revision, which it returns. A live row
-// for which cond does not hold returns 0 and unmet; ErrNotFound if there is no such row.
-func (s *Store) writeGenre(ctx context.Context, groupID, memberID, id int64, genre string, unmet error, cond string, condArgs ...any) (int64, error) {
+// for which cond does not hold returns 0 and unmet's error, read in the same transaction;
+// ErrNotFound if there is no such row.
+func (s *Store) writeGenre(ctx context.Context, groupID, memberID, id int64, genre string, unmet func(*sql.Tx) error, cond string, condArgs ...any) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -264,7 +278,7 @@ func (s *Store) writeGenre(ctx context.Context, groupID, memberID, id int64, gen
 		case n == 0:
 			return 0, ErrNotFound
 		}
-		return 0, unmet
+		return 0, unmet(tx)
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE concerts SET genre = nullif(?, '') WHERE id = ?", genre, id); err != nil {
 		return 0, err

@@ -283,6 +283,37 @@ func TestSetGenre(t *testing.T) {
 	}
 }
 
+// TestRevertGenre: going back before a genre-only revision is itself genre only, and refused
+// once a full revision followed it, as the row's other fields are then the group's.
+func TestRevertGenre(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := openTest(t)
+	g := mustGroup(t, s, "g", "s")
+	m := mustMember(t, s, g.ID, "Léa")
+	mustApply(t, s, g.ID, "src", testToday, ev("a", "A", later))
+	id := importedID(t, s, g.ID, "src", "a")
+	added, err := s.SetGenre(ctx, g.ID, m.ID, id, "Jazz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reverted, err := s.RevertGenre(ctx, g.ID, m.ID, id, added, "")
+	if err != nil || reverted == 0 || !genreOnly(t, s, reverted) {
+		t.Fatalf("RevertGenre = %d, %v; want a genre-only revision", reverted, err)
+	}
+	if rev, err := s.RevertGenre(ctx, g.ID, m.ID, id, added, ""); err != nil || rev != 0 {
+		t.Errorf("RevertGenre to the current genre = %d, %v; want 0, nil", rev, err)
+	}
+
+	mustUpdate(t, s, g.ID, m.ID, id, Concert{Artist: "A", Date: later, Time: "20:00", Venue: "V", Genre: "Rock"})
+	if rev, err := s.RevertGenre(ctx, g.ID, m.ID, id, reverted, "Jazz"); !errors.Is(err, ErrEditedSince) || rev != 0 {
+		t.Errorf("RevertGenre after a full revision = %d, %v; want ErrEditedSince", rev, err)
+	}
+	if c, _ := s.Concert(ctx, g.ID, id); c.Genre != "Rock" {
+		t.Errorf("genre = %q after a refused RevertGenre, want Rock", c.Genre)
+	}
+}
+
 func TestApplyImportsRefusesNoSource(t *testing.T) {
 	t.Parallel()
 	s := openTest(t)
