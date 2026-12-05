@@ -49,7 +49,7 @@ of its own, since one inserted already filled is not reliably announced. */}}
 {{end -}}
 {{if .Legend}}<div role="group" aria-labelledby="c{{$.ConcertID}}-{{.Class}}-label"><span id="c{{$.ConcertID}}-{{.Class}}-label" class="legend">{{.Group}}<span class="visually-hidden"> pour {{$.Artist}}</span> :</span>
 {{- else}}<div role="group" aria-label="{{.Group}}">{{end}}
-{{- /* Pressed sends empty, so a tap clears; a card's ratings hide their label but for screen readers and a tooltip. */}}
+{{- /* Pressed sends empty, so a tap clears; a card's unpressed ratings hide their label but for screen readers and a tooltip. */}}
 {{range .Buttons}}<button id="c{{$.ConcertID}}-{{.Status}}" name="{{$form.Field}}" value="{{if not .Pressed}}{{.Status}}{{end}}" aria-pressed="{{.Pressed}}"{{with .Name}} aria-label="{{.}}"{{end}}
 {{- if and (eq $form.Class "rating") (ne $.Back "concert")}} title="{{.Label}}"{{end}}>{{with .Icon}}<svg class="icon" aria-hidden="true"><use href="#i-{{.}}"/></svg>{{end}}
 {{- if eq $form.Class "rating"}}<span class="label">{{.Label}}</span>{{else}}{{.Label}}{{end}}
