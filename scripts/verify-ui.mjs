@@ -53,6 +53,8 @@ const screens = [
       // The three main filters on one row, so the first card shows higher.
       const rows = await p.$$eval(".toolbar > .filters a", (as) => new Set(as.map((a) => a.getBoundingClientRect().top)).size);
       if (rows !== 1) return `at 390 px the main filters take ${rows} rows`;
+      const low = await p.$$eval(".toolbar > .filters a", (as) => as.some((a) => a.getBoundingClientRect().height < 44));
+      if (low) return "a view tab is under 44 px tall";
       // Text at 200 %: the stub turns into a band above the body, whose words no longer break mid-word.
       const at200 = await p.evaluate(() => {
         const band = () => {
