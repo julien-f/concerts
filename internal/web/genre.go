@@ -18,7 +18,7 @@ type family struct {
 // stays reachable through some filter.
 const otherFamily = "autres"
 
-var families = []family{
+var families = foldKeywords([]family{
 	{"rock", "Rock & métal", []string{"rock", "punk", "metal", "metalcore", "hardcore", "alternative",
 		"psychedelique", "grunge"}},
 	{"pop", "Pop & chanson", []string{"pop", "synthpop", "electropop", "chanson", "chansons", "folk", "variete"}},
@@ -32,7 +32,7 @@ var families = []family{
 	{"scene", "Théâtre & spectacles", []string{"theatre", "danse", "humour", "cabaret", "cine concert", "recit",
 		"conte", "spectacle", "spectacles", "seule en scene", "seul en scene"}},
 	{otherFamily, "Autres", nil},
-}
+})
 
 // familyOf is the family of key, if any.
 func familyOf(key string) (family, bool) {
@@ -82,10 +82,21 @@ func genreFamilies(genre string) []string {
 	return keys
 }
 
+// foldKeywords turns fs' keywords into genreWords once, so they compare with a genre's as is.
+func foldKeywords(fs []family) []family {
+	for i := range fs {
+		for j, k := range fs[i].keywords {
+			fs[i].keywords[j] = genreWords(k)
+		}
+	}
+	return fs
+}
+
+// matches reports whether one of words, a genre's tokens as genreWords, holds one of keywords.
 func matches(words, keywords []string) bool {
 	for _, w := range words {
 		for _, k := range keywords {
-			if strings.Contains(w, genreWords(k)) {
+			if strings.Contains(w, k) {
 				return true
 			}
 		}

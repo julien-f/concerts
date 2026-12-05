@@ -63,7 +63,6 @@ readers get the full date. */}}
 {{- with .Said}}
 <p id="affiche-status" data-hx-swap-oob="innerHTML">{{.}}</p>{{end}}{{end}}
 
-{{- /* card is a homePage card: the ticket of one concert in a list, « À l'affiche » included. */}}
 {{- /* The « Genre » filter of a list (homePage); the selected family links back to the view without it. */}}
 {{define "genreFilter"}}{{if .ShowGenres}}<nav class="filters venues" aria-labelledby="genres-label"><span id="genres-label">Genre</span>
 {{range .Genres}}{{if eq .Key $.Genre.Key}}<a href="{{$.GenreURL ""}}" aria-current="true">{{.Label}}<span class="visually-hidden">, retirer ce filtre</span><span aria-hidden="true"> ×</span></a>
@@ -71,6 +70,7 @@ readers get the full date. */}}
 {{end}}{{end}}</nav>
 {{end}}{{end}}
 
+{{- /* card is a homePage card: the ticket of one concert in a list, « À l'affiche » included. */}}
 {{define "card"}}<li><article class="card" id="c{{.ID}}">
 {{with stub .Date}}<div class="stub {{stubStyle $.Artist}}" aria-hidden="true">{{template "stubLabel" .}}</div>{{end}}
 <div class="body">
