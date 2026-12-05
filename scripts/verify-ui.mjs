@@ -18,6 +18,19 @@ const submit = (p, selector) => Promise.all([p.waitForNavigation(), p.click(sele
 // htmx focuses an autofocus element once the swap settles, after the new content is in.
 // The bell's dot, shown by push.js.
 const bellDot = (p) => p.$eval(".bell .dot", (d) => !d.hidden && d.closest(".bell").ariaLabel.endsWith("du nouveau"));
+// The bell crossed out by push.js while this phone gets no notifications, label included.
+const bellOff = (p, off) =>
+  p
+    .waitForFunction(
+      (off) => {
+        const b = document.querySelector(".bell");
+        return b.classList.contains("off") === off && b.ariaLabel.includes("notifications désactivées") === off &&
+          b.querySelector("use").getAttribute("href") === (off ? "#i-bell-off" : "#i-bell");
+      },
+      off,
+      { timeout: 2000 },
+    )
+    .then(() => true, () => false);
 const focusOn = (p, id) =>
   p.waitForFunction((id) => document.activeElement?.id === id, id, { timeout: 2000 }).then(() => true, () => false);
 const screens = [
@@ -127,16 +140,22 @@ const screens = [
       return null;
     },
     // Off, the settings come first: « Activer » in the first screen of a phone, even with a full week.
-    check: async (p) =>
-      (await p.$eval("[data-push-on]", (b) => b.getBoundingClientRect().bottom)) <= 844
-        ? null
-        : "« Activer » is below the first 844 px",
+    check: async (p) => {
+      if ((await p.$eval("[data-push-on]", (b) => b.getBoundingClientRect().bottom)) > 844) return "« Activer » is below the first 844 px";
+      if (!(await bellOff(p, true))) return "bell not crossed out on « Quoi de neuf »";
+      await p.goto(groupURL);
+      if (!(await bellOff(p, true))) return "bell not crossed out on the main screen";
+      await p.goto(`${groupURL}/news`);
+      await p.waitForSelector("[data-push-on]:visible");
+      return null;
+    },
   },
   {
     name: "push-on",
     go: async (p) => {
       await p.click("[data-push-on]");
       await p.waitForSelector('#push [role=status]:has-text("Notifications activées")');
+      if (!(await bellOff(p, false))) throw new Error("push-on: bell still crossed out once on");
       // A first notification shows at once, as proof this phone displays them.
       await p.waitForFunction(async () => {
         const reg = await navigator.serviceWorker.getRegistration("/");
@@ -160,6 +179,7 @@ const screens = [
         .then(() => true, () => false);
       await p.goto(groupURL);
       if (!(await refresh)) return "the main screen does not re-post the subscription";
+      if (!(await bellOff(p, false))) return "bell crossed out on the main screen while on";
       // « Ce n'est pas moi », then a name: still on without a tap, with that member's kinds; back to Léa after.
       for (const name of ["Marc", "Léa"]) {
         await submit(p, "form.me button");
@@ -199,9 +219,10 @@ const screens = [
       return null;
     },
     check: async (p) => {
+      const off = await bellOff(p, true);
       await p.evaluate(() => localStorage.removeItem("pushStub"));
       await p.goto(groupURL);
-      return null;
+      return off ? null : "bell not crossed out on iPhone Safari";
     },
   },
   {

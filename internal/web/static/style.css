@@ -43,6 +43,8 @@ a.brand { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .me { display: flex; align-items: center; }
 .bell { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; color: var(--ink); }
 .bell .icon { width: 1.4rem; height: 1.4rem; }
+/* Crossed out by push.js while this phone gets no notifications; grey, so the dot stands out. */
+.bell.off { color: var(--muted); }
 /* The border stays in forced colors, where the background goes. */
 .bell .dot {
   position: absolute; top: 0.5rem; right: 0.5rem; width: 0.75rem; height: 0.75rem;

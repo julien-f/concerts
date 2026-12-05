@@ -17,6 +17,7 @@ const messages = {
 
 // show reveals the control in one state: off (« Activer »), on (kinds, « Désactiver »), or a message only.
 function show(state, message = messages[state] || "") {
+  setPushOff(state !== "on");
   box.querySelector("[data-push-on]").hidden = state !== "off";
   box.querySelector("[data-push-off]").hidden = state !== "on";
   box.querySelector("[data-push-test]").hidden = state !== "on";
@@ -106,10 +107,25 @@ async function disable() {
   show("off", "Notifications désactivées.");
 }
 
+const bell = document.querySelector(".bell");
+let unseen = false;
+let pushOff = false;
+
+function labelBell() {
+  bell.setAttribute("aria-label", "Quoi de neuf" + (pushOff ? ", notifications désactivées" : "") + (unseen ? ", du nouveau" : ""));
+}
+
+// The bell is crossed out while this phone gets none of this group's notifications.
+function setPushOff(off) {
+  if (!bell) return;
+  pushOff = off;
+  bell.classList.toggle("off", off);
+  bell.querySelector("use").setAttribute("href", off ? "#i-bell-off" : "#i-bell");
+  labelBell();
+}
+
 // The bell's dot: news newer than this phone last saw on « Quoi de neuf ». Both times are the
 // server's (RFC 3339 UTC, comparable as strings): a phone's clock running fast would hide news.
-const bell = document.querySelector(".bell[data-group]");
-
 function checkBell() {
   const key = "seen:" + bell.dataset.group + ":" + bell.dataset.member;
   const latest = bell.dataset.latest;
@@ -120,25 +136,27 @@ function checkBell() {
   } catch {
     return; // no storage: no dot
   }
-  const unseen = bell.getAttribute("aria-current") !== "page" && latest > seen;
+  unseen = bell.getAttribute("aria-current") !== "page" && latest > seen;
   bell.querySelector(".dot").hidden = !unseen;
-  bell.setAttribute("aria-label", unseen ? "Quoi de neuf, du nouveau" : "Quoi de neuf");
+  labelBell();
 }
 
-if (bell) {
+if (bell && bell.dataset.group) {
   checkBell();
   // Back from « Quoi de neuf », the cached main screen must drop its dot.
   window.addEventListener("pageshow", (event) => event.persisted && checkBell());
 }
 
-// first shows the settings above the news while this phone gets no notifications: they are what to do here.
-function first(state) {
+// status shows whether this phone gets this group's notifications: the bell on every page, the
+// settings on « Quoi de neuf », first while off since they are what to do there.
+function status(state) {
+  if (!box) return setPushOff(state !== "on");
   show(state);
-  document.querySelector("main h1").after(box);
+  if (state !== "on") document.querySelector("main h1").after(box);
 }
 
-if (box && navigator.standalone === false) {
-  first("ios"); // iPhone Safari: push only works in the home-screen app
+if (navigator.standalone === false) {
+  status("ios"); // iPhone Safari: push only works in the home-screen app
 } else if (supported) {
   // Re-posted on each member page, settings shown or not: moves this group's row to whoever is now
   // picked on this phone. Only refreshed: a subscription made for another group, or turned off here, stays off here;
@@ -146,11 +164,9 @@ if (box && navigator.standalone === false) {
   current()
     .then(async (sub) => {
       const on = sub && (await post("/push", sub, resuming() ? {} : { refresh: "1" })).status === 204;
-      if (!box) return;
-      if (on) return show("on");
-      first(Notification.permission === "denied" ? "denied" : "off");
+      status(on ? "on" : Notification.permission === "denied" ? "denied" : "off");
     })
-    .catch(() => box && first("off"));
+    .catch(() => status("off"));
 }
 
 document.addEventListener("click", (event) => {
