@@ -44,7 +44,7 @@ func (s *server) showHistory(w http.ResponseWriter, r *http.Request, gr *groupRe
 		at := rev.EditedAt.In(validate.Paris)
 		p.Edits = append(p.Edits, edit{RevID: rev.ID, By: rev.EditedBy,
 			At:      s.frDate(at.Format(time.DateOnly)) + " à " + validate.FrTime(at.Format("15:04")),
-			Changes: s.changes(rev.Concert, after)})
+			Changes: s.editChanges(rev, after)})
 		after = rev.Concert
 	}
 	s.render(w, r, http.StatusOK, "history", p)

@@ -134,6 +134,27 @@ func TestRevertGenre(t *testing.T) {
 	assertContains(t, body, `<time datetime="2026-07-03">`)
 }
 
+// TestGenreHistory: a genre-only revision lists the genre alone, the venue's later updates
+// being no member's edit; a full edit after it lists what it changed.
+func TestGenreHistory(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := genreImport(t, ts, "2026-07-01")
+	c1 := "/g/" + secret + "/concerts/1"
+	lea.postRedirect(t, c1+"/genre", url.Values{"genre": {"Jazz"}})
+	ts.importInto(t, secret, "src", store.Concert{Artist: "A", Date: "2026-07-02", Venue: "V"})
+	_, body := lea.follow(t, c1+"/history")
+	assertContains(t, body, "Léa · ", "<li>Genre : (vide) → Jazz</li>")
+	assertLacks(t, body, "Date :")
+
+	form := concertValues("A", "2026-07-02", "20:00", "V", "", "")
+	form.Set("genre", "Jazz")
+	lea.postRedirect(t, c1, form)
+	_, body = lea.follow(t, c1+"/history")
+	assertOrder(t, body, "<li>Heure : (vide) → 20 h</li>", "<li>Genre : (vide) → Jazz</li>")
+	assertLacks(t, body, "Date :")
+}
+
 // TestAddGenreBanner: the banner after adding a genre names its families, and offers to undo it.
 func TestAddGenreBanner(t *testing.T) {
 	t.Parallel()
