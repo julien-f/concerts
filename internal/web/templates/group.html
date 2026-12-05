@@ -53,7 +53,7 @@
 {{if .Affiche}}<p class="empty">{{if .Nouveau}}Rien de nouveau cette semaine{{$in}}.{{else if .Salle}}Rien à l'affiche pour {{venue .Salle}}{{$in}}.{{else if $in}}Rien à l'affiche{{$in}}.{{else}}Rien à l'affiche pour l'instant.{{end}}</p>
 {{else if $in}}<p class="empty">Aucun concert à venir{{$in}}.</p>
 {{else if and .Mine .Past}}<p class="empty">Aucun concert à venir parmi les tiens.</p>
-{{else if .Mine}}<p class="empty">Tu n'as encore réagi à aucun concert.</p>
+{{else if .Mine}}<p class="empty">Touche « J'y vais » ou « Ça m'intéresse » sur un concert : il apparaîtra ici.</p>
 {{else if .Past}}<p class="empty">Aucun concert à venir. Ajoute le prochain !</p>
 {{else}}<p class="empty">Aucun concert pour l'instant. Ajoute le premier !</p>{{end}}
 {{end}}

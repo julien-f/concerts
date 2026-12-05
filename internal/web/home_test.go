@@ -82,7 +82,7 @@ func TestHomeMineFilter(t *testing.T) {
 	g := "/g/" + secret
 
 	_, body := b.get(t, g+"?mine=1")
-	assertContains(t, body, `href="`+g+`?mine=1" aria-current="page"`, "Tu n'as encore réagi à aucun concert.")
+	assertContains(t, body, `href="`+g+`?mine=1" aria-current="page"`, "Touche « J'y vais » ou « Ça m'intéresse » sur un concert : il apparaîtra ici.")
 
 	b.postRedirect(t, g+"/concerts", concertValues("Mien", "2026-07-01", "", "V", "", ""))
 	b.postRedirect(t, g+"/concerts", concertValues("Autre", "2026-07-02", "", "V", "", ""))

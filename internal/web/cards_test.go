@@ -70,7 +70,7 @@ func TestListEmptyMessages(t *testing.T) {
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Ancien", Date: "2026-05-02", Venue: "Salle A"})
 	for _, tc := range []struct{ query, want string }{
 		{"", "Aucun concert à venir. Ajoute le prochain !"},
-		{"?mine=1", "Tu n'as encore réagi à aucun concert."},
+		{"?mine=1", "Touche « J'y vais » ou « Ça m'intéresse » sur un concert : il apparaîtra ici."},
 		{"?affiche=1", "Rien à l'affiche pour l'instant."},
 		{"?affiche=1&nouveau=1", "Rien de nouveau cette semaine."},
 		{"?affiche=1&salle=salle-a", "Rien à l'affiche pour salle-a."},
