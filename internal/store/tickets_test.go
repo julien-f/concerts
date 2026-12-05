@@ -62,18 +62,15 @@ func TestTickets(t *testing.T) {
 		ticket                 string
 		want                   error
 	}{
-		{"seek, interested", g.ID, upcoming, marc.ID, Seek, nil},
-		{"seek, going", g.ID, upcoming, lea.ID, Seek, nil},
 		{"spare1, going", g.ID, upcoming, lea.ID, Spare1, nil},
 		{"spare4, going", g.ID, upcoming, lea.ID, Spare4, nil},
 		{"today", g.ID, today, lea.ID, Spare1, nil},
 		{"spare, interested", g.ID, upcoming, marc.ID, Spare1, ErrNoTicket},
 		{"spare, no status", g.ID, upcoming, zoe.ID, Spare1, ErrNoTicket},
-		{"seek, no status", g.ID, upcoming, zoe.ID, Seek, ErrNoTicket},
-		{"yesterday", g.ID, yesterday, lea.ID, Seek, ErrNoTicket},
-		{"deleted concert", g.ID, deleted, lea.ID, Seek, ErrNoTicket},
-		{"concert of another group", g.ID, foreign, intrus.ID, Seek, ErrNoTicket},
-		{"member of another group", g.ID, upcoming, intrus.ID, Seek, ErrNoTicket},
+		{"yesterday", g.ID, yesterday, lea.ID, Spare1, ErrNoTicket},
+		{"deleted concert", g.ID, deleted, lea.ID, Spare1, ErrNoTicket},
+		{"concert of another group", g.ID, foreign, intrus.ID, Spare1, ErrNoTicket},
+		{"member of another group", g.ID, upcoming, intrus.ID, Spare1, ErrNoTicket},
 		{"clear, no row", g.ID, upcoming, zoe.ID, "", nil},
 	} {
 		if err := s.SetTicket(ctx, tt.group, tt.concert, tt.member, tt.ticket, testToday); !errors.Is(err, tt.want) {
@@ -82,9 +79,6 @@ func TestTickets(t *testing.T) {
 	}
 	if got := row(upcoming, lea.ID).Ticket; got != Spare4 {
 		t.Fatalf("ticket = %q, want spare4", got)
-	}
-	if got := row(upcoming, marc.ID).Ticket; got != Seek {
-		t.Fatalf("Marc's ticket = %q, want seek", got)
 	}
 	if err := s.SetTicket(ctx, g.ID, upcoming, lea.ID, "spare5", testToday); err == nil || errors.Is(err, ErrNoTicket) {
 		t.Errorf("unknown ticket: err = %v, want a validation error", err)
@@ -128,20 +122,14 @@ func TestTickets(t *testing.T) {
 			t.Errorf("%s: ticket = %q, want %q", what, got, want)
 		}
 	}
-	// A status change drops spare places unless still going, and keeps a seek.
+	// A status change drops spare places unless still going.
 	ticket(upcoming, lea.ID, Spare2)
 	set(upcoming, lea.ID, Going)
 	check("going → going", lea.ID, Spare2)
 	set(upcoming, lea.ID, Interested)
 	check("going → interested", lea.ID, "")
-	set(upcoming, marc.ID, Interested)
-	check("interested → interested", marc.ID, Seek)
-	set(upcoming, marc.ID, Going)
-	check("interested → going", marc.ID, Seek)
 	set(upcoming, lea.ID, Going)
-	ticket(upcoming, lea.ID, Seek)
-	set(upcoming, lea.ID, Interested)
-	check("seek, going → interested", lea.ID, Seek)
+	check("interested → going", lea.ID, "")
 	set(upcoming, marc.ID, "")
 	if got := row(upcoming, marc.ID).Status; got != "none" {
 		t.Errorf("status cleared: row %q", got)

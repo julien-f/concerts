@@ -88,7 +88,7 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 			VALUES (1, 1, '0123456789abcdef01234567', 'A', '2026-03-14', 'V', 1, '2026-01-01T00:00:00Z');
 		INSERT INTO members (id, group_id, name, name_key, created_at) VALUES (2, 1, 'Marc', 'marc', '2026-01-01T00:00:00Z');
 		INSERT INTO members (id, group_id, name, name_key, created_at, push_kinds) VALUES (3, 1, 'Zoé', 'zoé', '2026-01-01T00:00:00Z', '');
-		INSERT INTO statuses (concert_id, member_id, status, rating) VALUES (1, 1, 'going', 'hated'), (1, 2, 'interested', NULL);
+		INSERT INTO statuses (concert_id, member_id, status, rating, ticket, ticket_at) VALUES (1, 1, 'going', 'hated', NULL, NULL), (1, 2, 'interested', NULL, 'seek', '2026-01-01T00:00:00Z');
 		INSERT INTO concert_revisions (id, concert_id, artist, date, venue, edited_by, edited_at)
 			VALUES (1, 1, 'Before', '2026-03-14', 'V', 1, '2026-01-02T00:00:00Z');
 		INSERT INTO event_details (source, source_id, date, time, description, read_at)
@@ -113,12 +113,12 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 	if err != nil || c.AddedBy != "Léa" || c.Price != "" || c.Description != "" || c.Source != "" || c.LastRevID != 1 || c.Token != "0123456789abcdef01234567" {
 		t.Fatalf("Concert = %+v, %v", c, err)
 	}
-	// Answers given before Web Push never notify; members get « tickets », but one who unticked every kind.
+	// Answers given before Web Push never notify; members inserted by hand keep the column default.
 	var unset int
 	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM statuses WHERE answered_at IS NULL").Scan(&unset); err != nil || unset != 2 {
 		t.Errorf("statuses without answered_at: %d, %v", unset, err)
 	}
-	if m, err := s.Member(ctx, g.ID, 1); err != nil || fmt.Sprint(m.PushKinds) != "[added reminders tickets]" {
+	if m, err := s.Member(ctx, g.ID, 1); err != nil || fmt.Sprint(m.PushKinds) != "[added reminders]" {
 		t.Errorf("Member = %+v, %v", m, err)
 	}
 	if m, err := s.Member(ctx, g.ID, 3); err != nil || len(m.PushKinds) != 0 {
@@ -127,7 +127,7 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 	if d, err := s.EventDetail(ctx, "src", "e"); err != nil || d.Time != "20:30" || d.Description != "Un." || d.ReadAt.IsZero() {
 		t.Fatalf("EventDetail = %+v, %v", d, err)
 	}
-	// Answers and ratings stay, with no ticket; a going member can then offer places.
+	// Answers and ratings stay, a sought ticket goes; a going member can then offer places.
 	statuses := func() string {
 		t.Helper()
 		ss, err := s.Statuses(ctx, g.ID, 1)

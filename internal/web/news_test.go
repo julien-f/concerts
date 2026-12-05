@@ -134,14 +134,14 @@ func TestNewsTickets(t *testing.T) {
 	assertContains(t, body, "Rien de neuf cette semaine.", `data-latest=""`)
 
 	ts.clock.Advance(time.Hour)
-	post(tom, "status", "interested")
-	post(tom, "ticket", "seek")
+	post(tom, "status", "going")
+	post(tom, "ticket", "spare1")
 	_, body = lea.get(t, g+"/news")
 	_, week, _ := strings.Cut(body, "Cette semaine</h2>")
-	if got, want := strings.Join(newsItems(week), " | "), "Aujourd&#39;hui | Tom cherche un billet pour Pomme | Pomme intéresse Tom"; got != want {
+	if got, want := strings.Join(newsItems(week), " | "), "Aujourd&#39;hui | Tom a une place en trop pour Pomme | Tom va à Pomme"; got != want {
 		t.Errorf("Cette semaine = %q, want %q", got, want)
 	}
-	assertLacks(t, week, "place en trop")
+	assertLacks(t, week, "Léa a")
 	assertContains(t, body, `data-latest="2026-06-01T22:00:00Z"`)
 
 	// A ticket on a concert I never answered is listed too, and moves the bell's dot alone.

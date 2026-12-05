@@ -442,30 +442,29 @@ func TestNotifyTickets(t *testing.T) {
 		e.at(at)
 		want(t, name, e.run(), want_...)
 	}
-	pomme, zaz, yael := e.concert(e.tom, "Pomme", "2027-04-01"), e.concert(e.tom, "Zaz", "2027-04-02"), e.concert(e.tom, "Yael", "2027-04-03")
+	pomme, air := e.concert(e.tom, "Pomme", "2027-04-01"), e.concert(e.tom, "Air", "2027-04-04")
+	zaz, yael := e.concert(e.tom, "Zaz", "2027-04-02"), e.concert(e.tom, "Yael", "2027-04-03")
 	e.answer(e.lea, pomme, store.Interested)
+	e.answer(e.lea, air, store.Interested)
 	e.answer(e.lea, zaz, store.Going)
-	ticket(e.lea, zaz, store.Spare1)
-	e.answer(e.tom, pomme, store.Going)
-	e.answer(e.tom, zaz, store.Interested)
-	e.answer(e.tom, yael, store.Going)
+	for _, c := range []int64{pomme, air, zaz, yael} {
+		e.answer(e.tom, c, store.Going)
+	}
 
 	ticket(e.tom, pomme, store.Spare2)
 	step("spare places where I'm interested", "2027-03-01 09:15", "Tom a 2 places en trop pour Pomme → /c/"+e.token(pomme))
-	ticket(e.tom, zaz, store.Seek)
-	step("a ticket sought where I have spare places", "2027-03-01 09:30", "Tom cherche un billet pour Zaz → /c/"+e.token(zaz))
+	ticket(e.tom, zaz, store.Spare1)
 	ticket(e.tom, yael, store.Spare1)
-	ticket(e.lea, pomme, store.Seek)
-	step("not answered, and my own ticket", "2027-03-01 09:45")
+	ticket(e.lea, zaz, store.Spare1)
+	step("going, not answered, and my own places", "2027-03-01 09:30")
 	ticket(e.tom, pomme, store.Spare3)
 	ticket(e.tom, pomme, "")
-	step("cleared before the run", "2027-03-01 10:00")
+	step("cleared before the run", "2027-03-01 09:45")
 
 	ticket(e.tom, pomme, store.Spare1)
-	ticket(e.tom, zaz, "")
-	ticket(e.tom, zaz, store.Seek)
+	ticket(e.tom, air, store.Spare1)
 	step("two concerts", "2027-03-01 10:15",
-		"2 nouveautés : Tom a une place en trop pour Pomme, Tom cherche un billet pour Zaz → /n/1?news")
+		"2 nouveautés : Tom a une place en trop pour Pomme, Tom a une place en trop pour Air → /n/1?news")
 
 	e.kinds(KindAdded, KindAnswers, KindAffiche, KindReminders)
 	ticket(e.tom, pomme, store.Spare4)
@@ -499,35 +498,34 @@ func TestNotifyTickets(t *testing.T) {
 	step("morning", "2027-03-02 08:00", "Tom a 2 places en trop pour Pomme → /c/"+e.token(pomme))
 }
 
-// A ticket comes first among the news, after tomorrow's reminder; on that concert alone, the card opens.
+// Spare places come first among the news, after tomorrow's reminder, without their member's « J'y vais ».
 func TestNotifyTicketsMerged(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
 	e.kinds(KindAnswers, KindReminders, KindTickets)
-	pomme := e.concert(e.tom, "Pomme", "2027-03-02")
+	spare := func(concert int64, today string) {
+		t.Helper()
+		if err := e.st.SetTicket(e.ctx, e.group, concert, e.tom, "", today); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.st.SetTicket(e.ctx, e.group, concert, e.tom, store.Spare1, today); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pomme, air := e.concert(e.tom, "Pomme", "2027-03-02"), e.concert(e.tom, "Air", "2027-04-04")
 	e.answer(e.lea, pomme, store.Going)
-	if err := e.st.SetTicket(e.ctx, e.group, pomme, e.lea, store.Spare1, "2027-03-01"); err != nil {
-		t.Fatal(err)
-	}
-	e.answer(e.tom, pomme, store.Interested)
-	if err := e.st.SetTicket(e.ctx, e.group, pomme, e.tom, store.Seek, "2027-03-01"); err != nil {
-		t.Fatal(err)
-	}
+	e.answer(e.lea, air, store.Interested)
+	e.answer(e.tom, air, store.Going)
+	spare(air, "2027-03-01")
 	e.at("2027-03-01 10:05")
-	// Tom's answer to Pomme goes without saying beside his ticket.
-	want(t, "one concert", e.run(), "Demain : Pomme (La Source). Tom cherche un billet pour Pomme → /c/"+e.token(pomme))
+	want(t, "reminder and spare places", e.run(), "Demain : Pomme (La Source). Tom a une place en trop pour Air → /n/1?news")
 
-	// His answer elsewhere is told, after the ticket.
+	// His answer elsewhere is told, after the spare places.
 	yael := e.concert(e.tom, "Yael", "2027-04-01")
 	e.answer(e.tom, yael, store.Interested)
-	if err := e.st.SetTicket(e.ctx, e.group, pomme, e.tom, "", "2027-03-01"); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.st.SetTicket(e.ctx, e.group, pomme, e.tom, store.Seek, "2027-03-01"); err != nil {
-		t.Fatal(err)
-	}
+	spare(air, "2027-03-01")
 	e.at("2027-03-01 10:20")
-	want(t, "two concerts", e.run(), "2 nouveautés : Tom cherche un billet pour Pomme, Yael intéresse Tom → /n/1?news")
+	want(t, "with an answer", e.run(), "2 nouveautés : Tom a une place en trop pour Air, Yael intéresse Tom → /n/1?news")
 
 	// With new imports, « Quoi de neuf ».
 	e.kinds(KindAffiche, KindTickets)
@@ -544,20 +542,24 @@ func TestNotifyTicketsMerged(t *testing.T) {
 	imports("1") // the first sync, never told
 	e.at("2027-03-03 09:00")
 	imports("2")
-	if err := e.st.SetTicket(e.ctx, e.group, pomme, e.tom, "", "2027-03-01"); err != nil {
-		t.Fatal(err)
-	}
-	zaz := e.concert(e.tom, "Zaz", "2027-04-01")
-	e.answer(e.lea, zaz, store.Going)
-	if err := e.st.SetTicket(e.ctx, e.group, zaz, e.lea, store.Spare1, "2027-03-03"); err != nil {
-		t.Fatal(err)
-	}
-	e.answer(e.tom, zaz, store.Interested)
-	if err := e.st.SetTicket(e.ctx, e.group, zaz, e.tom, store.Seek, "2027-03-03"); err != nil {
-		t.Fatal(err)
-	}
+	spare(air, "2027-03-03")
 	e.at("2027-03-03 09:15")
-	want(t, "with new imports", e.run(), "2 nouveautés : Tom cherche un billet pour Zaz, 1 nouveau à l'affiche → /n/1?news")
+	want(t, "with new imports", e.run(), "2 nouveautés : Tom a une place en trop pour Air, 1 nouveau à l'affiche → /n/1?news")
+}
+
+// A reminder and spare places on one concert open its card.
+func TestNotifyTicketsReminderCard(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.kinds(KindReminders, KindTickets)
+	air := e.concert(e.tom, "Air", "2027-03-08")
+	e.answer(e.lea, air, store.Interested)
+	e.answer(e.tom, air, store.Going)
+	if err := e.st.SetTicket(e.ctx, e.group, air, e.tom, store.Spare1, "2027-03-01"); err != nil {
+		t.Fatal(err)
+	}
+	e.at("2027-03-01 10:05")
+	want(t, "one concert", e.run(), "Dans 7 jours : Air (La Source). Tu y vas ? Tom a une place en trop pour Air → /c/"+e.token(air))
 }
 
 func TestNotifyMerged(t *testing.T) {
@@ -715,7 +717,6 @@ func TestDescribe(t *testing.T) {
 	for _, tc := range []struct {
 		ticket, want string
 	}{
-		{store.Seek, "Tom cherche un billet pour Pomme"},
 		{store.Spare1, "Tom a une place en trop pour Pomme"},
 		{store.Spare2, "Tom a 2 places en trop pour Pomme"},
 		{store.Spare4, "Tom a 4 places en trop pour Pomme"},

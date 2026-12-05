@@ -180,7 +180,7 @@ type PushEvent struct {
 	SoldOut       bool
 	Member        string    // who added or answered
 	Status        string    // Going or Interested, "" for an added concert
-	Ticket        string    // Seek or SpareN for a ticket event, else ""
+	Ticket        string    // SpareN for a ticket event, else ""
 	At            time.Time // when the concert was added, the answer given or the ticket set
 }
 
@@ -231,17 +231,16 @@ func (s *Store) Answered(ctx context.Context, groupID, memberID int64, from, to,
 		ORDER BY c.date, c.time IS NOT NULL, c.time, c.id`, groupID, from, to, memberID, status)
 }
 
-// Tickets lists the tickets other members than memberID set in (from, to] on the group's live
-// concerts dated today or later, oldest first. With concerned, only those memberID is concerned
-// by today: spare places on a concert they answered « Ça m'intéresse » or seek a ticket for, a
-// ticket sought where they have spare places.
+// Tickets lists the spare places other members than memberID offered in (from, to] on the group's
+// live concerts dated today or later, oldest first. With concerned, only on concerts memberID
+// answers « Ça m'intéresse » today.
 func (s *Store) Tickets(ctx context.Context, groupID, memberID int64, from, to time.Time, today string, concerned bool) ([]PushEvent, error) {
 	return queryAll(ctx, s.db, pushEventFields, pushEventSelect+`m.name, s.status, s.ticket, s.ticket_at FROM statuses s
 		JOIN concerts c ON c.id = s.concert_id JOIN members m ON m.id = s.member_id
 		WHERE c.group_id = ?1 AND c.deleted_at IS NULL AND c.date >= ?2
-			AND s.member_id <> ?3 AND s.ticket IS NOT NULL AND s.ticket_at > ?4 AND s.ticket_at <= ?5
+			AND s.member_id <> ?3 AND s.ticket LIKE 'spare_' AND s.ticket_at > ?4 AND s.ticket_at <= ?5
 			AND (NOT ?6 OR EXISTS (SELECT 1 FROM statuses me WHERE me.concert_id = s.concert_id AND me.member_id = ?3
-				AND CASE WHEN s.ticket = 'seek' THEN me.ticket LIKE 'spare_' ELSE me.status = 'interested' OR me.ticket = 'seek' END))
+				AND me.status = 'interested'))
 		ORDER BY s.ticket_at, c.id, s.member_id`, groupID, today, memberID, utc(from), utc(to), concerned)
 }
 

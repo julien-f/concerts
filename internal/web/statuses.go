@@ -30,10 +30,8 @@ var ratingLabels = []answer{
 	{Value: store.Hated, Button: "J'ai détesté", One: "A détesté", Many: "Ont détesté"},
 }
 
-// seekLabel is the ticket sought; its line counts names.
-var seekLabel = answer{Value: store.Seek, Button: "Je cherche un billet", One: "Cherche un billet", Many: "Cherchent un billet"}
-
-// spareLabels, in button order: the digit is the button; the line counts places, not names.
+// spareLabels, in button order, the values the ticket field takes: the digit is the button;
+// the line counts places, not names.
 var spareLabels = []answer{
 	{Value: store.Spare1, Button: "1"},
 	{Value: store.Spare2, Button: "2"},
@@ -41,19 +39,16 @@ var spareLabels = []answer{
 	{Value: store.Spare4, Button: "4"},
 }
 
-// ticketLabels are the values the ticket field takes.
-var ticketLabels = append([]answer{seekLabel}, spareLabels...)
-
 // notRateable answers a rating of a concert not past or not answered « J'y vais ».
 const notRateable = "Pour noter un concert passé, il faut avoir répondu “J'y vais”."
 
-// noTicket answers a ticket on a concert not upcoming or not answered (« J'y vais » for spare places).
-const noTicket = "Pour chercher un billet sur un concert à venir, réponds d'abord\u202f; pour proposer des places, réponds “J'y vais”."
+// noTicket answers spare places on a concert not upcoming or not answered « J'y vais ».
+const noTicket = "Pour proposer des places sur un concert à venir, réponds “J'y vais”."
 
 // wentLabel replaces going's labels on a past concert: an interest no longer matters, being there does.
 var wentLabel = answer{Value: store.Going, Button: "J'y étais", One: "Y était", Many: "Y étaient"}
 
-// statusLine is one line of names; Icon names its icon (a status, a rating, "seek" or "spare").
+// statusLine is one line of names; Icon names its icon (a status, a rating or "spare").
 type statusLine struct{ Icon, Label, Names string }
 
 type statusButton struct {
@@ -65,7 +60,7 @@ type statusButton struct {
 
 // buttonForm is one row of buttons posting to Field (route and field: "status", "rating" or "ticket").
 type buttonForm struct {
-	Field, Class string // Class: "", "rating", "seek" or "spare"
+	Field, Class string // Class: "", "rating" or "spare"
 	Group        string // the buttons' group label, hidden unless Legend
 	Legend       bool   // Group is shown beside the buttons, with « pour <artist> » hidden
 	Buttons      []statusButton
@@ -104,8 +99,8 @@ func answerOf(statuses []store.Status, memberID int64) store.Status {
 // newStatusBlock builds the block. Upcoming: status lines, and status buttons for an identified
 // member. Past: rated members on their rating's line, before « Y était » and « Intérêt »; one
 // status button, « J'y étais » (going), then rating buttons for a member who went. A rating kept on
-// a concert moved to the future is ignored, as tickets kept on one moved to the past. Upcoming, ticket
-// lines follow, and on the concert page, a member who answered gets ticket buttons (spare places if going).
+// a concert moved to the future is ignored, as tickets kept on one moved to the past. Upcoming, the
+// spare places line follows, and on the concert page, a member going gets spare places buttons.
 func newStatusBlock(gr *groupRequest, c store.Concert, statuses []store.Status, back string, upcoming bool) statusBlock {
 	b := statusBlock{Base: gr.Base, ConcertID: c.ID, Artist: c.Artist, Back: back}
 	names := map[string][]string{}
@@ -160,36 +155,28 @@ func newStatusBlock(gr *groupRequest, c store.Concert, statuses []store.Status, 
 		status.Buttons = append(status.Buttons, statusButton{Status: l.Value, Label: l.Button, Icon: l.Value, Pressed: l.Value == mine.Status})
 	}
 	b.Forms = append(b.Forms, status)
-	if back != "concert" || mine.Status == "" {
+	if back != "concert" || mine.Status != store.Going {
 		return b
 	}
-	// Both forms post the ticket field, so pressing one replaces the other.
-	b.Forms = append(b.Forms, buttonForm{Field: "ticket", Class: "seek", Group: "Billet pour " + c.Artist, Buttons: []statusButton{
-		{Status: store.Seek, Label: seekLabel.Button, Icon: "seek", Pressed: mine.Ticket == store.Seek},
-	}})
-	if mine.Status == store.Going {
-		spare := buttonForm{Field: "ticket", Class: "spare", Group: "Places en trop", Legend: true}
-		for i, l := range spareLabels {
-			name := l.Button + " place en trop"
-			if i > 0 {
-				name = l.Button + " places en trop"
-			}
-			spare.Buttons = append(spare.Buttons, statusButton{Status: l.Value, Label: l.Button, Name: name, Pressed: l.Value == mine.Ticket})
+	spare := buttonForm{Field: "ticket", Class: "spare", Group: "Places en trop", Legend: true}
+	for i, l := range spareLabels {
+		name := l.Button + " place en trop"
+		if i > 0 {
+			name = l.Button + " places en trop"
 		}
-		b.Forms = append(b.Forms, spare)
+		spare.Buttons = append(spare.Buttons, statusButton{Status: l.Value, Label: l.Button, Name: name, Pressed: l.Value == mine.Ticket})
 	}
+	b.Forms = append(b.Forms, spare)
 	return b
 }
 
-// ticketLines are « Cherche(nt) un billet » and « Place(s) en trop », the latter with each
-// member's places from 2 and singular only for one place in all.
+// ticketLines is « Place(s) en trop », with each member's places from 2 and singular only for
+// one place in all.
 func ticketLines(statuses []store.Status) []statusLine {
-	var seekers, spares []string
+	var spares []string
 	places := 0
 	for _, st := range statuses {
 		switch n := spareCount(st.Ticket); {
-		case st.Ticket == store.Seek:
-			seekers = append(seekers, st.Member.Name)
 		case n == 1:
 			places++
 			spares = append(spares, st.Member.Name)
@@ -198,22 +185,13 @@ func ticketLines(statuses []store.Status) []statusLine {
 			spares = append(spares, fmt.Sprintf("%s (%d)", st.Member.Name, n))
 		}
 	}
-	var lines []statusLine
-	switch len(seekers) {
-	case 0:
-	case 1:
-		lines = append(lines, statusLine{Icon: "seek", Label: seekLabel.One, Names: seekers[0]})
-	default:
-		lines = append(lines, statusLine{Icon: "seek", Label: seekLabel.Many, Names: strings.Join(seekers, ", ")})
-	}
 	switch places {
 	case 0:
+		return nil
 	case 1:
-		lines = append(lines, statusLine{Icon: "spare", Label: "Place en trop", Names: spares[0]})
-	default:
-		lines = append(lines, statusLine{Icon: "spare", Label: "Places en trop", Names: strings.Join(spares, ", ")})
+		return []statusLine{{Icon: "spare", Label: "Place en trop", Names: spares[0]}}
 	}
-	return lines
+	return []statusLine{{Icon: "spare", Label: "Places en trop", Names: strings.Join(spares, ", ")}}
 }
 
 // spareCount is the number of spare places ticket offers, 0 if none.
@@ -257,7 +235,7 @@ var ratingChoice = choice{field: "rating", unknown: "Avis inconnu.", labels: rat
 
 // ticketChoice's buttons are on the concert page only: the block it returns stays the page's,
 // whatever was posted, so that its ticket buttons survive the swap.
-var ticketChoice = choice{field: "ticket", unknown: "Billet inconnu.", labels: ticketLabels, set: (*store.Store).SetTicket,
+var ticketChoice = choice{field: "ticket", unknown: "Billet inconnu.", labels: spareLabels, set: (*store.Store).SetTicket,
 	refusal: store.ErrNoTicket, refused: noTicket,
 	targets: func(gr *groupRequest, id int64, _ string) (string, string) {
 		return "concert", fmt.Sprintf("%s/concerts/%d", gr.Base, id)

@@ -26,7 +26,7 @@ var kindLabels = map[string]string{
 	push.KindAnswers:   "Toutes les réponses",
 	push.KindAffiche:   "Nouveautés à l'affiche",
 	push.KindReminders: "Rappels avant mes concerts",
-	push.KindTickets:   "Places en trop et billets cherchés",
+	push.KindTickets:   "Places en trop",
 }
 
 type kindOption struct {
