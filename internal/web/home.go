@@ -17,6 +17,7 @@ type card struct {
 	Announced string // under « À l'affiche », the venue's name for « annoncé par »
 	New       bool   // under « À l'affiche », see store.NewImports
 	Upcoming  bool   // not past: the card links to the ticketing site
+	Added     bool   // the concert ?added= names: outlined and tagged « Ajouté »
 }
 
 type month struct {
@@ -193,9 +194,10 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 			p.Genres = append(p.Genres, f)
 		}
 	}
+	added, _ := strconv.ParseInt(q.Get("added"), 10, 64)
 	lastMonth := ""
 	for _, c := range upcoming {
-		cd := card{Concert: c, Upcoming: true}
+		cd := card{Concert: c, Upcoming: true, Added: c.ID == added}
 		cd.Statuses = newStatusBlock(gr, c, statuses[c.ID], back, cd.Upcoming)
 		cd.Statuses.Genre = p.Genre.Key
 		if p.Affiche {
@@ -247,7 +249,7 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		p.PastMore, past = past[pastShown].ID, past[:pastShown]
 	}
 	for _, c := range past {
-		cd := card{Concert: c}
+		cd := card{Concert: c, Added: c.ID == added}
 		cd.Statuses = newStatusBlock(gr, c, statuses[c.ID], back, cd.Upcoming)
 		cd.Statuses.Genre = p.Genre.Key
 		p.Past = append(p.Past, cd)

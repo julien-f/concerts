@@ -299,6 +299,8 @@ textarea { resize: vertical; }
   color: var(--error); font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
 }
 .new { border-color: var(--accent); color: var(--accent); vertical-align: 0.15em; }
+/* The card just added, where the redirect lands: an outline and its « Ajouté » tag, not colour alone. */
+.card.added { outline: 2px solid var(--accent); outline-offset: 2px; }
 .new-count {
   display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.8rem; border: 1px solid var(--accent);
   border-radius: 999px; color: var(--accent); font-size: 0.9rem; font-weight: 700; text-decoration: none;

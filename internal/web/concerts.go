@@ -206,7 +206,8 @@ func (s *server) createConcert(w http.ResponseWriter, r *http.Request, gr *group
 		}
 	}
 	id, err := s.store.CreateConcert(r.Context(), gr.Group.ID, gr.Me.ID, c, s.today())
-	s.done(w, r, gr, err, fmt.Sprintf("%s?added=%d", gr.Base, id))
+	// At its card, which the list marks: the banner alone left it to be found among the others.
+	s.done(w, r, gr, err, fmt.Sprintf("%s?added=%d#c%d", gr.Base, id, id))
 }
 
 type concertPage struct {

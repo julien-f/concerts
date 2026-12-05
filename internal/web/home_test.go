@@ -157,6 +157,24 @@ func TestHomePastShown(t *testing.T) {
 
 // TestStaleBanners: a banner from the URL shows only while true, so a reload or a shared
 // address never announces a concert that is no longer there.
+// TestAddedCard: adding a concert lands on its card, outlined and tagged « Ajouté », not only on the banner.
+func TestAddedCard(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	b, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	b.postRedirect(t, g+"/concerts", concertValues("Autre", "2026-08-01", "", "V", "", ""))
+	resp, _ := b.post(t, g+"/concerts", validConcert())
+	if loc := location(t, resp); loc != g+"?added=2#c2" {
+		t.Fatalf("Location = %q, want the new card", loc)
+	}
+	_, body := b.get(t, g+"?added=2")
+	assertContains(t, body, "Concert ajouté", `<article class="card added" id="c2">`, `<span class="new">Ajouté</span>`,
+		`<article class="card" id="c1">`)
+	_, body = b.get(t, g)
+	assertLacks(t, body, "card added", "Ajouté<")
+}
+
 func TestStaleBanners(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
