@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 // Shared by every worktree, as scripts/ui-lib.sh computes it.
 const tools =
   process.argv[2] ??
-  `${execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" }).trim()}/../bin/tools`;
+  `${execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: new URL(".", import.meta.url).pathname, encoding: "utf8" }).trim()}/../bin/tools`;
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= `${tools}/browsers`;
 const { chromium } = createRequire(`${tools}/node_modules/`)("playwright-core");
 const dir = new URL("..", import.meta.url).pathname;
