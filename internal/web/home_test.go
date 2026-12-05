@@ -175,6 +175,24 @@ func TestAddedCard(t *testing.T) {
 	assertLacks(t, body, "card added", "Ajouté<")
 }
 
+// TestSkipLink: a list's first keyboard stop skips the header and filters, on every filter.
+func TestSkipLink(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	b, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	for _, q := range []string{"", "?mine=1", "?affiche=1"} {
+		_, body := b.get(t, g+q)
+		skip := strings.Index(body, `<a class="skip" href="#concerts">Aller aux concerts</a>`)
+		if skip < 0 || skip > strings.Index(body, `<header class="top">`) {
+			t.Errorf("%q: no skip link before the header", q)
+		}
+		assertContains(t, body, `<div id="concerts">`)
+	}
+	_, body := b.get(t, g+"/news")
+	assertLacks(t, body, `class="skip"`)
+}
+
 func TestStaleBanners(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)

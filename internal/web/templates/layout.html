@@ -14,6 +14,7 @@
 {{if .Me}}<script src="{{static "push.js"}}" defer></script>{{end}}
 </head>
 <body>
+{{block "skip" .}}{{end}}
 {{template "icons"}}
 <header class="top">
 {{block "brand" .}}<a class="brand" href="{{.Base}}">{{.Group.Name}}</a>{{end}}

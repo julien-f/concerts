@@ -6,6 +6,8 @@
 {{with .Others}}<nav class="others" aria-labelledby="others-label"><span id="others-label">Autres groupes :</span>
 {{range .}}<a href="{{.Base}}">{{.Name}}</a>
 {{end}}</nav>{{end}}</div>{{end}}
+{{- /* Past the header, filters and « Ajouter »: a dozen keyboard stops before the first concert. */}}
+{{define "skip"}}<a class="skip" href="#concerts">Aller aux concerts</a>{{end}}
 {{define "content"}}
 {{with .Added}}<div class="banner" role="status">
 <p>Concert ajouté : {{.Artist}}.</p>
@@ -42,6 +44,7 @@
 {{template "genreFilter" .}}</div>
 {{end}}
 {{- template "answerStatus"}}
+<div id="concerts">
 {{- /* One list for every filter; « À l'affiche » has no past section (its Past is empty). */}}
 {{range .Months}}
 <h2 class="month">{{.Label}}</h2>
@@ -68,4 +71,5 @@
 {{with $.PastMore}}<a class="more" href="{{$.Base}}?past=all{{if $.Mine}}&amp;mine=1{{end}}{{with $.Genre.Key}}&amp;genre={{.}}{{end}}#c{{.}}">Afficher les {{$.PastTotal}} concerts passés</a>{{end}}
 </details>
 {{end}}
+</div>
 {{end}}
