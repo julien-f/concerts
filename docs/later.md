@@ -4,11 +4,15 @@ Ideas not scheduled, most worth doing first, each with what would bring it on. C
 
 ## Off-server backups and failure alerts
 
-A risk to close, not a feature awaiting a request. Nothing set up yet. Put off by choice (2026-12-05): don't propose it again until the owner brings it up. Leads:
+A risk to close, not a feature awaiting a request. Only by hand so far: `scripts/backup-pull` and `scripts/backup-restore` ([operations](operations.md#a-copy-off-the-server)). Put off by choice (2026-12-05): don't propose it again until the owner brings it up. Leads:
 - First check whether the server is already backed up (host snapshots, a whole-server backup) and covers `/home/<name>/backups`, not the live database.
 - Best fit: another machine pulls nightly with `rsync` and a key limited to `rrsync -ro /home/<name>/backups`; the server holds no credential, so a compromise cannot delete the copies. `make install` rewrites `authorized_keys` with the deploy key only, so it must learn to keep that second key first. Retention on the puller: about 14 daily, 8 weekly, 12 monthly.
 - Without an always-on machine: restic to BorgBase or a storage box in append-only mode, pruned from a trusted machine.
 - A periodic restore test (`PRAGMA integrity_check`, `list-groups`) and an alert when the newest snapshot is over 36 h old. The app sends no mail, and its push notifications go to members, so the alert comes from the puller (its cron mail) or an outside check service.
+
+## VAPID key rotation
+
+A leaked database or off-server copy holds the VAPID private key: its holder can push to members' phones until the key changes. No command rotates it (a new key makes every subscription re-subscribe). Brought on by such a leak, or before handing copies to another machine.
 
 ## Notifications
 
