@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # Sourced by install.sh and uninstall.sh (as root), and by make install/uninstall to check arguments locally
 # before they reach a remote shell.
 
