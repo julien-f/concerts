@@ -108,6 +108,15 @@ scripts/admin logs                                 # errors, failed backups
 ssh -T concerts@server systemctl --failed          # a failed concerts-sync or -notify.service: see Venue agendas, Notifications
 ```
 
+Usage has no metrics: it is read from the database and the week of logs the journal keeps.
+
+```sh
+scripts/prod-query "SELECT (SELECT count(*) FROM members) members, (SELECT count(*) FROM members WHERE seen_on >= date('now','-30 day')) seen_30d, (SELECT count(DISTINCT member_id) FROM push_subscriptions) push_members, (SELECT count(*) FROM push_subscriptions) push_devices"
+scripts/admin logs week | grep -o 'route="[^"]*"' | sort | uniq -c | sort -rn  # requests per route
+```
+
+- `POST /g/{secret}/push` counts page loads of subscribed phones (each re-posts its subscription), not new subscriptions; `GET (unmatched)` is mostly bots (404).
+
 ## Venue agendas
 
 `concerts-sync.timer` runs `concerts sync` daily around 06:00 (up to 1 h random delay, caught up after downtime): it imports the upcoming concerts of each followed venue into the groups following it ([design.md, slice 12](design.md#slices), [ADR 0011](decisions/0011-venue-imports.md)). Venues are compiled in; groups follow them only through these commands:
