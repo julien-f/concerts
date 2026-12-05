@@ -37,6 +37,7 @@ const usage = `usage:
   concerts list-venues                           venues groups can follow, with the ids of the groups following each
   concerts follow-venue <group-id> <venue-key>   import the venue's upcoming concerts into the group, from the next sync
   concerts unfollow-venue <group-id> <venue-key> stop; deletes its imported concerts nobody answered or edited
+                                                 (a genre added alone is no edit)
   concerts sync                                  import the followed venues' concerts (run daily by a timer)
   concerts notify                                send members' push notifications (run every 15 min by a timer)
   concerts demo                                  add a demo group (development)
@@ -285,7 +286,7 @@ func unfollowVenue(ctx context.Context, st *store.Store, groupID, key string) er
 	if err != nil {
 		return fmt.Errorf("group %d, venue %q: %w", id, key, err)
 	}
-	fmt.Fprintf(os.Stderr, "Deleted %d imported concerts nobody answered or edited.\n", n)
+	fmt.Fprintf(os.Stderr, "Deleted %d imported concerts nobody answered or edited beyond their genre.\n", n)
 	return nil
 }
 

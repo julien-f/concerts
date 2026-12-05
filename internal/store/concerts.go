@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -51,20 +52,32 @@ func concertFields(c *Concert) []any {
 		timestampScanner{&c.CreatedAt}}
 }
 
-// setEditable and differs take editable(c) as arguments; stored empties are NULL, ours "",
-// and IS NOT compares NULL-safely.
+// setEditable and differs take editable(c) as arguments, setOthers and othersDiffer others(c):
+// every editable field but the genre, which comes last. Stored empties are NULL, ours "", and IS
+// NOT compares NULL-safely.
 const (
-	setEditable = `artist = ?, date = ?, time = nullif(?, ''), venue = ?, address = nullif(?, ''),
+	setOthers = `artist = ?, date = ?, time = nullif(?, ''), venue = ?, address = nullif(?, ''),
 		ticket_url = nullif(?, ''), on_sale_date = nullif(?, ''), price = nullif(?, ''), description = nullif(?, ''),
-		genre = nullif(?, ''), listen = nullif(?, ''), sold_out = ?`
-	differs = `(artist IS NOT ? OR date IS NOT ? OR time IS NOT nullif(?, '') OR venue IS NOT ? OR address IS NOT nullif(?, '')
+		listen = nullif(?, ''), sold_out = ?`
+	setEditable  = setOthers + ", genre = nullif(?, '')"
+	othersDiffer = `(artist IS NOT ? OR date IS NOT ? OR time IS NOT nullif(?, '') OR venue IS NOT ? OR address IS NOT nullif(?, '')
 		OR ticket_url IS NOT nullif(?, '') OR on_sale_date IS NOT nullif(?, '') OR price IS NOT nullif(?, '') OR description IS NOT nullif(?, '')
-		OR genre IS NOT nullif(?, '') OR listen IS NOT nullif(?, '') OR sold_out IS NOT ?)`
+		OR listen IS NOT nullif(?, '') OR sold_out IS NOT ?)`
+	differs = "(" + othersDiffer + " OR genre IS NOT nullif(?, ''))"
 )
 
-func editable(c Concert) []any {
-	return []any{c.Artist, c.Date, c.Time, c.Venue, c.Address, c.TicketURL, c.OnSaleDate, c.Price, c.Description, c.Genre, c.Listen, c.SoldOut}
+// edited holds for a row of concerts a member edited beyond its genre alone: a revision that is
+// not genre only. An import so edited is the group's, and its venue's updates no longer apply.
+const edited = "EXISTS (SELECT 1 FROM concert_revisions r WHERE r.concert_id = concerts.id AND r.genre_only = 0)"
+
+// editableColumns are the concerts columns editable(c) fills, in its order.
+const editableColumns = "artist, date, time, venue, address, ticket_url, on_sale_date, price, description, listen, sold_out, genre"
+
+func others(c Concert) []any {
+	return []any{c.Artist, c.Date, c.Time, c.Venue, c.Address, c.TicketURL, c.OnSaleDate, c.Price, c.Description, c.Listen, c.SoldOut}
 }
+
+func editable(c Concert) []any { return append(others(c), c.Genre) }
 
 // Concerts returns the group's live concerts in chronological order (no time first within a day).
 func (s *Store) Concerts(ctx context.Context, groupID int64) ([]Concert, error) {
@@ -169,9 +182,8 @@ func (s *Store) CreateConcert(ctx context.Context, groupID, memberID int64, c Co
 		return 0, err
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO concerts
-		(group_id, token, artist, date, time, venue, address, ticket_url, on_sale_date, price, description, genre, listen, sold_out,
-			created_by, created_at)
-		VALUES (?, ?, ?, ?, nullif(?, ''), ?, nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), ?, ?, ?)`,
+		(group_id, token, `+editableColumns+`, created_by, created_at)
+		VALUES (?, ?, ?, ?, nullif(?, ''), ?, nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), ?, nullif(?, ''), ?, ?)`,
 		append(append([]any{groupID, newToken()}, editable(c)...), memberID, s.timestamp())...)
 	if err != nil {
 		return 0, err
@@ -196,25 +208,11 @@ func (s *Store) UpdateConcert(ctx context.Context, groupID, memberID, id int64, 
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	res, err := tx.ExecContext(ctx, `INSERT INTO concert_revisions
-		(concert_id, artist, date, time, venue, address, ticket_url, on_sale_date, price, description, genre, listen, sold_out, edited_by, edited_at)
-		SELECT id, artist, date, time, venue, address, ticket_url, on_sale_date, price, description, genre, listen, sold_out, ?, ? FROM concerts
-		WHERE id = ? AND group_id = ? AND deleted_at IS NULL AND `+differs,
-		append([]any{memberID, s.timestamp(), id, groupID}, editable(c)...)...)
+	revID, err = addRevision(ctx, tx, groupID, memberID, id, s.timestamp(), "NOT "+othersDiffer, others(c), differs, editable(c)...)
 	if err != nil {
 		return 0, err
 	}
-	if n, err := res.RowsAffected(); err != nil {
-		return 0, err
-	} else if n > 0 {
-		if revID, err = res.LastInsertId(); err != nil {
-			return 0, err
-		}
-		if err := pruneRevisions(ctx, tx, id); err != nil {
-			return 0, err
-		}
-	}
-	res, err = tx.ExecContext(ctx, "UPDATE concerts SET "+setEditable+" WHERE id = ? AND group_id = ? AND deleted_at IS NULL",
+	res, err := tx.ExecContext(ctx, "UPDATE concerts SET "+setEditable+" WHERE id = ? AND group_id = ? AND deleted_at IS NULL",
 		append(editable(c), id, groupID)...)
 	if err != nil {
 		return 0, err
@@ -223,6 +221,32 @@ func (s *Store) UpdateConcert(ctx context.Context, groupID, memberID, id int64, 
 		return 0, err
 	}
 	return revID, commitWithin(ctx, tx, groupID, today)
+}
+
+// addRevision saves the editable fields of the group's live concert id as a revision by memberID,
+// if cond (taking condArgs) holds for its row, and returns it, 0 if none. genreOnly (taking
+// genreArgs) tells that the edit changes the genre alone: the revision is then genre only on an
+// import not yet edited. Once edited, every later revision is full, so pruning never unfreezes a row.
+func addRevision(ctx context.Context, tx *sql.Tx, groupID, memberID, id int64, now string,
+	genreOnly string, genreArgs []any, cond string, condArgs ...any) (int64, error) {
+	res, err := tx.ExecContext(ctx, `INSERT INTO concert_revisions`+ //nolint:gosec // G202: callers pass constant fragments
+		` (concert_id, artist, date, time, venue, address, ticket_url, on_sale_date, price, description, genre, listen, sold_out,
+			genre_only, edited_by, edited_at)
+		SELECT id, artist, date, time, venue, address, ticket_url, on_sale_date, price, description, genre, listen, sold_out,
+			source IS NOT NULL AND NOT `+edited+` AND `+genreOnly+`, ?, ? FROM concerts
+		WHERE id = ? AND group_id = ? AND deleted_at IS NULL AND `+cond,
+		slices.Concat(genreArgs, []any{memberID, now, id, groupID}, condArgs)...)
+	if err != nil {
+		return 0, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return 0, err
+	}
+	revID, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	return revID, pruneRevisions(ctx, tx, id)
 }
 
 // commitWithin commits tx unless the group now has more live concerts dated today or later

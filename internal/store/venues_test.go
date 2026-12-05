@@ -57,8 +57,9 @@ func TestVenues(t *testing.T) {
 	}
 }
 
-// TestUnfollow: the venue's live rows nobody answered or edited go, past ones included; the
-// others, its tombstones, other venues' rows and other groups' rows stay.
+// TestUnfollow: the venue's live rows nobody answered or edited go, past ones included, and so do
+// those whose genre alone was edited; the others, its tombstones, other venues' rows and other
+// groups' rows stay.
 func TestUnfollow(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -72,7 +73,8 @@ func TestUnfollow(t *testing.T) {
 		}
 	}
 	mustApply(t, s, g.ID, "src", "2026-05-01", ev("past", "P", "2026-05-31"))
-	mustApply(t, s, g.ID, "src", testToday, ev("a", "A", later), ev("answered", "B", later), ev("edited", "C", later), ev("deleted", "D", later))
+	mustApply(t, s, g.ID, "src", testToday, ev("a", "A", later), ev("answered", "B", later), ev("edited", "C", later), ev("deleted", "D", later),
+		ev("genre", "E", later))
 	mustApply(t, s, g.ID, "venue2", testToday, ev("x", "X", later))
 	mustApply(t, s, other.ID, "src", testToday, ev("a", "A", later))
 	id := func(source, sourceID string) int64 { return importedID(t, s, g.ID, source, sourceID) }
@@ -82,14 +84,15 @@ func TestUnfollow(t *testing.T) {
 	if _, err := s.UpdateConcert(ctx, g.ID, m.ID, id("src", "edited"), Concert{Artist: "C2", Date: later, Venue: "V"}, testToday); err != nil {
 		t.Fatal(err)
 	}
+	mustUpdate(t, s, g.ID, m.ID, id("src", "genre"), Concert{Artist: "E", Date: later, Venue: "V", Genre: "Jazz"})
 	if err := s.DeleteConcert(ctx, g.ID, id("src", "deleted")); err != nil {
 		t.Fatal(err)
 	}
 
-	if n, err := s.Unfollow(ctx, g.ID, "src"); err != nil || n != 2 {
-		t.Fatalf("Unfollow = %d, %v; want 2 rows deleted", n, err)
+	if n, err := s.Unfollow(ctx, g.ID, "src"); err != nil || n != 3 {
+		t.Fatalf("Unfollow = %d, %v; want 3 rows deleted", n, err)
 	}
-	for sourceID, kept := range map[string]bool{"past": false, "a": false, "answered": true, "edited": true, "deleted": true} {
+	for sourceID, kept := range map[string]bool{"past": false, "a": false, "answered": true, "edited": true, "deleted": true, "genre": false} {
 		if got := id("src", sourceID) != 0; got != kept {
 			t.Errorf("%s: kept = %v, want %v", sourceID, got, kept)
 		}

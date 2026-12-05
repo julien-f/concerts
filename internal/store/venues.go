@@ -30,8 +30,8 @@ func (s *Store) Follow(ctx context.Context, groupID int64, venue string) error {
 }
 
 // Unfollow stops the group importing venue's agenda and deletes, past ones included, the
-// venue's live rows nobody answered or edited; it returns how many. Tombstones and the other
-// rows stay. ErrNotFound if the group does not follow venue.
+// venue's live rows nobody answered or edited (a genre-only edit is no edit); it returns how
+// many. Tombstones and the other rows stay. ErrNotFound if the group does not follow venue.
 func (s *Store) Unfollow(ctx context.Context, groupID int64, venue string) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -47,7 +47,7 @@ func (s *Store) Unfollow(ctx context.Context, groupID int64, venue string) (int6
 	}
 	res, err = tx.ExecContext(ctx, `DELETE FROM concerts WHERE group_id = ? AND source = ? AND deleted_at IS NULL
 		AND NOT EXISTS (SELECT 1 FROM statuses s WHERE s.concert_id = concerts.id)
-		AND NOT EXISTS (SELECT 1 FROM concert_revisions r WHERE r.concert_id = concerts.id)`, groupID, venue)
+		AND NOT `+edited, groupID, venue)
 	if err != nil {
 		return 0, err
 	}

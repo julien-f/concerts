@@ -34,7 +34,7 @@ type ImportCounts struct {
 	// Skipped:
 	Past      int // dated before today
 	Duplicate int // the group already has it, from another source or added by hand, live or deleted
-	Kept      int // a member deleted or edited its row
+	Kept      int // a member deleted its row or edited more than its genre
 	Full      int // over the imports' share of MaxConcerts
 	BadID     int // source id refused by CleanSourceID
 	// Unfollowed: every event, when the group stopped following the source after the sync read its followers.
@@ -65,7 +65,7 @@ func sameBill(a, b string) bool {
 // ApplyImports applies a venue's events to the group in one transaction, none if the group no
 // longer follows the venue (Unfollowed): a new event is
 // inserted unless the group has the same bill or ticket link that day from elsewhere; a row the import owns
-// (live, never edited) is updated in place without a revision; a deleted or edited row is left
+// (live, never edited beyond its genre) is updated in place without a revision; a deleted or edited row is left
 // as is. Inserts and moves into the future stop at MaxConcerts-memberReserve upcoming concerts.
 func (s *Store) ApplyImports(ctx context.Context, groupID int64, source string, events []Event, today string) (ImportCounts, error) {
 	var n ImportCounts
@@ -103,11 +103,10 @@ func (s *Store) ApplyImports(ctx context.Context, groupID int64, source string, 
 		}
 		var rowID int64
 		var date string
-		var deleted, edited bool
-		err := tx.QueryRowContext(ctx, `SELECT id, date, deleted_at IS NOT NULL,
-			EXISTS (SELECT 1 FROM concert_revisions r WHERE r.concert_id = concerts.id)
+		var deleted, frozen bool
+		err := tx.QueryRowContext(ctx, `SELECT id, date, deleted_at IS NOT NULL, `+edited+`
 			FROM concerts WHERE group_id = ? AND source = ? AND source_id = ?`,
-			groupID, source, id).Scan(&rowID, &date, &deleted, &edited)
+			groupID, source, id).Scan(&rowID, &date, &deleted, &frozen)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			if dup, err := hasBill(ctx, tx, groupID, source, e.Concert); err != nil {
@@ -130,7 +129,7 @@ func (s *Store) ApplyImports(ctx context.Context, groupID int64, source string, 
 			}
 		case err != nil:
 			return n, err
-		case deleted || edited:
+		case deleted || frozen:
 			n.Kept++
 		default:
 			intoFuture := date < today
@@ -138,9 +137,9 @@ func (s *Store) ApplyImports(ctx context.Context, groupID int64, source string, 
 				n.Full++
 				continue
 			}
-			res, err := tx.ExecContext(ctx, "UPDATE concerts SET "+setEditable+` WHERE id = ? AND deleted_at IS NULL
-				AND NOT EXISTS (SELECT 1 FROM concert_revisions r WHERE r.concert_id = concerts.id) AND `+differs,
-				append(append(editable(e.Concert), rowID), editable(e.Concert)...)...)
+			res, err := tx.ExecContext(ctx, "UPDATE concerts SET "+setOthers+", genre = "+importGenre+`
+				WHERE id = ? AND deleted_at IS NULL AND NOT `+edited+` AND (`+othersDiffer+` OR genre IS NOT `+importGenre+`)`,
+				slices.Concat(others(e.Concert), []any{e.Genre, e.Genre, rowID}, others(e.Concert), []any{e.Genre, e.Genre})...)
 			if err != nil {
 				return n, err
 			}
@@ -159,6 +158,11 @@ func (s *Store) ApplyImports(ctx context.Context, groupID int64, source string, 
 	}
 	return n, commitWithin(ctx, tx, groupID, today)
 }
+
+// importGenre, taking the venue's genre twice, is the genre a sync gives a row it owns: a member's
+// genre-only edit wins (the row has a revision, all genre only), and once emptied the venue's applies again.
+const importGenre = `CASE WHEN EXISTS (SELECT 1 FROM concert_revisions r WHERE r.concert_id = concerts.id)
+	THEN coalesce(genre, nullif(?, '')) ELSE nullif(?, '') END`
 
 // hasBill reports whether the group has a concert on c's date, live or deleted, from another
 // source or added by hand, with the same bill or the same ticket link: a source's own rows are
@@ -182,9 +186,8 @@ func (s *Store) insertImport(ctx context.Context, tx *sql.Tx, groupID int64, sou
 		return false, err
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO concerts
-		(group_id, token, artist, date, time, venue, address, ticket_url, on_sale_date, price, description, genre, listen, sold_out,
-			source, source_id, created_at)
-		VALUES (?, ?, ?, ?, nullif(?, ''), ?, nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), ?, ?, ?, ?)
+		(group_id, token, `+editableColumns+`, source, source_id, created_at)
+		VALUES (?, ?, ?, ?, nullif(?, ''), ?, nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), ?, nullif(?, ''), ?, ?, ?)
 		ON CONFLICT (group_id, source, source_id) WHERE source IS NOT NULL DO NOTHING`,
 		append(append([]any{groupID, newToken()}, editable(c)...), source, sourceID, s.timestamp())...)
 	if err != nil {

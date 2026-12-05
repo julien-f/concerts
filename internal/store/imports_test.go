@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -108,6 +109,44 @@ func TestApplyImports(t *testing.T) {
 				}
 			},
 			[]Event{ev("a", "A2", later)}, ImportCounts{Kept: 1}, nil},
+		{"a genre-only edit leaves the row to its venue",
+			func(t *testing.T, s *Store, g, m int64) {
+				mustApply(t, s, g, "src", testToday, ev("a", "A", later))
+				mustUpdate(t, s, g, m, importedID(t, s, g, "src", "a"), Concert{Artist: "A", Date: later, Venue: "V", Genre: "Jazz"})
+			},
+			[]Event{{SourceID: "a", Concert: Concert{Artist: "A", Date: "2026-07-02", Venue: "V", Price: "10 €"}}},
+			ImportCounts{Updated: 1, Moved: 1},
+			func(t *testing.T, s *Store, g int64) {
+				if c, _ := s.Concert(ctx, g, importedID(t, s, g, "src", "a")); c.Date != "2026-07-02" || c.Price != "10 €" || c.Genre != "Jazz" {
+					t.Errorf("updated row = %+v", c)
+				}
+			}},
+		{"a genre and artist edit stops updates",
+			func(t *testing.T, s *Store, g, m int64) {
+				mustApply(t, s, g, "src", testToday, ev("a", "A", later))
+				mustUpdate(t, s, g, m, importedID(t, s, g, "src", "a"), Concert{Artist: "Mine", Date: later, Venue: "V", Genre: "Jazz"})
+			},
+			[]Event{ev("a", "A", "2026-07-02")}, ImportCounts{Kept: 1}, nil},
+		{"genre-only edits after a full one, past the pruning, still stop updates",
+			func(t *testing.T, s *Store, g, m int64) {
+				mustApply(t, s, g, "src", testToday, ev("a", "A", later))
+				id := importedID(t, s, g, "src", "a")
+				mustUpdate(t, s, g, m, id, Concert{Artist: "Mine", Date: later, Venue: "V"})
+				for i := range maxRevisions + 1 {
+					mustUpdate(t, s, g, m, id, Concert{Artist: "Mine", Date: later, Venue: "V", Genre: strconv.Itoa(i)})
+				}
+			},
+			[]Event{ev("a", "A", "2026-07-02")}, ImportCounts{Kept: 1}, nil},
+		{"a deleted row with genre-only edits stays deleted",
+			func(t *testing.T, s *Store, g, m int64) {
+				mustApply(t, s, g, "src", testToday, ev("a", "A", later))
+				id := importedID(t, s, g, "src", "a")
+				mustUpdate(t, s, g, m, id, Concert{Artist: "A", Date: later, Venue: "V", Genre: "Jazz"})
+				if err := s.DeleteConcert(ctx, g, id); err != nil {
+					t.Fatal(err)
+				}
+			},
+			[]Event{ev("a", "A", "2026-07-02")}, ImportCounts{Kept: 1}, nil},
 		{"another group's copy is its own",
 			func(t *testing.T, s *Store, g, _ int64) {
 				other := mustGroup(t, s, "other", "s2")
@@ -135,6 +174,75 @@ func TestApplyImports(t *testing.T) {
 			}
 		})
 	}
+}
+
+// mustUpdate is UpdateConcert by member m on testToday; it returns the revision.
+func mustUpdate(t *testing.T, s *Store, g, m, id int64, c Concert) int64 {
+	t.Helper()
+	rev, err := s.UpdateConcert(context.Background(), g, m, id, c, testToday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rev
+}
+
+// genreOnly reads revision rev's genre_only.
+func genreOnly(t *testing.T, s *Store, rev int64) bool {
+	t.Helper()
+	var b bool
+	if err := s.db.QueryRowContext(context.Background(), "SELECT genre_only FROM concert_revisions WHERE id = ?", rev).Scan(&b); err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// TestGenreOnlyRevision: an edit of the genre alone is genre only on an import never edited
+// otherwise, full on a concert added by hand.
+func TestGenreOnlyRevision(t *testing.T) {
+	t.Parallel()
+	s := openTest(t)
+	g := mustGroup(t, s, "g", "s")
+	m := mustMember(t, s, g.ID, "Léa")
+	mustApply(t, s, g.ID, "src", testToday, ev("a", "A", later))
+	imported := importedID(t, s, g.ID, "src", "a")
+	if rev := mustUpdate(t, s, g.ID, m.ID, imported, Concert{Artist: "A", Date: later, Venue: "V", Genre: "Jazz"}); !genreOnly(t, s, rev) {
+		t.Error("import's genre edit: a full revision, want genre only")
+	}
+	byHand := mustConcert(t, s, g.ID, m.ID, Concert{Artist: "B", Date: later, Venue: "V"}, testToday)
+	if rev := mustUpdate(t, s, g.ID, m.ID, byHand, Concert{Artist: "B", Date: later, Venue: "V", Genre: "Jazz"}); genreOnly(t, s, rev) {
+		t.Error("manual concert's genre edit: genre only, want a full revision")
+	}
+}
+
+// TestApplyImportsMemberGenre: on a row with genre-only edits, the member's genre wins over the
+// venue's, without counting an update, until emptied.
+func TestApplyImportsMemberGenre(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := openTest(t)
+	g := mustGroup(t, s, "g", "s")
+	m := mustMember(t, s, g.ID, "Léa")
+	mustApply(t, s, g.ID, "src", testToday, ev("a", "A", later))
+	id := importedID(t, s, g.ID, "src", "a")
+	mustUpdate(t, s, g.ID, m.ID, id, Concert{Artist: "A", Date: later, Venue: "V", Genre: "Jazz"})
+	withGenre := func(genre string) Event {
+		e := ev("a", "A", later)
+		e.Genre = genre
+		return e
+	}
+	sync := func(genre string, want ImportCounts, wantGenre string) {
+		t.Helper()
+		if got := mustApply(t, s, g.ID, "src", testToday, withGenre(genre)); got != want {
+			t.Errorf("venue genre %q: counts = %+v, want %+v", genre, got, want)
+		}
+		if c, _ := s.Concert(ctx, g.ID, id); c.Genre != wantGenre {
+			t.Errorf("venue genre %q: genre = %q, want %q", genre, c.Genre, wantGenre)
+		}
+	}
+	sync("", ImportCounts{}, "Jazz")
+	sync("Pop", ImportCounts{}, "Jazz")
+	mustUpdate(t, s, g.ID, m.ID, id, Concert{Artist: "A", Date: later, Venue: "V"})
+	sync("Pop", ImportCounts{Updated: 1}, "Pop")
 }
 
 func TestApplyImportsRefusesNoSource(t *testing.T) {
