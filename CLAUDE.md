@@ -48,7 +48,7 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 
 - `verify-ui` times out waiting for a swap that never came: `page.click("text=…")` is not strict and silently clicks the first match (e.g. a hint containing the button's word). Target the element: `button:has-text("…")`, `#id`.
 
-- `sqlite3` in a script reads an unexpected value (« SELECT … » echoed, a box table): `~/.sqliterc` applies to scripts too; pass `-init /dev/null -batch -noheader -list`, as `scripts/prod-copy` does.
+- `sqlite3` in a script reads an unexpected value (« SELECT … » echoed, a box table): `~/.sqliterc` applies to scripts too; pass `-init /dev/null -batch -noheader -list`, as `db_sql` in `scripts/prod-lib.sh` does.
 
 - A heading inside `<summary>` is not announced as a heading (the summary's button role hides it), and neither axe nor vnu flags it: keep headings outside `<summary>`.
 
