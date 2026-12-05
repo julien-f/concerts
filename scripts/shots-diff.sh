@@ -22,7 +22,8 @@ if [[ ! -d $base ]]; then
 	trap 'git worktree remove "$tree/src" 2>/dev/null; rm -rf "$tree"' EXIT
 	git worktree add --quiet --detach "$tree/src" "$sha"
 	# REF's own checks may fail (a known issue at REF): its screenshots still serve as the baseline.
-	SHOTS=$base.tmp "$tree/src/scripts/verify-ui.sh" >"$tree/verify-ui.log" 2>&1 ||
+	# From REF's tree: ui-lib.sh finds the repository to build and serve from the working directory.
+	(cd "$tree/src" && SHOTS=$base.tmp scripts/verify-ui.sh) >"$tree/verify-ui.log" 2>&1 ||
 		echo "verify-ui failed at $ref, comparing anyway"
 	mv "$base.tmp" "$base"
 	# One baseline is enough: drop the other commits'.
