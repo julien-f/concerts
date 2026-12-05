@@ -177,7 +177,7 @@ const screens = [
       const levels = await p.$$eval("main :is(h1, h2, h3, h4)", (hs) => hs.map((h) => Number(h.tagName[1])));
       if (levels[0] !== 1 || levels.some((l, i) => i > 0 && l > levels[i - 1] + 1)) return `heading levels ${levels}`;
       for (const h of ["Bientôt", "Cette semaine"]) if (!(await p.$(`h2:text-is("${h}")`))) return `no « ${h} »`;
-      if (!(await p.$("main h3"))) return "« Cette semaine » is empty";
+      if (!(await p.$("[aria-labelledby=week-title] .panel h3"))) return "« Cette semaine » is empty";
       if ((await p.$$('[aria-labelledby="soon-title"] .answer button')).length < 2) return "« Bientôt » lacks its answer buttons";
       // A block per concert: its artist, why it is there, its status lines.
       const yuksek = await p.$$eval("[aria-labelledby=week-title] .panel", (ps) =>
@@ -189,6 +189,17 @@ const screens = [
       if (!yuksek[0].text.includes("Tom a des places en trop")) return `no spare places in « Cette semaine »: ${yuksek[0].text}`;
       if (!yuksek[0].lines) return "the Yuksek block lacks its status lines";
       if (!(await p.$('[aria-labelledby="soon-title"] [role=group] .legend:text-is("Tu y vas\u202f?")'))) return "« Bientôt » does not ask « Tu y vas ? »";
+      // « J'y vais » from « Bientôt » swaps the block's buttons and says it; « Ça m'intéresse » puts it back.
+      for (const label of ["J'y vais", "Ça m'intéresse"]) {
+        const button = p.locator(`[aria-labelledby="soon-title"] .panel button:has-text("${label}")`).first();
+        const id = await button.getAttribute("id");
+        await button.click();
+        const swapped = await p
+          .waitForFunction((id) => document.getElementById(id)?.getAttribute("aria-pressed") === "true", id, { timeout: 2000 })
+          .then(() => true, () => false);
+        if (!swapped) return `« ${label} » from « Bientôt » was not swapped in`;
+        if (!(await p.textContent("#answer-status")).includes(label)) return `« ${label} » from « Bientôt » was not said`;
+      }
       // The bell and the name's switch button on one line at 320 px.
       await p.setViewportSize({ width: 320, height: 844 });
       const header = await p.$eval(".me", (me) => {
@@ -1121,8 +1132,7 @@ for (const s of screens) {
   if (shown) {
     failures++;
     console.log("no Push API: the notifications section shows");
-  }
-  console.log("no Push API: checked");
+  } else console.log("no Push API: checked");
   await ctx.close();
 }
 

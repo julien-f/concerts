@@ -419,6 +419,8 @@ textarea { resize: vertical; }
 .panel h3 { margin: 0; font-size: var(--text-lg); overflow-wrap: anywhere; }
 .panel h3 a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--ink); }
 .panel .meta { margin-top: var(--space-1); }
+/* « Billetterie » in its line: a 24 px target, as the cards' « Billets ». */
+.panel .tickets { display: inline-flex; align-items: center; min-height: var(--target-min); }
 
 /* Components end */
 
