@@ -37,7 +37,7 @@ func TestEditHistory(t *testing.T) {
 	assertLacks(t, body, "modifié", "/history")
 	_, body = lea.follow(t, c1+"/history")
 	// Never edited: the creation alone.
-	assertContains(t, body, "<title>Historique · A · g</title>", `<h2 class="by" id="created">Léa a ajouté le concert · lun. 1 juin à 22`+"\u00a0"+`h</h2>`)
+	assertContains(t, body, "<title>Historique · A · g</title>", "<h1>Historique\u202f: A</h1>", `<h2 class="by" id="created">Léa a ajouté le concert · lun. 1 juin à 22`+"\u00a0"+`h</h2>`)
 	assertLacks(t, body, `class="diff"`)
 
 	// An edit records who changed what; the banner offers to undo it.
@@ -91,6 +91,10 @@ func TestEditHistory(t *testing.T) {
 	assertContains(t, body, diffLine("Heure", "20\u00a0h\u00a030", ""), diffLine("Salle", "W", "V"), diffLine("Artiste", "B", "A"))
 	if i, j := strings.Index(body, `id="rev1"`), strings.Index(body, `id="created"`); i < 0 || j < i {
 		t.Errorf("the creation is not after the edits")
+	}
+	// Each revert is described by its own block's heading.
+	for _, rev := range []string{"1", "2", "3", "4"} {
+		assertContains(t, body, `<h2 class="by" id="rev`+rev+`">`, `<button class="link" aria-describedby="rev`+rev+`">`)
 	}
 
 	// Without an identity: history readable, no buttons; going back needs a first name.

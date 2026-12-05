@@ -104,8 +104,6 @@ func (s *server) fieldText(name, v string) string {
 		return "non"
 	case name == "sold_out":
 		return "oui"
-	case v == "":
-		return "(vide)"
 	case name == "date" || name == "on_sale_date":
 		return s.frDate(v)
 	case name == "time":
