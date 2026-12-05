@@ -227,7 +227,7 @@ func (s *server) picker(w http.ResponseWriter, r *http.Request, status int, p *p
 	s.render(w, r, status, "picker", p)
 }
 
-// join handles the picker: « C'est moi » buttons send member_id, the name form sends name.
+// join handles the picker: name buttons send member_id, the name form sends name.
 func (s *server) join(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	if !parseForm(w, r) {
 		return

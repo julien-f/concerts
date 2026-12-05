@@ -73,7 +73,7 @@ func TestJoinWithoutJS(t *testing.T) {
 	// Another phone: Léa is listed, and picking her restores the identity.
 	b := ts.browser(t)
 	_, picker := b.get(t, "/g/"+secret)
-	if !strings.Contains(picker, "C'est moi\u202f: Léa") {
+	if !strings.Contains(picker, `value="1">Léa</button>`) {
 		t.Fatalf("picker lacks Léa:\n%s", picker)
 	}
 	_, body = b.postRedirect(t, "/g/"+secret+"/me", url.Values{"member_id": {"1"}})

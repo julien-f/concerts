@@ -53,7 +53,7 @@ A WhatsApp group of friends (5–30 people) shares concerts and sees who goes to
 
 ## User journeys
 
-1. **Join**: tap the link in WhatsApp → picker screen → tap « C'est moi » on one's name, or type a new name → main screen. Later visits skip the picker (cookie). Opening a concert link after the group link but without identity, the concert page shows « Choisis ton nom pour répondre », and the picker returns to that concert (`next`); the add and edit forms send there too, with `next`.
+1. **Join**: tap the link in WhatsApp → picker screen → tap one's name, or type a new name → main screen. Later visits skip the picker (cookie). Opening a concert link after the group link but without identity, the concert page shows « Choisis ton nom pour répondre », and the picker returns to that concert (`next`); the add and edit forms send there too, with `next`.
 2. **Add**: tap « Ajouter un concert » (fixed at the bottom on a phone, beside the filters on a computer) → paste a ticket URL, tap « Pré-remplir » → check or type the fields → « Enregistrer » → main screen with a banner « Concert ajouté » and « Partager » (the share sheet, else WhatsApp, with artist, date and the concert link; [ADR 0010](decisions/0010-share-sheet.md)).
 3. **Respond**: on a card, tap « Ça m'intéresse » or « J'y vais »; tapping the active one clears it. The status block updates in place (htmx) or after a full reload (no JS).
 4. **Plan**: filter « Mes concerts »; open a concert → « Écouter » opens the artist's own link (Spotify, YouTube, SoundCloud, Bandcamp, Deezer, Apple Music) or else searches the artist on YouTube (one « Écouter <artiste> » per artist of a line-up written with a spaced « + » or « / », the separator prefill joins the performers with); « Ajouter à mon agenda » downloads its `.ics`; « Billetterie » opens the ticket link.
@@ -77,10 +77,10 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 │ passe : ce lien suffit. Ne   │  (members had no other way
 │ le partage pas hors du groupe│  to learn it)
 │ ┌──────────────────────────┐ │
-│ │      C'est moi : Léa     │ │  one big button per member,
+│ │           Léa            │ │  one big button per member,
 │ └──────────────────────────┘ │  alphabetical
 │ ┌──────────────────────────┐ │
-│ │      C'est moi : Marc    │ │
+│ │           Marc           │ │
 │ └──────────────────────────┘ │
 │ ── Pas dans la liste ? ───── │
 │ Ton nom [_________________]  │
@@ -401,7 +401,7 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c` and push
 
 ## Edge cases
 
-- **Duplicate name** (same `name_key`): 422 picker offering « C'est moi : Marc » (likely a lost cookie) or an initial, field refilled with the name + space. Two concurrent creates: the unique index decides, the loser sees the same message. The field says « Ton nom », not « Ton prénom »: in groups with namesakes (e.g. colleagues), the first one can type an initial too.
+- **Duplicate name** (same `name_key`): 422 picker offering « C'est moi » for Marc (likely a lost cookie) or an initial, field refilled with the name + space. Two concurrent creates: the unique index decides, the loser sees the same message. The field says « Ton nom », not « Ton prénom »: in groups with namesakes (e.g. colleagues), the first one can type an initial too.
 - **Lost cookie** (new phone, cleared browser): the picker lists existing names; tapping one restores identity. No data is tied to the cookie itself.
 - **Stale cookie** (member deleted, or from another group): treated as no identity → picker.
 - **Secret rotation**: the old link 404s; the cookie path changes with the secret, so everyone re-picks their name from the list; data is untouched. Concert links keep working: the old group cookie no longer resolves, so they show the public card until the new link is opened.
@@ -422,7 +422,7 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c` and push
 One slice per branch, merged with `--no-ff`. 0–11 shipped as v1.
 
 0. Skeleton: groups, `new-group`, `/g/<secret>`, `/healthz`.
-1. **Members and identity**: names as « C'est moi » buttons plus a « Ton nom » field; a taken name offers « C'est moi » or an initial; « Ce n'est pas moi » on every page; `list-groups`, `rotate-secret <group-id>` (prints the new link; everyone picks their name again), `delete-member <group-id> <name>`, `rename-member <group-id> <name> <new-name>`.
+1. **Members and identity**: names as buttons plus a « Ton nom » field; a taken name offers « C'est moi » or an initial; « Ce n'est pas moi » on every page; `list-groups`, `rotate-secret <group-id>` (prints the new link; everyone picks their name again), `delete-member <group-id> <name>`, `rename-member <group-id> <name> <new-name>`.
 2. **Concerts**: artist, date, optional time, venue, optional address (concert page only, with « Voir sur la carte »: an OpenStreetMap search for « venue, address »), optional http(s) ticket link, optional on-sale date; editable; soft delete with « Annuler la suppression »; « ajouté par X » on the concert page; « Prévenir le groupe » (`wa.me`, [ADR 0007](decisions/0007-plain-whatsapp-link.md)) right after adding, since slice 11 « Partager » ([ADR 0010](decisions/0010-share-sheet.md)).
 3. **Statuses**: interested / going; tapping the active one clears it. A third one, « J'ai mon billet », was merged into « J'y vais » after v1 (migration 0007): members rarely came back to set it once they had bought.
    - One status block (names per status, my buttons) shared by card and concert page; htmx swaps that block only, and buttons keep stable ids so focus survives.
