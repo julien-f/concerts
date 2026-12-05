@@ -331,7 +331,22 @@ const screens = [
       return tags.length && tags.every(Boolean) ? null : "lists a ticket that is not « Nouveau »";
     },
   },
-  { name: "affiche-venue", go: (p) => submit(p, ".venues a:nth-of-type(2)") },
+  { name: "affiche-venue", go: (p) => submit(p, '[aria-labelledby="venues-label"] a:nth-of-type(2)') },
+  // The « Genre » filter, reached by its chip, on « À l'affiche » and on « Notre liste ».
+  ...[
+    ["affiche-genre", `${groupURL}?affiche=1`],
+    ["list-genre", groupURL],
+  ].map(([name, url]) => ({
+    name,
+    go: async (p) => {
+      await p.goto(url);
+      return submit(p, '[aria-labelledby="genres-label"] a:nth-of-type(2)');
+    },
+    check: async (p) => {
+      if (!(await p.$('[aria-labelledby="genres-label"] a[aria-current="true"]'))) return "no genre selected";
+      return (await p.$(".card")) ? null : "no ticket under the genre";
+    },
+  })),
   {
     name: "import-concert",
     go: async (p) => {

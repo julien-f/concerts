@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 
@@ -36,6 +37,8 @@ type homePage struct {
 	Salle     string      // under Affiche, the venue key the cards are limited to, or ""
 	Nouveau   bool        // under Affiche, ?nouveau=1: the « Nouveau » cards only
 	NewCount  int         // under Affiche, the « Nouveau » cards of the view, Nouveau or not
+	Genre     family      // under Affiche, the family the cards are limited to; Key "" if none
+	Genres    []family    // under Affiche, the « Genre » filter: families of the view, ignoring Genre, plus Genre
 	Venues    []venueLink // followed venues, the « Annoncé par » filter
 	Months    []month     // upcoming, chronological
 	Past      []card      // newest first, in a collapsed section; the pastShown newest unless PastOpen
@@ -51,6 +54,38 @@ type homePage struct {
 	// AfficheLink: see afficheLink.
 	AfficheLink bool
 	Latest      string // week.Latest, for the bell's dot
+}
+
+// ShowGenres tells whether the « Genre » filter has a choice to offer, or one to leave.
+func (p *homePage) ShowGenres() bool {
+	return len(p.Genres) > 1 || p.Genre.Key != ""
+}
+
+// GenreURL is this view under the family key, or without a genre if "".
+func (p *homePage) GenreURL(key string) string {
+	v := url.Values{}
+	switch {
+	case p.Mine:
+		v.Set("mine", "1")
+	case p.Affiche:
+		v.Set("affiche", "1")
+		if p.Salle != "" {
+			v.Set("salle", p.Salle)
+		}
+		if p.Nouveau {
+			v.Set("nouveau", "1")
+		}
+	}
+	if key != "" {
+		v.Set("genre", key)
+	}
+	if p.PastOpen && !p.Affiche {
+		v.Set("past", "all")
+	}
+	if len(v) == 0 {
+		return p.Base
+	}
+	return p.Base + "?" + v.Encode()
 }
 
 // visible reports whether a concert is in the list (« Notre liste », « Mes concerts », « Passés »):
@@ -102,6 +137,8 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	if salle := q.Get("salle"); p.Affiche && slices.Contains(followed, salle) {
 		p.Salle = salle
 	}
+	p.Genre, _ = familyOf(q.Get("genre"))
+	present := map[string]bool{} // families of the view, before the genre filter
 	for _, v := range followed {
 		p.Venues = append(p.Venues, venueLink{v, s.venue(v)})
 	}
@@ -123,18 +160,37 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 			if c.Date < today || (p.Salle != "" && c.Source != p.Salle) {
 				continue
 			}
+		case !visible(c, st), p.Mine && statusOf(st, gr.Me.ID) == "":
+			continue
+		}
+		// The chips follow the other filters, « Nouveau » included, but not the genre itself;
+		// NewCount follows the genre.
+		fams := genreFamilies(c.Genre)
+		if !p.Nouveau || isNew(c) {
+			for _, f := range fams {
+				present[f] = true
+			}
+		}
+		if p.Genre.Key != "" && !slices.Contains(fams, p.Genre.Key) {
+			continue
+		}
+		switch {
+		case p.Affiche:
 			if isNew(c) {
 				p.NewCount++
 			} else if p.Nouveau {
 				continue
 			}
-		case !visible(c, st), p.Mine && statusOf(st, gr.Me.ID) == "":
-			continue
 		case c.Date < today:
 			past = append(past, c)
 			continue
 		}
 		upcoming = append(upcoming, c)
+	}
+	for _, f := range families {
+		if present[f.Key] || f.Key == p.Genre.Key {
+			p.Genres = append(p.Genres, f)
+		}
 	}
 	lastMonth := ""
 	for _, c := range upcoming {

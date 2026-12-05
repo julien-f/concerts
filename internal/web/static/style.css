@@ -152,7 +152,7 @@ textarea { resize: vertical; }
   display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1rem;
   border: 1px solid var(--muted); border-radius: 999px; color: var(--ink); text-decoration: none;
 }
-.filters a[aria-current="page"], .mine button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.filters a[aria-current], .mine button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .month {
   font: 700 0.8rem/1.2 ui-monospace, monospace; letter-spacing: 0.15em; text-transform: uppercase;
   color: var(--accent); margin: 1.25rem 0 0.6rem;

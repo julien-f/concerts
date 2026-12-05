@@ -1,6 +1,7 @@
 package web
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -31,6 +32,15 @@ var families = []family{
 	{"scene", "Théâtre & spectacles", []string{"theatre", "danse", "humour", "cabaret", "cine concert", "recit",
 		"conte", "spectacle", "spectacles", "seule en scene", "seul en scene"}},
 	{otherFamily, "Autres", nil},
+}
+
+// familyOf is the family of key, if any.
+func familyOf(key string) (family, bool) {
+	i := slices.IndexFunc(families, func(f family) bool { return f.Key == key })
+	if i < 0 {
+		return family{}, false
+	}
+	return families[i], true
 }
 
 // unaccent strips French accents from lowered text.

@@ -1,0 +1,152 @@
+package web
+
+import (
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"concerts/internal/store"
+)
+
+// genreGroup is a member's group with genres on every kind of card: by hand, 1 Rock (going) and 2
+// Jazz, past (going); from salle-a, 3 Techno, 4 without genre, 5 Pop rock, then a day later 6 Rap,
+// new; from salle-b, 7 Jazz, its first sync so not new.
+func genreGroup(t *testing.T, ts *testServer) (*browser, string) {
+	t.Helper()
+	b, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	for _, c := range [][3]string{{"Rocker", "2026-07-01", "Rock"}, {"Vieux jazz", "2026-05-01", "Jazz"}} {
+		v := concertValues(c[0], c[1], "", "V", "", "")
+		v.Set("genre", c[2])
+		b.postRedirect(t, g+"/concerts", v)
+	}
+	for _, id := range []string{"1", "2"} {
+		b.postRedirect(t, g+"/concerts/"+id+"/status", url.Values{"status": {"going"}})
+	}
+	ts.importInto(t, secret, "salle-a",
+		store.Concert{Artist: "Techno A", Date: "2026-07-02", Venue: "Salle A", Genre: "Techno"},
+		store.Concert{Artist: "Sans genre A", Date: "2026-07-03", Venue: "Salle A"},
+		store.Concert{Artist: "Pop rock A", Date: "2026-07-04", Venue: "Salle A", Genre: "Pop rock"})
+	ts.clock.Advance(24 * time.Hour)
+	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Neuf rap A", Date: "2026-07-05", Venue: "Salle A", Genre: "Rap"})
+	ts.importInto(t, secret, "salle-b", store.Concert{Artist: "Jazz B", Date: "2026-07-06", Venue: "Salle B", Genre: "Jazz"})
+	return b, secret
+}
+
+// cardIDs lists the cards' ids in page order.
+func cardIDs(body string) string {
+	var ids []string
+	for _, m := range regexp.MustCompile(`<article class="card" id="c(\d+)"`).FindAllStringSubmatch(body, -1) {
+		ids = append(ids, m[1])
+	}
+	return strings.Join(ids, ",")
+}
+
+// genreChips lists the « Genre » filter's labels, the selected one starred; "" without the filter.
+func genreChips(body string) string {
+	nav := regexp.MustCompile(`(?s)<nav class="filters venues" aria-labelledby="genres-label">.*?</nav>`).FindString(body)
+	var chips []string
+	for _, m := range regexp.MustCompile(`<a href="[^"]*"( aria-current="true")?>([^<]*)`).FindAllStringSubmatch(nav, -1) {
+		chips = append(chips, strings.ReplaceAll(m[2], "&amp;", "&")+map[bool]string{true: "*"}[m[1] != ""])
+	}
+	return strings.Join(chips, "|")
+}
+
+func TestGenreFilter(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	b, secret := genreGroup(t, ts)
+	g := "/g/" + secret
+	const all = "Rock & métal|Pop & chanson|Électro|Rap & RnB|Jazz & monde|Autres"
+	for _, tc := range []struct {
+		name, query, cards, chips string
+		want, lack                []string
+	}{
+		{"list", "", "1,2", "Rock & métal|Jazz & monde", []string{
+			`<a href="` + g + `?genre=rock">Rock &amp; métal</a>`}, nil},
+		{"list, past only", "?genre=jazz", "2", "Rock & métal|Jazz & monde*", []string{
+			"Aucun concert à venir dans «\u202fJazz &amp; monde\u202f».", `<h2 class="month">Passés (1)</h2>`,
+			`<a href="` + g + `" aria-current="true">Jazz &amp; monde<span class="visually-hidden">, retirer ce filtre</span>`}, nil},
+		{"list, upcoming only", "?genre=rock", "1", "Rock & métal*|Jazz & monde", nil, []string{"Passés"}},
+		{"list, past open", "?past=all", "1,2", "Rock & métal|Jazz & monde", []string{
+			`<a href="` + g + `?genre=rock&amp;past=all">`}, nil},
+		{"mine", "?mine=1&genre=rock", "1", "Rock & métal*|Jazz & monde", []string{
+			`<a href="` + g + `?mine=1" aria-current="true">`, `<a href="` + g + `?genre=jazz&amp;mine=1">`}, nil},
+		{"unknown genre", "?genre=inconnu", "1,2", "Rock & métal|Jazz & monde", nil, []string{`aria-current="true"`}},
+		{"affiche", "?affiche=1", "1,3,4,5,6,7", all, []string{
+			`<a href="` + g + `?affiche=1&amp;salle=salle-b">salle-b</a>`}, nil},
+		{"affiche, two families", "?affiche=1&genre=rock", "1,5", strings.Replace(all, "Rock & métal", "Rock & métal*", 1), []string{
+			`<a href="` + g + `?affiche=1&amp;salle=salle-b&amp;genre=rock">salle-b</a>`,
+			`<a href="` + g + `?affiche=1" aria-current="true">Rock &amp; métal`}, []string{`class="new-count`}},
+		{"affiche, no genre", "?affiche=1&genre=autres", "4", strings.Replace(all, "Autres", "Autres*", 1), nil, nil},
+		{"affiche, new count within the genre", "?affiche=1&genre=rap", "6", strings.Replace(all, "Rap & RnB", "Rap & RnB*", 1), []string{
+			`<a class="new-count" href="` + g + `?affiche=1&amp;genre=rap&amp;nouveau=1">1 nouveau cette semaine</a>`}, nil},
+		{"nouveau: one family, no filter", "?affiche=1&nouveau=1", "6", "", nil, []string{`id="genres-label"`}},
+		{"nouveau, empty genre", "?affiche=1&nouveau=1&genre=jazz", "", "Rap & RnB|Jazz & monde*", []string{
+			"Rien de nouveau cette semaine dans «\u202fJazz &amp; monde\u202f».",
+			`<a href="` + g + `?affiche=1&amp;genre=rap&amp;nouveau=1">Rap &amp; RnB</a>`}, nil},
+		{"venue, empty genre", "?affiche=1&salle=salle-b&genre=electro", "", "Électro*|Jazz & monde", []string{
+			"Rien à l'affiche pour salle-b dans «\u202fÉlectro\u202f»."}, nil},
+	} {
+		_, body := b.get(t, g+tc.query)
+		if got := cardIDs(body); got != tc.cards {
+			t.Errorf("%s: cards %q, want %q", tc.name, got, tc.cards)
+		}
+		if got := genreChips(body); got != tc.chips {
+			t.Errorf("%s: chips %q, want %q", tc.name, got, tc.chips)
+		}
+		assertContains(t, body, tc.want...)
+		assertLacks(t, body, tc.lack...)
+	}
+}
+
+// TestGenreFilterUnion: every card of « À l'affiche » is under some family, none under one it lacks.
+func TestGenreFilterUnion(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	b, secret := genreGroup(t, ts)
+	g := "/g/" + secret
+	_, body := b.get(t, g+"?affiche=1")
+	var union []string
+	for _, f := range families {
+		_, body := b.get(t, g+"?affiche=1&genre="+f.Key)
+		if ids := cardIDs(body); ids != "" {
+			union = append(union, strings.Split(ids, ",")...)
+		}
+	}
+	slices.Sort(union)
+	if got := strings.Join(slices.Compact(union), ","); got != cardIDs(body) {
+		t.Errorf("union of the families: %q, want %q", got, cardIDs(body))
+	}
+}
+
+// TestGenreFilterWithoutVenue: an import kept after an unfollow (edited) still gets the genre filter.
+func TestGenreFilterWithoutVenue(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	b, secret := genreGroup(t, ts)
+	g := "/g/" + secret
+	v := concertValues("Pop rock A", "2026-07-04", "21:00", "Salle A", "", "")
+	v.Set("genre", "Pop rock")
+	b.postRedirect(t, g+"/concerts/5", v)
+	gr, err := ts.store.GroupBySecret(t.Context(), secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []string{"salle-a", "salle-b"} {
+		if _, err := ts.store.Unfollow(t.Context(), gr.ID, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, body := b.get(t, g+"?affiche=1&genre=pop")
+	assertLacks(t, body, `id="venues-label"`)
+	if got, want := cardIDs(body), "5"; got != want {
+		t.Errorf("cards %q, want %q", got, want)
+	}
+	if got, want := genreChips(body), "Rock & métal|Pop & chanson*"; got != want {
+		t.Errorf("chips %q, want %q", got, want)
+	}
+}
