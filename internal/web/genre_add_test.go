@@ -131,6 +131,9 @@ func TestRevertGenre(t *testing.T) {
 	if got := location(t, resp); got != c1+"?reverted=2" {
 		t.Fatalf("after « Annuler »: Location = %q, want ?reverted=2", got)
 	}
+	if rev, err := ts.store.Revision(t.Context(), 1, 1, 2); err != nil || !rev.GenreOnly {
+		t.Errorf("« Annuler »'s revision = %+v, %v; want genre only", rev, err)
+	}
 	_, body := lea.follow(t, c1+"?reverted=2")
 	assertContains(t, body, "Version rétablie.", `<time datetime="2026-07-02">`, `id="genre-new"`)
 	assertLacks(t, body, `class="meta genre"`)

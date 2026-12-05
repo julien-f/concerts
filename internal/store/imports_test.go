@@ -133,7 +133,9 @@ func TestApplyImports(t *testing.T) {
 				id := importedID(t, s, g, "src", "a")
 				mustUpdate(t, s, g, m, id, Concert{Artist: "Mine", Date: later, Venue: "V"})
 				for i := range maxRevisions + 1 {
-					mustUpdate(t, s, g, m, id, Concert{Artist: "Mine", Date: later, Venue: "V", Genre: strconv.Itoa(i)})
+					if rev := mustUpdate(t, s, g, m, id, Concert{Artist: "Mine", Date: later, Venue: "V", Genre: strconv.Itoa(i)}); genreOnly(t, s, rev) {
+						t.Errorf("genre edit %d after a full one: genre only, want a full revision", i)
+					}
 				}
 			},
 			[]Event{ev("a", "A", "2026-07-02")}, ImportCounts{Kept: 1}, nil},
