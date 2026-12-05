@@ -79,7 +79,7 @@ before the first answer so screen readers announce the change. */}}
 
 {{- /* card is a homePage card: the ticket of one concert in a list, « À l'affiche » included. */}}
 {{define "card"}}<li><article class="card{{if .Added}} added{{end}}" id="c{{.ID}}">
-{{with stub .Date}}<div class="stub {{stubStyle $.Artist}}" aria-hidden="true">{{template "stubLabel" .}}</div>{{end}}
+{{with stub .Date}}<div class="stub{{with familyClass $.Genre $.Statuses.Genre}} {{.}}{{end}}" aria-hidden="true">{{template "stubLabel" .}}</div>{{end}}
 <div class="body">
 <h3 class="artist"><a href="/c/{{.Token}}">{{.Artist}}</a>{{if .New}} <span class="new">Nouveau</span>{{end}}{{if .Added}} <span class="new">Ajouté</span>{{end}}</h3>
 {{- /* The stub shows the date: here it is for screen readers only. */}}

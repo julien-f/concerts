@@ -79,6 +79,18 @@ const screens = [
         }
       });
       if (at200) return at200;
+      // The band's date on its family fill, through axe at 200 %, which the screen loop runs at 100 % only.
+      await p.evaluate(axeSource);
+      const bandAxe = await p.evaluate(async () => {
+        document.documentElement.style.fontSize = "200%";
+        try {
+          const { violations } = await window.axe.run(".card .stub", { resultTypes: ["violations"] });
+          return violations.map((v) => `${v.id} on ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`).join("; ");
+        } finally {
+          document.documentElement.style.fontSize = "";
+        }
+      });
+      if (bandAxe) return `at 200 % the band stub fails axe: ${bandAxe}`;
       // Each scrolled to 30 px above the screen's bottom, where the bar is.
       for (const sel of [".card .mine button", ".card .tickets"]) {
         const hit = await p.$$eval(sel, (bs) => {

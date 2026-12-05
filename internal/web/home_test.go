@@ -48,9 +48,7 @@ func TestHomeMonthsAndPast(t *testing.T) {
 	}
 	// The card's stub: the same label as the concert page, without year or time.
 	assertContains(t, body, `<span class="stub-label" aria-hidden="true"><span>ven.</span><b>3</b><span>juil.</span></span>`)
-	if want := `class="stub ` + stubStyle("Juillet") + `"`; !strings.Contains(body, want) {
-		t.Errorf("no %s in the list", want)
-	}
+	assertContains(t, body, `<div class="stub" aria-hidden="true">`) // no genre: « Autres », neutral
 	// Without a time, the meta line starts with the venue; screen readers still get the date.
 	assertContains(t, body, `<time datetime="2026-07-03"><span class="visually-hidden">ven. 3 juil. · </span></time>V</p>`)
 	// A past concert offers « J'y étais » only.
