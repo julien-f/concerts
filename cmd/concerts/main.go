@@ -264,21 +264,26 @@ func renameGroup(ctx context.Context, st *store.Store, w io.Writer, groupID, nam
 	return err
 }
 
-// deleteGroup takes the name as created: new-group cleaned it the same way.
+// deleteGroup takes the name as listed, or as cleaned: groups created before new-group cleaned names keep theirs raw.
 func deleteGroup(ctx context.Context, st *store.Store, w io.Writer, groupID, name string) error {
 	id, err := parseGroupID(groupID)
 	if err != nil {
 		return err
 	}
 	clean, _ := web.CleanGroupName(name)
-	members, concerts, err := st.DeleteGroup(ctx, id, clean)
+	matched := name
+	members, concerts, err := st.DeleteGroup(ctx, id, name)
+	if mismatch := (*store.NameMismatchError)(nil); errors.As(err, &mismatch) && mismatch.Name == clean {
+		matched = clean
+		members, concerts, err = st.DeleteGroup(ctx, id, clean)
+	}
 	if mismatch := (*store.NameMismatchError)(nil); errors.As(err, &mismatch) {
 		return fmt.Errorf("group %d is named %q, not %q: nothing deleted", id, mismatch.Name, name)
 	}
 	if err != nil {
 		return fmt.Errorf("group %d: %w", id, err)
 	}
-	_, err = fmt.Fprintf(w, "group %d %q deleted: %d members, %d concerts\n", id, clean, members, concerts)
+	_, err = fmt.Fprintf(w, "group %d %q deleted: %d members, %d concerts\n", id, matched, members, concerts)
 	return err
 }
 

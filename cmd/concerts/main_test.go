@@ -204,6 +204,14 @@ func TestGroupCommands(t *testing.T) {
 	if want := fmt.Sprintf("group %d \"Les amis\" deleted: 1 members, 0 concerts\n", g.ID); out.String() != want {
 		t.Errorf("delete output %q, want %q", out.String(), want)
 	}
+
+	raw, err := st.CreateGroup(ctx, " Old  raw", "s2") // before new-group cleaned names
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := deleteGroup(ctx, st, io.Discard, strconv.FormatInt(raw.ID, 10), " Old  raw"); err != nil {
+		t.Errorf("raw name as listed: %v", err)
+	}
 }
 
 func TestMergeMembersCommand(t *testing.T) {
