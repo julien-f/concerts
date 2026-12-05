@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -162,4 +163,25 @@ func TestCardStubFamily(t *testing.T) {
 		_, body := b.get(t, g+tc.query)
 		assertContains(t, body, tc.want...)
 	}
+}
+
+// « Notre liste » and « À l'affiche » share the card's who row: same discs, names and line.
+func TestCardPeopleSameRow(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Importé", Date: "2026-07-03", Venue: "Salle A"})
+	marc := ts.browser(t)
+	marc.join(t, secret, "Marc")
+	marc.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
+	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
+	row := regexp.MustCompile(`(?s)<div class="who-list">.*?</div>`)
+	_, list := lea.get(t, g)
+	_, affiche := lea.get(t, g+"?affiche=1")
+	got, want := row.FindString(affiche), row.FindString(list)
+	if want == "" || got != want {
+		t.Errorf("« À l'affiche » row %q, « Notre liste » row %q", got, want)
+	}
+	assertContains(t, want, `Y vont`+"\u202f"+`: Marc, toi`, `<span class="disc tone-1 me">L</span>`)
 }

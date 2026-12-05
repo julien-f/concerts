@@ -35,7 +35,11 @@ readers get the full date. */}}
 of its own, since one inserted already filled is not reliably announced. */}}
 {{define "statuses"}}<div class="statuses">
 {{with .Lines}}<div class="who-list">
-{{range .}}<p class="who"><svg class="icon" aria-hidden="true"><use href="#i-{{.Icon}}"/></svg>{{.Label}} : {{.Names}}</p>
+{{- /* Discs for the eyes, the names for everyone: filled for going, rings for interested. */}}
+{{range .}}<p class="who who-{{.Icon}}">{{if .People}}<span class="discs" aria-hidden="true">
+{{- range .People}}<span class="disc tone-{{.Tone}}{{if .Me}} me{{end}}">{{.Initials}}</span>{{end}}
+{{- with .More}}<span class="disc more">+{{.}}</span>{{end}}</span>
+{{- else}}<svg class="icon" aria-hidden="true"><use href="#i-{{.Icon}}"/></svg>{{end}}{{.Label}} : {{.Names}}</p>
 {{end}}</div>
 {{end}}
 {{- with .Forms}}<div class="strip">

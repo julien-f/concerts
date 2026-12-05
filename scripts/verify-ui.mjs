@@ -303,6 +303,15 @@ const screens = [
       await p.waitForSelector('#c1-going[aria-pressed="true"]');
       return null;
     },
+    // The block names me « toi »; the status region, read out alone, still names the concert and the answer.
+    check: async (p) => {
+      const artist = await p.textContent("#c1 .artist a");
+      const said = await p.textContent("#answer-status[role=status]");
+      if (said !== `${artist} : J'y vais.`) return `status region says « ${said} »`;
+      const line = await p.textContent("#c1 .who-going");
+      if (!line.endsWith(", toi")) return `the going line says « ${line} »`;
+      return (await p.$("#c1 .who-going .disc.me")) ? null : "no disc of mine on the going line";
+    },
   },
   {
     name: "past-open",
@@ -323,7 +332,7 @@ const screens = [
     check: async (p) => {
       if (!(await focusOn(p, "c4-liked"))) return "focus left the pressed rating button";
       const lines = await p.$$eval("#c4 .who", (ws) => ws.map((w) => w.textContent));
-      if (!lines.some((l) => l.startsWith("A aimé") && l.includes("Léa"))) return "no « A aimé » line with Léa";
+      if (!lines.some((l) => l.startsWith("A aimé") && l.endsWith("toi"))) return "no « A aimé » line with « toi »";
       const fill = await p.$eval("#c4-liked", (b) => getComputedStyle(b).backgroundColor);
       if (fill === "rgba(0, 0, 0, 0)") return "the pressed rating has no fill";
       await p.setViewportSize({ width: 320, height: 844 });
@@ -518,7 +527,7 @@ const screens = [
     check: async (p) => {
       if (!(await focusOn(p, "c2-spare2"))) return "focus left the pressed spare button";
       const lines = await p.$$eval(".who", (ws) => ws.map((w) => w.textContent));
-      if (!lines.some((l) => l.includes("Léa (2)"))) return "no « Léa (2) » line";
+      if (!lines.some((l) => l.includes("toi (2)"))) return "no « toi (2) » line";
       await p.setViewportSize({ width: 320, height: 844 });
       const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       await p.setViewportSize({ width: 390, height: 844 });

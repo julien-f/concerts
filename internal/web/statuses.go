@@ -48,8 +48,14 @@ const noTicket = "Pour proposer des places sur un concert à venir, réponds «\
 // wentLabel replaces going's labels on a past concert: an interest no longer matters, being there does.
 var wentLabel = answer{Value: store.Going, Button: "J'y étais", One: "Y était", Many: "Y étaient"}
 
-// statusLine is one line of names; Icon names its icon (a status, a rating or "spare").
-type statusLine struct{ Icon, Label, Names string }
+// statusLine is one line of names; Icon names its icon (a status, a rating or "spare"). People, on
+// the going and interested lines, replace the icon with the members' discs, at most maxDiscs, More
+// counting the rest.
+type statusLine struct {
+	Icon, Label, Names string
+	People             []disc
+	More               int
+}
 
 type statusButton struct {
 	Status, Label string // Status is the value posted: a status, a rating or a ticket
@@ -103,15 +109,20 @@ func answerOf(statuses []store.Status, memberID int64) store.Status {
 // a concert moved to the future is ignored, as tickets kept on one moved to the past. Upcoming, the
 // spare places line follows, and on the concert page, a member going gets spare places buttons.
 // « Quoi de neuf » (back "news") shows the buttons only: its line already asks « tu y vas ? ».
-func newStatusBlock(gr *groupRequest, c store.Concert, statuses []store.Status, back string, upcoming bool) statusBlock {
+// Within a line, my name is « toi », last; roster (nil on « Quoi de neuf ») gives the discs.
+func newStatusBlock(gr *groupRequest, roster map[int64]person, c store.Concert, statuses []store.Status, back string, upcoming bool) statusBlock {
 	b := statusBlock{Base: gr.Base, ConcertID: c.ID, Artist: c.Artist, Back: back}
-	names := map[string][]string{}
-	for _, st := range statuses {
+	var me int64
+	if gr.Me != nil {
+		me = gr.Me.ID
+	}
+	members := map[string][]store.Member{}
+	for _, st := range meLast(statuses, me) {
 		key := st.Status
 		if !upcoming && st.Rating != "" {
 			key = st.Rating
 		}
-		names[key] = append(names[key], st.Member.Name)
+		members[key] = append(members[key], st.Member)
 	}
 	var order []answer
 	if !upcoming {
@@ -125,16 +136,36 @@ func newStatusBlock(gr *groupRequest, c store.Concert, statuses []store.Status, 
 		order = append(order, l)
 	}
 	for _, l := range order {
-		switch n := names[l.Value]; len(n) {
-		case 0:
-		case 1:
-			b.Lines = append(b.Lines, statusLine{Icon: l.Value, Label: l.One, Names: n[0]})
-		default:
-			b.Lines = append(b.Lines, statusLine{Icon: l.Value, Label: l.Many, Names: strings.Join(n, ", ")})
+		ms := members[l.Value]
+		if len(ms) == 0 {
+			continue
 		}
+		line := statusLine{Icon: l.Value, Label: l.Many}
+		if len(ms) == 1 {
+			line.Label = l.One
+		}
+		var names []string
+		for _, m := range ms {
+			names = append(names, nameFor(m, me))
+		}
+		line.Names = strings.Join(names, ", ")
+		if roster != nil && (l.Value == store.Going || l.Value == store.Interested) {
+			for i, m := range ms {
+				if i == maxDiscs {
+					line.More = len(ms) - maxDiscs
+					break
+				}
+				p, ok := roster[m.ID]
+				if !ok { // joined since the roster was read
+					p = newRoster([]store.Member{m})[m.ID]
+				}
+				line.People = append(line.People, disc{person: p, Me: m.ID == me})
+			}
+		}
+		b.Lines = append(b.Lines, line)
 	}
 	if upcoming {
-		b.Lines = append(b.Lines, ticketLines(statuses)...)
+		b.Lines = append(b.Lines, ticketLines(meLast(statuses, me), me)...)
 	}
 	if back == "news" {
 		b.Lines = nil
@@ -175,19 +206,37 @@ func newStatusBlock(gr *groupRequest, c store.Concert, statuses []store.Status, 
 	return b
 }
 
+// meLast is statuses with mine, if any, moved last.
+func meLast(statuses []store.Status, me int64) []store.Status {
+	i := slices.IndexFunc(statuses, func(st store.Status) bool { return st.Member.ID == me })
+	if i < 0 {
+		return statuses
+	}
+	out := slices.Concat(statuses[:i], statuses[i+1:])
+	return append(out, statuses[i])
+}
+
+// nameFor is how a status line names m: « toi » when m is me.
+func nameFor(m store.Member, me int64) string {
+	if m.ID == me {
+		return "toi"
+	}
+	return m.Name
+}
+
 // ticketLines is « Place(s) en trop », with each member's places from 2 and singular only for
-// one place in all.
-func ticketLines(statuses []store.Status) []statusLine {
+// one place in all; me is « toi ».
+func ticketLines(statuses []store.Status, me int64) []statusLine {
 	var spares []string
 	places := 0
 	for _, st := range statuses {
 		switch n := spareCount(st.Ticket); {
 		case n == 1:
 			places++
-			spares = append(spares, st.Member.Name)
+			spares = append(spares, nameFor(st.Member, me))
 		case n > 1:
 			places += n
-			spares = append(spares, fmt.Sprintf("%s (%d)", st.Member.Name, n))
+			spares = append(spares, fmt.Sprintf("%s (%d)", nameFor(st.Member, me), n))
 		}
 	}
 	switch places {
@@ -285,7 +334,12 @@ func (s *server) setChoice(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		s.fail(w, r, err)
 		return
 	}
-	b := newStatusBlock(gr, c, ss, back, c.Date >= today)
+	roster, err := s.roster(r.Context(), gr.Group.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	b := newStatusBlock(gr, roster, c, ss, back, c.Date >= today)
 	b.Genre = genre
 	if refused {
 		b.Note, b.Refused = ch.refused, true
@@ -355,7 +409,12 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		}
 		seeOther(w, r, withGenre(target, genre))
 	default:
-		b := newStatusBlock(gr, c, ss, back, s.upcoming(c))
+		roster, err := s.roster(r.Context(), gr.Group.ID)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		b := newStatusBlock(gr, roster, c, ss, back, s.upcoming(c))
 		b.Genre = genre
 		var notes []string
 		switch {

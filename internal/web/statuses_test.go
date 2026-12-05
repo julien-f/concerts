@@ -1,11 +1,14 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"concerts/internal/store"
 )
 
 // TestAnswerStatusRegion: every page with answer buttons holds the status region from load, and an
@@ -47,7 +50,7 @@ func TestStatusWithoutJS(t *testing.T) {
 
 	marc.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"list"}})
 	_, body := sam.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"list"}})
-	assertContains(t, body, "<!doctype html>", "Y vont : Marc, Sam",
+	assertContains(t, body, "<!doctype html>", "Y vont : Marc, toi",
 		`id="c1-going" name="status" value="" aria-pressed="true"`, `id="c1-interested" name="status" value="interested" aria-pressed="false"`)
 
 	// Same answer twice is harmless; the pressed button (empty status) clears it.
@@ -61,8 +64,8 @@ func TestStatusWithoutJS(t *testing.T) {
 	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
 	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"interested"}})
 	_, body = lea.get(t, g)
-	assertContains(t, body, "Intéresse : Léa")
-	if strings.Contains(body, "Léa, Marc") {
+	assertContains(t, body, "Intéresse : toi")
+	if strings.Contains(body, "toi, Marc") {
 		t.Errorf("a changed answer left the old one:\n%s", body)
 	}
 
@@ -91,7 +94,7 @@ func TestStatusWithHTMX(t *testing.T) {
 		t.Fatalf("want only the status block, got:\n%s", body)
 	}
 	// who-list: the desktop card lays out the swapped block's lines through it.
-	assertContains(t, body, `<div class="who-list">`, "Y va : Léa", `id="c1-going" name="status" value="" aria-pressed="true"`,
+	assertContains(t, body, `<div class="who-list">`, "Y va : toi", `id="c1-going" name="status" value="" aria-pressed="true"`,
 		`name="back" value="concert"`, `data-hx-target="closest .statuses"`)
 }
 
@@ -172,7 +175,7 @@ func TestStatusPast(t *testing.T) {
 	ts.clock.Advance(31 * 24 * time.Hour)
 
 	_, body := marc.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"list"}})
-	assertContains(t, body, "Passés (1)", "Y était\u202f: Marc", "Intéresse\u202f: Léa",
+	assertContains(t, body, "Passés (1)", "Y était\u202f: toi", "Intéresse\u202f: Léa",
 		`id="c1-going" name="status" value="" aria-pressed="true"`)
 
 	req := lea.postRequest(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"concert"}})
@@ -180,4 +183,78 @@ func TestStatusPast(t *testing.T) {
 	_, body = lea.do(t, req)
 	assertContains(t, body, "Y étaient\u202f: ", `id="c1-going" name="status" value="" aria-pressed="true"`, `J&#39;y étais<span class="visually-hidden"> pour A</span></button>`)
 	assertLacks(t, body, "Intéresse", `id="c1-interested"`)
+}
+
+// TestStatusPeople: who answered, as names with mine « toi », last, in every line kind; discs on
+// the going and interested lines only, 5 at most then « +N »; none on « Quoi de neuf ».
+func TestStatusPeople(t *testing.T) {
+	t.Parallel()
+	ms := []store.Member{{ID: 1, Name: "Léa"}, {ID: 2, Name: "Marc"}, {ID: 3, Name: "Sam"}, {ID: 4, Name: "Tom"},
+		{ID: 5, Name: "Ugo"}, {ID: 6, Name: "Vera"}, {ID: 7, Name: "Will"}}
+	roster := newRoster(ms)
+	gr := &groupRequest{Me: &ms[0]}
+	st := func(m int, status, rating, ticket string) store.Status {
+		return store.Status{ConcertID: 1, Member: ms[m-1], Status: status, Rating: rating, Ticket: ticket}
+	}
+	type line struct {
+		text  string
+		discs string // initials, « me » marked with *
+		more  int
+	}
+	lines := func(b statusBlock) []line {
+		var out []line
+		for _, l := range b.Lines {
+			d := ""
+			for _, p := range l.People {
+				d += p.Initials
+				if p.Me {
+					d += "*"
+				}
+			}
+			out = append(out, line{l.Label + " : " + l.Names, d, l.More})
+		}
+		return out
+	}
+	c := store.Concert{ID: 1, Artist: "A"}
+	for _, tc := range []struct {
+		name     string
+		statuses []store.Status
+		upcoming bool
+		back     string
+		want     []line
+	}{
+		{"none", nil, true, "list", nil},
+		{"mine alone", []store.Status{st(1, "going", "", "")}, true, "list", []line{{"Y va : toi", "L*", 0}}},
+		{"toi last on every line", []store.Status{st(1, "going", "", "spare2"), st(2, "going", "", "spare1"),
+			st(3, "interested", "", ""), st(4, "going", "", "")}, true, "list", []line{
+			{"Y vont : Marc, Tom, toi", "MTL*", 0}, {"Intéresse : Sam", "S", 0}, {"Places en trop : Marc, toi (2)", "", 0}}},
+		{"five discs", []store.Status{st(2, "going", "", ""), st(3, "going", "", ""), st(4, "going", "", ""),
+			st(5, "going", "", ""), st(6, "going", "", "")}, true, "list", []line{{"Y vont : Marc, Sam, Tom, Ugo, Vera", "MSTUV", 0}}},
+		{"six discs", []store.Status{st(1, "going", "", ""), st(2, "going", "", ""), st(3, "going", "", ""), st(4, "going", "", ""),
+			st(5, "going", "", ""), st(6, "going", "", "")}, true, "list", []line{{"Y vont : Marc, Sam, Tom, Ugo, Vera, toi", "MSTUV", 1}}},
+		{"past", []store.Status{st(1, "going", "liked", ""), st(2, "going", "liked", ""), st(3, "going", "", ""),
+			st(4, "interested", "", ""), st(5, "going", "", "")}, false, "list", []line{
+			{"Ont aimé : Marc, toi", "", 0}, {"Y étaient : Sam, Ugo", "SU", 0}, {"Intéresse : Tom", "T", 0}}},
+		{"past, mine unrated", []store.Status{st(1, "going", "", ""), st(2, "going", "", "")}, false, "list", []line{
+			{"Y étaient : Marc, toi", "ML*", 0}}},
+		{"news", []store.Status{st(1, "going", "", ""), st(2, "going", "", "")}, true, "news", nil},
+	} {
+		r := roster
+		if tc.back == "news" {
+			r = nil
+		}
+		got := fmt.Sprint(lines(newStatusBlock(gr, r, c, tc.statuses, tc.back, tc.upcoming)))
+		if want := fmt.Sprint(tc.want); got != want {
+			t.Errorf("%s: lines %s, want %s", tc.name, got, want)
+		}
+	}
+	// Rendered: discs replace the icon, aria-hidden, rings told apart by the line's class.
+	ts := newTestServer(t)
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	lea.postRedirect(t, g+"/concerts", validConcert())
+	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"interested"}})
+	_, body := lea.get(t, g)
+	assertContains(t, body, `<p class="who who-interested"><span class="discs" aria-hidden="true"><span class="disc tone-1 me">L</span></span>Intéresse`+"\u202f"+`: toi</p>`)
+	assertLacks(t, body, `<use href="#i-interested"/></svg>Intéresse`)
 }

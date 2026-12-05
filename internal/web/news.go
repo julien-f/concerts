@@ -55,7 +55,7 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		it.Text = e.Artist + " · " + it.When + "\u202f: tu y vas\u202f?"
 		// Answered lists my « Ça m'intéresse »: the buttons need nothing more.
 		mine := []store.Status{{ConcertID: e.ID, Member: *gr.Me, Status: store.Interested}}
-		it.Statuses = newStatusBlock(gr, store.Concert{ID: e.ID, Artist: e.Artist}, mine, "news", true)
+		it.Statuses = newStatusBlock(gr, nil, store.Concert{ID: e.ID, Artist: e.Artist}, mine, "news", true)
 		p.Soon = append(p.Soon, it)
 	}
 
