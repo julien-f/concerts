@@ -1,7 +1,8 @@
 # shellcheck shell=sh
 # Sourced by the scripts that reach production: sets $host and $scripts, defines the helpers below.
 
-scripts=$(cd "$(dirname "$0")" && pwd)
+# CDPATH emptied: cd would print the directory it found, and might find another scripts/.
+scripts=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 # DEPLOY_HOST as make deploy reads it. MAKEFLAGS emptied: a caller's flags (e.g. --trace) would print into it.
 host=$(MAKEFLAGS='' make -s --no-print-directory -C "$scripts/.." print-deploy-host)
 [ -n "$host" ] || { echo "DEPLOY_HOST is required: set it in local.mk, see docs/operations.md" >&2; exit 1; }
@@ -30,10 +31,12 @@ local_path() {
 	esac
 }
 
-# On exit, signals included (dash runs no EXIT trap on them): deletes $part locally and, unless $keep is set,
-# $remote on the server. Callers set $remote before the command creating it: an interrupted one may have.
+# On exit, signals included (dash runs no EXIT trap on them): deletes $part (and its SQLite siblings) locally
+# and, unless $keep is set, $remote on the server. Callers set $remote before the command creating it, and
+# $pending while it runs: interrupted, it may still write the file after the deletion.
 part=
 remote=
+pending=
 keep=
 clean_on_exit() {
 	trap 'on_exit' EXIT
@@ -44,9 +47,13 @@ clean_on_exit() {
 on_exit() {
 	status=$?
 	trap - EXIT INT TERM HUP
-	[ -z "$part" ] || rm -f "$part"
-	if [ -n "$remote" ] && [ -z "$keep" ]; then
-		ssh -n -T "$host" "rm -f '$remote'" || echo "remote copy may be left: $remote (not pruned: delete it)" >&2
+	[ -z "$part" ] || rm -f "$part" "$part-wal" "$part-shm" "$part-journal"
+	if [ -n "$remote" ] && [ -n "$keep" ]; then
+		echo "uploaded copy kept on the server: $remote" >&2
+	elif [ -n "$remote" ]; then
+		if ! ssh -n -T "$host" "rm -f '$remote'" || [ -n "$pending" ]; then
+			echo "remote copy may be left: $remote (not pruned: delete it)" >&2
+		fi
 	fi
 	exit "$status"
 }

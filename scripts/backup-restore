@@ -5,7 +5,7 @@
 set -eu
 # shellcheck source=scripts/prod-lib.sh
 . "$(dirname "$0")/prod-lib.sh"
-[ $# = 1 ] || { echo "usage: $0 <file>" >&2; exit 2; }
+[ $# = 1 ] || { echo "usage: $0 <file>   (a copy you pulled yourself with scripts/backup-pull)" >&2; exit 2; }
 
 file=$(local_path "$1")
 # scp would send the main file alone, without the writes these hold.
@@ -44,11 +44,8 @@ clean_on_exit
 # Not concerts-*: the nightly pruning would delete it.
 remote=backups/offsite-$(date -u +%Y%m%dT%H%M%SZ)-$$.db
 scp -q "$file" "$host:$remote"
-# Kept if the restore fails or is interrupted: it may have stopped midway, and its messages say what to do.
+# Kept, and named on exit, if the restore fails or is interrupted: it may have stopped midway, and its messages
+# say what to do.
 keep=1
-"$scripts/admin" restore "$remote" || {
-	status=$?
-	echo "uploaded copy kept on the server: $remote" >&2
-	exit "$status"
-}
+"$scripts/admin" restore "$remote"
 keep=

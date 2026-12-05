@@ -7,7 +7,8 @@ set -eu
 [ $# = 1 ] || { echo "usage: $0 <file>" >&2; exit 2; }
 
 file=$(local_path "$1")
-for f in "$file" "$file.part"; do
+# A leftover -wal or -journal would be replayed into the copy when it is first opened.
+for f in "$file" "$file.part" "$file-wal" "$file-journal"; do
 	if [ -e "$f" ]; then echo "$f exists" >&2; exit 1; fi
 done
 dir=$(dirname "$file")
@@ -17,7 +18,9 @@ clean_on_exit
 
 # $$: two runs never share a name, so the cleanup only ever deletes this run's file.
 remote=backups/pull-$(date -u +%Y%m%dT%H%M%SZ)-$$.db
+pending=1
 "$scripts/admin" backup "$remote"
+pending=
 part=$file.part
 scp -q "$host:$remote" "$part"
 check_db "$part"
