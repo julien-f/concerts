@@ -383,7 +383,30 @@ const screens = [
       return label > 1 ? null : "the pressed rating's word is hidden";
     },
   },
-  { name: "concert-past", go: (p) => p.goto(`${groupURL}/concerts/4`) },
+  {
+    // The four ratings: one row, 2 × 2 or one column (never 3 + 1), each word whole, at 320 and 390 px, text at 100 and 200 %.
+    name: "concert-past",
+    go: (p) => p.goto(`${groupURL}/concerts/4`),
+    check: async (p) => {
+      for (const width of [320, 390]) {
+        for (const size of ["", "200%"]) {
+          await p.setViewportSize({ width, height: 844 });
+          const rows = await p.$eval(".rating [role=group]", (g, size) => {
+            document.documentElement.style.fontSize = size;
+            const bs = [...g.querySelectorAll("button")];
+            const tops = bs.map((b) => Math.round(b.getBoundingClientRect().top));
+            const cut = bs.some((b) => b.scrollWidth > b.clientWidth);
+            document.documentElement.style.fontSize = "";
+            const counts = [...new Set(tops)].map((t) => tops.filter((u) => u === t).length);
+            return cut ? "a cut word" : counts.join(" + ");
+          }, size);
+          await p.setViewportSize({ width: 390, height: 844 });
+          if (!["4", "2 + 2", "1 + 1 + 1 + 1"].includes(rows)) return `at ${width} px${size && `, text at ${size}`}, the ratings are ${rows}`;
+        }
+      }
+      return null;
+    },
+  },
   {
     // A stale tab rates Air after « Ça m'intéresse » elsewhere: the refusal (once over the names) goes below the strip.
     name: "rate-refused",

@@ -336,6 +336,27 @@ textarea { resize: vertical; }
 .card .rating button { min-width: 2.75rem; padding: 0; }
 .card .rating button[aria-pressed="true"] { padding: 0 0.75rem 0 0.6rem; }
 .card .rating button:not([aria-pressed="true"]) .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Concert page ratings, worded: one row when the four fit, else 2 × 2, else one column (never 3 + 1); thresholds in
+   rem follow the text size. Each layout rounds its own corners and overlaps inner borders. */
+.ticket .mine.rating { container-type: inline-size; }
+.ticket .rating [role="group"] { display: grid; grid-template-columns: minmax(0, 1fr); }
+.ticket .rating button { margin: -1px 0 0; border-radius: 0; }
+.ticket .rating button:first-of-type { margin: 0; border-radius: 0.5rem 0.5rem 0 0; }
+.ticket .rating button:last-of-type { border-radius: 0 0 0.5rem 0.5rem; }
+@container (width >= 12rem) {
+  .ticket .rating [role="group"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ticket .rating button:nth-of-type(2) { margin: 0 0 0 -1px; border-radius: 0 0.5rem 0 0; }
+  .ticket .rating button:nth-of-type(3) { border-radius: 0 0 0 0.5rem; }
+  .ticket .rating button:nth-of-type(4) { margin: -1px 0 0 -1px; }
+  .ticket .rating button:first-of-type { border-radius: 0.5rem 0 0 0; }
+  .ticket .rating button:last-of-type { border-radius: 0 0 0.5rem 0; }
+}
+@container (width >= 32rem) {
+  .ticket .rating [role="group"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ticket .rating button:not(:first-of-type) { margin: 0 0 0 -1px; border-radius: 0; }
+  .ticket .rating button:first-of-type { border-radius: 0.5rem 0 0 0.5rem; }
+  .ticket .rating button:last-of-type { border-radius: 0 0.5rem 0.5rem 0; }
+}
 /* « Billets », above the card-wide link: a 24 px target that grows its own line, not one spilling onto the genre's
    (a 44 px one with negative margins opened the ticketing site on a tap on the genre). */
 .card .tickets {
