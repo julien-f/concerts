@@ -257,7 +257,8 @@ const screens = [
     },
   },
   {
-    // Air (4): Léa went, Sam rated; ratings share « J'y étais »'s line uncovered (they once overlapped), pressed one filled.
+    // Air (4): Léa went, Sam rated; ratings never cover « J'y étais » (they once overlapped), pressed one filled and
+    // labelled, which at 390 px sends them below « J'y étais ».
     name: "rate-htmx",
     go: async (p) => {
       await p.click("#c4-liked");
@@ -276,11 +277,15 @@ const screens = [
       const layout = await p.$eval("#c4", (c) => {
         const a = c.querySelector(".mine:not(.rating)").getBoundingClientRect();
         const b = c.querySelector(".mine.rating").getBoundingClientRect();
-        return { covered: a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top, same: a.top === b.top };
+        return { covered: a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top };
       });
+      const width = (sel) => p.$eval(sel, (l) => l.getBoundingClientRect().width);
+      const label = await width("#c4-liked .label");
+      const other = await width("#c4-loved .label");
       if (wide) return "at 320 px the page scrolls horizontally";
       if (layout.covered) return "at 390 px the ratings cover « J'y étais »";
-      return layout.same ? null : "at 390 px the ratings are not on « J'y étais »'s line";
+      if (other > 1) return "an unpressed rating shows its word";
+      return label > 1 ? null : "the pressed rating's word is hidden";
     },
   },
   { name: "concert-past", go: (p) => p.goto(`${groupURL}/concerts/4`) },

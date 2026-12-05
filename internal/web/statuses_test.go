@@ -61,7 +61,7 @@ func TestStatusWithoutJS(t *testing.T) {
 	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
 	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"interested"}})
 	_, body = lea.get(t, g)
-	assertContains(t, body, "Intérêt : Léa")
+	assertContains(t, body, "Intéresse : Léa")
 	if strings.Contains(body, "Léa, Marc") {
 		t.Errorf("a changed answer left the old one:\n%s", body)
 	}
@@ -172,12 +172,12 @@ func TestStatusPast(t *testing.T) {
 	ts.clock.Advance(31 * 24 * time.Hour)
 
 	_, body := marc.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"list"}})
-	assertContains(t, body, "Passés (1)", "Y était\u202f: Marc", "Intérêt\u202f: Léa",
+	assertContains(t, body, "Passés (1)", "Y était\u202f: Marc", "Intéresse\u202f: Léa",
 		`id="c1-going" name="status" value="" aria-pressed="true"`)
 
 	req := lea.postRequest(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"concert"}})
 	req.Header.Set("HX-Request", "true")
 	_, body = lea.do(t, req)
 	assertContains(t, body, "Y étaient\u202f: ", `id="c1-going" name="status" value="" aria-pressed="true"`, `J&#39;y étais<span class="visually-hidden"> pour A</span></button>`)
-	assertLacks(t, body, "Intérêt", `id="c1-interested"`)
+	assertLacks(t, body, "Intéresse", `id="c1-interested"`)
 }

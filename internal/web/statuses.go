@@ -18,7 +18,7 @@ type answer struct{ Value, Button, One, Many string }
 
 // statusLabels: button order is interested, going; lines list them the other way round.
 var statusLabels = []answer{
-	{Value: store.Interested, Button: "Ça m'intéresse", One: "Intérêt", Many: "Intérêt"},
+	{Value: store.Interested, Button: "Ça m'intéresse", One: "Intéresse", Many: "Intéresse"},
 	{Value: store.Going, Button: "J'y vais", One: "Y va", Many: "Y vont"},
 }
 
@@ -98,7 +98,7 @@ func answerOf(statuses []store.Status, memberID int64) store.Status {
 }
 
 // newStatusBlock builds the block. Upcoming: status lines, and status buttons for an identified
-// member. Past: rated members on their rating's line, before « Y était » and « Intérêt »; one
+// member. Past: rated members on their rating's line, before « Y était » and « Intéresse »; one
 // status button, « J'y étais » (going), then rating buttons for a member who went. A rating kept on
 // a concert moved to the future is ignored, as tickets kept on one moved to the past. Upcoming, the
 // spare places line follows, and on the concert page, a member going gets spare places buttons.
