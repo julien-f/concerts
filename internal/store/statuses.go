@@ -119,11 +119,15 @@ func (s *Store) SetRating(ctx context.Context, groupID, concertID, memberID int6
 // places), except when clearing without an answer, as there is nothing to clear. The schema's
 // CHECK refuses an unknown ticket, which web validates first.
 func (s *Store) SetTicket(ctx context.Context, groupID, concertID, memberID int64, ticket, today string) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE statuses SET ticket = nullif(?5, '')
+	// ticket_at moves only when the ticket is news for others (Tickets): one where there was
+	// none, the other kind, or more spare places; spareN compare as text. SET reads the old ticket.
+	res, err := s.db.ExecContext(ctx, `UPDATE statuses SET ticket = nullif(?5, ''),
+			ticket_at = CASE WHEN ?5 <> '' AND (ticket IS NULL OR ticket <> ?5 AND (ticket = 'seek' OR ?5 = 'seek' OR ?5 > ticket))
+				THEN ?6 ELSE ticket_at END
 		WHERE concert_id = ?1 AND member_id = ?2 AND (?5 IN ('seek', '') OR status = 'going') AND EXISTS (
 			SELECT 1 FROM concerts c WHERE c.id = statuses.concert_id AND c.group_id = ?3 AND c.deleted_at IS NULL AND c.date >= ?4)
 		AND EXISTS (SELECT 1 FROM members m WHERE m.id = statuses.member_id AND m.group_id = ?3)`,
-		concertID, memberID, groupID, today, ticket)
+		concertID, memberID, groupID, today, ticket, s.timestamp())
 	if err != nil {
 		return err
 	}

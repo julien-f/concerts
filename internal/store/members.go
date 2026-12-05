@@ -51,7 +51,7 @@ func (s *Store) CreateMember(ctx context.Context, groupID int64, name string) (M
 		return Member{}, ErrLimit
 	}
 	res, err := tx.ExecContext(ctx,
-		"INSERT INTO members (group_id, name, name_key, created_at) VALUES (?, ?, ?, ?)",
+		"INSERT INTO members (group_id, name, name_key, created_at, push_kinds) VALUES (?, ?, ?, ?, 'added reminders tickets')",
 		groupID, name, nameKey(name), s.timestamp())
 	if err != nil {
 		return Member{}, err

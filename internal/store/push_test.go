@@ -40,7 +40,7 @@ func TestSubscriptions(t *testing.T) {
 	}
 	subs := list()
 	if len(subs) != 1 || subs[0].MemberID != lea.ID || !bytes.Equal(subs[0].P256dh, []byte("key2")) ||
-		subs[0].GroupName != "Potes" || fmt.Sprint(subs[0].Kinds) != "[added reminders]" || !subs[0].NotifiedUntil.Equal(fixedNow()) {
+		subs[0].GroupName != "Potes" || fmt.Sprint(subs[0].Kinds) != "[added reminders tickets]" || !subs[0].NotifiedUntil.Equal(fixedNow()) {
 		t.Fatalf("after upsert: %+v", subs)
 	}
 
