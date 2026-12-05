@@ -128,7 +128,7 @@ func TestTicketRejected(t *testing.T) {
 				t.Fatalf("status = %d, want %d", resp.StatusCode, tt.want)
 			}
 			if tt.want == http.StatusUnprocessableEntity {
-				assertContains(t, body, "<h1>Réponse refusée</h1>", html.EscapeString(noTicket), `href="`+g+`">← Notre liste</a>`)
+				assertContains(t, body, "<h1>Réponse refusée</h1>", html.EscapeString(noTicket), `href="`+g+`">Revenir à notre liste</a>`)
 			}
 			if got := resp.Header.Get("Location"); tt.want == http.StatusSeeOther && got != g {
 				t.Errorf("Location = %q, want the picker %q", got, g)

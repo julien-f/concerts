@@ -315,7 +315,9 @@ func (s *server) byToken(w http.ResponseWriter, r *http.Request) (groupID int64,
 		c, err = s.store.Concert(r.Context(), groupID, id)
 	}
 	if errors.Is(err, store.ErrNotFound) || (err == nil && c.Deleted) {
-		s.errorPage(w, r, nil, http.StatusNotFound, "Concert introuvable", "Il a été supprimé ou ce lien est incomplet.")
+		s.render(w, r, http.StatusNotFound, "notfound", &errorPage{groupRequest: &groupRequest{Notice: "Erreur"},
+			Title: "Concert introuvable", Text: "Il a été supprimé ou ce lien est incomplet.",
+			Hint: "Pour revoir notre liste, ouvre le lien du groupe dans WhatsApp."})
 		return 0, c, false
 	}
 	if err != nil {

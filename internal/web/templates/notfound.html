@@ -2,7 +2,12 @@
 {{define "title"}}{{.Title}} · {{or .Group.Name "Concerts"}}{{end}}
 {{define "brand"}}{{if .Base}}<a class="brand" href="{{.Base}}">{{.Group.Name}}</a>{{else}}<span class="brand">Concerts</span>{{end}}{{end}}
 {{define "content"}}
-{{with .Base}}<p><a class="back" href="{{.}}">← Notre liste</a></p>{{end}}
 <h1>{{.Title}}</h1>
 <p>{{.Text}}</p>
+{{with .Hint}}<p>{{.}}</p>
 {{end}}
+{{- with .Retry}}<p><a class="button block" href="{{.}}">Réessayer</a></p>
+{{end}}
+{{- with .Base}}<p><a class="button block" href="{{.}}">Revenir à notre liste</a></p>
+{{end}}
+{{- end}}
