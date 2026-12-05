@@ -67,7 +67,7 @@ func TestAfficheViews(t *testing.T) {
 		{"mine", "?mine=1", "", nil},
 		{"affiche", "?affiche=1", "5,1,2,3,4", []string{
 			"<title>À l'affiche · g · Concerts</title>", `<h2 class="visually-hidden">À l'affiche</h2>`,
-			"Tous les concerts à venir, notre liste comme les annonces des salles suivies. Réponds à une annonce pour l'ajouter à notre liste.",
+			"Notre liste et les annonces des salles suivies. Réponds à une annonce pour l'ajouter à notre liste.",
 			`href="` + g + `?affiche=1" aria-current="page">À l'affiche</a>`,
 			`<nav class="filters venues" aria-labelledby="venues-label"><span id="venues-label">Annoncé par</span>`,
 			`<a href="` + g + `?affiche=1&amp;salle=salle-b">salle-b</a>`,
@@ -105,6 +105,15 @@ func TestAfficheViews(t *testing.T) {
 	// No past section.
 	_, body := b.get(t, g+"?affiche=1")
 	assertLacks(t, body, "Passés")
+	// The explanation comes after the filters, which stay at the top of a phone screen.
+	if strings.Index(body, `<p class="hint">Notre liste`) < strings.Index(body, `aria-labelledby="venues-label"`) {
+		t.Error("the explanation comes before the sub-filters")
+	}
+	// « Ajouter » in the page, not the fixed bar that would cover the answer strips; fixed on the list.
+	assertContains(t, body, `<div><a class="button add" href="`+g+`/concerts/new">`)
+	assertLacks(t, body, `class="add-bar"`)
+	_, list := b.get(t, g)
+	assertContains(t, list, `<div class="add-bar"><a class="button add"`)
 
 	// An answer adds the import to the list and keeps it « À l'affiche », with its names;
 	// once past, an unanswered one shows nowhere.

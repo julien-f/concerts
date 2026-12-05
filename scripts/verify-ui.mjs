@@ -50,15 +50,55 @@ const screens = [
     // A card's answer buttons and « Billets » once could paint over the fixed « Ajouter » bar and take its clicks.
     check: async (p) => {
       if (!(await p.$(`.others a[href="${new URL(otherURL).pathname}"]`))) return "no link to the other group";
+      // The three main filters on one row, so the first card shows higher.
+      const rows = await p.$$eval(".toolbar > .filters a", (as) => new Set(as.map((a) => a.getBoundingClientRect().top)).size);
+      if (rows !== 1) return `at 390 px the main filters take ${rows} rows`;
+      // Text at 200 %: the stub turns into a band above the body, whose words no longer break mid-word.
+      const at200 = await p.evaluate(() => {
+        const band = () => {
+          const r = document.querySelector(".card .stub").getBoundingClientRect();
+          return r.width > r.height;
+        };
+        if (band()) return "at 100 % the stub is a band";
+        document.documentElement.style.fontSize = "200%";
+        try {
+          if (!band()) return "at 200 % the stub is not a band";
+          const walk = document.createTreeWalker(document.querySelector("#concerts"), NodeFilter.SHOW_TEXT);
+          const range = document.createRange();
+          for (let n; (n = walk.nextNode()); ) {
+            if (!n.parentElement.closest(".card .body")) continue;
+            for (const m of n.data.matchAll(/\S+/g)) {
+              range.setStart(n, m.index);
+              range.setEnd(n, m.index + m[0].length);
+              if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) return `at 200 % « ${m[0]} » breaks mid-word`;
+            }
+          }
+          return null;
+        } finally {
+          document.documentElement.style.fontSize = "";
+        }
+      });
+      if (at200) return at200;
+      // Each scrolled to 30 px above the screen's bottom, where the bar is.
       for (const sel of [".card .mine button", ".card .tickets"]) {
-        const top = await p.$eval(sel, (b) => b.getBoundingClientRect().top);
-        await p.setViewportSize({ width: 390, height: Math.round(top) + 30 });
-        const hit = await p.$eval(sel, (b) => {
+        const hit = await p.$$eval(sel, (bs) => {
+          const b = bs.find((b) => b.getBoundingClientRect().top + scrollY > innerHeight);
+          if (!b) return null;
+          scrollBy(0, b.getBoundingClientRect().top - (innerHeight - 30));
           const r = b.getBoundingClientRect();
-          return document.elementFromPoint(r.left + r.width / 2, r.top + 5)?.closest(".add-bar") !== null;
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 5)?.closest(".add-bar") !== null;
+          scrollTo(0, 0);
+          return hit;
         });
-        await p.setViewportSize({ width: 390, height: 844 });
+        if (hit === null) return `no ${sel} below the first screen`;
         if (!hit) return `${sel} covers the « Ajouter » bar`;
+      }
+      // A screen short in rem (large text, landscape) keeps the bar in the page, not fixed over the cards.
+      for (const [height, want] of [[844, "fixed"], [480, "static"]]) {
+        await p.setViewportSize({ width: 390, height });
+        const got = await p.$eval(".add", (a) => getComputedStyle(a.parentElement).position);
+        await p.setViewportSize({ width: 390, height: 844 });
+        if (got !== want) return `at 390x${height} the « Ajouter » bar is ${got}`;
       }
       // « Billets » once spilled onto the line below: a tap on the genre opened the ticketing site.
       const spill = await p.$$eval(".card:has(.tickets):has(.genre)", (cs) => {
@@ -101,6 +141,7 @@ const screens = [
       if (levels[0] !== 1 || levels.some((l, i) => i > 0 && l > levels[i - 1] + 1)) return `heading levels ${levels}`;
       for (const h of ["Bientôt", "Cette semaine"]) if (!(await p.$(`h2:text-is("${h}")`))) return `no « ${h} »`;
       if (!(await p.$("main h3"))) return "« Cette semaine » is empty";
+      if ((await p.$$('[aria-labelledby="soon-title"] .mine button')).length < 2) return "« Bientôt » lacks its answer buttons";
       if (!(await p.$('main a:text-is("Tom a 2 places en trop pour Yuksek")'))) return "no spare places in « Cette semaine »";
       // The bell and the name's switch button on one line at 320 px.
       await p.setViewportSize({ width: 320, height: 844 });
@@ -337,6 +378,8 @@ const screens = [
       if (!cards.some((c) => c.lines)) return "no answered import with its status lines";
       if ((await p.$$(".card .artist .new")).length !== 1) return "not one « Nouveau » tag";
       if (!(await p.$(".card .genre"))) return "no genre line";
+      // « Ajouter » sits after the filters here, never fixed over the answer strips.
+      if ((await p.$eval(".add", (a) => getComputedStyle(a.parentElement).position)) === "fixed") return "the « Ajouter » bar is fixed";
       await p.setViewportSize({ width: 320, height: 844 });
       const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       await p.setViewportSize({ width: 390, height: 844 });
@@ -515,6 +558,21 @@ const screens = [
       await p.click('button:has-text("Pré-remplir")');
       await p.waitForSelector(".prefill-msg");
       return null;
+    },
+  },
+  {
+    // The demo's Bagarre (demoFetch): the optional fields left empty fold under « Plus de détails », closed.
+    name: "prefilled",
+    go: async (p) => {
+      await p.fill("#url", "https://example.com/belle-electrique/bagarre");
+      await p.click('button:has-text("Pré-remplir")');
+      await p.waitForSelector(".more-fields");
+      return null;
+    },
+    check: async (p) => {
+      if (await p.$eval(".more-fields", (d) => d.open)) return "« Plus de détails » is open";
+      if (await p.$(".more-fields #artist, .more-fields #ticket_url")) return "a prefilled field is folded";
+      return (await p.$(".more-fields #description")) ? null : "the empty description is not folded";
     },
   },
   {

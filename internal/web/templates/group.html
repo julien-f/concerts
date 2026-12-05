@@ -24,12 +24,12 @@
 <a href="{{.Base}}?mine=1"{{if .Mine}} aria-current="page"{{end}}>Mes concerts</a>
 {{if .AfficheLink}}<a href="{{.Base}}?affiche=1"{{if .Affiche}} aria-current="page"{{end}}>À l'affiche</a>{{end}}
 </nav>
-{{- /* Fixed at the bottom on phones, within thumb reach; beside the filters from 48 rem. */}}
-<div class="add-bar"><a class="button add" href="{{.Base}}/concerts/new">+ Ajouter un concert</a></div>
+{{- /* Fixed at the bottom on phones, within thumb reach, but on « À l'affiche », where it would cover the answer strips;
+     beside the filters from 48 rem. */}}
+<div{{if not .Affiche}} class="add-bar"{{end}}><a class="button add" href="{{.Base}}/concerts/new">+ Ajouter un concert</a></div>
 </div>
 {{if .Affiche}}
 <h2 class="visually-hidden">À l'affiche</h2>
-<p class="hint">Tous les concerts à venir, notre liste comme les annonces des salles suivies. Réponds à une annonce pour l'ajouter à notre liste.</p>
 {{- /* « nouveaux » toggles its filter, shown while on even at 0 so one can leave it; then genres and venues. */}}
 {{if or .Venues .NewCount .Nouveau .ShowGenres}}<div class="sub-filters">
 {{if or .NewCount .Nouveau}}<a class="new-count{{if .Nouveau}} on{{end}}" href="{{.Base}}?affiche=1{{with .Salle}}&amp;salle={{.}}{{end}}{{with .Genre.Key}}&amp;genre={{.}}{{end}}{{if not .Nouveau}}&amp;nouveau=1{{end}}"{{if .Nouveau}} aria-current="true"{{end}}>{{.NewCount}} {{if eq .NewCount 1}}nouveau concert{{else}}nouveaux concerts{{end}} cette semaine
@@ -40,6 +40,8 @@
 {{range .}}<a href="{{$.Base}}?affiche=1&amp;salle={{.Key}}{{with $.Genre.Key}}&amp;genre={{.}}{{end}}{{if $.Nouveau}}&amp;nouveau=1{{end}}"{{if eq .Key $.Salle}} aria-current="page"{{end}}>{{.Name}}</a>
 {{end}}</nav>
 {{end}}</div>{{end}}
+{{- /* After the filters, so they stay at the top of a phone screen. */}}
+<p class="hint">Notre liste et les annonces des salles suivies. Réponds à une annonce pour l'ajouter à notre liste.</p>
 {{else if .ShowGenres}}<div class="sub-filters">
 {{template "genreFilter" .}}</div>
 {{end}}

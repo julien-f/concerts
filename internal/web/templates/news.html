@@ -4,10 +4,13 @@
 {{define "bell"}} aria-current="page" data-latest="{{.Latest}}" data-group="{{.Group.ID}}" data-member="{{.Me.ID}}"{{end}}
 {{define "content"}}
 <h1>Quoi de neuf</h1>
+{{template "answerStatus"}}
 {{with .Soon}}<section aria-labelledby="soon-title">
 <h2 id="soon-title">Bientôt</h2>
 <ul class="news" role="list">
-{{range .}}<li><a href="/c/{{.Token}}">{{.Text}}</a>{{with .TicketURL}} <a href="{{.}}" rel="noopener noreferrer">Billetterie ↗</a>{{end}}{{if .SoldOut}} <span class="sold">Complet</span>{{end}}</li>
+{{- /* No « Billetterie » once sold out; my answers as on the cards, so one answers here. */}}
+{{range .}}<li><a href="/c/{{.Token}}">{{.Text}}</a>{{if .SoldOut}} <span class="sold">Complet</span>{{else}}{{with .TicketURL}} <a href="{{.}}" rel="noopener noreferrer">Billetterie ↗</a>{{end}}{{end}}
+{{template "statuses" .Statuses}}</li>
 {{end}}</ul>
 </section>{{end}}
 <section aria-labelledby="week-title">

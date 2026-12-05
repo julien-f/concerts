@@ -64,6 +64,9 @@ a.brand { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .news { list-style: none; margin: 0; padding: 0; }
 .news li { padding: 0.25rem 0; }
 .news a { display: inline-block; min-height: 1.5rem; }
+/* « Bientôt »: my answers under the line, pills as on the cards. */
+.news .mine { margin: 0.25rem 0 0.5rem; }
+.news .mine button { flex: 0 1 auto; border-radius: 999px; }
 section > h3 { font-size: 1rem; margin: 1rem 0 0.25rem; color: var(--muted); }
 .push p:empty { display: none; }
 .push p { margin: 0.25rem 0; }
@@ -105,6 +108,8 @@ textarea { resize: vertical; }
 .check { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; cursor: pointer; }
 .check input { flex: none; width: 1.375rem; height: 1.375rem; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
 .error { color: var(--error); margin: 0; }
+/* « Plus de détails »: after a prefill, the optional fields still empty. */
+.folded { display: grid; gap: 0.5rem; margin-top: 0.5rem; }
 /* A duplicate concert: worth a look, nothing to correct. */
 .warning { margin: 0; padding: 0.5rem 0.75rem; border: 1px solid var(--muted); border-left: 4px solid var(--accent); border-radius: 0.5rem; background: var(--paper); }
 .empty { color: var(--muted); }
@@ -153,8 +158,9 @@ textarea { resize: vertical; }
   gap: 0.5rem 1rem; margin: 0.5rem 0 0.25rem;
 }
 .filters { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+/* 0.75rem: the three main filters fit one row at 390 px (about 350 of 358 px), wrapping with larger text. */
 .filters a, .listen a {
-  display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1rem;
+  display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.75rem;
   border: 1px solid var(--muted); border-radius: 999px; color: var(--ink); text-decoration: none;
 }
 .filters a[aria-current], .mine button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
@@ -162,11 +168,11 @@ textarea { resize: vertical; }
   font: 700 0.8rem/1.2 ui-monospace, monospace; letter-spacing: 0.15em; text-transform: uppercase;
   color: var(--accent); margin: 1.25rem 0 0.6rem;
 }
-.past summary, .about summary { display: flex; align-items: center; min-height: 2.75rem; cursor: pointer; list-style: none; }
+.past summary, .about summary, .more-fields summary { display: flex; align-items: center; min-height: 2.75rem; cursor: pointer; list-style: none; }
 .past .more { display: flex; align-items: center; min-height: 2.75rem; }
-.past summary::before, .about summary::before { content: "▸"; color: var(--accent); margin-right: 0.5rem; }
-.past[open] summary::before, .about[open] summary::before { content: "▾"; }
-.past summary::-webkit-details-marker, .about summary::-webkit-details-marker { display: none; }
+.past summary::before, .about summary::before, .more-fields summary::before { content: "▸"; color: var(--accent); margin-right: 0.5rem; }
+.past[open] summary::before, .about[open] summary::before, .more-fields[open] summary::before { content: "▾"; }
+.past summary::-webkit-details-marker, .about summary::-webkit-details-marker, .more-fields summary::-webkit-details-marker { display: none; }
 /* Lines kept readable at full width; glued words and links must not widen the page. */
 .ticket .about p { max-width: 70ch; margin: 0 0 0.75rem; overflow-wrap: anywhere; }
 .price { white-space: nowrap; }
@@ -283,7 +289,7 @@ textarea { resize: vertical; }
 .card .strip:not(:last-child) { margin-bottom: 0; border-radius: 0; } /* a note follows */
 .card .mine { margin: 0; }
 .card .mine [role="group"] { gap: 0.25rem; }
-/* Shrinkable, breaking even a word: at 200 % text « m'intéresse » alone is wider than the body beside the stub. */
+/* Shrinkable, breaking even a word: a last resort past the date band (larger text than 200 %, narrower phones). */
 .card .mine button { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; padding: 0 0.5rem; border-radius: 999px; }
 /* Ratings: icons only but the pressed one, which shows its word. Picked on mockups (2026-12-05): no visible prompt. */
 .card .rating button { min-width: 2.75rem; padding: 0; }
@@ -294,6 +300,23 @@ textarea { resize: vertical; }
 .card .tickets {
   position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 0.25rem;
   padding: 0.15rem 0.4rem; margin: 0 -0.4rem 0 -0.15rem; font-weight: 600; white-space: nowrap;
+}
+
+/* A card narrow in em (large text; 18em: a 320 px phone at 100 % keeps its stub): the stub becomes a one-line
+   band above the body, which gets the full width instead of breaking words. Queried on the <li>: a container
+   query styles descendants only. */
+.concerts > li { container-type: inline-size; }
+@container (width < 18em) {
+  .card { --band: 2.5rem; grid-template-columns: 1fr; }
+  .card::before, .card::after { top: calc(var(--band) - 0.5rem); bottom: auto; left: -0.5rem; }
+  .card::after { left: auto; right: -0.5rem; }
+  .stub {
+    flex-direction: row; justify-content: flex-start; height: var(--band); padding: 0 0.75rem;
+    border-right: 0; border-bottom: var(--perforation); border-radius: calc(0.625rem - 1px) calc(0.625rem - 1px) 0 0;
+  }
+  .stub .stub-label { flex-direction: row; align-items: baseline; gap: 0.5em; white-space: nowrap; }
+  .stub b { font-size: 1rem; }
+  .card .strip:last-child { border-radius: 0 0 calc(0.625rem - 1px) calc(0.625rem - 1px); }
 }
 
 /* Sub-filters: the « nouveaux » toggle, styled like the « Nouveau » tag, then the genres and the venues (both .venues). */
@@ -315,6 +338,9 @@ textarea { resize: vertical; }
 .new-count.on { background: var(--accent); color: var(--on-accent); }
 
 .ticket { background: var(--paper); border-radius: 0.75rem; padding: 0 1rem 0.5rem; }
+/* Who goes and my answers, right under « Écouter »; who added and edited it, beside « Modifier ». */
+.ticket > .statuses { margin-bottom: 1rem; }
+.credits { margin-top: 1rem; }
 /* « Écouter » pills, one per artist; the rest of their look is the filters'. */
 .ticket .listen { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.75rem 0; }
 .listen a { gap: 0.35rem; padding: 0 0.9rem; font-size: 0.9rem; overflow-wrap: anywhere; }
@@ -323,9 +349,11 @@ textarea { resize: vertical; }
 /* History: a link changed (ticket, listening) must not widen the page. */
 .edit li { overflow-wrap: anywhere; }
 
-/* Phones: « Ajouter » bar fixed at the bottom, main screen only, within thumb reach. */
-@media (width < 48rem) {
-  html { scroll-padding-bottom: 6rem; }
+/* Phones: « Ajouter » bar fixed at the bottom, main screen only (not « À l'affiche »), within thumb reach; in the page
+   on a screen short in rem (large text, landscape), where it would cover a fifth of it. No hiding on scroll: it
+   would surprise magnifier and keyboard users. */
+@media (width < 48rem) and (height >= 32rem) {
+  html:has(.add-bar) { scroll-padding-bottom: 6rem; }
   body:has(.add-bar) { padding-bottom: 6rem; } /* below the footer, which the bar would cover */
   .add-bar {
     /* Above the cards, which come later in the DOM and are each a stacking context. */
@@ -353,11 +381,12 @@ textarea { resize: vertical; }
   .ticket p { margin: 0 0 0.5rem; }
   .ticket .facts, .ticket .side { min-width: 0; }
   .ticket { display: grid; grid-template-columns: 1fr 1fr; column-gap: 2rem; }
-  .ticket > .head, .ticket > .listen, .ticket > .about { grid-column: 1 / -1; }
+  .ticket > .head, .ticket > .listen, .ticket > .statuses, .ticket > .about { grid-column: 1 / -1; }
   .ticket .actions { margin: 0 0 0.75rem; }
 
   .fields { grid-template-columns: 1fr 1fr; column-gap: 1.25rem; row-gap: 0.9rem; }
-  .fields > :not(.field), .fields > .field:has(#artist, #ticket_url, #description) { grid-column: 1 / -1; }
+  .fields > :not(.field), :is(.fields, .folded) > .field:has(#artist, #ticket_url, #description) { grid-column: 1 / -1; }
+  .folded { grid-template-columns: 1fr 1fr; column-gap: 1.25rem; row-gap: 0.9rem; }
   .fields > .check-field { align-self: end; } /* level with the Mise en vente input beside it */
   .submit { display: flex; justify-content: flex-end; gap: 0.5rem; }
   .submit .big { width: auto; padding-inline: 2.5rem; }

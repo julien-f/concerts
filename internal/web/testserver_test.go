@@ -249,6 +249,20 @@ func assertContains(t *testing.T, body string, want ...string) {
 	}
 }
 
+// assertOrder checks body holds each of want, each after the previous one.
+func assertOrder(t *testing.T, body string, want ...string) {
+	t.Helper()
+	rest := body
+	for _, s := range want {
+		_, after, ok := strings.Cut(rest, s)
+		if !ok {
+			t.Errorf("body lacks %q after %q:\n%s", s, body[:len(body)-len(rest)], body)
+			return
+		}
+		rest = after
+	}
+}
+
 // location is the path and query a 303 points to.
 func location(t *testing.T, resp *http.Response) string {
 	t.Helper()

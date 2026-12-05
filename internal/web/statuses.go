@@ -72,7 +72,7 @@ type statusBlock struct {
 	Base      string
 	ConcertID int64
 	Artist    string
-	Back      string // where a no-JS answer returns: "list", "mine", "concert" or "affiche"
+	Back      string // where a no-JS answer returns: "list", "mine", "concert", "affiche" or "news"
 	Salle     string // under « À l'affiche », the view's venue filter, kept by a no-JS answer
 	Genre     string // in a list, the view's genre filter, kept by a no-JS answer or rating
 	Lines     []statusLine
@@ -102,6 +102,7 @@ func answerOf(statuses []store.Status, memberID int64) store.Status {
 // status button, « J'y étais » (going), then rating buttons for a member who went. A rating kept on
 // a concert moved to the future is ignored, as tickets kept on one moved to the past. Upcoming, the
 // spare places line follows, and on the concert page, a member going gets spare places buttons.
+// « Quoi de neuf » (back "news") shows the buttons only: its line already asks « tu y vas ? ».
 func newStatusBlock(gr *groupRequest, c store.Concert, statuses []store.Status, back string, upcoming bool) statusBlock {
 	b := statusBlock{Base: gr.Base, ConcertID: c.ID, Artist: c.Artist, Back: back}
 	names := map[string][]string{}
@@ -134,6 +135,9 @@ func newStatusBlock(gr *groupRequest, c store.Concert, statuses []store.Status, 
 	}
 	if upcoming {
 		b.Lines = append(b.Lines, ticketLines(statuses)...)
+	}
+	if back == "news" {
+		b.Lines = nil
 	}
 	if gr.Me == nil {
 		return b
@@ -309,6 +313,8 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		back, target = "mine", fmt.Sprintf("%s?mine=1#c%d", gr.Base, c.ID)
 	case "affiche":
 		back = "affiche"
+	case "news":
+		back, target = "news", gr.Base+"/news#soon-title"
 	}
 	if back == "affiche" && !isHTMX(r) {
 		target = afficheURL(gr, r.PostForm.Get("salle"), c.ID)
