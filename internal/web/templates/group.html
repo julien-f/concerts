@@ -13,7 +13,7 @@
 </div>{{end}}
 {{with .Restored}}<div class="banner" role="status"><p>Concert rétabli : {{.Artist}}.</p></div>{{end}}
 {{with .Deleted}}<div class="banner" role="status">
-<p>Concert supprimé : {{.Artist}}.</p>
+<p>Concert supprimé pour tout le groupe : {{.Artist}}.</p>
 <form method="post" action="{{$.Base}}/concerts/{{.ID}}/restore"><button class="button secondary">Annuler la suppression</button></form>
 </div>{{end}}
 <div class="toolbar">

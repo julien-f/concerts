@@ -55,13 +55,14 @@ func TestConcertLifecycle(t *testing.T) {
 	_, body = b.postRedirect(t, g+"/concerts/1", concertValues("Fontaines D.C.", "2027-01-09", "9:05", "Olympia", "", ""))
 	assertContains(t, body, "<title>Concert modifié – ", "Modifications enregistrées", "<h1>Fontaines D.C.</h1>",
 		"sam. 9 janv. 2027 · 9\u00a0h\u00a005", `datetime="2027-01-09T09:05"`, "Olympia",
-		"<span>janv.</span><span>2027</span><span class=\"hour\">9\u00a0h\u00a005</span>")
+		"<span>janv.</span><span>2027</span><span class=\"hour\">9\u00a0h\u00a005</span>",
+		`/concerts/1/delete"><button class="button secondary">Supprimer le concert</button>`)
 	if strings.Contains(body, "Billetterie") || strings.Contains(body, "Mise en vente") {
 		t.Errorf("cleared optional fields still shown:\n%s", body)
 	}
 
 	_, body = b.postRedirect(t, g+"/concerts/1/delete", nil)
-	assertContains(t, body, "Concert supprimé\u202f: Fontaines D.C.", `/concerts/1/restore"><button class="button secondary">Annuler la suppression</button>`, "Aucun concert")
+	assertContains(t, body, "Concert supprimé pour tout le groupe\u202f: Fontaines D.C.", `/concerts/1/restore"><button class="button secondary">Annuler la suppression</button>`, "Aucun concert")
 	if resp, _ := b.get(t, g+"/concerts/1"); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("deleted concert page: status = %d, want 404", resp.StatusCode)
 	}

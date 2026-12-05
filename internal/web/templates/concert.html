@@ -28,7 +28,7 @@
 {{if .Me}}
 <div class="actions">
 <a class="button secondary" href="{{.Base}}/concerts/{{.ID}}/edit">Modifier</a>
-<form method="post" action="{{.Base}}/concerts/{{.ID}}/delete"><button class="button secondary">Supprimer</button></form>
+<form method="post" action="{{.Base}}/concerts/{{.ID}}/delete"><button class="button secondary">Supprimer le concert</button></form>
 </div>
 {{else}}
 <p><a class="button" href="{{.Base}}?next=/concerts/{{.ID}}">Choisis ton nom pour répondre</a></p>

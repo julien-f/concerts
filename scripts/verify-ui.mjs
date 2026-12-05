@@ -550,7 +550,7 @@ const screens = [
     name: "deleted",
     go: async (p) => {
       await p.goto(`${groupURL}/concerts/1`);
-      return submit(p, 'button:has-text("Supprimer")');
+      return submit(p, 'button:has-text("Supprimer le concert")');
     },
   },
   // The concert deleted above, as reached from a shared link: 404 page.
