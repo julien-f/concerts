@@ -448,7 +448,7 @@ func (s *server) addGenre(w http.ResponseWriter, r *http.Request, gr *groupReque
 	genre, ok := validate.Text(r.PostForm.Get("genre"), validate.MaxGenreRunes)
 	if !ok {
 		s.errorPage(w, r, gr, http.StatusUnprocessableEntity, "Genre invalide",
-			fmt.Sprintf("Indique un genre de %d caractères au plus.", validate.MaxGenreRunes))
+			fmt.Sprintf("Indique un genre (%d caractères au plus).", validate.MaxGenreRunes))
 		return
 	}
 	rev, err := s.store.SetGenre(r.Context(), gr.Group.ID, gr.Me.ID, id, genre)

@@ -71,7 +71,7 @@ func TestAddGenre(t *testing.T) {
 				}
 			}
 			if tt.status == http.StatusUnprocessableEntity {
-				assertContains(t, body, "Genre invalide")
+				assertContains(t, body, "Genre invalide", "Indique un genre (60 caractères au plus).")
 			}
 			want := tt.genre
 			if tt.location == "/concerts/1?saved=1" {
