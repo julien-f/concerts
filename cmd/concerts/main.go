@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -25,32 +26,145 @@ import (
 	"concerts/internal/web"
 )
 
-const usage = `usage:
-  concerts serve
-  concerts new-group "<name>"                    print the new group's link
-  concerts list-groups
-  concerts list-members <group-id>               names, join and last-visit dates, answers, concerts added, push devices and kinds
-  concerts rotate-secret <group-id>              replace the link (the old one stops working) and print it
-  concerts delete-member <group-id> <name>
-  concerts rename-member <group-id> <name> <new-name>   keeps their answers and concerts
-  concerts backup <file>                         write a consistent snapshot of the database; <file> must not exist
-  concerts list-venues                           venues groups can follow, with the ids of the groups following each
-  concerts follow-venue <group-id> <venue-key>   import the venue's upcoming concerts into the group, from the next sync
-  concerts unfollow-venue <group-id> <venue-key> stop; deletes its imported concerts nobody answered or edited
-                                                 (a genre added alone is no edit)
-  concerts sync                                  import the followed venues' concerts (run daily by a timer)
-  concerts notify                                send members' push notifications (run every 15 min by a timer)
-  concerts demo                                  add a demo group (development)
-  concerts serve-demo                            serve, its ticketing pages answered by the demo's, dated from
-                                                 today: needs a database « concerts demo » filled today (development)
+// cli is what a command runs with.
+type cli struct {
+	st      *store.Store
+	log     *slog.Logger
+	baseURL string
+	out     io.Writer
+}
 
+type runFunc func(ctx context.Context, c cli, a []string) error
+
+// command is one subcommand: dispatch and usage both come from commands.
+type command struct {
+	name    string
+	args    string // as shown in the usage; one word per argument
+	help    string // lines after the first are indented under it
+	section string
+	// needsURL: CONCERTS_BASE_URL is checked before the store opens.
+	needsURL bool
+	run      runFunc
+	// setup, when set, replaces run: it returns the store's clock and the command to run with it.
+	setup func() (func() time.Time, runFunc)
+}
+
+// devSection is the last section; deploy/admin cuts its usage there and refuses those commands.
+const devSection = "server and development"
+
+var commands = []command{
+	{name: "list-groups", help: "ids, names, member and concert counts", section: "groups",
+		run: func(ctx context.Context, c cli, _ []string) error { return listGroups(ctx, c.st, c.out) }},
+	{name: "new-group", args: `"<name>"`, help: "print the new group's link", section: "groups", needsURL: true,
+		run: func(ctx context.Context, c cli, a []string) error {
+			_, err := newGroup(ctx, c.st, c.out, c.baseURL, a[0])
+			return err
+		}},
+	{name: "rename-group", args: `<group-id> "<new-name>"`, help: "names need not be unique", section: "groups",
+		run: func(ctx context.Context, c cli, a []string) error { return renameGroup(ctx, c.st, c.out, a[0], a[1]) }},
+	{name: "rotate-secret", args: "<group-id>", help: "replace the link (the old one stops working) and print it",
+		section: "groups", needsURL: true,
+		run: func(ctx context.Context, c cli, a []string) error {
+			return rotateSecret(ctx, c.st, c.out, c.baseURL, a[0])
+		}},
+	{name: "delete-group", args: `<group-id> "<name>"`, section: "groups",
+		help: "delete the group and everything it holds; <name> as list-groups shows it",
+		run:  func(ctx context.Context, c cli, a []string) error { return deleteGroup(ctx, c.st, c.out, a[0], a[1]) }},
+
+	{name: "list-members", args: "<group-id>", section: "members",
+		help: "names, join and last-visit dates, answers, concerts added, push devices and kinds",
+		run:  func(ctx context.Context, c cli, a []string) error { return listMembers(ctx, c.st, c.out, a[0]) }},
+	{name: "rename-member", args: `<group-id> "<name>" "<new-name>"`, help: "keeps their answers and concerts",
+		section: "members",
+		run: func(ctx context.Context, c cli, a []string) error {
+			return renameMember(ctx, c.st, c.out, a[0], a[1], a[2])
+		}},
+	{name: "merge-members", args: `<group-id> "<name>" "<into-name>"`, section: "members",
+		help: "move <name>'s answers, concerts and devices to <into-name>, then delete <name>;\n" +
+			"refused while both answered a concert differently",
+		run: func(ctx context.Context, c cli, a []string) error {
+			return mergeMembers(ctx, c.st, c.out, a[0], a[1], a[2])
+		}},
+	{name: "delete-member", args: `<group-id> "<name>"`, help: "their answers go too", section: "members",
+		run: func(ctx context.Context, c cli, a []string) error { return deleteMember(ctx, c.st, c.out, a[0], a[1]) }},
+
+	{name: "list-venues", help: "venues groups can follow, with the ids of the groups following each", section: "venues",
+		run: func(ctx context.Context, c cli, _ []string) error { return listVenues(ctx, c.st, c.out) }},
+	{name: "follow-venue", args: "<group-id> <venue-key>", section: "venues",
+		help: "import the venue's upcoming concerts into the group, from the next sync",
+		run:  func(ctx context.Context, c cli, a []string) error { return followVenue(ctx, c.st, a[0], a[1]) }},
+	{name: "unfollow-venue", args: "<group-id> <venue-key>", section: "venues",
+		help: "stop; deletes its imported concerts nobody answered or edited\n(a genre added alone is no edit)",
+		run:  func(ctx context.Context, c cli, a []string) error { return unfollowVenue(ctx, c.st, a[0], a[1]) }},
+
+	{name: "sync", help: "import the followed venues' concerts (a timer runs it daily)", section: "timers",
+		run: func(ctx context.Context, c cli, _ []string) error {
+			return agenda.Sync(ctx, c.st, agenda.NewClient(), agenda.Venues, time.Now, agenda.Sleep, c.log)
+		}},
+	{name: "notify", help: "send members' push notifications (a timer runs it every 15 min)", section: "timers",
+		needsURL: true,
+		run:      func(ctx context.Context, c cli, _ []string) error { return notify(ctx, c.st, c.baseURL, c.log) }},
+
+	{name: "backup", args: "<file>", help: "write a consistent snapshot of the database; <file> must not exist",
+		section: "database",
+		run: func(ctx context.Context, c cli, a []string) error {
+			if err := c.st.Backup(ctx, a[0]); err != nil {
+				return fmt.Errorf("backup %s: %w", a[0], err)
+			}
+			return nil
+		}},
+
+	{name: "serve", help: "serve the app (run by systemd)", section: devSection, needsURL: true,
+		run: func(ctx context.Context, c cli, _ []string) error {
+			return serve(ctx, c.log, c.st, env("CONCERTS_ADDR", "127.0.0.1:8080"), c.baseURL, false)
+		}},
+	{name: "serve-demo", section: devSection, needsURL: true,
+		help: "serve, its ticketing pages answered by the demo's, dated from today:\n" +
+			"needs a database « concerts demo » filled today",
+		run: func(ctx context.Context, c cli, _ []string) error {
+			return serve(ctx, c.log, c.st, env("CONCERTS_ADDR", "127.0.0.1:8080"), c.baseURL, true)
+		}},
+	{name: "demo", help: "add a demo group", section: devSection, needsURL: true,
+		setup: func() (func() time.Time, runFunc) {
+			clock := &demoClock{base: time.Now}
+			return clock.now, func(ctx context.Context, c cli, _ []string) error { return demo(ctx, c.st, c.baseURL, clock) }
+		}},
+}
+
+// usage lists the commands by section, in the table's order, then the environment.
+func usage() string {
+	width := 0
+	for _, c := range commands {
+		width = max(width, len(strings.TrimSpace(c.name+" "+c.args)))
+	}
+	var b strings.Builder
+	b.WriteString("usage: concerts <command>\n")
+	var needURL []string
+	section := ""
+	for _, c := range commands {
+		if c.section != section {
+			section = c.section
+			fmt.Fprintf(&b, "\n%s:\n", section)
+		}
+		lines := strings.Split(c.help, "\n")
+		fmt.Fprintf(&b, "  %-*s  %s\n", width, c.name+" "+c.args, lines[0])
+		for _, l := range lines[1:] {
+			fmt.Fprintf(&b, "  %*s  %s\n", width, "", l)
+		}
+		if c.needsURL {
+			needURL = append(needURL, c.name)
+		}
+	}
+	fmt.Fprintf(&b, `
 environment:
   CONCERTS_ADDR      listen address (default 127.0.0.1:8080); serve uses the socket
                      systemd passes instead, when started by a .socket unit
   CONCERTS_DB        SQLite database path (default concerts.db)
   CONCERTS_BASE_URL  public base URL, e.g. https://concerts.example.com
-                     (required by serve, serve-demo, new-group, rotate-secret, notify and demo)
-`
+                     (required by %s)
+`, strings.Join(needURL, ", "))
+	return strings.TrimRight(b.String(), " \n") + "\n"
+}
 
 // contactURL is set by make build from CONTACT_URL (local.mk); empty in go run and tests.
 var contactURL string
@@ -71,84 +185,43 @@ func env(key, def string) string {
 }
 
 func run(args []string, log *slog.Logger) error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	dbPath := env("CONCERTS_DB", "concerts.db")
-	baseURL := os.Getenv("CONCERTS_BASE_URL")
-
-	var cmd func(*store.Store) error
-	needsURL := false
-	now := time.Now // the store's clock
-	switch {
-	case len(args) == 1 && args[0] == "serve":
-		needsURL = true
-		cmd = func(st *store.Store) error {
-			return serve(ctx, log, st, env("CONCERTS_ADDR", "127.0.0.1:8080"), baseURL, false)
+	if len(args) == 1 && slices.Contains([]string{"help", "-h", "--help"}, args[0]) {
+		fmt.Print(usage())
+		return nil // before the store opens: help creates or migrates no database
+	}
+	var cmd *command
+	for i := range commands {
+		if len(args) > 0 && commands[i].name == args[0] && len(args)-1 == len(strings.Fields(commands[i].args)) {
+			cmd = &commands[i]
 		}
-	case len(args) == 1 && args[0] == "serve-demo":
-		needsURL = true
-		cmd = func(st *store.Store) error {
-			return serve(ctx, log, st, env("CONCERTS_ADDR", "127.0.0.1:8080"), baseURL, true)
-		}
-	case len(args) == 2 && args[0] == "new-group":
-		needsURL = true
-		cmd = func(st *store.Store) error { _, err := newGroup(ctx, st, baseURL, args[1]); return err }
-	case len(args) == 1 && args[0] == "list-groups":
-		cmd = func(st *store.Store) error { return listGroups(ctx, st) }
-	case len(args) == 2 && args[0] == "list-members":
-		cmd = func(st *store.Store) error { return listMembers(ctx, st, os.Stdout, args[1]) }
-	case len(args) == 2 && args[0] == "rotate-secret":
-		needsURL = true
-		cmd = func(st *store.Store) error { return rotateSecret(ctx, st, baseURL, args[1]) }
-	case len(args) == 3 && args[0] == "delete-member":
-		cmd = func(st *store.Store) error { return deleteMember(ctx, st, args[1], args[2]) }
-	case len(args) == 4 && args[0] == "rename-member":
-		cmd = func(st *store.Store) error { return renameMember(ctx, st, args[1], args[2], args[3]) }
-	case len(args) == 2 && args[0] == "backup":
-		cmd = func(st *store.Store) error {
-			if err := st.Backup(ctx, args[1]); err != nil {
-				return fmt.Errorf("backup %s: %w", args[1], err)
-			}
-			return nil
-		}
-	case len(args) == 1 && args[0] == "list-venues":
-		cmd = func(st *store.Store) error { return listVenues(ctx, st, os.Stdout) }
-	case len(args) == 3 && args[0] == "follow-venue":
-		cmd = func(st *store.Store) error { return followVenue(ctx, st, args[1], args[2]) }
-	case len(args) == 3 && args[0] == "unfollow-venue":
-		cmd = func(st *store.Store) error { return unfollowVenue(ctx, st, args[1], args[2]) }
-	case len(args) == 1 && args[0] == "sync":
-		cmd = func(st *store.Store) error {
-			return agenda.Sync(ctx, st, agenda.NewClient(), agenda.Venues, time.Now, agenda.Sleep, log)
-		}
-	case len(args) == 1 && args[0] == "notify":
-		needsURL = true
-		cmd = func(st *store.Store) error { return notify(ctx, st, baseURL, log) }
-	case len(args) == 1 && args[0] == "demo":
-		needsURL = true
-		clock := &demoClock{base: time.Now}
-		now = clock.now
-		cmd = func(st *store.Store) error { return demo(ctx, st, baseURL, clock) }
-	default:
-		fmt.Fprint(os.Stderr, usage)
+	}
+	if cmd == nil {
+		fmt.Fprint(os.Stderr, usage())
 		return errors.New("invalid arguments")
 	}
-	if needsURL {
-		if _, err := web.ParseBaseURL(baseURL); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	c := cli{log: log, baseURL: os.Getenv("CONCERTS_BASE_URL"), out: os.Stdout}
+	if cmd.needsURL {
+		if _, err := web.ParseBaseURL(c.baseURL); err != nil {
 			return fmt.Errorf("CONCERTS_BASE_URL: %w", err)
 		}
 	}
-
-	st, err := store.Open(ctx, dbPath, now)
+	now, runCmd := time.Now, cmd.run // the store's clock
+	if cmd.setup != nil {
+		now, runCmd = cmd.setup()
+	}
+	st, err := store.Open(ctx, env("CONCERTS_DB", "concerts.db"), now)
 	if err != nil {
 		return err
 	}
+	c.st = st
 	// Runs after serve's Shutdown, so in-flight requests finish before the DB closes.
-	return errors.Join(cmd(st), st.Close())
+	return errors.Join(runCmd(ctx, c, args[1:]), st.Close())
 }
 
 // newGroup creates a group and prints its link.
-func newGroup(ctx context.Context, st *store.Store, baseURL, name string) (store.Group, error) {
+func newGroup(ctx context.Context, st *store.Store, w io.Writer, baseURL, name string) (store.Group, error) {
 	clean, ok := web.CleanGroupName(name)
 	if !ok {
 		return store.Group{}, fmt.Errorf("group name %q: empty, too long or with invisible characters", name)
@@ -156,23 +229,57 @@ func newGroup(ctx context.Context, st *store.Store, baseURL, name string) (store
 	secret := web.NewSecret()
 	g, err := st.CreateGroup(ctx, clean, secret)
 	if err == nil {
-		fmt.Println(web.GroupURL(baseURL, secret))
+		_, _ = fmt.Fprintln(w, web.GroupURL(baseURL, secret))
 	}
 	return g, err
 }
 
-func listGroups(ctx context.Context, st *store.Store) error {
+func listGroups(ctx context.Context, st *store.Store, w io.Writer) error {
 	gs, err := st.Groups(ctx)
 	if err != nil {
 		return err
 	}
-	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	// tabwriter buffers: write errors surface at Flush.
-	_, _ = fmt.Fprintln(tw, "ID\tNAME\tMEMBERS\tCREATED")
+	_, _ = fmt.Fprintln(tw, "ID\tNAME\tMEMBERS\tCONCERTS\tCREATED")
 	for _, g := range gs {
-		_, _ = fmt.Fprintf(tw, "%d\t%s\t%d\t%s\n", g.ID, g.Name, g.Members, g.CreatedAt)
+		_, _ = fmt.Fprintf(tw, "%d\t%s\t%d\t%d\t%s\n", g.ID, g.Name, g.Members, g.Concerts, g.CreatedAt)
 	}
 	return tw.Flush()
+}
+
+func renameGroup(ctx context.Context, st *store.Store, w io.Writer, groupID, name string) error {
+	id, err := parseGroupID(groupID)
+	if err != nil {
+		return err
+	}
+	clean, ok := web.CleanGroupName(name)
+	if !ok {
+		return fmt.Errorf("group name %q: empty, too long or with invisible characters", name)
+	}
+	if err := st.RenameGroup(ctx, id, clean); err != nil {
+		return fmt.Errorf("group %d: %w", id, err)
+	}
+	_, err = fmt.Fprintf(w, "group %d renamed %q\n", id, clean)
+	return err
+}
+
+// deleteGroup takes the name as created: new-group cleaned it the same way.
+func deleteGroup(ctx context.Context, st *store.Store, w io.Writer, groupID, name string) error {
+	id, err := parseGroupID(groupID)
+	if err != nil {
+		return err
+	}
+	clean, _ := web.CleanGroupName(name)
+	members, concerts, err := st.DeleteGroup(ctx, id, clean)
+	if mismatch := (*store.NameMismatchError)(nil); errors.As(err, &mismatch) {
+		return fmt.Errorf("group %d is named %q, not %q: nothing deleted", id, mismatch.Name, name)
+	}
+	if err != nil {
+		return fmt.Errorf("group %d: %w", id, err)
+	}
+	_, err = fmt.Fprintf(w, "group %d %q deleted: %d members, %d concerts\n", id, clean, members, concerts)
+	return err
 }
 
 func listMembers(ctx context.Context, st *store.Store, w io.Writer, groupID string) error {
@@ -205,7 +312,7 @@ func parseGroupID(s string) (int64, error) {
 	return id, nil
 }
 
-func rotateSecret(ctx context.Context, st *store.Store, baseURL, groupID string) error {
+func rotateSecret(ctx context.Context, st *store.Store, w io.Writer, baseURL, groupID string) error {
 	id, err := parseGroupID(groupID)
 	if err != nil {
 		return err
@@ -214,12 +321,12 @@ func rotateSecret(ctx context.Context, st *store.Store, baseURL, groupID string)
 	if err := st.RotateSecret(ctx, id, secret); err != nil {
 		return fmt.Errorf("group %d: %w", id, err)
 	}
-	fmt.Println(web.GroupURL(baseURL, secret))
+	_, _ = fmt.Fprintln(w, web.GroupURL(baseURL, secret))
 	fmt.Fprintln(os.Stderr, "The old link no longer works; members pick their name again from the list.")
 	return nil
 }
 
-func deleteMember(ctx context.Context, st *store.Store, groupID, name string) error {
+func deleteMember(ctx context.Context, st *store.Store, w io.Writer, groupID, name string) error {
 	id, err := parseGroupID(groupID)
 	if err != nil {
 		return err
@@ -227,10 +334,11 @@ func deleteMember(ctx context.Context, st *store.Store, groupID, name string) er
 	if err := st.DeleteMember(ctx, id, name); err != nil {
 		return fmt.Errorf("member %q of group %d: %w", name, id, err)
 	}
-	return nil
+	_, err = fmt.Fprintf(w, "member %q of group %d deleted\n", name, id)
+	return err
 }
 
-func renameMember(ctx context.Context, st *store.Store, groupID, name, newName string) error {
+func renameMember(ctx context.Context, st *store.Store, w io.Writer, groupID, name, newName string) error {
 	id, err := parseGroupID(groupID)
 	if err != nil {
 		return err
@@ -242,7 +350,32 @@ func renameMember(ctx context.Context, st *store.Store, groupID, name, newName s
 	if err := st.RenameMember(ctx, id, name, clean); err != nil {
 		return fmt.Errorf("member %q of group %d: %w", name, id, err)
 	}
-	return nil
+	_, err = fmt.Fprintf(w, "member %q of group %d renamed %q\n", name, id, clean)
+	return err
+}
+
+func mergeMembers(ctx context.Context, st *store.Store, w io.Writer, groupID, name, into string) error {
+	id, err := parseGroupID(groupID)
+	if err != nil {
+		return err
+	}
+	m, err := st.MergeMembers(ctx, id, name, into)
+	if conflict := (*store.ConflictError)(nil); errors.As(err, &conflict) {
+		// Listed on w: the logger would print the error's line breaks as \n.
+		_, _ = fmt.Fprintf(w, "%q and %q answered these concerts differently:\n", name, into)
+		for _, c := range conflict.Concerts {
+			_, _ = fmt.Fprintf(w, "  %s  %s\n", c.Date, c.Artist)
+		}
+		_, _ = fmt.Fprintf(w, "have %q clear these answers in the app, then rerun; or keep both names\n", name)
+		return errors.New("nothing merged")
+	}
+	if err != nil {
+		return fmt.Errorf("group %d: %w", id, err)
+	}
+	_, err = fmt.Fprintf(w, "%q merged into %q: %d answers, %d concerts, %d devices moved (notifications: %s);\n"+
+		"browsers that used %q pick %q again\n",
+		name, into, m.Answers, m.Concerts, m.Devices, cmp.Or(m.PushKinds, "off"), name, into)
+	return err
 }
 
 func listVenues(ctx context.Context, st *store.Store, w io.Writer) error {
