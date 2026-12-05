@@ -131,7 +131,7 @@ const screens = [
       return marcDot ? null : "no dot for the next member on this phone";
     },
   },
-  // « Notifications sur ce téléphone » (push.js, on « Quoi de neuf »), PushManager stubbed by stubPush below.
+  // « Notifications sur cet appareil » (push.js, on « Quoi de neuf »), PushManager stubbed by stubPush below.
   {
     name: "push-off",
     go: async (p) => {
@@ -159,7 +159,7 @@ const screens = [
       // A first notification shows at once, as proof this phone displays them.
       await p.waitForFunction(async () => {
         const reg = await navigator.serviceWorker.getRegistration("/");
-        return (await reg.getNotifications()).some((n) => n.body === "Notifications activées sur ce téléphone.");
+        return (await reg.getNotifications()).some((n) => n.body === "Notifications activées sur cet appareil.");
       });
       return null;
     },

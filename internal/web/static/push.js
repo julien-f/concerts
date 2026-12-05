@@ -1,4 +1,4 @@
-// « Notifications sur ce téléphone » (ADR 0013): subscribes this browser to the group's push
+// « Notifications sur cet appareil » (ADR 0013): subscribes this browser to the group's push
 // messages. The service worker is registered on the tap that enables them, never on load.
 "use strict";
 
@@ -10,7 +10,7 @@ const supported = "serviceWorker" in navigator && "PushManager" in window;
 const resume = "pushResume:" + base;
 
 const messages = {
-  denied: "Notifications bloquées : réactive-les dans les réglages du téléphone (iPhone : Réglages → Notifications → Concerts).",
+  denied: "Notifications bloquées : réactive-les dans les réglages de l'appareil ou du navigateur (iPhone : Réglages → Notifications → Concerts).",
   ios: "Sur iPhone : depuis cette page, ⋯ → Partager → Sur l'écran d'accueil, puis ouvre l'appli et retouche ton nom.",
   failed: "Impossible d'activer les notifications ici.",
 };
@@ -78,7 +78,7 @@ function enable() {
       const group = document.querySelector(".brand");
       await reg
         .showNotification(group ? group.textContent.trim() : "Concerts", {
-          body: "Notifications activées sur ce téléphone.",
+          body: "Notifications activées sur cet appareil.",
           lang: "fr",
           icon: box.dataset.icon,
         })
@@ -94,7 +94,7 @@ async function test(button) {
   button.disabled = true;
   try {
     const res = await post("/push/test", sub);
-    if (res.status === 204) show("on", "Essai envoyé : la notification arrive d'ici quelques secondes. Sinon, vérifie les réglages de notifications du téléphone.");
+    if (res.status === 204) show("on", "Essai envoyé : la notification arrive d'ici quelques secondes. Sinon, vérifie les réglages de notifications de l'appareil.");
     else show(res.status === 410 ? "off" : "on", res.redirected ? messages.failed : await res.text());
   } finally {
     button.disabled = false;

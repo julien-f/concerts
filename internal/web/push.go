@@ -115,7 +115,7 @@ func (s *server) subscribe(w http.ResponseWriter, r *http.Request, gr *groupRequ
 	err = s.store.Subscribe(r.Context(), gr.Group.ID, gr.Me.ID, endpoint, p256dh, auth, r.PostForm.Get("refresh") == "1")
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		http.Error(w, "Pas de notifications pour ce groupe sur ce téléphone.", http.StatusNotFound)
+		http.Error(w, "Pas de notifications pour ce groupe sur cet appareil.", http.StatusNotFound)
 	case errors.Is(err, store.ErrLimit):
 		http.Error(w, "Trop d'appareils abonnés : désactive les notifications sur un autre.", http.StatusUnprocessableEntity)
 	case err != nil:
@@ -142,7 +142,7 @@ func (s *server) unsubscribe(w http.ResponseWriter, r *http.Request, gr *groupRe
 }
 
 // notSubscribed answers a test for a subscription the group no longer has.
-const notSubscribed = "Ce téléphone n'est plus abonné : touche « Activer »."
+const notSubscribed = "Cet appareil n'est plus abonné : touche « Activer »."
 
 // testPush sends this browser's subscription, as the group stored it, a notification through
 // its push service: the path the real ones take, which the one shown on « Activer » skips.
@@ -161,7 +161,7 @@ func (s *server) testPush(w http.ResponseWriter, r *http.Request, gr *groupReque
 	}
 	payload, err := json.Marshal(push.Payload{
 		Title: gr.Group.Name,
-		Body:  "Essai réussi\u202f: les notifications arrivent sur ce téléphone.",
+		Body:  "Essai réussi\u202f: les notifications arrivent sur cet appareil.",
 		URL:   "/n/" + strconv.FormatInt(gr.Group.ID, 10),
 	})
 	if err != nil {

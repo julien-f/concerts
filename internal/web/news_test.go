@@ -79,7 +79,7 @@ func TestNews(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
-	if got := strings.Join(headings(body), " | "); got != "Bientôt | Cette semaine | Notifications sur ce téléphone" {
+	if got := strings.Join(headings(body), " | "); got != "Bientôt | Cette semaine | Notifications sur cet appareil" {
 		t.Errorf("headings = %q", got)
 	}
 	soon, week, _ := strings.Cut(body, "Cette semaine</h2>")
