@@ -40,6 +40,11 @@ Mockups picked by the user (2026-12-05, canvas « Concerts — 3 directions visu
 - Counts in the selector: not asked, none today.
 - Out of scope, to `docs/later.md`: the add form's 7 blank optional fields (fold as after a prefill; one red button); « Billetterie » still main on a sold-out concert page and public page; « Quoi de neuf » grouped per concert; the concert page's facts as loose paragraphs; « Annoncé par » as a selector.
 
+## Decisions
+
+- Member discs in colour, every member in their tone (user, 2026-12-05, board « E · Initiales en couleur »), over ink discs with only mine coloured (backed by two reviewers: calmer, fewer tones to check). Kept one CSS change away by the `tone-N` and `me` classes.
+- Line labels keep today's wording and agreement: « Intéresse : Marc, Sam » (the concert interests them), never « Intéressent » (user correction on the mockup).
+
 ## Open questions
 
-- Member discs in colour (as mocked, backed by T) or in ink with only mine in colour (backed by U and F: 8 more tone pairs to check, two members may share a tone, red already on pressed halves): the user's choice. Either is one CSS change thanks to `tone-N` and `me` classes.
+None.
