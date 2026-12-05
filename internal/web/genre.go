@@ -31,7 +31,7 @@ var families = foldKeywords([]family{
 		"fanfare", "gospel"}},
 	// Not « symphonique »: « Métal symphonique » is rock.
 	{"classique", "Classique", []string{"classique", "baroque", "opera", "lyrique", "orchestre",
-		"musique de chambre", "oratorio", "requiem", "choeur", "chorale", "sacree"}},
+		"musique de chambre", "oratorio", "requiem", "choeur", "choeurs", "chorale", "chorales", "sacre", "sacres", "sacree", "sacrees"}},
 	{"scene", "Théâtre & spectacles", []string{"theatre", "danse", "humour", "cabaret", "cine concert",
 		"recit concert", "conte", "spectacle", "spectacles", "seule en scene", "seul en scene"}},
 	{otherFamily, "Autres", nil},
