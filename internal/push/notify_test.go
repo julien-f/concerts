@@ -427,6 +427,139 @@ func TestNotifyInterested(t *testing.T) {
 	want(t, "kind off", e.run())
 }
 
+func TestNotifyTickets(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.kinds(KindTickets)
+	ticket := func(member, concert int64, t_ string) {
+		t.Helper()
+		if err := e.st.SetTicket(e.ctx, e.group, concert, member, t_, validate.Today(e.now)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	step := func(name, at string, want_ ...string) {
+		t.Helper()
+		e.at(at)
+		want(t, name, e.run(), want_...)
+	}
+	pomme, zaz, yael := e.concert(e.tom, "Pomme", "2027-04-01"), e.concert(e.tom, "Zaz", "2027-04-02"), e.concert(e.tom, "Yael", "2027-04-03")
+	e.answer(e.lea, pomme, store.Interested)
+	e.answer(e.lea, zaz, store.Going)
+	ticket(e.lea, zaz, store.Spare1)
+	e.answer(e.tom, pomme, store.Going)
+	e.answer(e.tom, zaz, store.Interested)
+	e.answer(e.tom, yael, store.Going)
+
+	ticket(e.tom, pomme, store.Spare2)
+	step("spare places where I'm interested", "2027-03-01 09:15", "Tom a 2 places en trop pour Pomme → /c/"+e.token(pomme))
+	ticket(e.tom, zaz, store.Seek)
+	step("a ticket sought where I have spare places", "2027-03-01 09:30", "Tom cherche un billet pour Zaz → /c/"+e.token(zaz))
+	ticket(e.tom, yael, store.Spare1)
+	ticket(e.lea, pomme, store.Seek)
+	step("not answered, and my own ticket", "2027-03-01 09:45")
+	ticket(e.tom, pomme, store.Spare3)
+	ticket(e.tom, pomme, "")
+	step("cleared before the run", "2027-03-01 10:00")
+
+	ticket(e.tom, pomme, store.Spare1)
+	ticket(e.tom, zaz, "")
+	ticket(e.tom, zaz, store.Seek)
+	step("two concerts", "2027-03-01 10:15",
+		"2 nouveautés : Tom a une place en trop pour Pomme, Tom cherche un billet pour Zaz → /n/1?news")
+
+	e.kinds(KindAdded, KindAnswers, KindAffiche, KindReminders)
+	ticket(e.tom, pomme, store.Spare4)
+	step("kind off", "2027-03-01 10:30")
+
+	// Within lag, the ticket waits for the next run; refused, it is sent again.
+	e.kinds(KindTickets)
+	e.at("2027-03-01 10:44")
+	ticket(e.tom, pomme, "")
+	e.now = e.now.Add(30 * time.Second)
+	ticket(e.tom, pomme, store.Spare1)
+	e.now = e.now.Add(30 * time.Second)
+	want(t, "within lag", e.run())
+	e.mu.Lock()
+	e.status = http.StatusTooManyRequests
+	e.mu.Unlock()
+	e.at("2027-03-01 11:00")
+	if err := Notify(e.ctx, e.st, e.sender, e.now, slog.New(slog.NewTextHandler(io.Discard, nil))); err == nil {
+		t.Error("refused send: want an error")
+	}
+	e.mu.Lock()
+	e.status = http.StatusCreated
+	e.mu.Unlock()
+	step("sent again", "2027-03-01 11:15", "Tom a une place en trop pour Pomme → /c/"+e.token(pomme))
+
+	// At night, it waits for the morning.
+	ticket(e.tom, pomme, "")
+	e.at("2027-03-01 23:00")
+	ticket(e.tom, pomme, store.Spare2)
+	step("night", "2027-03-01 23:15")
+	step("morning", "2027-03-02 08:00", "Tom a 2 places en trop pour Pomme → /c/"+e.token(pomme))
+}
+
+// A ticket comes first among the news, after tomorrow's reminder; on that concert alone, the card opens.
+func TestNotifyTicketsMerged(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.kinds(KindAnswers, KindReminders, KindTickets)
+	pomme := e.concert(e.tom, "Pomme", "2027-03-02")
+	e.answer(e.lea, pomme, store.Going)
+	if err := e.st.SetTicket(e.ctx, e.group, pomme, e.lea, store.Spare1, "2027-03-01"); err != nil {
+		t.Fatal(err)
+	}
+	e.answer(e.tom, pomme, store.Interested)
+	if err := e.st.SetTicket(e.ctx, e.group, pomme, e.tom, store.Seek, "2027-03-01"); err != nil {
+		t.Fatal(err)
+	}
+	e.at("2027-03-01 10:05")
+	// Tom's answer to Pomme goes without saying beside his ticket.
+	want(t, "one concert", e.run(), "Demain : Pomme (La Source). Tom cherche un billet pour Pomme → /c/"+e.token(pomme))
+
+	// His answer elsewhere is told, after the ticket.
+	yael := e.concert(e.tom, "Yael", "2027-04-01")
+	e.answer(e.tom, yael, store.Interested)
+	if err := e.st.SetTicket(e.ctx, e.group, pomme, e.tom, "", "2027-03-01"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SetTicket(e.ctx, e.group, pomme, e.tom, store.Seek, "2027-03-01"); err != nil {
+		t.Fatal(err)
+	}
+	e.at("2027-03-01 10:20")
+	want(t, "two concerts", e.run(), "2 nouveautés : Tom cherche un billet pour Pomme, Yael intéresse Tom → /n/1?news")
+
+	// With new imports, « Quoi de neuf ».
+	e.kinds(KindAffiche, KindTickets)
+	if err := e.st.Follow(e.ctx, e.group, "src"); err != nil {
+		t.Fatal(err)
+	}
+	imports := func(id string) {
+		t.Helper()
+		ev := store.Event{SourceID: id, Concert: store.Concert{Artist: "A" + id, Date: "2027-05-01", Venue: "V"}}
+		if _, err := e.st.ApplyImports(e.ctx, e.group, "src", []store.Event{ev}, validate.Today(e.now)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	imports("1") // the first sync, never told
+	e.at("2027-03-03 09:00")
+	imports("2")
+	if err := e.st.SetTicket(e.ctx, e.group, pomme, e.tom, "", "2027-03-01"); err != nil {
+		t.Fatal(err)
+	}
+	zaz := e.concert(e.tom, "Zaz", "2027-04-01")
+	e.answer(e.lea, zaz, store.Going)
+	if err := e.st.SetTicket(e.ctx, e.group, zaz, e.lea, store.Spare1, "2027-03-03"); err != nil {
+		t.Fatal(err)
+	}
+	e.answer(e.tom, zaz, store.Interested)
+	if err := e.st.SetTicket(e.ctx, e.group, zaz, e.tom, store.Seek, "2027-03-03"); err != nil {
+		t.Fatal(err)
+	}
+	e.at("2027-03-03 09:15")
+	want(t, "with new imports", e.run(), "2 nouveautés : Tom cherche un billet pour Zaz, 1 nouveau à l'affiche → /n/1?news")
+}
+
 func TestNotifyMerged(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
@@ -576,6 +709,19 @@ func TestDescribe(t *testing.T) {
 	} {
 		if got := Describe(store.PushEvent{Artist: "Pomme", Member: "Tom", Status: tc.status}); got != tc.want {
 			t.Errorf("Describe(%q) = %q, want %q", tc.status, got, tc.want)
+		}
+	}
+	// A ticket event carries its member's answer too: the ticket wins.
+	for _, tc := range []struct {
+		ticket, want string
+	}{
+		{store.Seek, "Tom cherche un billet pour Pomme"},
+		{store.Spare1, "Tom a une place en trop pour Pomme"},
+		{store.Spare2, "Tom a 2 places en trop pour Pomme"},
+		{store.Spare4, "Tom a 4 places en trop pour Pomme"},
+	} {
+		if got := Describe(store.PushEvent{Artist: "Pomme", Member: "Tom", Status: store.Going, Ticket: tc.ticket}); got != tc.want {
+			t.Errorf("Describe(%q) = %q, want %q", tc.ticket, got, tc.want)
 		}
 	}
 }

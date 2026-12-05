@@ -114,6 +114,46 @@ func TestNews(t *testing.T) {
 	assertLacks(t, body, "Bientôt")
 }
 
+// Every member's tickets are listed, mine excepted, before the answer given at the same second.
+func TestNewsTickets(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t) // 2026-06-01 20:00 UTC
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	tom := ts.browser(t)
+	tom.join(t, secret, "Tom")
+	post := func(b *browser, field, value string) {
+		t.Helper()
+		b.postRedirect(t, g+"/concerts/1/"+field, url.Values{field: {value}, "back": {"list"}})
+	}
+	lea.postRedirect(t, g+"/concerts", concertValues("Pomme", "2026-07-02", "", "V", "", ""))
+	post(lea, "status", "going")
+	post(lea, "ticket", "spare2")
+	ts.clock.Advance(time.Hour)
+	_, body := lea.get(t, g+"/news")
+	assertContains(t, body, "Rien de neuf cette semaine.", `data-latest=""`)
+
+	ts.clock.Advance(time.Hour)
+	post(tom, "status", "interested")
+	post(tom, "ticket", "seek")
+	_, body = lea.get(t, g+"/news")
+	_, week, _ := strings.Cut(body, "Cette semaine</h2>")
+	if got, want := strings.Join(newsItems(week), " | "), "Aujourd&#39;hui | Tom cherche un billet pour Pomme | Pomme intéresse Tom"; got != want {
+		t.Errorf("Cette semaine = %q, want %q", got, want)
+	}
+	assertLacks(t, week, "place en trop")
+	assertContains(t, body, `data-latest="2026-06-01T22:00:00Z"`)
+
+	// A ticket on a concert I never answered is listed too, and moves the bell's dot alone.
+	lea.postRedirect(t, g+"/concerts", concertValues("Zaz", "2026-07-03", "", "V", "", ""))
+	ts.clock.Advance(time.Hour)
+	tom.postRedirect(t, g+"/concerts/2/status", url.Values{"status": {"going"}, "back": {"list"}})
+	ts.clock.Advance(time.Minute)
+	tom.postRedirect(t, g+"/concerts/2/ticket", url.Values{"ticket": {"spare1"}, "back": {"list"}})
+	_, body = lea.get(t, g+"/news")
+	assertContains(t, body, ">Tom a une place en trop pour Zaz</a>", `data-latest="2026-06-01T23:01:00Z"`)
+}
+
 func TestNewsAffiche(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)

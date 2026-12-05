@@ -92,7 +92,7 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 
 // week is « Cette semaine », which the bell's dot also tells about.
 type week struct {
-	Events   []store.PushEvent // others' added concerts and answers of the last newsDays, newest first
+	Events   []store.PushEvent // others' added concerts, answers and tickets of the last newsDays, newest first
 	NewCount int               // « Nouveau » imports, where the group follows a venue
 	Latest   string            // RFC 3339 UTC time of the newest event or new import, "" if none
 }
@@ -110,8 +110,13 @@ func (s *server) week(ctx context.Context, gr *groupRequest, cs []store.Concert,
 	if err != nil {
 		return week{}, err
 	}
-	// Both lists are oldest first: reversed, a concert's answer comes before its adding at the same second.
-	wk := week{Events: slices.Concat(added, answers)}
+	// Every member's tickets: this page is looked at, not pushed, as every answer is listed.
+	tickets, err := s.store.Tickets(ctx, gr.Group.ID, gr.Me.ID, from, now, today, false)
+	if err != nil {
+		return week{}, err
+	}
+	// All oldest first: reversed, a concert's ticket comes before its answer, then its adding, at the same second.
+	wk := week{Events: slices.Concat(added, answers, tickets)}
 	slices.Reverse(wk.Events)
 	slices.SortStableFunc(wk.Events, func(a, b store.PushEvent) int {
 		return cmp.Or(b.At.Compare(a.At), cmp.Compare(b.ID, a.ID))

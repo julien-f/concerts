@@ -170,7 +170,7 @@ func (s *Store) SetReminded(ctx context.Context, memberID int64, date string) er
 }
 
 // PushEvent is something a member did that others may be told: a concert added (Status ""),
-// or an answer.
+// an answer, or a ticket (Ticket not "").
 type PushEvent struct {
 	ID            int64  // the concert's; breaks ties between events at the same At
 	Token, Artist string // the concert's
@@ -180,17 +180,18 @@ type PushEvent struct {
 	SoldOut       bool
 	Member        string    // who added or answered
 	Status        string    // Going or Interested, "" for an added concert
-	At            time.Time // when the concert was added or the answer given
+	Ticket        string    // Seek or SpareN for a ticket event, else ""
+	At            time.Time // when the concert was added, the answer given or the ticket set
 }
 
-// pushEventSelect starts pushEventFields' columns; each query adds the member, the status and At.
+// pushEventSelect starts pushEventFields' columns; each query adds the member, the status, the ticket and At.
 const pushEventSelect = `SELECT c.id, c.token, c.artist, c.date, coalesce(c.time, ''), c.venue,
 	coalesce(c.ticket_url, ''), c.sold_out, `
 
 // Added lists the concerts other members than memberID added to the group in (from, to], live and
 // dated today or later, oldest first.
 func (s *Store) Added(ctx context.Context, groupID, memberID int64, from, to time.Time, today string) ([]PushEvent, error) {
-	return queryAll(ctx, s.db, pushEventFields, pushEventSelect+`m.name, '', c.created_at
+	return queryAll(ctx, s.db, pushEventFields, pushEventSelect+`m.name, '', '', c.created_at
 		FROM concerts c JOIN members m ON m.id = c.created_by
 		WHERE c.group_id = ? AND c.source IS NULL AND c.deleted_at IS NULL AND c.date >= ?
 			AND c.created_by <> ? AND c.created_at > ? AND c.created_at <= ?
@@ -214,7 +215,7 @@ func (s *Store) FirstAnswers(ctx context.Context, groupID, memberID int64, from,
 
 // answers is Answers with the extra condition where on s, the statuses row, and c, its concert.
 func (s *Store) answers(ctx context.Context, where string, groupID, memberID int64, from, to time.Time, today string) ([]PushEvent, error) {
-	return queryAll(ctx, s.db, pushEventFields, pushEventSelect+`m.name, s.status, s.answered_at FROM statuses s
+	return queryAll(ctx, s.db, pushEventFields, pushEventSelect+`m.name, s.status, '', s.answered_at FROM statuses s
 		JOIN concerts c ON c.id = s.concert_id JOIN members m ON m.id = s.member_id
 		WHERE c.group_id = ? AND c.deleted_at IS NULL AND c.date >= ?
 			AND s.member_id <> ? AND s.answered_at > ? AND s.answered_at <= ? `+where+`
@@ -224,14 +225,28 @@ func (s *Store) answers(ctx context.Context, where string, groupID, memberID int
 // Answered lists the group's live concerts dated from to to (Paris dates, both included) that
 // memberID answered status, by date then time.
 func (s *Store) Answered(ctx context.Context, groupID, memberID int64, from, to, status string) ([]PushEvent, error) {
-	return queryAll(ctx, s.db, pushEventFields, pushEventSelect+`'', s.status, coalesce(s.answered_at, c.created_at)
+	return queryAll(ctx, s.db, pushEventFields, pushEventSelect+`'', s.status, '', coalesce(s.answered_at, c.created_at)
 		FROM statuses s JOIN concerts c ON c.id = s.concert_id
 		WHERE c.group_id = ? AND c.deleted_at IS NULL AND c.date >= ? AND c.date <= ? AND s.member_id = ? AND s.status = ?
 		ORDER BY c.date, c.time IS NOT NULL, c.time, c.id`, groupID, from, to, memberID, status)
 }
 
+// Tickets lists the tickets other members than memberID set in (from, to] on the group's live
+// concerts dated today or later, oldest first. With concerned, only those memberID is concerned
+// by today: spare places on a concert they answered « Ça m'intéresse » or seek a ticket for, a
+// ticket sought where they have spare places.
+func (s *Store) Tickets(ctx context.Context, groupID, memberID int64, from, to time.Time, today string, concerned bool) ([]PushEvent, error) {
+	return queryAll(ctx, s.db, pushEventFields, pushEventSelect+`m.name, s.status, s.ticket, s.ticket_at FROM statuses s
+		JOIN concerts c ON c.id = s.concert_id JOIN members m ON m.id = s.member_id
+		WHERE c.group_id = ?1 AND c.deleted_at IS NULL AND c.date >= ?2
+			AND s.member_id <> ?3 AND s.ticket IS NOT NULL AND s.ticket_at > ?4 AND s.ticket_at <= ?5
+			AND (NOT ?6 OR EXISTS (SELECT 1 FROM statuses me WHERE me.concert_id = s.concert_id AND me.member_id = ?3
+				AND CASE WHEN s.ticket = 'seek' THEN me.ticket LIKE 'spare_' ELSE me.status = 'interested' OR me.ticket = 'seek' END))
+		ORDER BY s.ticket_at, c.id, s.member_id`, groupID, today, memberID, utc(from), utc(to), concerned)
+}
+
 func pushEventFields(e *PushEvent) []any {
-	return []any{&e.ID, &e.Token, &e.Artist, &e.Date, &e.Time, &e.Venue, &e.TicketURL, &e.SoldOut, &e.Member, &e.Status, timestampScanner{&e.At}}
+	return []any{&e.ID, &e.Token, &e.Artist, &e.Date, &e.Time, &e.Venue, &e.TicketURL, &e.SoldOut, &e.Member, &e.Status, &e.Ticket, timestampScanner{&e.At}}
 }
 
 func utc(t time.Time) string { return t.UTC().Format(time.RFC3339) }
