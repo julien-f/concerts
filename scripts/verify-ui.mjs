@@ -408,7 +408,24 @@ const screens = [
     },
   },
   { name: "affiche-venue", go: (p) => submit(p, '[aria-labelledby="venues-label"] a:nth-of-type(2)') },
-  // The « Genre » filter, reached by its chip, on « À l'affiche » and on « Notre liste ».
+  // The genre selector, opened (its list in the page flow, through the screen loop's axe, dark, 200 % checks), on
+  // « À l'affiche »; then a family picked from it, there and on « Notre liste ».
+  {
+    name: "genre-open",
+    go: async (p) => {
+      await p.goto(`${groupURL}?affiche=1`);
+      await p.click(".genre-picker summary");
+      return null;
+    },
+    check: async (p) => {
+      if (!(await p.isVisible('.genre-picker li a:text-is("Tous")'))) return "the open selector shows no « Tous »";
+      if ((await p.$$(".genre-picker a[aria-current]")).length !== 1) return "not one current choice in the selector";
+      await p.setViewportSize({ width: 320, height: 844 });
+      const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+      await p.setViewportSize({ width: 390, height: 844 });
+      return wide ? "at 320 px the open selector scrolls horizontally" : null;
+    },
+  },
   ...[
     ["affiche-genre", `${groupURL}?affiche=1`],
     ["list-genre", groupURL],
@@ -416,10 +433,14 @@ const screens = [
     name,
     go: async (p) => {
       await p.goto(url);
-      return submit(p, '[aria-labelledby="genres-label"] a:nth-of-type(2)');
+      await p.click(".genre-picker summary");
+      return submit(p, ".genre-picker li:nth-child(2) a");
     },
     check: async (p) => {
-      if (!(await p.$('[aria-labelledby="genres-label"] a[aria-current="true"]'))) return "no genre selected";
+      if (!(await p.$('.genre-picker li:nth-child(2) a[aria-current="true"]'))) return "no genre selected";
+      const label = await p.textContent(".genre-picker li:nth-child(2) a");
+      if (!(await p.textContent(".genre-picker summary")).endsWith(label)) return "the button does not name the family";
+      if (!(await p.$(".genre-clear"))) return "no link clearing the genre";
       return (await p.$(".card")) ? null : "no ticket under the genre";
     },
   })),
