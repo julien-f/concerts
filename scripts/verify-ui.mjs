@@ -141,6 +141,7 @@ const screens = [
       if (levels[0] !== 1 || levels.some((l, i) => i > 0 && l > levels[i - 1] + 1)) return `heading levels ${levels}`;
       for (const h of ["Bientôt", "Cette semaine"]) if (!(await p.$(`h2:text-is("${h}")`))) return `no « ${h} »`;
       if (!(await p.$("main h3"))) return "« Cette semaine » is empty";
+      if ((await p.$$('[aria-labelledby="soon-title"] .mine button')).length < 2) return "« Bientôt » lacks its answer buttons";
       if (!(await p.$('main a:text-is("Tom a 2 places en trop pour Yuksek")'))) return "no spare places in « Cette semaine »";
       // The bell and the name's switch button on one line at 320 px.
       await p.setViewportSize({ width: 320, height: 844 });

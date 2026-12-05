@@ -95,7 +95,13 @@ func TestNews(t *testing.T) {
 	}, " | "); got != want {
 		t.Errorf("Bientôt = %q, want %q", got, want)
 	}
-	assertContains(t, soon, `<a href="https://billets.example/demain" rel="noopener noreferrer">Billetterie ↗</a> <span class="sold">Complet</span>`)
+	// Sold out: « Complet », no « Billetterie ». My answers, as on the cards, back here without JS.
+	assertContains(t, soon, `tu y vas`+"\u202f"+`?</a> <span class="sold">Complet</span>`,
+		`<div role="group" aria-label="Ma réponse pour Demain">`, `<input type="hidden" name="back" value="news">`,
+		`id="c2-interested" name="status" value="" aria-pressed="true">`, `J&#39;y vais<span class="visually-hidden"> pour Demain</span></button>`,
+		`id="c3-going" name="status" value="going" aria-pressed="false">`)
+	assertLacks(t, soon, "billets.example", `class="who"`)
+	assertContains(t, body, `<p id="answer-status" class="visually-hidden" role="status"></p>`)
 	if got, want := strings.Join(newsItems(week), " | "), strings.Join([]string{
 		"Aujourd&#39;hui", "Tom a ajouté Récent",
 		"Hier", "Tom va à Vieux",
@@ -109,6 +115,18 @@ func TestNews(t *testing.T) {
 	// The settings left the main screen for this one.
 	_, home := lea.get(t, g)
 	assertLacks(t, home, `id="push"`)
+
+	// « J'y vais » from « Bientôt »: htmx swaps the buttons alone and says it; without JS, back to « Quoi de neuf ».
+	req := lea.postRequest(t, g+"/concerts/3/status", url.Values{"status": {"going"}, "back": {"news"}})
+	req.Header.Set("HX-Request", "true")
+	_, block := lea.do(t, req)
+	assertContains(t, block, `id="c3-going" name="status" value="" aria-pressed="true">`, `<input type="hidden" name="back" value="news">`,
+		`<p id="answer-status" data-hx-swap-oob="innerHTML">Dans sept jours`+"\u202f"+`: J&#39;y vais.</p>`)
+	assertLacks(t, block, `class="who"`)
+	resp, _ = lea.post(t, g+"/concerts/2/status", url.Values{"status": {"going"}, "back": {"news"}})
+	if got, want := location(t, resp), g+"/news#soon-title"; got != want {
+		t.Errorf("no-JS answer from « Bientôt »: back to %q, want %q", got, want)
+	}
 
 	// Nothing in the week: an empty state; « Bientôt » is gone when empty.
 	at("2026-06-17T00:00:00Z")

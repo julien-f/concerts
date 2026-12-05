@@ -64,6 +64,9 @@ a.brand { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .news { list-style: none; margin: 0; padding: 0; }
 .news li { padding: 0.25rem 0; }
 .news a { display: inline-block; min-height: 1.5rem; }
+/* « Bientôt »: my answers under the line, pills as on the cards. */
+.news .mine { margin: 0.25rem 0 0.5rem; }
+.news .mine button { flex: 0 1 auto; border-radius: 999px; }
 section > h3 { font-size: 1rem; margin: 1rem 0 0.25rem; color: var(--muted); }
 .push p:empty { display: none; }
 .push p { margin: 0.25rem 0; }
