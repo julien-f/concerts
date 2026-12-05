@@ -255,6 +255,6 @@ func TestStatusPeople(t *testing.T) {
 	lea.postRedirect(t, g+"/concerts", validConcert())
 	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"interested"}})
 	_, body := lea.get(t, g)
-	assertContains(t, body, `<p class="who who-interested"><span class="discs" aria-hidden="true"><span class="disc tone-0 me">L</span></span>Intéresse`+"\u202f"+`: toi</p>`)
+	assertContains(t, body, `<p class="who who-interested"><span class="discs" aria-hidden="true"><span class="disc tone-0 disc-me">L</span></span>Intéresse`+"\u202f"+`: toi</p>`)
 	assertLacks(t, body, `<use href="#i-interested"/></svg>Intéresse`)
 }

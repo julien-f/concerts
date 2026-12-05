@@ -314,7 +314,7 @@ const screens = [
       const line = await p.textContent("#c1 .who-going");
       if (!line.endsWith(", toi")) return `the going line says « ${line} »`;
       // Six going (the demo's five and me): five discs, mine the fifth, then « +1 », in the line at 320 px and with text at 200 %.
-      const discs = await p.$$eval("#c1 .who-going .disc", (ds) => ds.map((d) => d.textContent + (d.matches(".me") ? "*" : "")));
+      const discs = await p.$$eval("#c1 .who-going .disc", (ds) => ds.map((d) => d.textContent + (d.matches(".disc-me") ? "*" : "")));
       if (discs.length !== 6 || !discs[4].endsWith("*") || discs[5] !== "+1") return `the going line's discs are ${discs.join(" ")}`;
       for (const [width, size] of [[320, ""], [390, "200%"]]) {
         await p.setViewportSize({ width, height: 844 });
