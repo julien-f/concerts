@@ -461,7 +461,9 @@ textarea { resize: vertical; }
   * { transition: none !important; animation: none !important; }
 }
 
-/* Forced colors drop the tint: the pressed answer keeps its frame, in the system's highlight. */
+/* Forced colors drop the tint: the pressed answer keeps its frame, in the system's highlight; they also paint
+   transparent borders, which would underline every view tab: Canvas hides them. */
 @media (forced-colors: active) {
   .mine button[aria-pressed="true"] { border-color: Highlight; outline-color: Highlight; }
+  .toolbar > .filters a:not([aria-current]) { border-bottom-color: Canvas; }
 }
