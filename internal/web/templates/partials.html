@@ -83,7 +83,7 @@ before the first answer so screen readers announce the change. */}}
 {{end}}</ul>
 </details>
 {{- with .Clear}}
-<a class="picker-clear" href="{{.}}"><span aria-hidden="true">×</span><span class="visually-hidden">retirer ce filtre</span></a>{{end}}
+<a class="picker-clear" href="{{.}}"><span aria-hidden="true">×</span><span class="visually-hidden">{{$.Current}}, retirer ce filtre</span></a>{{end}}
 </nav>
 {{end}}
 

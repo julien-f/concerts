@@ -83,7 +83,7 @@ func TestGenreFilter(t *testing.T) {
 			`<a href="` + g + `?genre=rock"><span class="swatch fam-rock" aria-hidden="true"></span>Rock &amp; métal</a>`}, []string{`class="picker-clear"`}},
 		{"list, past only", "?genre=jazz", "2", "Rock & métal|Jazz & monde*", []string{
 			"Aucun concert à venir dans «\u202fJazz &amp; monde\u202f».", `<h2 class="month">Passés (1)</h2>`,
-			`<a class="picker-clear" href="` + g + `"><span aria-hidden="true">×</span><span class="visually-hidden">retirer ce filtre</span></a>`},
+			`<a class="picker-clear" href="` + g + `"><span aria-hidden="true">×</span><span class="visually-hidden">Jazz &amp; monde, retirer ce filtre</span></a>`},
 			[]string{`<li><a href="` + g + `" aria-current="true">Tous</a>`}},
 		{"list, upcoming only", "?genre=rock", "1", "Rock & métal*|Jazz & monde", nil, []string{"Passés"}},
 		{"list, past open", "?past=all", "1,2", "Rock & métal|Jazz & monde", []string{
@@ -170,10 +170,14 @@ func TestVenuePicker(t *testing.T) {
 		if len(current) != 1 || current[0][1] != tc.current {
 			t.Errorf("%s: current %q, want %q only", tc.name, current, tc.current)
 		}
-		clear := regexp.MustCompile(`<a class="picker-clear" href="([^"]*)"`).FindStringSubmatch(nav)
+		// The clear link names its venue: beside the genre's, two links to tell apart.
+		clear := regexp.MustCompile(`<a class="picker-clear" href="([^"]*)">.*?<span class="visually-hidden">([^<]*)</span>`).FindStringSubmatch(nav)
 		got := ""
 		if clear != nil {
 			got = clear[1]
+			if want := tc.current + ", retirer ce filtre"; clear[2] != want {
+				t.Errorf("%s: clear link named %q, want %q", tc.name, clear[2], want)
+			}
 		}
 		if got != tc.clear {
 			t.Errorf("%s: clear link %q, want %q", tc.name, got, tc.clear)
