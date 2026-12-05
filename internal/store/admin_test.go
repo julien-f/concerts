@@ -165,7 +165,8 @@ func TestMergeMembers(t *testing.T) {
 			t.Fatal(err)
 		}
 		mustSubscribe(t, s, f.g, f.from.ID, "https://push.example/1")
-		mustExec(t, s, "UPDATE statuses SET answered_at = '2026-05-01T00:00:00Z' WHERE member_id = ? AND concert_id = ?", f.from.ID, mine)
+		mustExec(t, s, "UPDATE statuses SET answered_at = '2026-05-01T00:00:00Z', ticket = 'spare1', ticket_at = '2026-05-01T00:00:01Z' WHERE member_id = ? AND concert_id = ?", f.from.ID, mine)
+		mustExec(t, s, "UPDATE push_subscriptions SET notified_until = '2026-05-01T00:00:02Z' WHERE member_id = ?", f.from.ID)
 		mustExec(t, s, "UPDATE members SET seen_on = '2026-05-02', reminded_on = NULL WHERE id = ?", f.from.ID)
 		mustExec(t, s, "UPDATE members SET seen_on = NULL, reminded_on = '2026-05-03', push_kinds = 'added' WHERE id = ?", f.into.ID)
 
@@ -180,12 +181,12 @@ func TestMergeMembers(t *testing.T) {
 			t.Errorf("absorbed member still there: %v", err)
 		}
 		for what, n := range map[string]int{
-			"answer moved, answered_at kept": count(t, s, "SELECT count(*) FROM statuses WHERE member_id = ? AND concert_id = ? AND answered_at = '2026-05-01T00:00:00Z'", f.into.ID, mine),
+			"answer moved, its dates kept":   count(t, s, "SELECT count(*) FROM statuses WHERE member_id = ? AND concert_id = ? AND answered_at = '2026-05-01T00:00:00Z' AND ticket_at = '2026-05-01T00:00:01Z'", f.into.ID, mine),
 			"identical answer kept once":     count(t, s, "SELECT count(*) FROM statuses WHERE concert_id = ? AND member_id = ? AND status = 'interested'", same, f.into.ID),
 			"kept answer on deleted concert": count(t, s, "SELECT count(*) FROM statuses WHERE concert_id = ? AND member_id = ? AND status = 'interested'", deleted, f.into.ID),
 			"concerts added":                 count(t, s, "SELECT count(*) FROM concerts WHERE created_by = ? AND id IN (?, ?)", f.into.ID, mine, deletedMine),
 			"edits":                          count(t, s, "SELECT min(count(*), 1) FROM concert_revisions WHERE edited_by = ? AND concert_id = ?", f.into.ID, deletedMine),
-			"device":                         count(t, s, "SELECT count(*) FROM push_subscriptions WHERE member_id = ?", f.into.ID),
+			"device, notified_until kept":    count(t, s, "SELECT count(*) FROM push_subscriptions WHERE member_id = ? AND notified_until = '2026-05-01T00:00:02Z'", f.into.ID),
 			"later dates":                    count(t, s, "SELECT count(*) FROM members WHERE id = ? AND seen_on = '2026-05-02' AND reminded_on = '2026-05-03'", f.into.ID),
 		} {
 			if n == 0 {

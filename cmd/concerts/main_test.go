@@ -340,9 +340,14 @@ func TestCommands(t *testing.T) {
 			needURL = append(needURL, c.name)
 		}
 		args := append([]string{c.name}, strings.Fields(c.args)...)
-		args = append(args, "extra")
-		if err := run(args, slog.New(slog.DiscardHandler)); err == nil || err.Error() != "invalid arguments" {
-			t.Errorf("run(%q) = %v, want invalid arguments", args, err)
+		wrong := [][]string{append(slices.Clone(args), "extra")}
+		if len(args) > 1 {
+			wrong = append(wrong, args[:len(args)-1])
+		}
+		for _, args := range wrong {
+			if err := run(args, slog.New(slog.DiscardHandler)); err == nil || err.Error() != "invalid arguments" {
+				t.Errorf("run(%q) = %v, want invalid arguments", args, err)
+			}
 		}
 	}
 	if want := "(required by " + strings.Join(needURL, ", ") + ")"; !strings.Contains(u, want) {
@@ -388,10 +393,17 @@ func TestAdminScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	usageText := src[bytes.Index(src, []byte("usage() {")):bytes.Index(src, []byte("\n}\n"))]
 	for _, name := range adminCommands {
 		if !regexp.MustCompile(`\n(\S+ \| )*` + name + `( \| \S+)*\)\n`).Match(src) {
 			t.Errorf("deploy/admin has no case for %s", name)
 		}
+		if !bytes.Contains(usageText, []byte(name)) {
+			t.Errorf("deploy/admin's usage lacks %s", name)
+		}
+	}
+	if !bytes.Contains(usageText, []byte("'/^"+devSection+":/,$d'")) {
+		t.Errorf("deploy/admin's usage does not cut bin/concerts help at %q", devSection)
 	}
 	if !strings.Contains(string(src), "\n*)\n\texec bin/concerts \"$@\"\n") {
 		t.Error("deploy/admin no longer passes other commands on to bin/concerts")
