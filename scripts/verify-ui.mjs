@@ -50,6 +50,9 @@ const screens = [
     // A card's answer buttons and « Billets » once could paint over the fixed « Ajouter » bar and take its clicks.
     check: async (p) => {
       if (!(await p.$(`.others a[href="${new URL(otherURL).pathname}"]`))) return "no link to the other group";
+      // The three main filters on one row, so the first card shows higher.
+      const rows = await p.$$eval(".toolbar > .filters a", (as) => new Set(as.map((a) => a.getBoundingClientRect().top)).size);
+      if (rows !== 1) return `at 390 px the main filters take ${rows} rows`;
       for (const sel of [".card .mine button", ".card .tickets"]) {
         const top = await p.$eval(sel, (b) => b.getBoundingClientRect().top);
         await p.setViewportSize({ width: 390, height: Math.round(top) + 30 });

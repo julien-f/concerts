@@ -153,8 +153,9 @@ textarea { resize: vertical; }
   gap: 0.5rem 1rem; margin: 0.5rem 0 0.25rem;
 }
 .filters { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+/* 0.75rem: the three main filters fit one row at 390 px (about 350 of 358 px), wrapping with larger text. */
 .filters a, .listen a {
-  display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1rem;
+  display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.75rem;
   border: 1px solid var(--muted); border-radius: 999px; color: var(--ink); text-decoration: none;
 }
 .filters a[aria-current], .mine button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }

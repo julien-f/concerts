@@ -102,7 +102,8 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 │ Autres groupes : Collègues   │  other groups opened here, if any
 │ ✓ Concert ajouté [Partager]  │  banner after add / delete
 │ or [Annuler la suppression]  │
-│ (Notre liste) (Mes concerts… │  filter links, aria-current
+│ (Notre liste) (Mes concerts… │  filter links, aria-current;
+│                              │  one row at 390 px
 │ MARS 2027                    │  h2 per month (h1 = group)
 │ ┌────┬─────────────────────┐ │
 │ │sam.┆ Fontaines D.C.      │ │  h3 linking to the concert;
@@ -146,11 +147,12 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 
 ```
 ┌──────────────────────────────┐
-│ (Notre liste) (Mes concerts… │  « À l'affiche » aria-current
-│ Tous les concerts à venir,   │  explanation, after a visually
-│ notre liste comme les…       │  hidden h2 « À l'affiche »
+│ (Notre liste) (Mes concerts… │  « À l'affiche » aria-current;
+│                              │  a visually hidden h2 follows
 │ (2 nouveaux concerts cette s…│  toggle chip for &nouveau=1
 │ Annoncé par (MC2) (La Source)│  nav, &salle=<key>, aria-current
+│ Notre liste et les annonces  │  explanation, after the filters
+│ des salles suivies. Réponds… │  so they stay at the top
 │ DÉCEMBRE 2026                │  h2 per month
 │ ┌────┬─────────────────────┐ │  the list's ticket card;
 │ │dim.┆ Pomme NOUVEAU       │ │  price, « Complet », genre as
@@ -167,7 +169,7 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 - Every upcoming concert (`affiche=1` wins over `mine=1`): the list's (every concert members added plus the answered imports) and the imports nobody answered; a venue's filter keeps its imports only. Same page as « Notre liste », a filter with its own explanation and sub-filters (one list in `group.html`, one `card` template), plus « annoncé par <Source> » on imports; answers exclusive, tapping the pressed one clears it. No past section: a past unanswered import shows nowhere.
 - `<title>` « À l'affiche · … »; empty: « Rien à l'affiche pour l'instant. », or « Rien à l'affiche pour <Source>. » under a followed venue; any other `salle` is ignored.
 - « Nouveau » (text, styled like « Complet » in the accent color) right after the artist: an import created in the last 7 days (UTC `created_at` against the injected clock), except one created within 24 h of the group's earliest live import from the same venue, since a venue's first sync is not news. Computed in Go from the concerts already loaded; no per-member « seen » state.
-- Under the explanation, the chip « N nouveau(x) concert(s) cette semaine », then « Genre » (the more useful filter, before seven venues on a phone), then the venues. The chip toggles `?affiche=1&nouveau=1` (with `salle` and `genre` if set), which lists only those (« Rien de nouveau cette semaine. » once they age out): on, it is `aria-current="true"` (the venue keeps `page`) and links back without `nouveau`; hidden when N = 0 unless on, so one can leave it. N counts within the venue and the genre; the genre chips follow `nouveau`. « Annoncé par » shows only with a followed venue. Under `nouveau=1` the venue links keep it; venue and genre links keep each other. A no-JS answer returns to the view without it. Empty under a genre: « Rien à l'affiche dans « <Famille> ». », « Rien à l'affiche pour <Source> dans « <Famille> ». », « Rien de nouveau cette semaine dans « <Famille> ». ».
+- Under the main filters, the chip « N nouveau(x) concert(s) cette semaine », then « Genre » (the more useful filter, before seven venues on a phone), then the venues, then the explanation (« Notre liste et les annonces des salles suivies. Réponds à une annonce pour l'ajouter à notre liste. »). The chip toggles `?affiche=1&nouveau=1` (with `salle` and `genre` if set), which lists only those (« Rien de nouveau cette semaine. » once they age out): on, it is `aria-current="true"` (the venue keeps `page`) and links back without `nouveau`; hidden when N = 0 unless on, so one can leave it. N counts within the venue and the genre; the genre chips follow `nouveau`. « Annoncé par » shows only with a followed venue. Under `nouveau=1` the venue links keep it; venue and genre links keep each other. A no-JS answer returns to the view without it. Empty under a genre: « Rien à l'affiche dans « <Famille> ». », « Rien à l'affiche pour <Source> dans « <Famille> ». », « Rien de nouveau cette semaine dans « <Famille> ». ».
 - The answers post `back=affiche` and the view's `salle`; htmx swaps the status block, as on the list (stable ids `c<id>-interested`, `c<id>-going`, so focus stays). Whether the answer moved the import is shown on the card, under the strip (no live region of its own): « Ajouté à la liste du groupe. » (not when someone had already answered, the statuses read before the write), « Retiré de la liste du groupe. », or « Toujours dans la liste du groupe. » when clearing one another member answered or a member added; the status region (Main screen) gets the answer then that text, e.g. « <Artiste> : J'y vais. Ajouté à la liste du groupe. ». The card stays. Without JS: back to `?affiche=1` (with the posted `salle`, ignored there unless followed) at that card.
 - Venue names come from `web.Config.VenueName` (the compiled-in list); a key no longer listed shows as is.
 
