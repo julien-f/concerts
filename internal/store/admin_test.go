@@ -87,8 +87,8 @@ func TestDeleteGroup(t *testing.T) {
 		t.Fatalf("unknown group: err = %v, want ErrNotFound", err)
 	}
 	members, concerts, err := s.DeleteGroup(ctx, g.ID, "Doomed")
-	if err != nil || members != 2 || concerts != 2 {
-		t.Fatalf("DeleteGroup = %d members, %d concerts, %v; want 2, 2 (deleted concert included)", members, concerts, err)
+	if err != nil || members != 2 || concerts != 1 {
+		t.Fatalf("DeleteGroup = %d members, %d concerts, %v; want 2, 1 (as Groups counts)", members, concerts, err)
 	}
 	if members, concerts, err := s.DeleteGroup(ctx, empty.ID, "Empty"); err != nil || members != 0 || concerts != 0 {
 		t.Fatalf("empty group: %d, %d, %v", members, concerts, err)
@@ -167,7 +167,7 @@ func TestMergeMembers(t *testing.T) {
 		mustSubscribe(t, s, f.g, f.from.ID, "https://push.example/1")
 		mustExec(t, s, "UPDATE statuses SET answered_at = '2026-05-01T00:00:00Z', ticket = 'spare1', ticket_at = '2026-05-01T00:00:01Z' WHERE member_id = ? AND concert_id = ?", f.from.ID, mine)
 		mustExec(t, s, "UPDATE push_subscriptions SET notified_until = '2026-05-01T00:00:02Z' WHERE member_id = ?", f.from.ID)
-		mustExec(t, s, "UPDATE members SET seen_on = '2026-05-02', reminded_on = NULL WHERE id = ?", f.from.ID)
+		mustExec(t, s, "UPDATE members SET seen_on = '2026-05-02', reminded_on = NULL, created_at = '2026-01-01T00:00:00Z' WHERE id = ?", f.from.ID)
 		mustExec(t, s, "UPDATE members SET seen_on = NULL, reminded_on = '2026-05-03', push_kinds = 'added' WHERE id = ?", f.into.ID)
 
 		got, err := s.MergeMembers(ctx, f.g, "LEA", "léa b.") // names looked up case-insensitively
@@ -187,6 +187,7 @@ func TestMergeMembers(t *testing.T) {
 			"concerts added":                 count(t, s, "SELECT count(*) FROM concerts WHERE created_by = ? AND id IN (?, ?)", f.into.ID, mine, deletedMine),
 			"edits":                          count(t, s, "SELECT min(count(*), 1) FROM concert_revisions WHERE edited_by = ? AND concert_id = ?", f.into.ID, deletedMine),
 			"device, notified_until kept":    count(t, s, "SELECT count(*) FROM push_subscriptions WHERE member_id = ? AND notified_until = '2026-05-01T00:00:02Z'", f.into.ID),
+			"earlier join":                   count(t, s, "SELECT count(*) FROM members WHERE id = ? AND created_at = '2026-01-01T00:00:00Z'", f.into.ID),
 			"later dates":                    count(t, s, "SELECT count(*) FROM members WHERE id = ? AND seen_on = '2026-05-02' AND reminded_on = '2026-05-03'", f.into.ID),
 		} {
 			if n == 0 {

@@ -233,7 +233,7 @@ type NameMismatchError struct{ Name string }
 func (e *NameMismatchError) Error() string { return fmt.Sprintf("the group is named %q", e.Name) }
 
 // DeleteGroup deletes the group named name, with everything it holds (foreign keys cascade), and
-// returns how many members and concerts (deleted ones included) went with it. ErrNotFound if no such
+// returns how many members and concerts (not deleted, as Groups counts them) went with it. ErrNotFound if no such
 // group, *NameMismatchError if it has another name.
 func (s *Store) DeleteGroup(ctx context.Context, groupID int64, name string) (members, concerts int, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -243,7 +243,7 @@ func (s *Store) DeleteGroup(ctx context.Context, groupID int64, name string) (me
 	defer func() { _ = tx.Rollback() }()
 	var actual string
 	err = tx.QueryRowContext(ctx, `
-		SELECT name, (SELECT count(*) FROM members WHERE group_id = g.id), (SELECT count(*) FROM concerts WHERE group_id = g.id)
+		SELECT name, (SELECT count(*) FROM members WHERE group_id = g.id), (SELECT count(*) FROM concerts WHERE group_id = g.id AND deleted_at IS NULL)
 		FROM groups g WHERE id = ?`, groupID).Scan(&actual, &members, &concerts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, 0, ErrNotFound
