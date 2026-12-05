@@ -427,6 +427,25 @@ func TestNotifyInterested(t *testing.T) {
 	want(t, "kind off", e.run())
 }
 
+// At night, events go only to members with KindNight, and reminders to nobody.
+func TestNotifyNight(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.kinds(KindAdded, KindReminders, KindNight)
+	e.answer(e.lea, e.concert(e.lea, "Zaz", "2027-03-02"), store.Going)
+	e.at("2027-03-01 22:50")
+	pomme := e.concert(e.tom, "Pomme", "2027-04-01")
+	e.at("2027-03-01 23:00")
+	want(t, "night on", e.run(), "Tom a ajouté Pomme → /c/"+e.token(pomme))
+
+	e.kinds(KindAdded, KindReminders)
+	yael := e.concert(e.tom, "Yael", "2027-04-02")
+	e.at("2027-03-01 23:15")
+	want(t, "night off", e.run())
+	e.at("2027-03-02 08:00")
+	want(t, "morning", e.run(), "Tom a ajouté Yael → /c/"+e.token(yael))
+}
+
 func TestNotifyTickets(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)

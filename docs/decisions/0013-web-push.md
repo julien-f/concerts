@@ -8,6 +8,7 @@ Members miss what happens in the group unless they open the app: a concert anoth
 
 - Browser Web Push, opt-in per device from the group page's footer, the event kinds chosen per member (« Concerts ajoutés » and « La veille d'un concert où je vais » by default, « Réponses des amis » and « Nouveaux à l'affiche » opt-in).
 - `concerts notify` runs every 15 min (systemd timer, as `sync` and `backup`): one message per subscription and run, events merged, nothing from 22:00 to 08:00 (Paris), reminders after 10:00.
+  - Amended 2026-12-05 (slice 26): a member who ticks « Aussi la nuit » gets messages at night too, reminders still after 10:00.
 - Encryption (RFC 8291, `aes128gcm`) and VAPID (RFC 8292) on the standard library (`crypto/ecdh`, `crypto/hkdf`, `crypto/ecdsa`), tested on RFC 8291's vector.
 - The app is installable (a manifest per group, scope `/`): on iPhone, Web Push works only from a home-screen app (iOS 16.4+).
 

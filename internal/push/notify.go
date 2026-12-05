@@ -18,17 +18,18 @@ import (
 	"concerts/internal/validate"
 )
 
-// Event kinds a member can choose, in the settings' order.
+// Kinds a member can choose, in the settings' order: events, then KindNight.
 const (
 	KindAdded     = "added"     // « Nouveautés de notre liste »: added by hand, or an import's first answer
 	KindAnswers   = "answers"   // « Toutes les réponses »
 	KindAffiche   = "affiche"   // « Nouveautés à l'affiche »
 	KindReminders = "reminders" // « Rappels avant mes concerts »: the day before if going, 7 days before if interested
 	KindTickets   = "tickets"   // « Places en trop »: spare places on a concert I'm interested in
+	KindNight     = "night"     // « Aussi la nuit »: no event, sends the others from quietFrom to quietUntil too
 )
 
 // Kinds lists every kind, in the settings' order.
-var Kinds = []string{KindAdded, KindAnswers, KindAffiche, KindReminders, KindTickets}
+var Kinds = []string{KindAdded, KindAnswers, KindAffiche, KindReminders, KindTickets, KindNight}
 
 const (
 	lag             = time.Minute    // events this recent wait: a write may commit with an older time
@@ -60,14 +61,13 @@ type Payload struct {
 }
 
 // Notify sends each subscription, in one message, what happened in its group since the last run.
-// Nothing goes out at night: events wait for the first run after quietUntil. It fails on a
+// At night, only to members with KindNight: the others' events wait for the first run after
+// quietUntil, and reminders for remindFrom. It fails on a
 // database error or when every send failed; one failed subscription is only logged.
 func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log *slog.Logger) error {
 	start := s.Now()
 	paris := now.In(validate.Paris)
-	if h := paris.Hour(); h >= quietFrom || h < quietUntil {
-		return nil
-	}
+	night := paris.Hour() >= quietFrom || paris.Hour() < quietUntil
 	subs, err := st.Subscriptions(ctx)
 	if err != nil {
 		return err
@@ -83,6 +83,9 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 		sent, gone, failed int
 	)
 	for _, sub := range subs {
+		if night && !slices.Contains(sub.Kinds, KindNight) {
+			continue
+		}
 		from := sub.NotifiedUntil
 		if oldest := now.Add(-maxAge); from.Before(oldest) {
 			from = oldest
@@ -93,7 +96,7 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 				return err
 			}
 		}
-		if slices.Contains(sub.Kinds, KindReminders) && paris.Hour() >= remindFrom && sub.RemindedOn < today {
+		if slices.Contains(sub.Kinds, KindReminders) && !night && paris.Hour() >= remindFrom && sub.RemindedOn < today {
 			if m.reminders, err = st.Answered(ctx, sub.GroupID, sub.MemberID, tomorrow, tomorrow, store.Going); err != nil {
 				return err
 			}
