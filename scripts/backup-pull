@@ -1,8 +1,5 @@
 #!/bin/sh
-# Copies a fresh snapshot of the production database to <folder>/concerts-<UTC time>.db.gz, by default the main
-# checkout's backups/: an off-server backup. Checked on the server, compressed there, and proven identical by
-# its SHA-256, so the raw database never lands here. It holds names, answers and the push keys: see
-# docs/operations.md, A copy off the server.
+# Copies a fresh production snapshot, compressed, into [folder] (default: backups/): docs/operations.md, A copy off the server.
 set -eu
 # shellcheck source=scripts/prod-lib.sh
 . "$(dirname "$0")/prod-lib.sh"
@@ -13,18 +10,19 @@ if [ $# = 1 ]; then
 	[ -d "$dir" ] && [ -w "$dir" ] || { echo "$dir: missing or not writable" >&2; exit 1; }
 else
 	# The main checkout's, even from a worktree: git worktree remove deletes a worktree's ignored files.
-	common=$(unset GIT_DIR GIT_WORK_TREE && cd "$scripts" && git rev-parse --path-format=absolute --git-common-dir)
-	[ "$(git -C "$common" rev-parse --is-bare-repository)" = false ] || { echo "$common: a bare repository" >&2; exit 1; }
-	dir=$(dirname "$common")/backups
-	if [ -e "$dir" ]; then
-		case $(stat -c %a "$dir") in
-		*00) ;;
-		*) echo "$dir: readable by others: chmod 700 it" >&2; exit 1 ;;
-		esac
-	else
-		mkdir -m 700 "$dir"
+	trees=$(unset GIT_DIR GIT_WORK_TREE && git -C "$scripts" worktree list --porcelain)
+	main=$(printf '%s\n' "$trees" | sed -n '1s/^worktree //p')
+	if [ -z "$main" ] || [ "$(printf '%s\n' "$trees" | sed -n 2p)" = bare ]; then
+		echo "no main checkout to hold backups/ (a bare repository?)" >&2
+		exit 1
 	fi
-	[ -w "$dir" ] || { echo "$dir: not writable" >&2; exit 1; }
+	dir=$main/backups
+	[ -e "$dir" ] || mkdir -m 700 "$dir"
+	[ -d "$dir" ] && [ -w "$dir" ] || { echo "$dir: not a writable folder" >&2; exit 1; }
+	# -L: a symlink to another disk is judged by its target.
+	case $(stat -L -c %a "$dir") in
+	*[4-7]? | *[4-7]) echo "$dir: readable by others: chmod 700 it" >&2; exit 1 ;;
+	esac
 fi
 name=$dir/concerts-$(date -u +%Y%m%dT%H%M%SZ).db.gz
 for f in "$name" "$name.part"; do
