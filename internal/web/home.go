@@ -128,6 +128,11 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		s.fail(w, r, err)
 		return
 	}
+	roster, err := s.roster(r.Context(), gr.Group.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	statuses := map[int64][]store.Status{} // by concert id
 	for _, st := range ss {
 		statuses[st.ConcertID] = append(statuses[st.ConcertID], st)
@@ -197,7 +202,7 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	lastMonth := ""
 	for _, c := range upcoming {
 		cd := card{Concert: c, Upcoming: true, Added: c.ID == added}
-		cd.Statuses = newStatusBlock(gr, c, statuses[c.ID], back, cd.Upcoming)
+		cd.Statuses = newStatusBlock(gr, roster, c, statuses[c.ID], back, cd.Upcoming)
 		cd.Statuses.Genre = p.Genre.Key
 		if p.Affiche {
 			cd.Statuses.Salle, cd.New = p.Salle, isNew(c)
@@ -246,7 +251,7 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	}
 	for _, c := range past {
 		cd := card{Concert: c, Added: c.ID == added}
-		cd.Statuses = newStatusBlock(gr, c, statuses[c.ID], back, cd.Upcoming)
+		cd.Statuses = newStatusBlock(gr, roster, c, statuses[c.ID], back, cd.Upcoming)
 		cd.Statuses.Genre = p.Genre.Key
 		p.Past = append(p.Past, cd)
 	}

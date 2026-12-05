@@ -111,3 +111,20 @@ func matches(words, keywords []string) bool {
 	}
 	return false
 }
+
+// familyClass is the class of a card's stub and a concert page's head: "fam-<key>" for genre's
+// family, "" for « Autres ». Under the genre filter selected, the selected family when genre has
+// it, so a stub never contradicts the filter; else the family of the genre's first token, in the
+// genre's own order, that has one: « Musiques du monde, Chanson festive » is jazz, not pop.
+func familyClass(genre, selected string) string {
+	fams := genreFamilies(genre)
+	if selected != otherFamily && slices.Contains(fams, selected) {
+		return "fam-" + selected
+	}
+	for tok := range strings.SplitSeq(genre, ",") {
+		if f := genreFamilies(tok)[0]; f != otherFamily {
+			return "fam-" + f
+		}
+	}
+	return ""
+}

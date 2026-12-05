@@ -139,7 +139,7 @@ func TestAfficheViews(t *testing.T) {
 	if cards(body) != "5,1,2,3,4" {
 		t.Errorf("answered import left « À l'affiche »: cards %s", cards(body))
 	}
-	assertContains(t, body, "Intéresse\u202f: Léa")
+	assertContains(t, body, "Intéresse\u202f: toi")
 	ts.clock.Advance(3 * 24 * time.Hour) // June 4th: 5 is past
 	for _, q := range []string{"", "?affiche=1", "?past=all"} {
 		if _, body := b.get(t, g+q); strings.Contains(body, `id="c5"`) {

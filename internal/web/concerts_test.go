@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -33,7 +34,7 @@ func TestConcertLifecycle(t *testing.T) {
 
 	_, body = b.follow(t, g+"/concerts/1")
 	assertContains(t, body, "<h1>Fontaines D.C.</h1>", "ajouté par Léa", "sam. 13 juin · 20\u00a0h\u00a030", `href="https://tickets.example/f?a=1&amp;b=2"`, "Mise en vente\u202f: ", "ven. 5 juin", "Modifier",
-		`<header class="head `+stubStyle("Fontaines D.C.")+`">`,
+		`<header class="head">`, // no genre: « Autres », the neutral head
 		// The stub, drawn for the eyes; the year only when it is not this one.
 		"<span class=\"stub-label\" aria-hidden=\"true\"><span>sam.</span><b>13</b><span>juin</span><span class=\"hour\">20\u00a0h\u00a030</span></span>",
 		// « Partager »: WhatsApp without JS, the share sheet's text and link for share.js.
@@ -563,5 +564,27 @@ func TestUpcomingLimit(t *testing.T) {
 	ts.clock.Advance(24 * time.Hour) // the 500 concerts of 2026-06-01 are now past
 	if resp, _ := b.post(t, g+"/concerts", validConcert()); resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("create the next day: status = %d, want 303", resp.StatusCode)
+	}
+}
+
+// TestTicketHeadFamily: the concert page and the public page open on the genre family's head, neutral for « Autres ».
+func TestTicketHeadFamily(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	v := concertValues("Jazzman", "2026-07-01", "", "V", "", "")
+	v.Set("genre", "Jazz, Techno")
+	lea.postRedirect(t, g+"/concerts", v)
+	lea.postRedirect(t, g+"/concerts", concertValues("Sans genre", "2026-07-02", "", "V", "", ""))
+	outsider := ts.browser(t)
+	for _, tc := range []struct {
+		id   int64
+		want string
+	}{{1, `<header class="head fam-jazz">`}, {2, `<header class="head">`}} {
+		_, body := lea.follow(t, fmt.Sprintf("%s/concerts/%d", g, tc.id))
+		assertContains(t, body, tc.want)
+		_, body = outsider.get(t, ts.concertURL(t, secret, tc.id))
+		assertContains(t, body, tc.want)
 	}
 }

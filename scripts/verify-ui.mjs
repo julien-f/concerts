@@ -1,7 +1,8 @@
 // Driven by verify-ui.sh: visits each screen at 390 px, runs each screen's own
 // check, then at 390 and 768 px (phone, narrowest desktop layout) checks for
 // horizontal overflow (also at 390 px with text at 200 %) and runs axe-core in
-// light and dark mode, saving a screenshot of each; saves the server HTML for vnu
+// light and dark mode, saving a screenshot of each; saves the server HTML for vnu,
+// checks the colours axe cannot see (stub fills, member tones, pressed borders)
 // and checks the group page weight.
 import { createRequire } from "node:module";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -34,6 +35,24 @@ const bellOff = (p, off) =>
     .then(() => true, () => false);
 const focusOn = (p, id) =>
   p.waitForFunction((id) => document.activeElement?.id === id, id, { timeout: 2000 }).then(() => true, () => false);
+// Genre families with a stub fill (--fam-<f>-bg; « Autres » has none) and member tones (--tone-<n>), read from the
+// served stylesheet so a family or tone added in Go and CSS is checked without editing this script.
+const cssNames = (p) =>
+  p.evaluate(() => {
+    const names = new Set();
+    const walk = (rules) => {
+      for (const r of rules) {
+        for (const n of r.style ?? []) names.add(n);
+        if (r.cssRules) walk(r.cssRules);
+      }
+    };
+    for (const s of document.styleSheets) walk(s.cssRules);
+    const all = [...names];
+    const families = all.flatMap((n) => /^--fam-(.+)-bg$/.exec(n)?.[1] ?? []);
+    const tones = all.filter((n) => /^--tone-\d+$/.test(n)).map((n) => n.slice(2));
+    if (!families.length || !tones.length) throw new Error("the stylesheet defines no --fam-*-bg or no --tone-*");
+    return { families, tones };
+  });
 const screens = [
   // The second group's picker first, so the list shows « Autres groupes ».
   { name: "picker", go: (p) => p.goto(otherURL).then(() => p.goto(groupURL)) },
@@ -53,6 +72,8 @@ const screens = [
       // The three main filters on one row, so the first card shows higher.
       const rows = await p.$$eval(".toolbar > .filters a", (as) => new Set(as.map((a) => a.getBoundingClientRect().top)).size);
       if (rows !== 1) return `at 390 px the main filters take ${rows} rows`;
+      const low = await p.$$eval(".toolbar > .filters a", (as) => as.some((a) => a.getBoundingClientRect().height < 44));
+      if (low) return "a view tab is under 44 px tall";
       // Text at 200 %: the stub turns into a band above the body, whose words no longer break mid-word.
       const at200 = await p.evaluate(() => {
         const band = () => {
@@ -79,6 +100,18 @@ const screens = [
         }
       });
       if (at200) return at200;
+      // The band's date on its family fill, through axe at 200 %, which the screen loop runs at 100 % only.
+      await p.evaluate(axeSource);
+      const bandAxe = await p.evaluate(async () => {
+        document.documentElement.style.fontSize = "200%";
+        try {
+          const { violations } = await window.axe.run(".card .stub", { resultTypes: ["violations"] });
+          return violations.map((v) => `${v.id} on ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`).join("; ");
+        } finally {
+          document.documentElement.style.fontSize = "";
+        }
+      });
+      if (bandAxe) return `at 200 % the band stub fails axe: ${bandAxe}`;
       // Each scrolled to 30 px above the screen's bottom, where the bar is.
       for (const sel of [".card .mine button", ".card .tickets"]) {
         const hit = await p.$$eval(sel, (bs) => {
@@ -289,6 +322,43 @@ const screens = [
       await p.waitForSelector('#c1-going[aria-pressed="true"]');
       return null;
     },
+    // The block names me « toi »; the status region, read out alone, still names the concert and the answer.
+    check: async (p) => {
+      const artist = await p.textContent("#c1 .artist a");
+      const said = await p.textContent("#answer-status[role=status]");
+      if (said !== `${artist} : J'y vais.`) return `status region says « ${said} »`;
+      const line = await p.textContent("#c1 .who-going");
+      if (!line.endsWith(", toi")) return `the going line says « ${line} »`;
+      // Six going (the demo's five and me): five discs, mine the fifth, then « +1 », in the line at 320 px and with text at 200 %.
+      const discs = await p.$$eval("#c1 .who-going .disc", (ds) => ds.map((d) => d.textContent + (d.matches(".disc-me") ? "*" : "")));
+      if (discs.length !== 6 || !discs[4].endsWith("*") || discs[5] !== "+1") return `the going line's discs are ${discs.join(" ")}`;
+      for (const [width, size] of [[320, ""], [390, "200%"]]) {
+        await p.setViewportSize({ width, height: 844 });
+        const out = await p.$eval("#c1", (c, size) => {
+          document.documentElement.style.fontSize = size;
+          const card = c.getBoundingClientRect();
+          const out = [...c.querySelectorAll(".who-going .disc")].some((d) => d.getBoundingClientRect().right > card.right);
+          document.documentElement.style.fontSize = "";
+          return out;
+        }, size);
+        await p.setViewportSize({ width: 390, height: 844 });
+        if (out) return `at ${width} px${size && `, text at ${size}`}, the discs overflow the card`;
+      }
+      // Forced colors drop backgrounds and shadows: the pressed half keeps a 2 px frame unlike its neighbour.
+      await p.emulateMedia({ forcedColors: "active" });
+      await p.$eval("#c1", (c) => c.scrollIntoView({ block: "center" }));
+      await p.screenshot({ path: `${shotsDir}/status-htmx-forced.png`, animations: "disabled" });
+      const frames = await p.$$eval("#c1 .mine:not(.rating) button", (bs) =>
+        bs.map((b) => {
+          const s = getComputedStyle(b);
+          return `${s.borderTopColor}/${s.outlineStyle}`;
+        }),
+      );
+      await p.emulateMedia({ forcedColors: "none" });
+      if (!frames[1].endsWith("/solid") || frames[0].endsWith("/solid") || frames[0] === frames[1])
+        return `in forced colors the pressed half is not framed apart: ${frames.join(" | ")}`;
+      return null;
+    },
   },
   {
     name: "past-open",
@@ -309,7 +379,7 @@ const screens = [
     check: async (p) => {
       if (!(await focusOn(p, "c4-liked"))) return "focus left the pressed rating button";
       const lines = await p.$$eval("#c4 .who", (ws) => ws.map((w) => w.textContent));
-      if (!lines.some((l) => l.startsWith("A aimé") && l.includes("Léa"))) return "no « A aimé » line with Léa";
+      if (!lines.some((l) => l.startsWith("A aimé") && l.endsWith("toi"))) return "no « A aimé » line with « toi »";
       const fill = await p.$eval("#c4-liked", (b) => getComputedStyle(b).backgroundColor);
       if (fill === "rgba(0, 0, 0, 0)") return "the pressed rating has no fill";
       await p.setViewportSize({ width: 320, height: 844 });
@@ -329,7 +399,30 @@ const screens = [
       return label > 1 ? null : "the pressed rating's word is hidden";
     },
   },
-  { name: "concert-past", go: (p) => p.goto(`${groupURL}/concerts/4`) },
+  {
+    // The four ratings: one row, 2 × 2 or one column (never 3 + 1), each word whole, at 320 and 390 px, text at 100 and 200 %.
+    name: "concert-past",
+    go: (p) => p.goto(`${groupURL}/concerts/4`),
+    check: async (p) => {
+      for (const width of [320, 390]) {
+        for (const size of ["", "200%"]) {
+          await p.setViewportSize({ width, height: 844 });
+          const rows = await p.$eval(".rating [role=group]", (g, size) => {
+            document.documentElement.style.fontSize = size;
+            const bs = [...g.querySelectorAll("button")];
+            const tops = bs.map((b) => Math.round(b.getBoundingClientRect().top));
+            const cut = bs.some((b) => b.scrollWidth > b.clientWidth);
+            document.documentElement.style.fontSize = "";
+            const counts = [...new Set(tops)].map((t) => tops.filter((u) => u === t).length);
+            return cut ? "a cut word" : counts.join(" + ");
+          }, size);
+          await p.setViewportSize({ width: 390, height: 844 });
+          if (!["4", "2 + 2", "1 + 1 + 1 + 1"].includes(rows)) return `at ${width} px${size && `, text at ${size}`}, the ratings are ${rows}`;
+        }
+      }
+      return null;
+    },
+  },
   {
     // A stale tab rates Air after « Ça m'intéresse » elsewhere: the refusal (once over the names) goes below the strip.
     name: "rate-refused",
@@ -378,6 +471,11 @@ const screens = [
       if (!cards.some((c) => c.lines)) return "no answered import with its status lines";
       if ((await p.$$(".card .artist .new")).length !== 1) return "not one « Nouveau » tag";
       if (!(await p.$(".card .genre"))) return "no genre line";
+      // One card per genre family, so axe and the colour check below see every stub fill.
+      const fams = await p.$$eval(".card .stub", (ss) => ss.flatMap((s) => [...s.classList].filter((c) => c.startsWith("fam-"))));
+      for (const f of (await cssNames(p)).families) {
+        if (!fams.includes(`fam-${f}`)) return `no card in fam-${f}`;
+      }
       // « Ajouter » sits after the filters here, never fixed over the answer strips.
       if ((await p.$eval(".add", (a) => getComputedStyle(a.parentElement).position)) === "fixed") return "the « Ajouter » bar is fixed";
       await p.setViewportSize({ width: 320, height: 844 });
@@ -396,7 +494,24 @@ const screens = [
     },
   },
   { name: "affiche-venue", go: (p) => submit(p, '[aria-labelledby="venues-label"] a:nth-of-type(2)') },
-  // The « Genre » filter, reached by its chip, on « À l'affiche » and on « Notre liste ».
+  // The genre selector, opened (its list in the page flow, through the screen loop's axe, dark, 200 % checks), on
+  // « À l'affiche »; then a family picked from it, there and on « Notre liste ».
+  {
+    name: "genre-open",
+    go: async (p) => {
+      await p.goto(`${groupURL}?affiche=1`);
+      await p.click(".genre-picker summary");
+      return null;
+    },
+    check: async (p) => {
+      if (!(await p.isVisible('.genre-picker li a:text-is("Tous")'))) return "the open selector shows no « Tous »";
+      if ((await p.$$(".genre-picker a[aria-current]")).length !== 1) return "not one current choice in the selector";
+      await p.setViewportSize({ width: 320, height: 844 });
+      const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+      await p.setViewportSize({ width: 390, height: 844 });
+      return wide ? "at 320 px the open selector scrolls horizontally" : null;
+    },
+  },
   ...[
     ["affiche-genre", `${groupURL}?affiche=1`],
     ["list-genre", groupURL],
@@ -404,10 +519,14 @@ const screens = [
     name,
     go: async (p) => {
       await p.goto(url);
-      return submit(p, '[aria-labelledby="genres-label"] a:nth-of-type(2)');
+      await p.click(".genre-picker summary");
+      return submit(p, ".genre-picker li:nth-child(2) a");
     },
     check: async (p) => {
-      if (!(await p.$('[aria-labelledby="genres-label"] a[aria-current="true"]'))) return "no genre selected";
+      if (!(await p.$('.genre-picker li:nth-child(2) a[aria-current="true"]'))) return "no genre selected";
+      const label = await p.textContent(".genre-picker li:nth-child(2) a");
+      if (!(await p.textContent(".genre-picker summary")).endsWith(label)) return "the button does not name the family";
+      if (!(await p.$(".genre-clear"))) return "no link clearing the genre";
       return (await p.$(".card")) ? null : "no ticket under the genre";
     },
   })),
@@ -483,7 +602,7 @@ const screens = [
     check: async (p) => {
       if (!(await focusOn(p, "c2-spare2"))) return "focus left the pressed spare button";
       const lines = await p.$$eval(".who", (ws) => ws.map((w) => w.textContent));
-      if (!lines.some((l) => l.includes("Léa (2)"))) return "no « Léa (2) » line";
+      if (!lines.some((l) => l.includes("toi (2)"))) return "no « toi (2) » line";
       await p.setViewportSize({ width: 320, height: 844 });
       const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       await p.setViewportSize({ width: 390, height: 844 });
@@ -740,6 +859,59 @@ for (const s of screens) {
   console.log(`axe ${s.name}: checked 390 and 768 px, light and dark`);
 }
 
+// Colours axe cannot reach (an aria-hidden stub's fill, a ring, a border), from the served custom properties, light
+// and dark: each family's date on its fill and ink on its pale tint (past stubs, the concert head), each member tone
+// against its disc text and as a ring lettered on paper, the pressed answer's text and its border on the strip.
+{
+  const p = await context.newPage();
+  await p.goto(groupURL);
+  const { families, tones } = await cssNames(p);
+  for (const colorScheme of ["light", "dark"]) {
+    await p.emulateMedia({ colorScheme });
+    const v = await p.evaluate((names) => {
+      const cs = getComputedStyle(document.documentElement);
+      return Object.fromEntries(names.map((n) => [n, cs.getPropertyValue(`--${n}`).trim()]));
+    }, [
+      "fam-fg", "ink", "paper", "on-tone", "accent", "strip", "pressed-bg", "pressed-fg",
+      ...families.flatMap((f) => [`fam-${f}-bg`, `fam-${f}-tint`]),
+      ...tones,
+    ]);
+    const lum = (hex) => {
+      const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex);
+      if (!m) throw new Error(`colour check: « ${hex} » is not a hex colour`);
+      const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
+      const [r, g, b] = [0, 2, 4].map((i) => {
+        const c = parseInt(h.slice(i, i + 2), 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a, b) => {
+      const [x, y] = [lum(v[a]), lum(v[b])].sort((p, q) => q - p);
+      return (x + 0.05) / (y + 0.05);
+    };
+    const pairs = [
+      ...families.flatMap((f) => [[`fam-${f}-bg`, "fam-fg", 4.5], [`fam-${f}-tint`, "ink", 4.5]]),
+      ...tones.flatMap((t) => [[t, "on-tone", 4.5], [t, "paper", 4.5]]),
+      ["pressed-bg", "pressed-fg", 4.5],
+      ["accent", "strip", 3],
+      ["accent", "paper", 3],
+    ];
+    let low = 0;
+    for (const [a, b, min] of pairs) {
+      const r = ratio(a, b);
+      if (r < min) {
+        low++;
+        console.log(`colour check (${colorScheme}): --${a} ${v[a]} on --${b} ${v[b]} is ${r.toFixed(2)}:1, want ${min}:1`);
+      }
+    }
+    failures += low;
+    console.log(`colour check (${colorScheme}): ${pairs.length - low} of ${pairs.length} pairs pass`);
+  }
+  await p.emulateMedia({ colorScheme: "light" });
+  await p.close();
+}
+
 // The service worker under the real CSP (no bypassCSP): the group page loads, its manifest and worker
 // register without a violation, and pushed messages, readable or not, each show a notification.
 {
@@ -826,37 +998,42 @@ for (const s of screens) {
   await ctx.close();
 }
 
-// Page weight: everything the group page loads with an empty cache, each body gzip -9'd,
-// for a member picked in a context of its own (the screens above may have dropped cookies).
+// Page weight: everything a list loads with an empty cache, each body gzip -9'd, for a member picked in a context
+// of its own (the screens above may have dropped cookies): the group page, and its longest views (past all open,
+// « À l'affiche » with every import).
 const login = await browser.newContext();
 const loginPage = await login.newPage();
 await loginPage.goto(otherURL);
 await loginPage.goto(groupURL);
 await submit(loginPage, 'button:has-text("Léa")');
-const fresh = await browser.newContext({ storageState: await login.storageState() });
+const state = await login.storageState();
 await login.close();
-const weightPage = await fresh.newPage();
-const sizes = {};
-const pending = [];
-weightPage.on("response", (r) => {
-  if (r.request().resourceType() === "document" || /\.(css|js|svg|png|ico)$/.test(new URL(r.url()).pathname)) {
-    pending.push(r.body().then((b) => (sizes[r.url()] = gzipSync(b, { level: 9 }).length)));
+for (const [name, url] of [["group page", groupURL], ["past=all", `${groupURL}?past=all`], ["affiche", `${groupURL}?affiche=1`]]) {
+  const fresh = await browser.newContext({ storageState: state });
+  const weightPage = await fresh.newPage();
+  const sizes = {};
+  const pending = [];
+  weightPage.on("response", (r) => {
+    if (r.request().resourceType() === "document" || /\.(css|js|svg|png|ico)$/.test(new URL(r.url()).pathname)) {
+      pending.push(r.body().then((b) => (sizes[r.url()] = gzipSync(b, { level: 9 }).length)));
+    }
+  });
+  await weightPage.goto(url, { waitUntil: "networkidle" });
+  await Promise.all(pending);
+  if (!(await weightPage.content()).includes("Ajouter un concert")) {
+    console.log(`page weight (${name}): not the group's list`);
+    failures++;
   }
-});
-await weightPage.goto(groupURL, { waitUntil: "networkidle" });
-await Promise.all(pending);
-if (!(await weightPage.content()).includes("Ajouter un concert")) {
-  console.log("page weight: not the group's list");
-  failures++;
-}
-// Headless Chromium skips favicons; fetch the declared icons explicitly.
-for (const href of await weightPage.$$eval("link[rel=icon]", (ls) => ls.map((l) => l.href))) {
-  sizes[href] = gzipSync(await (await weightPage.request.get(href)).body(), { level: 9 }).length;
+  // Headless Chromium skips favicons; fetch the declared icons explicitly.
+  for (const href of await weightPage.$$eval("link[rel=icon]", (ls) => ls.map((l) => l.href))) {
+    sizes[href] = gzipSync(await (await weightPage.request.get(href)).body(), { level: 9 }).length;
+  }
+  await fresh.close();
+  const weight = Object.values(sizes).reduce((a, b) => a + b, 0);
+  console.log(`page weight (${name}): ${weight} bytes gzip -9 (${Object.keys(sizes).length} files, limit ${maxWeight})`);
+  if (weight >= Number(maxWeight)) failures++;
 }
 await browser.close();
-const weight = Object.values(sizes).reduce((a, b) => a + b, 0);
-console.log(`page weight: ${weight} bytes gzip -9 (${Object.keys(sizes).length} files, limit ${maxWeight})`);
-if (weight >= Number(maxWeight)) failures++;
 
 if (failures) {
   console.log(`${failures} failure(s)`);

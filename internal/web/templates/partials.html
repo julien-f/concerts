@@ -16,9 +16,9 @@
 </svg>{{end}}
 
 {{- /* ticketHead opens a concert page's ticket (member or public): date stub and title on the
-artist's pattern, then one « Écouter » pill per artist. The stub is drawn for the eyes; screen
+genre family's tint, then one « Écouter » pill per artist. The stub is drawn for the eyes; screen
 readers get the full date. */}}
-{{define "ticketHead"}}<header class="head {{stubStyle .Artist}}">
+{{define "ticketHead"}}<header class="head{{with familyClass .Genre ""}} {{.}}{{end}}">
 {{with ticketDate .Concert}}<p class="date"><time datetime="{{datetime $.Concert}}">{{template "stubLabel" .}}<span class="visually-hidden">{{when $.Concert}}</span></time></p>{{end}}
 <h1>{{.Artist}}</h1>
 </header>
@@ -35,7 +35,11 @@ readers get the full date. */}}
 of its own, since one inserted already filled is not reliably announced. */}}
 {{define "statuses"}}<div class="statuses">
 {{with .Lines}}<div class="who-list">
-{{range .}}<p class="who"><svg class="icon" aria-hidden="true"><use href="#i-{{.Icon}}"/></svg>{{.Label}} : {{.Names}}</p>
+{{- /* Discs for the eyes, the names for everyone: filled for going, rings for interested. */}}
+{{range .}}<p class="who who-{{.Icon}}">{{if .People}}<span class="discs" aria-hidden="true">
+{{- range .People}}<span class="disc tone-{{.Tone}}{{if .Me}} disc-me{{end}}">{{.Initials}}</span>{{end}}
+{{- with .More}}<span class="disc more">+{{.}}</span>{{end}}</span>
+{{- else}}<svg class="icon" aria-hidden="true"><use href="#i-{{.Icon}}"/></svg>{{end}}{{.Label}} : {{.Names}}</p>
 {{end}}</div>
 {{end}}
 {{- with .Forms}}<div class="strip">
@@ -70,16 +74,24 @@ of its own, since one inserted already filled is not reliably announced. */}}
 before the first answer so screen readers announce the change. */}}
 {{define "answerStatus"}}<p id="answer-status" class="visually-hidden" role="status"></p>{{end}}
 
-{{- /* The « Genre » filter of a list (homePage); the selected family links back to the view without it. */}}
-{{define "genreFilter"}}{{if .ShowGenres}}<nav class="filters venues" aria-labelledby="genres-label"><span id="genres-label">Genre</span>
-{{range .Genres}}{{if eq .Key $.Genre.Key}}<a href="{{$.GenreURL ""}}" aria-current="true">{{.Label}}<span class="visually-hidden">, retirer ce filtre</span><span aria-hidden="true"> ×</span></a>
-{{else}}<a href="{{$.GenreURL .Key}}">{{.Label}}</a>
-{{end}}{{end}}</nav>
+{{- /* The « Genre » filter of a list (homePage): one button opening, in the page flow (no JS), « Tous » then the
+view's families, each with its stubs' swatch; beside it while a family is selected, a link clearing it. */}}
+{{define "genreFilter"}}{{if .ShowGenres}}<nav class="genre-filter" aria-label="Genre">
+<details class="genre-picker">
+<summary>Genre : {{with .Genre.Label}}{{.}}{{else}}tous{{end}}</summary>
+<ul role="list">
+<li><a href="{{.GenreURL ""}}"{{if not .Genre.Key}} aria-current="true"{{end}}>Tous</a></li>
+{{range .Genres}}<li><a href="{{$.GenreURL .Key}}"{{if eq .Key $.Genre.Key}} aria-current="true"{{end}}><span class="swatch fam-{{.Key}}" aria-hidden="true"></span>{{.Label}}</a></li>
+{{end}}</ul>
+</details>
+{{- with .Genre.Key}}
+<a class="genre-clear" href="{{$.GenreURL ""}}"><span aria-hidden="true">×</span><span class="visually-hidden">retirer ce filtre</span></a>{{end}}
+</nav>
 {{end}}{{end}}
 
 {{- /* card is a homePage card: the ticket of one concert in a list, « À l'affiche » included. */}}
 {{define "card"}}<li><article class="card{{if .Added}} added{{end}}" id="c{{.ID}}">
-{{with stub .Date}}<div class="stub {{stubStyle $.Artist}}" aria-hidden="true">{{template "stubLabel" .}}</div>{{end}}
+{{with stub .Date}}<div class="stub{{with familyClass $.Genre $.Statuses.Genre}} {{.}}{{end}}" aria-hidden="true">{{template "stubLabel" .}}</div>{{end}}
 <div class="body">
 <h3 class="artist"><a href="/c/{{.Token}}">{{.Artist}}</a>{{if .New}} <span class="new">Nouveau</span>{{end}}{{if .Added}} <span class="new">Ajouté</span>{{end}}</h3>
 {{- /* The stub shows the date: here it is for screen readers only. */}}

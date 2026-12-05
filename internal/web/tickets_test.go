@@ -56,7 +56,7 @@ func TestTicketWithoutJS(t *testing.T) {
 		t.Fatalf("%d %q, want 303 to the concert page", resp.StatusCode, got)
 	}
 	_, body := lea.follow(t, g+"/concerts/1")
-	assertContains(t, body, `<use href="#i-spare"/></svg>`+who("Places en trop", "Léa (2)"),
+	assertContains(t, body, `<use href="#i-spare"/></svg>`+who("Places en trop", "toi (2)"),
 		pressed("1", "spare2", true), pressed("1", "spare1", false), `aria-label="2 places en trop"`)
 	assertLacks(t, body, "Je cherche un billet", "i-seek")
 }
@@ -72,12 +72,12 @@ func TestTicketWithHTMX(t *testing.T) {
 	body := htmxPost(t, lea, path, url.Values{"ticket": {"spare1"}, "back": {"list"}})
 	assertContains(t, body, `name="back" value="concert"`, `data-hx-post="`+path+`"`, `class="mine spare"`,
 		pressed("1", "spare1", true), pressed("1", "spare2", false), `aria-labelledby="c1-spare-label"`,
-		who("Place en trop", "Léa"))
+		who("Place en trop", "toi"))
 	assertLacks(t, body, "autofocus")
 
 	// Pressing another replaces it.
 	body = htmxPost(t, lea, path, url.Values{"ticket": {"spare2"}, "back": {"concert"}})
-	assertContains(t, body, pressed("1", "spare2", true), pressed("1", "spare1", false), who("Places en trop", "Léa (2)"))
+	assertContains(t, body, pressed("1", "spare2", true), pressed("1", "spare1", false), who("Places en trop", "toi (2)"))
 
 	// The pressed button clears.
 	body = htmxPost(t, lea, path, url.Values{"ticket": {""}, "back": {"concert"}})
@@ -231,17 +231,17 @@ func TestTicketBlock(t *testing.T) {
 	assertLacks(t, body, "Place en trop", `name="ticket"`)
 	ts.exec(t, "UPDATE concerts SET date = '2026-07-01' WHERE id = 1")
 	_, body = lea.follow(t, g+"/concerts/1")
-	assertContains(t, body, who("Place en trop", "Léa"), pressed("1", "spare1", true))
+	assertContains(t, body, who("Place en trop", "toi"), pressed("1", "spare1", true))
 
 	// Lines on cards, buttons on the concert page only: not on the main card, nor « À l'affiche ».
 	_, body = lea.get(t, g)
-	assertContains(t, body, who("Place en trop", "Léa"))
+	assertContains(t, body, who("Place en trop", "toi"))
 	assertLacks(t, body, `name="ticket"`)
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Importé", Date: "2026-07-02", Venue: "Salle A"}) // 3
 	lea.postRedirect(t, g+"/concerts/3/status", url.Values{"status": {"going"}})
 	lea.postRedirect(t, g+"/concerts/3/ticket", url.Values{"ticket": {"spare3"}})
 	_, body = lea.get(t, g+"?affiche=1")
-	assertContains(t, body, `name="back" value="affiche"`, who("Places en trop", "Léa (3)"))
+	assertContains(t, body, `name="back" value="affiche"`, who("Places en trop", "toi (3)"))
 	assertLacks(t, body, `name="ticket"`)
 
 	// Spare buttons only when going; none for an interested member, one who did not answer, nor a visitor without identity.

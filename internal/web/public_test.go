@@ -114,7 +114,7 @@ func TestAnswerWithoutGroupCookie(t *testing.T) {
 	}
 	old.client.Jar.SetCookies(u, []*http.Cookie{{Name: memberCookie, Value: "1", Path: g, HttpOnly: true, SameSite: http.SameSiteLaxMode}}) //nolint:gosec // G124: the test server is plain http
 	_, body := old.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"concert"}})
-	assertContains(t, body, "ce n'est pas moi", "Le lien montre le concert, pas les noms du groupe.", "Y va : Léa")
+	assertContains(t, body, "ce n'est pas moi", "Le lien montre le concert, pas les noms du groupe.", "Y va : toi")
 }
 
 // TestPublicLinkNotFound: unknown and deleted tokens answer alike, cookie or not.

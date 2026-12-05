@@ -374,7 +374,12 @@ func (s *server) showConcertPage(w http.ResponseWriter, r *http.Request, gr *gro
 		s.fail(w, r, err)
 		return
 	}
-	p := &concertPage{groupRequest: gr, concertFacts: s.facts(c), Statuses: newStatusBlock(gr, c, ss, "concert", s.upcoming(c)),
+	roster, err := s.roster(r.Context(), gr.Group.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p := &concertPage{groupRequest: gr, concertFacts: s.facts(c), Statuses: newStatusBlock(gr, roster, c, ss, "concert", s.upcoming(c)),
 		Share: s.shareLink(c), Affiche: !visible(c, ss) && s.upcoming(c), Listed: visible(c, ss)}
 	q := r.URL.Query()
 	var rev string

@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -129,4 +130,58 @@ func TestCardRatingTooltip(t *testing.T) {
 	_, body = lea.follow(t, g+"/concerts/1")
 	assertContains(t, body, `<span class="label">J&#39;ai adoré</span>`)
 	assertLacks(t, body, `title="`)
+}
+
+// A card's stub takes its genre family's class: the first family in the genre's order, the filter's
+// when the genre has it, none for « Autres »; past cards keep it (the stylesheet tints them).
+func TestCardStubFamily(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t) // 2026-06-01
+	b, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	for _, c := range [][3]string{
+		{"Rocker", "2026-07-01", "Rock"},         // 1
+		{"Mixte", "2026-07-02", "Pop, Électro"},  // 2
+		{"Sans", "2026-07-03", ""},               // 3
+		{"Ancien", "2026-05-01", "Jazz, Techno"}, // 4, past
+	} {
+		v := concertValues(c[0], c[1], "", "V", "", "")
+		v.Set("genre", c[2])
+		b.postRedirect(t, g+"/concerts", v)
+	}
+	stub := func(id, class string) string {
+		return `<article class="card" id="c` + id + `">` + "\n" + `<div class="stub` + class + `" aria-hidden="true">`
+	}
+	for _, tc := range []struct {
+		name, query string
+		want        []string
+	}{
+		{"family", "", []string{stub("1", " fam-rock"), stub("2", " fam-pop"), stub("4", " fam-jazz")}},
+		{"filtered", "?genre=electro", []string{stub("2", " fam-electro"), stub("4", " fam-electro")}},
+		{"autres", "?genre=autres", []string{stub("3", "")}},
+	} {
+		_, body := b.get(t, g+tc.query)
+		assertContains(t, body, tc.want...)
+	}
+}
+
+// « Notre liste » and « À l'affiche » share the card's who row: same discs, names and line.
+func TestCardPeopleSameRow(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Importé", Date: "2026-07-03", Venue: "Salle A"})
+	marc := ts.browser(t)
+	marc.join(t, secret, "Marc")
+	marc.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
+	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
+	row := regexp.MustCompile(`(?s)<div class="who-list">.*?</div>`)
+	_, list := lea.get(t, g)
+	_, affiche := lea.get(t, g+"?affiche=1")
+	got, want := row.FindString(affiche), row.FindString(list)
+	if want == "" || got != want {
+		t.Errorf("« À l'affiche » row %q, « Notre liste » row %q", got, want)
+	}
+	assertContains(t, want, `Y vont`+"\u202f"+`: Marc, toi`, `<span class="disc tone-0 disc-me">L</span>`)
 }

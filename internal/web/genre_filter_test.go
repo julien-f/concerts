@@ -45,14 +45,23 @@ func cardIDs(body string) string {
 	return strings.Join(ids, ",")
 }
 
-// genreChips lists the « Genre » filter's labels, the selected one starred; "" without the filter.
+// genreChips lists the genre selector's families, the selected one starred, « Tous » left out; "" without the selector.
 func genreChips(body string) string {
-	nav := regexp.MustCompile(`(?s)<nav class="filters venues" aria-labelledby="genres-label">.*?</nav>`).FindString(body)
+	nav := regexp.MustCompile(`(?s)<nav class="genre-filter" aria-label="Genre">.*?</nav>`).FindString(body)
 	var chips []string
-	for _, m := range regexp.MustCompile(`<a href="[^"]*"( aria-current="true")?>([^<]*)`).FindAllStringSubmatch(nav, -1) {
+	for _, m := range regexp.MustCompile(`<a href="[^"]*"( aria-current="true")?><span class="swatch fam-[a-z]+" aria-hidden="true"></span>([^<]*)`).FindAllStringSubmatch(nav, -1) {
 		chips = append(chips, strings.ReplaceAll(m[2], "&amp;", "&")+map[bool]string{true: "*"}[m[1] != ""])
 	}
 	return strings.Join(chips, "|")
+}
+
+// genreSummary is the genre selector's button text, "" without the selector.
+func genreSummary(body string) string {
+	m := regexp.MustCompile(`<details class="genre-picker">\n<summary>([^<]*)</summary>`).FindStringSubmatch(body)
+	if m == nil {
+		return ""
+	}
+	return strings.ReplaceAll(m[1], "&amp;", "&")
 }
 
 func TestGenreFilter(t *testing.T) {
@@ -66,32 +75,35 @@ func TestGenreFilter(t *testing.T) {
 		want, lack                []string
 	}{
 		{"list", "", "1,2", "Rock & métal|Jazz & monde", []string{
-			`<a href="` + g + `?genre=rock">Rock &amp; métal</a>`}, nil},
+			`<li><a href="` + g + `" aria-current="true">Tous</a></li>`,
+			`<a href="` + g + `?genre=rock"><span class="swatch fam-rock" aria-hidden="true"></span>Rock &amp; métal</a>`}, []string{`class="genre-clear"`}},
 		{"list, past only", "?genre=jazz", "2", "Rock & métal|Jazz & monde*", []string{
 			"Aucun concert à venir dans «\u202fJazz &amp; monde\u202f».", `<h2 class="month">Passés (1)</h2>`,
-			`<a href="` + g + `" aria-current="true">Jazz &amp; monde<span class="visually-hidden">, retirer ce filtre</span>`}, nil},
+			`<a class="genre-clear" href="` + g + `"><span aria-hidden="true">×</span><span class="visually-hidden">retirer ce filtre</span></a>`},
+			[]string{`<li><a href="` + g + `" aria-current="true">Tous</a>`}},
 		{"list, upcoming only", "?genre=rock", "1", "Rock & métal*|Jazz & monde", nil, []string{"Passés"}},
 		{"list, past open", "?past=all", "1,2", "Rock & métal|Jazz & monde", []string{
 			`<a href="` + g + `?genre=rock&amp;past=all">`}, nil},
 		{"mine", "?mine=1&genre=rock", "1", "Rock & métal*|Jazz & monde", []string{
-			`<a href="` + g + `?mine=1" aria-current="true">`, `<a href="` + g + `?genre=jazz&amp;mine=1">`}, nil},
+			`<a class="genre-clear" href="` + g + `?mine=1">`, `<li><a href="` + g + `?mine=1">Tous</a></li>`, `<a href="` + g + `?genre=jazz&amp;mine=1">`}, nil},
 		{"a banner opens the past, not the chips", "?restored=2", "1,2", "Rock & métal|Jazz & monde", nil, []string{"past=all"}},
-		{"unknown genre", "?genre=inconnu", "1,2", "Rock & métal|Jazz & monde", nil, []string{`aria-current="true"`}},
+		{"unknown genre", "?genre=inconnu", "1,2", "Rock & métal|Jazz & monde", []string{`<li><a href="` + g + `" aria-current="true">Tous</a></li>`},
+			[]string{`aria-current="true"><span class="swatch`, `class="genre-clear"`}},
 		{"affiche", "?affiche=1", "1,3,4,5,6,7", all, []string{
 			`<a href="` + g + `?affiche=1&amp;salle=salle-b">salle-b</a>`}, nil},
 		{"affiche, two families", "?affiche=1&genre=rock", "1,5", strings.Replace(all, "Rock & métal", "Rock & métal*", 1), []string{
 			`<a href="` + g + `?affiche=1&amp;salle=salle-b&amp;genre=rock">salle-b</a>`,
-			`<a href="` + g + `?affiche=1" aria-current="true">Rock &amp; métal`}, []string{`class="new-count`}},
+			`<a class="genre-clear" href="` + g + `?affiche=1">`, `<a href="` + g + `?affiche=1&amp;genre=rock" aria-current="true">`}, []string{`class="new-count`}},
 		{"affiche, no genre", "?affiche=1&genre=autres", "4", strings.Replace(all, "Autres", "Autres*", 1), nil, nil},
 		{"affiche, new count within the genre", "?affiche=1&genre=rap", "6", strings.Replace(all, "Rap & RnB", "Rap & RnB*", 1), []string{
 			`<a class="new-count" href="` + g + `?affiche=1&amp;genre=rap&amp;nouveau=1">1 nouveau concert cette semaine</a>`}, nil},
-		{"nouveau: one family, no filter", "?affiche=1&nouveau=1", "6", "", nil, []string{`id="genres-label"`}},
+		{"nouveau: one family, no filter", "?affiche=1&nouveau=1", "6", "", nil, []string{`class="genre-filter"`}},
 		{"nouveau, empty genre", "?affiche=1&nouveau=1&genre=jazz", "", "Rap & RnB|Jazz & monde*", []string{
 			"Rien de nouveau cette semaine dans «\u202fJazz &amp; monde\u202f».",
-			`<a href="` + g + `?affiche=1&amp;genre=rap&amp;nouveau=1">Rap &amp; RnB</a>`}, nil},
+			`<a href="` + g + `?affiche=1&amp;genre=rap&amp;nouveau=1"><span class="swatch fam-rap" aria-hidden="true"></span>Rap &amp; RnB</a>`}, nil},
 		{"venue and genre", "?affiche=1&salle=salle-a&genre=rock", "5", "Rock & métal*|Pop & chanson|Électro|Rap & RnB|Autres", []string{
-			`<a href="` + g + `?affiche=1&amp;genre=pop&amp;salle=salle-a">Pop &amp; chanson</a>`,
-			`<a href="` + g + `?affiche=1&amp;salle=salle-a" aria-current="true">Rock &amp; métal`,
+			`<a href="` + g + `?affiche=1&amp;genre=pop&amp;salle=salle-a"><span class="swatch fam-pop" aria-hidden="true"></span>Pop &amp; chanson</a>`,
+			`<a class="genre-clear" href="` + g + `?affiche=1&amp;salle=salle-a">`,
 			`<a href="` + g + `?affiche=1" aria-current="page">À l'affiche</a>`, // the main filters drop the genre
 			`<a href="` + g + `?mine=1">Mes concerts</a>`}, nil},
 		{"venue, empty genre", "?affiche=1&salle=salle-b&genre=electro", "", "Électro*|Jazz & monde", []string{
@@ -103,6 +115,17 @@ func TestGenreFilter(t *testing.T) {
 		}
 		if got := genreChips(body); got != tc.chips {
 			t.Errorf("%s: chips %q, want %q", tc.name, got, tc.chips)
+		}
+		// The button names the selected family, kept when no card is left under it.
+		want := ""
+		if tc.chips != "" {
+			want = "Genre\u202f: tous"
+			if f, ok := familyOf(regexp.MustCompile(`genre=(\w+)`).FindStringSubmatch(tc.query + " genre=x")[1]); ok {
+				want = "Genre\u202f: " + f.Label
+			}
+		}
+		if got := genreSummary(body); got != want {
+			t.Errorf("%s: summary %q, want %q", tc.name, got, want)
 		}
 		assertContains(t, body, tc.want...)
 		assertLacks(t, body, tc.lack...)

@@ -75,3 +75,26 @@ func TestGenreSuggestions(t *testing.T) {
 		}
 	}
 }
+
+// TestFamilyClass: a stub's family follows the genre's own order, and the filter when it applies.
+func TestFamilyClass(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ genre, selected, want string }{
+		{"Rock", "", "fam-rock"},
+		{"Pop, Électro", "", "fam-pop"},
+		{"Pop, Électro", "electro", "fam-electro"},
+		{"Pop, Électro", "rock", "fam-pop"}, // a filter the genre lacks changes nothing
+		// The demo's Barbès: « Chanson » is pop and comes first in the table, not in the genre.
+		{"Musiques du monde, Chanson festive, Fanfare, Raï, DJ set", "", "fam-jazz"},
+		{"ÉLECTRO", "", "fam-electro"},
+		{"théâtre", "", "fam-scene"},
+		{"Musique, Chœurs", "", "fam-classique"},
+		{"Tremplin amateurs", "", ""},
+		{"", "", ""},
+		{"", "autres", ""},
+	} {
+		if got := familyClass(tc.genre, tc.selected); got != tc.want {
+			t.Errorf("familyClass(%q, %q) = %q, want %q", tc.genre, tc.selected, got, tc.want)
+		}
+	}
+}
