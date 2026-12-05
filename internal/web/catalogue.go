@@ -32,13 +32,13 @@ var catalogueValues = []valueGroup{
 // states, built from fake data through the same code as the real pages. Its forms post nowhere (405).
 type cataloguePage struct {
 	*groupRequest
-	Values []valueGroup
-	Cards  []card    // upcoming, one per state
-	Past   card      // past, my rating pressed
-	Long   card      // long names
-	Band   card      // drawn in a narrow box, where the stub becomes a band
-	Ticket ticketCut // a concert page's ticket
-	Picker *homePage // the genre filter
+	Values  []valueGroup
+	Cards   []card    // upcoming, one per state
+	Past    card      // past, my rating pressed
+	Long    card      // long names
+	Band    card      // drawn in a narrow box, where the stub becomes a band
+	Ticket  ticketCut // a concert page's ticket
+	Pickers []picker  // genre closed with nothing selected; venue open, a long name selected
 }
 
 // ticketCut is the top of a concert page's ticket: its head, my answer and spare places, then a past
@@ -107,7 +107,11 @@ func (s *server) catalogue(w http.ResponseWriter, r *http.Request) {
 			Statuses:     newStatusBlock(gr, roster, head, answers(8, [3]string{store.Going, "", store.Spare2}), "concert", true),
 			Rating:       newStatusBlock(gr, roster, rated, answers(9, [3]string{store.Going, store.Liked}), "concert", false),
 		},
-		Picker: &homePage{groupRequest: gr, Genres: families, Genre: families[0]},
 	}
+	// Labels unique per page (axe landmark-unique): the venue sample shows the open and selected states.
+	longName := venueLink{"long", "Le Théâtre municipal de la Ville de Paris, grande salle"}
+	venue := (&homePage{groupRequest: gr, Affiche: true, Venues: []venueLink{{"cigale", "La Cigale"}, longName}, Salle: longName.Key}).VenuePicker()
+	venue.Open = true
+	p.Pickers = []picker{(&homePage{groupRequest: gr, Genres: families}).GenrePicker(), venue}
 	s.render(w, r, http.StatusOK, "catalogue", p)
 }

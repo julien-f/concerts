@@ -74,20 +74,18 @@ of its own, since one inserted already filled is not reliably announced. */}}
 before the first answer so screen readers announce the change. */}}
 {{define "answerStatus"}}<p id="answer-status" class="visually-hidden" role="status"></p>{{end}}
 
-{{- /* The « Genre » filter of a list (homePage): one button opening, in the page flow (no JS), « Tous » then the
-view's families, each with its stubs' swatch; beside it while a family is selected, a link clearing it. */}}
-{{define "genreFilter"}}{{if .ShowGenres}}<nav class="genre-filter" aria-label="Genre">
-<details class="genre-picker">
-<summary>Genre : {{with .Genre.Label}}{{.}}{{else}}tous{{end}}</summary>
+{{- /* picker is a selector (homePage.GenrePicker, VenuePicker). */}}
+{{define "picker"}}<nav class="picker-filter" aria-label="{{.Label}}">
+<details class="picker"{{if .Open}} open{{end}}>
+<summary>{{.Label}} : {{.Current}}</summary>
 <ul role="list">
-<li><a href="{{.GenreURL ""}}"{{if not .Genre.Key}} aria-current="true"{{end}}>Tous</a></li>
-{{range .Genres}}<li><a href="{{$.GenreURL .Key}}"{{if eq .Key $.Genre.Key}} aria-current="true"{{end}}><span class="swatch fam-{{.Key}}" aria-hidden="true"></span>{{.Label}}</a></li>
+{{range .Choices}}<li><a href="{{.URL}}"{{if .Current}} aria-current="true"{{end}}>{{with .Swatch}}<span class="swatch fam-{{.}}" aria-hidden="true"></span>{{end}}{{.Label}}</a></li>
 {{end}}</ul>
 </details>
-{{- with .Genre.Key}}
-<a class="genre-clear" href="{{$.GenreURL ""}}"><span aria-hidden="true">×</span><span class="visually-hidden">retirer ce filtre</span></a>{{end}}
+{{- with .Clear}}
+<a class="picker-clear" href="{{.}}"><span aria-hidden="true">×</span><span class="visually-hidden">{{$.Current}}, retirer ce filtre</span></a>{{end}}
 </nav>
-{{end}}{{end}}
+{{end}}
 
 {{- /* card is a homePage card: the ticket of one concert in a list, « À l'affiche » included. */}}
 {{define "card"}}<li><article class="card{{if .Added}} added{{end}}" id="c{{.ID}}">

@@ -16,6 +16,9 @@ const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 // Each screen gets the page and returns the navigation response to check, or null
 // for an in-page change (htmx swap), whose DOM is then checked as is.
 // Screens run in order and share cookies, so later ones can rely on earlier steps.
+// The group page's two selectors (their nav).
+const genre = '[aria-label="Genre"]';
+const venue = '[aria-label="Annoncé par"]';
 const submit = (p, selector) => Promise.all([p.waitForNavigation(), p.click(selector)]).then(([r]) => r);
 // htmx focuses an autofocus element once the swap settles, after the new content is in.
 // The bell's dot, shown by push.js.
@@ -494,19 +497,31 @@ const screens = [
       return tags.length && tags.every(Boolean) ? null : "lists a ticket that is not « Nouveau »";
     },
   },
-  { name: "affiche-venue", go: (p) => submit(p, '[aria-labelledby="venues-label"] a:nth-of-type(2)') },
+  // The venue selector: the second followed venue picked from it (after « Toutes »).
+  {
+    name: "affiche-venue",
+    go: async (p) => {
+      await p.click(`${venue} summary`);
+      return submit(p, `${venue} li:nth-child(3) a`);
+    },
+    check: async (p) => {
+      const label = await p.textContent(`${venue} a[aria-current="true"]`);
+      if (!(await p.textContent(`${venue} summary`)).endsWith(label)) return "the button does not name the venue";
+      return (await p.$(`${venue} .picker-clear`)) ? null : "no link clearing the venue";
+    },
+  },
   // The genre selector, opened (its list in the page flow, through the screen loop's axe, dark, 200 % checks), on
   // « À l'affiche »; then a family picked from it, there and on « Notre liste ».
   {
     name: "genre-open",
     go: async (p) => {
       await p.goto(`${groupURL}?affiche=1`);
-      await p.click(".genre-picker summary");
+      await p.click(`${genre} summary`);
       return null;
     },
     check: async (p) => {
-      if (!(await p.isVisible('.genre-picker li a:text-is("Tous")'))) return "the open selector shows no « Tous »";
-      if ((await p.$$(".genre-picker a[aria-current]")).length !== 1) return "not one current choice in the selector";
+      if (!(await p.isVisible(`${genre} li a:text-is("Tous")`))) return "the open selector shows no « Tous »";
+      if ((await p.$$(`${genre} a[aria-current]`)).length !== 1) return "not one current choice in the selector";
       await p.setViewportSize({ width: 320, height: 844 });
       const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       await p.setViewportSize({ width: 390, height: 844 });
@@ -520,14 +535,14 @@ const screens = [
     name,
     go: async (p) => {
       await p.goto(url);
-      await p.click(".genre-picker summary");
-      return submit(p, ".genre-picker li:nth-child(2) a");
+      await p.click(`${genre} summary`);
+      return submit(p, `${genre} li:nth-child(2) a`);
     },
     check: async (p) => {
-      if (!(await p.$('.genre-picker li:nth-child(2) a[aria-current="true"]'))) return "no genre selected";
-      const label = await p.textContent(".genre-picker li:nth-child(2) a");
-      if (!(await p.textContent(".genre-picker summary")).endsWith(label)) return "the button does not name the family";
-      if (!(await p.$(".genre-clear"))) return "no link clearing the genre";
+      if (!(await p.$(`${genre} li:nth-child(2) a[aria-current="true"]`))) return "no genre selected";
+      const label = await p.textContent(`${genre} li:nth-child(2) a`);
+      if (!(await p.textContent(`${genre} summary`)).endsWith(label)) return "the button does not name the family";
+      if (!(await p.$(`${genre} .picker-clear`))) return "no link clearing the genre";
       return (await p.$(".card")) ? null : "no ticket under the genre";
     },
   })),
