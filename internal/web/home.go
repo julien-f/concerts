@@ -13,11 +13,10 @@ import (
 // card is a concert in a list with its status block.
 type card struct {
 	store.Concert
-	Statuses  statusBlock
-	Announced string // under « À l'affiche », the venue's name for « annoncé par »
-	New       bool   // under « À l'affiche », see store.NewImports
-	Upcoming  bool   // not past: the card links to the ticketing site
-	Added     bool   // the concert ?added= names: outlined and tagged « Ajouté »
+	Statuses statusBlock
+	New      bool // under « À l'affiche », see store.NewImports
+	Upcoming bool // not past: the card links to the ticketing site
+	Added    bool // the concert ?added= names: outlined and tagged « Ajouté »
 }
 
 type month struct {
@@ -202,9 +201,6 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		cd.Statuses.Genre = p.Genre.Key
 		if p.Affiche {
 			cd.Statuses.Salle, cd.New = p.Salle, isNew(c)
-			if c.Source != "" {
-				cd.Announced = s.venue(c.Source)
-			}
 		}
 		if c.Date[:7] == lastMonth {
 			p.Months[len(p.Months)-1].Cards = append(p.Months[len(p.Months)-1].Cards, cd)

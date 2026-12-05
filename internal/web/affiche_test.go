@@ -47,6 +47,20 @@ func afficheGroup(t *testing.T, ts *testServer) (*browser, string) {
 	return b, secret
 }
 
+// An answered import keeps « annoncé par » in the list, as under « À l'affiche ».
+func TestListAnnounced(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	b, secret := afficheGroup(t, ts)
+	g := "/g/" + secret
+	b.postRedirect(t, g+"/concerts/2/status", url.Values{"status": {"going"}, "back": {"list"}})
+	_, body := b.get(t, g)
+	_, c1, _ := strings.Cut(body, `<article class="card" id="c1">`)
+	c1, c2, _ := strings.Cut(c1, `<article class="card" id="c2">`)
+	assertLacks(t, c1, "annoncé par")
+	assertContains(t, c2, `<p class="meta announced">annoncé par salle-a</p>`)
+}
+
 func TestAfficheViews(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
