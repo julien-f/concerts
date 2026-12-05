@@ -269,7 +269,8 @@ textarea { resize: vertical; }
 .mine .legend { flex: 1 0 100%; align-self: center; font-size: 0.9rem; }
 .mine.spare button { flex: 0 0 auto; min-width: 2.75rem; }
 
-/* Card: status lines share lines; answers in a foot strip, unframed until pressed (a pill: a cue beyond colour). */
+/* Card: status lines share lines; answers in a foot strip, outlined pills in ink, filled once pressed (a cue beyond colour).
+   Picked on mockups (2026-12-05): the outline, over unframed muted text that read as a label, not a button. */
 .card .who-list { display: flex; flex-wrap: wrap; gap: 0 1rem; margin-top: 0.15rem; }
 .card .who { margin: 0; }
 .card .strip {
@@ -283,8 +284,7 @@ textarea { resize: vertical; }
 .card .mine { margin: 0; }
 .card .mine [role="group"] { gap: 0.25rem; }
 /* Shrinkable, breaking even a word: at 200 % text « m'intéresse » alone is wider than the body beside the stub. */
-.card .mine button { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; padding: 0 0.5rem; border-color: transparent; border-radius: 999px; color: var(--muted); }
-.card .mine button[aria-pressed="true"] { color: var(--bg); border-color: var(--ink); }
+.card .mine button { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; padding: 0 0.5rem; border-radius: 999px; }
 .card .rating button { min-width: 2.75rem; padding: 0; }
 .card .rating .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* « Billets », above the card-wide link: a 24 px target that grows its own line, not one spilling onto the genre's
