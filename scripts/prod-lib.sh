@@ -45,6 +45,7 @@ if has "$1" push_subscriptions; then
 else
 	echo subscriptions=-1
 fi
+echo "size=$(wc -c <"$2" | tr -d " ")"
 echo "sha256=$(sha256sum <"$2" | cut -d " " -f 1)"
 '
 
@@ -57,6 +58,8 @@ field() { printf '%s\n' "$1" | sed -n "s/^$2=//p"; }
 
 # Fails unless remote_db's output $1 describes an intact database of this app.
 remote_check() {
+	# An empty file passes integrity_check.
+	case $(field "$1" size) in '' | 0) echo "the copy is missing or empty" >&2; return 1 ;; esac
 	[ "$(field "$1" integrity)" = ok ] || { echo "the copy is not a database, or damaged" >&2; return 1; }
 	[ "$(field "$1" groups_table)" = 1 ] || { echo "the copy is not a concerts database" >&2; return 1; }
 }

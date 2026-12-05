@@ -157,7 +157,7 @@ scripts/backup-pull /media/usb/gigs  # another folder
 
 - It takes a snapshot on the server, checks it there (`integrity_check`, a concerts database), downloads it gzip-compressed and proves it identical by its SHA-256, so the raw database never lands on the laptop; then it deletes the server's copy, even when interrupted, and names a `backups/pull-*` it could not delete.
 - The default `backups/` (git-ignored) is created mode 700, and refused if group or others can read it. `git clean -fdx` and `git stash -a` in the main checkout delete or move it.
-- The copy holds names, answers, the VAPID private key and the push subscriptions: whoever has it can read the groups and send notifications to members' phones (the key cannot be rotated yet: [later.md](later.md#vapid-key-rotation)). It holds no working group link (only their hashes). Keep it on an encrypted disk, out of synced or cloud folders and of the laptop's own backups, and delete it once no longer needed; the main checkout is also read by editors, indexers and agents.
+- The copy holds names, answers, the VAPID private key and the push subscriptions: whoever has it can read the groups and send notifications to members' phones (the key cannot be rotated yet: [later.md](later.md#vapid-key-rotation)). It holds no working group link (only their hashes). Keep it on an encrypted disk, out of synced or cloud folders and of the laptop's own backups, and delete it once no longer needed. The default folder thus needs the main checkout on an encrypted disk, kept out of synced folders and laptop backup tools; editors, indexers and agents read it too.
 - Linux only as is (`sha256sum`, GNU `stat`).
 
 ## Leaked link

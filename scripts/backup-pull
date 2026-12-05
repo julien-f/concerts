@@ -24,6 +24,7 @@ else
 	else
 		mkdir -m 700 "$dir"
 	fi
+	[ -w "$dir" ] || { echo "$dir: not writable" >&2; exit 1; }
 fi
 name=$dir/concerts-$(date -u +%Y%m%dT%H%M%SZ).db.gz
 for f in "$name" "$name.part"; do
