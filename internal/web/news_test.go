@@ -144,12 +144,14 @@ func TestNewsTickets(t *testing.T) {
 	assertLacks(t, week, "place en trop")
 	assertContains(t, body, `data-latest="2026-06-01T22:00:00Z"`)
 
-	// A later ticket moves the bell's dot.
+	// A ticket on a concert I never answered is listed too, and moves the bell's dot alone.
+	lea.postRedirect(t, g+"/concerts", concertValues("Zaz", "2026-07-03", "", "V", "", ""))
 	ts.clock.Advance(time.Hour)
-	post(tom, "ticket", "")
-	post(tom, "ticket", "seek")
+	tom.postRedirect(t, g+"/concerts/2/status", url.Values{"status": {"going"}, "back": {"list"}})
+	ts.clock.Advance(time.Minute)
+	tom.postRedirect(t, g+"/concerts/2/ticket", url.Values{"ticket": {"spare1"}, "back": {"list"}})
 	_, body = lea.get(t, g+"/news")
-	assertContains(t, body, `data-latest="2026-06-01T23:00:00Z"`)
+	assertContains(t, body, ">Tom a une place en trop pour Zaz</a>", `data-latest="2026-06-01T23:01:00Z"`)
 }
 
 func TestNewsAffiche(t *testing.T) {
