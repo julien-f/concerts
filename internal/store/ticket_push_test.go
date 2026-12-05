@@ -52,7 +52,7 @@ func TestTicketAt(t *testing.T) {
 		{Spare1, false}, // the same re-posted
 		{Spare3, true},  // more spare places
 		{Spare2, false}, // one given away
-		{Spare1, false}, // another
+		{Spare4, true},  // more again
 		{"", false},     // cleared
 		{Spare1, true},  // set again after a clear
 	} {
@@ -113,6 +113,11 @@ func TestTicketEvents(t *testing.T) {
 	going := concert("J'y vais", "2026-07-01")
 	set(going, me, Going, "")
 	set(going, seller, Going, Spare1)
+	// A sought ticket left behind (the CHECK still accepts it): not spare places.
+	if _, err := s.db.ExecContext(ctx, "INSERT INTO statuses (concert_id, member_id, status, ticket, ticket_at) VALUES (?, ?, 'interested', 'seek', ?)",
+		going, seller2, s.timestamp()); err != nil {
+		t.Fatal(err)
+	}
 	// Not answered: nothing concerns me.
 	unanswered := concert("Pas répondu", "2026-07-01")
 	set(unanswered, seller, Going, Spare1)

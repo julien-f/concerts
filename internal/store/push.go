@@ -238,7 +238,7 @@ func (s *Store) Tickets(ctx context.Context, groupID, memberID int64, from, to t
 	return queryAll(ctx, s.db, pushEventFields, pushEventSelect+`m.name, s.status, s.ticket, s.ticket_at FROM statuses s
 		JOIN concerts c ON c.id = s.concert_id JOIN members m ON m.id = s.member_id
 		WHERE c.group_id = ?1 AND c.deleted_at IS NULL AND c.date >= ?2
-			AND s.member_id <> ?3 AND s.ticket IS NOT NULL AND s.ticket_at > ?4 AND s.ticket_at <= ?5
+			AND s.member_id <> ?3 AND s.ticket LIKE 'spare_' AND s.ticket_at > ?4 AND s.ticket_at <= ?5
 			AND (NOT ?6 OR EXISTS (SELECT 1 FROM statuses me WHERE me.concert_id = s.concert_id AND me.member_id = ?3
 				AND me.status = 'interested'))
 		ORDER BY s.ticket_at, c.id, s.member_id`, groupID, today, memberID, utc(from), utc(to), concerned)

@@ -493,7 +493,7 @@ One slice per branch, merged with `--no-ff`. 0–11 shipped as v1.
 23. **Quoi de neuf**: a bell in the header with an unread dot opens `/g/<secret>/news` (see that screen): « Bientôt », « Cette semaine », and the push settings, moved there from the footer (1 member of 13 had found them). Mockup choice (2026-12-04, « A+B »): the bell's dot and a screen of its own.
 24. **Spare places and sought tickets notified**: a fifth kind, « Places en trop et billets cherchés » (« Places en trop » since slice 25), on by default (rare and targeted; decided 2026-12-05), for every member but one who had unticked every kind; listed in « Cette semaine » too (see those screens). Migration 0022 adds `statuses.ticket_at`.
    - Out of scope: telling fewer spare places or a cleared ticket (the card shows it); not re-telling a ticket cleared then set again (needs the last told value; a re-offer is meant); telling a sought ticket to members going without spare places.
-25. **No more « Je cherche un billet »**: no member had used it (2026-12-05), and « Ça m'intéresse » already says it to whoever has a place. The button and its line go; « Places en trop » notifies only members interested in the concert. Migration 0023 clears any sought ticket.
+25. **No more « Je cherche un billet »**: no member had used it (2026-12-05), and « Ça m'intéresse » already says it to whoever has a place. The button and its line go; « Places en trop » notifies only members interested in the concert. Migration 0023 clears any sought ticket. A member going without a ticket yet answers « Ça m'intéresse » to be told.
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
 

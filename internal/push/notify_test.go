@@ -547,6 +547,21 @@ func TestNotifyTicketsMerged(t *testing.T) {
 	want(t, "with new imports", e.run(), "2 nouveautés : Tom a une place en trop pour Air, 1 nouveau à l'affiche → /n/1?news")
 }
 
+// A reminder and spare places on one concert open its card.
+func TestNotifyTicketsReminderCard(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.kinds(KindReminders, KindTickets)
+	air := e.concert(e.tom, "Air", "2027-03-08")
+	e.answer(e.lea, air, store.Interested)
+	e.answer(e.tom, air, store.Going)
+	if err := e.st.SetTicket(e.ctx, e.group, air, e.tom, store.Spare1, "2027-03-01"); err != nil {
+		t.Fatal(err)
+	}
+	e.at("2027-03-01 10:05")
+	want(t, "one concert", e.run(), "Dans 7 jours : Air (La Source). Tu y vas ? Tom a une place en trop pour Air → /c/"+e.token(air))
+}
+
 func TestNotifyMerged(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
