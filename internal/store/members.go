@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -145,4 +146,116 @@ func (s *Store) RenameMember(ctx context.Context, groupID int64, name, newName s
 		return err
 	}
 	return tx.Commit()
+}
+
+// Merged is what MergeMembers moved to the kept member, and the notification kinds now applying
+// to the moved devices.
+type Merged struct {
+	Answers, Concerts, Devices int
+	PushKinds                  string
+}
+
+// Answered is a concert, by artist and date.
+type Answered struct{ Artist, Date string }
+
+// ConflictError refuses a merge: both members answered these concerts differently.
+type ConflictError struct{ Concerts []Answered }
+
+func (e *ConflictError) Error() string {
+	return fmt.Sprintf("both names answered %d concerts differently", len(e.Concerts))
+}
+
+// ErrSameMember is MergeMembers given two spellings of one member.
+var ErrSameMember = errors.New("the same member")
+
+// MergeMembers moves the group's member called name (case-insensitively) into the one called into:
+// their answers, the concerts and edits they made, their push devices; then deletes them. Their
+// answer to a concert into also answered is dropped when identical or the concert is deleted; any
+// other such concert makes it a *ConflictError, changing nothing. ErrLimit if into would hold more
+// than MaxSubscriptions devices; ErrNotFound naming the missing name.
+func (s *Store) MergeMembers(ctx context.Context, groupID int64, name, into string) (Merged, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Merged{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var from, to int64
+	var m Merged
+	for _, x := range []struct {
+		name  string
+		id    *int64
+		kinds *string
+	}{{name, &from, new(string)}, {into, &to, &m.PushKinds}} {
+		err := tx.QueryRowContext(ctx, "SELECT id, push_kinds FROM members WHERE group_id = ? AND name_key = ?",
+			groupID, nameKey(x.name)).Scan(x.id, x.kinds)
+		if errors.Is(err, sql.ErrNoRows) {
+			return Merged{}, fmt.Errorf("%q: %w", x.name, ErrNotFound)
+		}
+		if err != nil {
+			return Merged{}, err
+		}
+	}
+	if from == to {
+		return Merged{}, ErrSameMember
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM statuses AS f WHERE f.member_id = ?1 AND EXISTS (
+			SELECT 1 FROM statuses t JOIN concerts c ON c.id = t.concert_id
+			WHERE t.member_id = ?2 AND t.concert_id = f.concert_id AND (c.deleted_at IS NOT NULL OR
+				(t.status IS f.status AND t.rating IS f.rating AND t.ticket IS f.ticket)))`, from, to); err != nil {
+		return Merged{}, err
+	}
+	conflicts, err := queryAll(ctx, tx, func(a *Answered) []any { return []any{&a.Artist, &a.Date} }, `
+		SELECT c.artist, c.date FROM statuses f
+		JOIN statuses t ON t.concert_id = f.concert_id AND t.member_id = ?2
+		JOIN concerts c ON c.id = f.concert_id
+		WHERE f.member_id = ?1 ORDER BY c.date, c.artist`, from, to)
+	if err != nil {
+		return Merged{}, err
+	}
+	if len(conflicts) > 0 {
+		return Merged{}, &ConflictError{Concerts: conflicts}
+	}
+	var devices int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM push_subscriptions WHERE member_id IN (?, ?)",
+		from, to).Scan(&devices); err != nil {
+		return Merged{}, err
+	}
+	if devices > MaxSubscriptions {
+		return Merged{}, fmt.Errorf("%w: %d devices together, at most %d", ErrLimit, devices, MaxSubscriptions)
+	}
+
+	// UPDATE, not re-insert: row ids and answered_at, ticket_at, notified_until stay, so nothing is sent again.
+	for _, x := range []struct {
+		query string
+		n     *int
+	}{
+		{"UPDATE statuses SET member_id = ?2 WHERE member_id = ?1", &m.Answers},
+		{"UPDATE concerts SET created_by = ?2 WHERE created_by = ?1", &m.Concerts},
+		{"UPDATE concert_revisions SET edited_by = ?2 WHERE edited_by = ?1", nil},
+		{"UPDATE push_subscriptions SET member_id = ?2 WHERE member_id = ?1", &m.Devices},
+		// max() with a NULL is NULL: '' stands for none, every date sorts after it.
+		{`UPDATE members SET
+			seen_on = nullif(max(coalesce(seen_on, ''), coalesce((SELECT seen_on FROM members WHERE id = ?1), '')), ''),
+			reminded_on = nullif(max(coalesce(reminded_on, ''), coalesce((SELECT reminded_on FROM members WHERE id = ?1), '')), '')
+			WHERE id = ?2`, nil},
+	} {
+		res, err := tx.ExecContext(ctx, x.query, from, to)
+		if err != nil {
+			return Merged{}, err
+		}
+		if x.n != nil {
+			n, err := res.RowsAffected()
+			if err != nil {
+				return Merged{}, err
+			}
+			*x.n = int(n)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM members WHERE id = ?", from); err != nil {
+		return Merged{}, err
+	}
+	return m, tx.Commit()
 }
