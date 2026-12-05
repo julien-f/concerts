@@ -400,6 +400,22 @@ textarea { resize: vertical; }
   display: inline-flex; align-items: center; justify-content: center; min-width: var(--target); min-height: var(--target);
   color: var(--ink); font-size: var(--text-xl); text-decoration: none;
 }
+/* Component: .facts-list */
+/* A concert's facts (concert page, public card): each label in the month headings' caps beside its value; above it
+   once the column is narrow (large text), as the cards' stub turns into a band. */
+.facts { container-type: inline-size; }
+.facts-list { display: grid; grid-template-columns: max-content 1fr; align-items: baseline; gap: var(--space-2) var(--space-4); margin: var(--space-3) 0; }
+.facts-list dt {
+  font: 700 var(--text-xs)/1.2 var(--font-mono); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--muted);
+}
+.facts-list dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.facts-list dd p { margin: 0; }
+/* The map and agenda links: 44 px targets. */
+.facts-list dd > a { display: inline-flex; align-items: center; min-height: var(--target); }
+@container (width < 18em) {
+  .facts-list { grid-template-columns: 1fr; row-gap: 0; }
+  .facts-list dd { margin-bottom: var(--space-2); }
+}
 /* Components end */
 
 /* The concert page's ticket opens on its family's pale tint (paper for « Autres »): date stub and title, then a

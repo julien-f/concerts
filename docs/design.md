@@ -221,12 +221,15 @@ Web Push ([ADR 0013](decisions/0013-web-push.md)), revealed by `push.js` where t
 │                              │  first after « Écouter » in the
 │                              │  DOM: in a phone's first screen
 │ Places en trop : [1][2][3][4]│  upcoming, if I go
-│ Zénith Paris                 │
-│ Prix : 29–32 € COMPLET       │  if set; tag if sold out
-│ Post-punk, Rap               │  genre if set (meta line)
-│ Genre [_________] [Ajouter]  │  else, for a member (see below)
-│ Mise en vente : ven. 3 oct.  │  if set
-│ 📅 Ajouter à mon agenda      │  .ics, a link like the map's
+│ SALLE    Zénith Paris        │  facts: <dl>, a row per fact
+│          211 av. Jean Jaurès │  with a value; address muted,
+│          Voir sur la carte   │  then its map link
+│ PRIX     29–32 € COMPLET     │  tag if sold out (alone if no
+│                              │  price)
+│ GENRE    Post-punk, Rap      │
+│ MISE EN… ven. 3 oct.         │
+│ AGENDA   📅 Ajouter à mon a… │  .ics
+│ Genre [_________] [Ajouter]  │  no genre, for a member (below)
 │ [Billetterie ↗] [Partager]   │  the only orange button, if
 │                              │  set; share sheet (ADR 0010)
 │ Le lien montre le concert, … │  hint: sharing is safe
@@ -241,7 +244,11 @@ Web Push ([ADR 0013](decisions/0013-web-push.md)), revealed by `push.js` where t
 
 An import shows « annoncé par <Source> » where « ajouté par » goes; while upcoming and unanswered, its back link is « ← À l'affiche » (`…?affiche=1#c<id>`); past and unanswered, it is in no view, so « ← Notre liste » without anchor.
 
-« Genre » (slice 28): for a member, while the concert has no genre (past included), a field where the genre line would be, last in the facts (a phone's first screen, before « Billetterie »; not in `concertFacts`, which the public card shares): label « Genre », hint « Pour le filtre par genre » (`aria-describedby`), a `datalist` of suggestions that each fall in a family, « Ajouter ». No htmx. Then the banner « Genre ajouté, rangé dans « <Famille> ». » (several families joined by « et ») or « Genre ajouté. Il reste dans « Autres » : aucune famille ne le reconnaît. », with « Annuler »; « modifié par <member> » and the history credit the member with the genre alone.
+Facts (slice 31; loose paragraphs before): a `<dl class="facts-list">` in `concertFacts`, shared with the public card: « Salle » (the venue; the address under it in muted ink, then « Voir sur la carte »), « Prix » (« Complet » tag after the price, alone without one), « Genre », « Mise en vente », « Agenda »; a row only for a value, in that order. Labels in the month headings' monospace caps beside their values; above them once the facts column is narrower than 18 em (large text: a container query, as the cards' band; `verify-ui` checks both). Picked on mockups (2026-12-05): A « Fiche », over cells (cramped at 390 px) or unlabelled lines.
+
+Sold out with a ticket link (slice 31), here and on the public card: « Billetterie » turns secondary (resale may still offer places, but it is no longer the page's main action), under a hint « Complet : des places reviennent parfois en revente sur la billetterie. »; past included. Sold out without a link: neither. Picked on mockups (2026-12-05): a secondary button, over an ink link (a 24 px target).
+
+« Genre » (slice 28): for a member, while the concert has no genre (past included), a field where the genre line would be, after the facts list (a phone's first screen, before « Billetterie »; not in `concertFacts`, which the public card shares): label « Genre », hint « Pour le filtre par genre » (`aria-describedby`), a `datalist` of suggestions that each fall in a family, « Ajouter ». No htmx. Then the banner « Genre ajouté, rangé dans « <Famille> ». » (several families joined by « et ») or « Genre ajouté. Il reste dans « Autres » : aucune famille ne le reconnaît. », with « Annuler »; « modifié par <member> » and the history credit the member with the genre alone.
 
 Spare places buttons (slice 17), upcoming and if I go: « Places en trop : » shown beside « 1 »…« 4 » from 48 rem, above them below (the group labelled by it, « pour <Artiste> » hidden; each digit named « N place(s) en trop »). They post `ticket`, so one replaces another; the pressed one clears. Their block always posts `back=concert`.
 
@@ -254,12 +261,13 @@ Without identity: statuses shown, buttons and edit/delete replaced by « Choisis
 │ Concerts                     │  no group name
 │ Un ami t'a envoyé ce concert.│  why the outsider is here
 │ head and pills               │  same as the member page
-│ Zénith Paris                 │
-│ Mise en vente : ven. 3 oct.  │  if set
-│ 📅 Ajouter à mon agenda      │
+│ SALLE    Zénith Paris        │  the member page's facts list
+│ …                            │
+│ AGENDA   📅 Ajouter à mon a… │
 │ 3 amis y vont                │  « J'y vais », if any; « y
 │                              │  étaient » once past
-│ [Billetterie ↗]              │
+│ [Billetterie ↗]              │  secondary, under the hint, if
+│                              │  sold out
 │ Tu fais partie du groupe ? … │  open the group link once
 └──────────────────────────────┘
 ```
@@ -316,13 +324,13 @@ After « Relire la billetterie », a differing field (edit form):
 
 ## Visual direction
 
-- Named values and components ([ADR 0014](decisions/0014-named-values-and-components.md)): `style.css`'s `:root` holds the scales (space, text, radii) and sizes, its `/* Component: */` sections the roles (button, secondary button, tag, tab, filter, answer, card, field, picker); `make demo` serves them in every state on `/catalogue`.
+- Named values and components ([ADR 0014](decisions/0014-named-values-and-components.md)): `style.css`'s `:root` holds the scales (space, text, radii) and sizes, its `/* Component: */` sections the roles (button, secondary button, tag, tab, filter, answer, card, field, picker, facts list); `make demo` serves them in every state on `/catalogue`.
 - **Motif: the ticket stub**, chosen over a gig-poster direction (phase 0 mockup, removed once applied in slice 2): denser, warmer, the stub naturally carries the date. Implemented in `internal/web/static/style.css`.
 - Card = stub (weekday, day, month in `ui-monospace`) + dashed perforation + body; half-circle notches cut into the card. A card narrower than 18em (large text: from about 125 % on a 390 px phone; a 320 px one at 100 % keeps its stub) turns its stub into a one-line band above the body (« MAR. 8 DÉC. »), notches at the band's perforation, so the body gets the full width and no word breaks mid-word (a container query on the card's `<li>`; `verify-ui` checks both at 100 % and 200 %).
 - The artist's link covers the whole card (`.artist a::after`), a large thumb target; answers, « Billets » and the strip sit above it. Accepted cost: it also covers the meta, genre and status lines, so a screen reader's touch exploration announces the link instead of the names, and a long press on them can't select or copy text. Kept on review (2026-12-05) for the target size.
 - Stub colour = genre family (slice 29; a hashed pattern per artist before, which said nothing): `familyClass` (`genre.go`) gives `fam-<key>`, under a genre filter the selected family when the genre has it (a stub never contradicts the filter), else the family of the genre's first token, in the genre's own order, that has one (« Musiques du monde, Chanson festive » is jazz, not pop). One solid fill and date colour per family and scheme (`--fam-<key>-bg`, `--fam-fg`): rock `#6d2b5e`, pop `#8a5a00`, électro `#1f4e8c`, rap `#2f6b4f`, jazz `#7a4a1f`, classique `#44546a`, scène `#55409a`, white date; deeper fills in dark mode; no hue near the accent's (a red stub reads as sold out); no pattern, no paper date label. Past stubs: the family's pale tint (`--fam-<key>-tint`) with an ink date, explicit fills rather than a filter axe cannot see through. « Autres »: the neutral stub (paper, ink date, perforation), no grey (a third of the concerts, a grey wall reads as sold out or past). The concert page's ticket opens on a head in the same pale tint (paper for « Autres »), holding a larger stub and the title, cut by a perforation with notches; it always takes the genre's first matching family, so a card whose stub took the filtered family (« Musiques du monde, Chanson festive » pop under the pop filter) opens on a head in another (jazz), an accepted difference (the page has no filter). Classes, since the CSP forbids `style=""`. `verify-ui` checks every fill's contrast from the served custom properties, and asserts one card per family on « À l'affiche ».
 - Palette: background `#f4efe6` / paper `#fffdf8` (cards, date labels) / ink `#1f1a17` / brick accent `#b4361d`; dark: `#17140f` / `#24201a` / `#f1ebe1` / `#ff8a65`. AA contrast checked by axe.
-- A filled accent button marks a screen's main action (« Billetterie », « Ajouter un concert », form submits); banner buttons (« Partager », « Annuler ») are secondary, outlined on paper.
+- A filled accent button marks a screen's main action (« Billetterie » unless sold out, « Ajouter un concert », form submits); banner buttons (« Partager », « Annuler ») are secondary, outlined on paper.
 - Month headings: small monospace caps in muted ink. Red marks actions (slice 29): filled main buttons, pressed answers, the « Nouveau » tag and « N nouveaux concerts » chip, other pages' links, focus; « Complet » is an ink tag (cards and concert page), « Billets » ink and underlined.
 - Views (« Notre liste », « Mes concerts », « À l'affiche »): text tabs, the current one bold with an ink underline (`aria-current="page"`, no `role=tab`). Genre and venue: one selector component (`.picker`, slice 30).
 - Member discs: tones `#0f6e6a`, `#b45309`, `#2f5ea8`, `#7a3e9d`, `#a3335e`, `#4d7c0f`, `#5b5f97`, `#8a5a2b` (lighter in dark mode), white letters (dark in dark mode); every member in their tone (the user's choice, board « E · Initiales en couleur », over ink discs with mine alone coloured), one CSS change away thanks to the `tone-N` and `disc-me` classes; rings lettered in the tone on paper. `verify-ui` checks tone against letters and paper (≥ 4.5:1).
@@ -532,6 +540,7 @@ One slice per branch, merged with `--no-ff`. 0–11 shipped as v1.
    - Decisions: member discs in colour, every member in their tone (user, board « E »), over ink discs with only mine coloured (two reviewers' pick: calmer, fewer tones to check). Line labels keep today's agreement, « Intéresse : Marc, Sam », never « Intéressent » (user correction).
    - Dropped: the hashed pattern kept under the genre tint (two signals, one meaningless); « Autres » in grey (55 of 174 upcoming concerts on 2026-12-05: a grey wall reads as sold out or past); a solid band for the concert head (dominates the page); horizontally scrolling chips (rejected by lot 2: hidden chips), a `<select>` (needs JS or a submit button), a panel floating over the cards (stays open without JS); the people row on its own line (adds height to every answered card); « + 2 intéressés » without names (hides who, shown before), « Tom et toi y allez » (agreement per person and gender), « Intéressée » (gendered); a tone from a hash of `name_key` (not exported; the rank by id in the group is stable and gives the first 8 members distinct tones, which `ID % 8` did not: ids are global, with gaps); a query counter proving one members read per request (the roster argument makes every caller explicit); counts in the selector (not asked). Left for later: [later.md](later.md#left-from-the-list-redesign-2026-12-05).
 30. **« Annoncé par » as a selector**: the genre's selector becomes one component (`.picker`, a `/* Component: */` section with its samples on `/catalogue`), used for the venues of « À l'affiche » too, after the genre's. Picked on mockups (2026-12-05, canvas « Concerts — écrans restants (design system) »): the venues in the genre's selector, over chips. See the À l'affiche screen.
+31. **Concert facts and sold out**: the concert page's and public card's facts become labelled rows (`.facts-list`, a `/* Component: */` section with its sample on `/catalogue`); a sold-out « Billetterie » turns secondary under a line saying resale may still offer places. Picked on mockups (2026-12-05): concert page A « Fiche », sold out 1 « bouton secondaire ». See the Concert and Public card screens.
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
 

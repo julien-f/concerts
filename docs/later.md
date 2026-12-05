@@ -51,9 +51,7 @@ When members keep pasting Shotgun links of concerts a followed venue already imp
 Seen in the design review behind slice 29, out of its scope; each when the screen is next touched.
 
 - The add form's 7 blank optional fields: fold them as after a prefill, one red button.
-- « Billetterie » still the main (red) button on a sold-out concert page and public page.
 - « Quoi de neuf » grouped per concert.
-- The concert page's facts as loose paragraphs.
 
 ## Uses of the ratings
 

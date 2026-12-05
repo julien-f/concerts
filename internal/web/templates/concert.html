@@ -28,8 +28,8 @@
 </form>{{end}}
 </div>
 <div class="side">
-<p class="actions">
-{{with .TicketURL}}<a class="button" href="{{.}}" rel="noopener noreferrer">Billetterie</a>{{end}}
+{{template "soldOutHint" .}}<p class="actions">
+{{template "ticketButton" .}}
 {{template "shareButton" .Share}}
 </p>
 <p class="hint">Le lien montre le concert, pas les noms du groupe.</p>

@@ -27,8 +27,6 @@ readers get the full date. */}}
 {{end}}</p>
 {{- end}}
 
-{{- /* agendaLink sits among a concert page's facts, like « Voir sur la carte ». */}}
-{{define "agendaLink"}}<p><a class="with-icon" href="/c/{{.Token}}/agenda.ics"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Ajouter à mon agenda</a></p>{{end}}
 
 {{- /* statuses is a statusBlock; htmx replaces the whole div after an answer, keeping the buttons' ids
 (and so the focus), and fills the page's status region out of band: the note shown here is no live region
@@ -130,14 +128,31 @@ before the first answer so screen readers announce the change. */}}
 <meta property="og:url" content="{{.URL}}">
 <link rel="canonical" href="{{.URL}}">
 {{end}}
-{{define "concertFacts"}}<p>{{.Venue}}</p>
-{{with .Map}}<p>{{$.Address}}<br><a href="{{.}}" rel="noopener noreferrer">Voir sur la carte<span class="visually-hidden"> OpenStreetMap</span></a></p>{{end}}
-{{with .Price}}<p>Prix : {{.}}{{if $.SoldOut}} <span class="tag">Complet</span>{{end}}</p>
-{{- else}}{{if .SoldOut}}<p><span class="tag">Complet</span></p>{{end}}{{end}}
-{{with .Genre}}<p class="meta genre">{{.}}</p>{{end}}
-{{with .OnSaleDate}}<p>Mise en vente : <time datetime="{{.}}">{{frdate .}}</time></p>{{end}}
-{{template "agendaLink" .}}
+{{- /* A row per fact with a value, labelled; the address under the venue, with its map link. */}}
+{{define "concertFacts"}}<dl class="facts-list">
+{{with .Venue}}<dt>Salle</dt>
+<dd>{{.}}{{with $.Map}}
+<p class="meta">{{$.Address}}</p>
+<a href="{{.}}" rel="noopener noreferrer">Voir sur la carte<span class="visually-hidden"> OpenStreetMap</span></a>{{end}}</dd>
 {{end}}
+{{- if or .Price .SoldOut}}<dt>Prix</dt>
+<dd>{{.Price}}{{if and .Price .SoldOut}} {{end}}{{if .SoldOut}}<span class="tag">Complet</span>{{end}}</dd>
+{{end}}
+{{- with .Genre}}<dt>Genre</dt>
+<dd>{{.}}</dd>
+{{end}}
+{{- with .OnSaleDate}}<dt>Mise en vente</dt>
+<dd><time datetime="{{.}}">{{frdate .}}</time></dd>
+{{end -}}
+<dt>Agenda</dt>
+<dd><a class="with-icon" href="/c/{{.Token}}/agenda.ics"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Ajouter à mon agenda</a></dd>
+</dl>
+{{end}}
+{{- /* ticketButton and soldOutHint: « Billetterie », the page's main action unless sold out, when a line before
+     the buttons says why it stays. */}}
+{{define "ticketButton"}}{{with .TicketURL}}<a class="button{{if $.SoldOut}} secondary{{end}}" href="{{.}}" rel="noopener noreferrer">Billetterie</a>{{end}}{{end}}
+{{define "soldOutHint"}}{{if and .TicketURL .SoldOut}}<p class="hint">Complet : des places reviennent parfois en revente sur la billetterie.</p>
+{{end}}{{end}}
 {{- /* Last in the ticket, full width; folded so a long text does not push the page down. No heading in <summary>.
      One paragraph per line: ticketing sites separate theirs with a single line feed. */}}
 {{define "about"}}{{with .}}<details class="about"><summary>En savoir plus</summary>

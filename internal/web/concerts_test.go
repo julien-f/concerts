@@ -33,7 +33,7 @@ func TestConcertLifecycle(t *testing.T) {
 	assertLacks(t, body, "share.js", "Partager")
 
 	_, body = b.follow(t, g+"/concerts/1")
-	assertContains(t, body, "<h1>Fontaines D.C.</h1>", "ajouté par Léa", "sam. 13 juin · 20\u00a0h\u00a030", `href="https://tickets.example/f?a=1&amp;b=2"`, "Mise en vente\u202f: ", "ven. 5 juin", "Modifier",
+	assertContains(t, body, "<h1>Fontaines D.C.</h1>", "ajouté par Léa", "sam. 13 juin · 20\u00a0h\u00a030", `href="https://tickets.example/f?a=1&amp;b=2"`, "<dt>Mise en vente</dt>\n<dd><time datetime=\"2026-06-05\">ven. 5 juin</time></dd>", "Modifier",
 		`<header class="head">`, // no genre: « Autres », the neutral head
 		// The stub, drawn for the eyes; the year only when it is not this one.
 		"<span class=\"stub-label\" aria-hidden=\"true\"><span>sam.</span><b>13</b><span>juin</span><span class=\"hour\">20\u00a0h\u00a030</span></span>",
@@ -101,7 +101,7 @@ func TestConcertKnownVenue(t *testing.T) {
 	b.postRedirect(t, g+"/concerts", concertValues("Zaz", "2026-06-13", "", "la belle electrique", "", "")) // 4
 	b.postRedirect(t, g+"/concerts", concertValues("Nova", "2026-06-14", "", "Ailleurs", "", ""))           // 5
 	b.postRedirect(t, g+"/concerts/5", concertValues("Nova", "2026-06-14", "", "L’OLYMPIA", "", ""))
-	for id, want := range map[string]string{"4": "<p>La Belle Électrique</p>", "5": "<p>L&#39;Olympia</p>"} {
+	for id, want := range map[string]string{"4": "<dd>La Belle Électrique</dd>", "5": "<dd>L&#39;Olympia</dd>"} {
 		_, body := b.follow(t, g+"/concerts/"+id)
 		assertContains(t, body, want)
 	}
@@ -119,7 +119,7 @@ func TestConcertAddress(t *testing.T) {
 	form.Set("address", " 28 bd des Capucines & co, Paris ")
 	b.postRedirect(t, g+"/concerts", form)
 	_, body := b.follow(t, g+"/concerts/1")
-	assertContains(t, body, "<p>28 bd des Capucines &amp; co, Paris<br>",
+	assertContains(t, body, "<dd>L&#39;Olympia\n<p class=\"meta\">28 bd des Capucines &amp; co, Paris</p>\n<a href=",
 		`href="https://www.openstreetmap.org/search?query=L%27Olympia%2C&#43;28&#43;bd&#43;des&#43;Capucines&#43;%26&#43;co%2C&#43;Paris"`)
 	_, body = b.get(t, g+"/concerts/1/edit")
 	assertContains(t, body, `id="address" name="address" type="text" value="28 bd des Capucines &amp; co, Paris" maxlength="100" autocomplete="off"`)
@@ -164,7 +164,7 @@ func TestConcertDescriptionPrice(t *testing.T) {
 	_, body := b.get(t, g)
 	assertContains(t, body, `L&#39;Olympia <span class="price">· 29–32 €</span>`)
 	_, body = b.follow(t, g+"/concerts/1")
-	assertContains(t, body, "<p>Prix : 29–32 €</p>",
+	assertContains(t, body, "<dt>Prix</dt>\n<dd>29–32 €</dd>",
 		// One paragraph per line: sites separate theirs with a single line feed.
 		"<details class=\"about\"><summary>En savoir plus</summary>\n<p>Première &lt;b&gt;ligne&lt;/b&gt;</p>\n<p>Deux &amp; trois</p>\n<p>Quatre</p>\n</details>")
 	_, body = b.get(t, g+"/concerts/1/edit")
@@ -172,7 +172,7 @@ func TestConcertDescriptionPrice(t *testing.T) {
 		"<textarea id=\"description\" name=\"description\" rows=\"6\" maxlength=\"2000\">Première &lt;b&gt;ligne&lt;/b&gt;\n\nDeux &amp; trois\nQuatre</textarea>")
 
 	b.postRedirect(t, g+"/concerts/1", concertValues("Zaz", "2026-06-13", "", "L'Olympia", "", ""))
-	for path, absent := range map[string]string{g: `class="price"`, g + "/concerts/1": "Prix :"} {
+	for path, absent := range map[string]string{g: `class="price"`, g + "/concerts/1": "<dt>Prix</dt>"} {
 		if _, body = b.follow(t, path); strings.Contains(body, absent) || strings.Contains(body, `class="about"`) {
 			t.Errorf("%s: price or description shown once cleared", path)
 		}
@@ -182,7 +182,7 @@ func TestConcertDescriptionPrice(t *testing.T) {
 	assertContains(t, body, "<li>Prix : 29–32 € → (vide)</li>")
 	b.postRedirect(t, g+"/concerts/1/revisions/1/revert", nil)
 	_, body = b.follow(t, g+"/concerts/1")
-	assertContains(t, body, "<p>Prix : 29–32 €</p>", `<details class="about">`)
+	assertContains(t, body, "<dt>Prix</dt>\n<dd>29–32 €</dd>", `<details class="about">`)
 }
 
 // TestConcertSoldOut: « Complet » is a checkbox of the form, shown as a tag and kept in the history.
@@ -208,8 +208,9 @@ func TestConcertSoldOut(t *testing.T) {
 	}{
 		{"card", g, []string{`L&#39;Olympia <span class="tag">Complet</span></p>`}},
 		{"affiche card", g + "?affiche=1", []string{`Salle A <span class="price">· 20 €</span> <span class="tag">Complet</span></p>`}},
-		{"page without price", g + "/concerts/1", []string{`<p><span class="tag">Complet</span></p>`}},
-		{"page with a price", g + "/concerts/3", []string{"<p>Prix : 20 € <span class=\"tag\">Complet</span></p>"}},
+		{"page without price", g + "/concerts/1", []string{`<dt>Prix</dt>
+<dd><span class="tag">Complet</span></dd>`}},
+		{"page with a price", g + "/concerts/3", []string{"<dt>Prix</dt>\n<dd>20 € <span class=\"tag\">Complet</span></dd>"}},
 		{"form", g + "/concerts/1/edit", []string{`id="sold_out" name="sold_out" type="checkbox" value="1" checked>`}},
 	}
 	for _, tc := range tests {
@@ -253,7 +254,7 @@ func TestConcertGenre(t *testing.T) {
 		{"card", g, []string{`<span class="price">· 29 €</span></p>` + "\n" + `<p class="meta genre">Jazz, Chanson</p>`}},
 		{"affiche card, before « annoncé par »", g + "?affiche=1",
 			[]string{"Salle A</p>\n<p class=\"meta genre\">Électro, DJ set</p>\n<p class=\"meta announced\">annoncé par"}},
-		{"page", g + "/concerts/1", []string{"<p>Prix : 29 €</p>\n<p class=\"meta genre\">Jazz, Chanson</p>"}},
+		{"page", g + "/concerts/1", []string{"<dd>29 €</dd>\n<dt>Genre</dt>\n<dd>Jazz, Chanson</dd>"}},
 		{"form", g + "/concerts/1/edit", []string{`id="genre" name="genre" type="text" value="Jazz, Chanson" maxlength="60">`}},
 	}
 	for _, tc := range tests {
@@ -280,7 +281,7 @@ func TestConcertGenre(t *testing.T) {
 	assertContains(t, body, "<li>Genre : Jazz, Chanson → (vide)</li>")
 	b.postRedirect(t, g+"/concerts/1/revisions/1/revert", nil)
 	_, body = b.follow(t, g+"/concerts/1")
-	assertContains(t, body, `<p class="meta genre">Jazz, Chanson</p>`)
+	assertContains(t, body, "<dt>Genre</dt>\n<dd>Jazz, Chanson</dd>")
 }
 
 func TestConcertValidation(t *testing.T) {

@@ -25,7 +25,7 @@ func TestPublicCard(t *testing.T) {
 	assertContains(t, body, "<title>Zaz · Concerts</title>", `<span class="brand">Concerts</span>`, "<h1>Zaz</h1>",
 		`<span class="stub-label" aria-hidden="true"><span>mer.</span><b>1</b><span>juil.</span><span class="hour">20`+"\u00a0h\u00a0"+`30</span></span>`,
 		"20 €", ">Écouter <span class=\"platform\">",
-		"Olympia", "Mise en vente : ", `href="https://tickets.example/z"`, `href="`+c+`/agenda.ics"`,
+		"Olympia", "<dt>Mise en vente</dt>", `href="https://tickets.example/z"`, `href="`+c+`/agenda.ics"`,
 		"Tu fais partie du groupe ?", "Un ami t'a envoyé ce concert.")
 	assertLacks(t, body, "Léa", "/g/", secret, "/logout", " y va", "Concerts · g", "noms du groupe")
 

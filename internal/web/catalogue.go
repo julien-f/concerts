@@ -94,6 +94,9 @@ func (s *server) catalogue(w http.ResponseWriter, r *http.Request) {
 
 	head := concert(8, "Kneecap", "Rap", 12, 21)
 	head.Listen = "Kneecap\thttps://example.com/kneecap"
+	// Every fact row, a long address wrapping.
+	head.Address, head.Price, head.SoldOut = "Boulevard de Rochechouart, 120, 75018 Paris, France (entrée rue Dancourt)", "35 €", true
+	head.OnSaleDate = "2026-10-02"
 	rated := concert(9, "Massive Attack", "Trip hop", 1, 21)
 	p := &cataloguePage{
 		groupRequest: gr,

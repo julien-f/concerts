@@ -79,7 +79,7 @@ func TestAddGenre(t *testing.T) {
 			}
 			if want != "" && !tt.deleted {
 				_, body = lea.follow(t, g+"/concerts/1")
-				assertContains(t, body, `<p class="meta genre">`+want+`</p>`)
+				assertContains(t, body, "<dt>Genre</dt>\n<dd>"+want+"</dd>")
 			}
 		})
 	}
@@ -136,16 +136,16 @@ func TestRevertGenre(t *testing.T) {
 	}
 	_, body := lea.follow(t, c1+"?reverted=2")
 	assertContains(t, body, "Version rétablie.", `<time datetime="2026-07-02">`, `id="genre-new"`)
-	assertLacks(t, body, `class="meta genre"`)
+	assertLacks(t, body, "<dt>Genre</dt>")
 	ts.importInto(t, secret, "src", store.Concert{Artist: "A", Date: "2026-07-03", Venue: "V"})
 	_, body = lea.follow(t, c1)
 	assertContains(t, body, `<time datetime="2026-07-03">`)
 
 	_, body = lea.postRedirect(t, revert("2"), nil)
-	assertContains(t, body, "Version rétablie.", `<time datetime="2026-07-03">`, `<p class="meta genre">Jazz</p>`)
+	assertContains(t, body, "Version rétablie.", `<time datetime="2026-07-03">`, "<dt>Genre</dt>\n<dd>Jazz</dd>")
 	ts.importInto(t, secret, "src", store.Concert{Artist: "A", Date: "2026-07-04", Venue: "V"})
 	_, body = lea.follow(t, c1)
-	assertContains(t, body, `<time datetime="2026-07-04">`, `<p class="meta genre">Jazz</p>`)
+	assertContains(t, body, `<time datetime="2026-07-04">`, "<dt>Genre</dt>\n<dd>Jazz</dd>")
 
 	// A full edit after it: going back before the genre is an ordinary revert, and the row stays the group's.
 	form := concertValues("A", "2026-07-04", "20:00", "V", "", "")
@@ -153,7 +153,7 @@ func TestRevertGenre(t *testing.T) {
 	lea.postRedirect(t, c1, form)
 	_, body = lea.postRedirect(t, revert("3"), nil) // its values, as before it: 3 July, no genre
 	assertContains(t, body, "Version rétablie.", `<time datetime="2026-07-03">`)
-	assertLacks(t, body, "20 h", `class="meta genre"`)
+	assertLacks(t, body, "20 h", "<dt>Genre</dt>")
 	ts.importInto(t, secret, "src", store.Concert{Artist: "A", Date: "2026-07-05", Venue: "V"})
 	_, body = lea.follow(t, c1)
 	assertContains(t, body, `<time datetime="2026-07-03">`)
