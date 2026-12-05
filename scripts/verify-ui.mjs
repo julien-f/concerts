@@ -35,8 +35,24 @@ const bellOff = (p, off) =>
     .then(() => true, () => false);
 const focusOn = (p, id) =>
   p.waitForFunction((id) => document.activeElement?.id === id, id, { timeout: 2000 }).then(() => true, () => false);
-// Genre families with a stub fill (familyClass, genre.go), « Autres » excluded.
-const families = ["rock", "pop", "electro", "rap", "jazz", "classique", "scene"];
+// Genre families with a stub fill (--fam-<f>-bg; « Autres » has none) and member tones (--tone-<n>), read from the
+// served stylesheet so a family or tone added in Go and CSS is checked without editing this script.
+const cssNames = (p) =>
+  p.evaluate(() => {
+    const names = new Set();
+    const walk = (rules) => {
+      for (const r of rules) {
+        for (const n of r.style ?? []) names.add(n);
+        if (r.cssRules) walk(r.cssRules);
+      }
+    };
+    for (const s of document.styleSheets) walk(s.cssRules);
+    const all = [...names];
+    const families = all.flatMap((n) => /^--fam-(.+)-bg$/.exec(n)?.[1] ?? []);
+    const tones = all.filter((n) => /^--tone-\d+$/.test(n)).map((n) => n.slice(2));
+    if (!families.length || !tones.length) throw new Error("the stylesheet defines no --fam-*-bg or no --tone-*");
+    return { families, tones };
+  });
 const screens = [
   // The second group's picker first, so the list shows « Autres groupes ».
   { name: "picker", go: (p) => p.goto(otherURL).then(() => p.goto(groupURL)) },
@@ -457,7 +473,7 @@ const screens = [
       if (!(await p.$(".card .genre"))) return "no genre line";
       // One card per genre family, so axe and the colour check below see every stub fill.
       const fams = await p.$$eval(".card .stub", (ss) => ss.flatMap((s) => [...s.classList].filter((c) => c.startsWith("fam-"))));
-      for (const f of families) {
+      for (const f of (await cssNames(p)).families) {
         if (!fams.includes(`fam-${f}`)) return `no card in fam-${f}`;
       }
       // « Ajouter » sits after the filters here, never fixed over the answer strips.
@@ -849,6 +865,7 @@ for (const s of screens) {
 {
   const p = await context.newPage();
   await p.goto(groupURL);
+  const { families, tones } = await cssNames(p);
   for (const colorScheme of ["light", "dark"]) {
     await p.emulateMedia({ colorScheme });
     const v = await p.evaluate((names) => {
@@ -857,7 +874,7 @@ for (const s of screens) {
     }, [
       "fam-fg", "ink", "paper", "on-tone", "accent", "strip", "pressed-bg", "pressed-fg",
       ...families.flatMap((f) => [`fam-${f}-bg`, `fam-${f}-tint`]),
-      ...Array.from({ length: 8 }, (_, i) => `tone-${i}`),
+      ...tones,
     ]);
     const lum = (hex) => {
       const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex);
@@ -875,7 +892,7 @@ for (const s of screens) {
     };
     const pairs = [
       ...families.flatMap((f) => [[`fam-${f}-bg`, "fam-fg", 4.5], [`fam-${f}-tint`, "ink", 4.5]]),
-      ...Array.from({ length: 8 }, (_, i) => [[`tone-${i}`, "on-tone", 4.5], [`tone-${i}`, "paper", 4.5]]).flat(),
+      ...tones.flatMap((t) => [[t, "on-tone", 4.5], [t, "paper", 4.5]]),
       ["pressed-bg", "pressed-fg", 4.5],
       ["accent", "strip", 3],
       ["accent", "paper", 3],
