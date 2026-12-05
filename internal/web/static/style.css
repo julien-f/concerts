@@ -377,8 +377,8 @@ textarea { resize: vertical; }
 
 /* Component: .picker */
 /* A selector (genre, venue): one button naming the choice, whose list opens over the page in a popover (no JS), a
-   sheet at the bottom of a phone, centred from 48 rem, so the filters beside it never move; its × beside it while a
-   choice is selected. A long name wraps. The popover fills the screen: a tap beside the list hits its veil, a button
+   sheet at the bottom of a phone, from 48 rem a dropdown under it (centred without CSS anchors), so the filters beside
+   it never move; its × beside it while a choice is selected. A long name wraps. The popover fills the screen: a tap beside the list hits its veil, a button
    closing it, never a card's button underneath (the browser's light dismiss would let that tap through). */
 .picker-filter { display: grid; grid-template-columns: minmax(0, max-content) max-content; align-items: start; gap: var(--space-1); min-width: 0; }
 .picker {
@@ -540,6 +540,17 @@ textarea { resize: vertical; }
   .top, main, .foot { max-width: var(--page-wide); }
   .picker-list:popover-open { justify-content: center; align-items: center; }
   .picker-list[popover] ul { width: 24rem; border-radius: var(--radius-md); } /* literal: a column of short names */
+  /* A dropdown under its button where anchors are supported, the veil clear: a click beside closes it, nothing more.
+     Fixed, not absolute: inside the popover, its containing block, the button outside could not anchor it. */
+  @supports (anchor-scope: all) {
+    .picker-filter { anchor-scope: --picker; }
+    .picker { anchor-name: --picker; }
+    .picker-close { background: none; cursor: default; }
+    .picker-list[popover] ul {
+      position: fixed; position-anchor: --picker; top: anchor(bottom); left: anchor(left); position-try-fallbacks: flip-block;
+      width: max-content; min-width: anchor-size(width); max-width: 24rem; max-height: 60dvh; margin-top: var(--space-1); /* literal: short names; room to flip */
+    }
+  }
 
   .card .stub { padding-block: var(--space-2); }
   .card { margin-bottom: var(--space-2); }

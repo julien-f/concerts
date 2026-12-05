@@ -572,6 +572,17 @@ const screens = [
       const url = p.url();
       await p.mouse.click(195, 150);
       if (p.url() !== url || (await p.isVisible(`${genre} .picker-list`))) return "a tap beside the list did not just close it";
+      // On a computer, a dropdown: the list right under its button, left edges aligned.
+      await p.setViewportSize({ width: 1024, height: 844 });
+      await p.click(`${genre} .picker`);
+      const gap = await p.$eval(genre, (nav) => {
+        const b = nav.querySelector("button.picker").getBoundingClientRect();
+        const u = nav.querySelector("ul").getBoundingClientRect();
+        return Math.abs(u.left - b.left) < 1 && u.top >= b.bottom && u.top - b.bottom < 16;
+      });
+      await p.keyboard.press("Escape");
+      await p.setViewportSize({ width: 390, height: 844 });
+      if (!gap) return "on a computer the list is not right under its button";
       await p.click(`${genre} .picker`);
       return null;
     },
