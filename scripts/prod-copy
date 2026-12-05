@@ -7,12 +7,14 @@ cd "$scripts/.."
 db=prod.db
 
 # A stale one would make backup-pull refuse; until its DELETE, prod.db.new holds members' real push endpoints.
-rm -f "$db.new" "$db.new.part"
+rm -f "$db.new" "$db.new.part" "$db.new-wal" "$db.new-shm" "$db.new-journal"
 part=$db.new
 clean_on_exit
 "$scripts/backup-pull" "$db.new"
-# A local concerts notify must never reach members' phones.
-sqlite3 -init /dev/null -batch "$db.new" 'DELETE FROM push_subscriptions'
+# A local concerts notify must never reach members' phones. The table is missing from a server older than Web Push.
+if [ "$(db_sql "$db.new" "SELECT count(*) FROM sqlite_schema WHERE name = 'push_subscriptions'")" = 1 ]; then
+	sqlite3 -init /dev/null -batch "$db.new" 'DELETE FROM push_subscriptions'
+fi
 rm -f "$db-wal" "$db-shm"
 mv "$db.new" "$db"
 part=
