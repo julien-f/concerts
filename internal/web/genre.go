@@ -24,13 +24,16 @@ var families = foldKeywords([]family{
 	{"pop", "Pop & chanson", []string{"pop", "synthpop", "electropop", "chanson", "chansons", "folk", "variete"}},
 	{"electro", "Électro", []string{"electro", "electronic", "electronique", "electroniques", "techno", "tekno",
 		"house", "trance", "psytrance", "psytechno", "club", "dj", "drum", "bass", "breakbeat", "downtempo",
-		"ambiant", "ambient", "hitech", "darkpsy", "full on", "eurodance", "dance", "dubstep"}},
+		"ambiant", "ambient", "hitech", "darkpsy", "full on", "eurodance", "dance", "dubstep", "electroacoustique"}},
 	{"rap", "Rap & RnB", []string{"rap", "hip hop", "trap", "r&b", "rnb"}},
 	{"jazz", "Jazz & monde", []string{"jazz", "soul", "funk", "blues", "reggae", "dub", "dancehall", "shatta",
 		"du monde", "latin", "latino", "cumbia", "afro", "afrobeat", "afrobeats", "maghreb", "rai", "reggaeton",
 		"fanfare"}},
-	{"scene", "Théâtre & spectacles", []string{"theatre", "danse", "humour", "cabaret", "cine concert", "recit",
-		"conte", "spectacle", "spectacles", "seule en scene", "seul en scene"}},
+	// Not « symphonique »: « Métal symphonique » is rock.
+	{"classique", "Classique", []string{"classique", "baroque", "opera", "lyrique", "orchestre",
+		"musique de chambre", "oratorio", "requiem"}},
+	{"scene", "Théâtre & spectacles", []string{"theatre", "danse", "humour", "cabaret", "cine concert",
+		"recit concert", "conte", "spectacle", "spectacles", "seule en scene", "seul en scene"}},
 	{otherFamily, "Autres", nil},
 })
 
