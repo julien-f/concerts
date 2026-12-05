@@ -76,12 +76,13 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 │ Pas de compte ni de mot de   │  hint: the link is the key
 │ passe : ce lien suffit. Ne   │  (members had no other way
 │ le partage pas hors du groupe│  to learn it)
-│ ┌──────────────────────────┐ │
-│ │           Léa            │ │  one big button per member,
-│ └──────────────────────────┘ │  alphabetical
-│ ┌──────────────────────────┐ │
-│ │           Marc           │ │
-│ └──────────────────────────┘ │
+│ Touche ton nom.              │  names alone: a « C'est moi : »
+│ ┌───────────┐  ┌───────────┐ │  label was copied as a name
+│ │    Léa    │  │   Marc    │ │  one big button per member,
+│ └───────────┘  └───────────┘ │  alphabetical, in columns
+│ ┌───────────┐  ┌───────────┐ │  (8rem min.: 2 on a phone)
+│ │   Nina    │  │   Paul    │ │
+│ └───────────┘  └───────────┘ │
 │ ── Pas dans la liste ? ───── │
 │ Ton nom [_________________]  │
 │ Marc est déjà dans la liste :│  on duplicate: aria-invalid,
