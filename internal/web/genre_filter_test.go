@@ -88,6 +88,11 @@ func TestGenreFilter(t *testing.T) {
 		{"nouveau, empty genre", "?affiche=1&nouveau=1&genre=jazz", "", "Rap & RnB|Jazz & monde*", []string{
 			"Rien de nouveau cette semaine dans «\u202fJazz &amp; monde\u202f».",
 			`<a href="` + g + `?affiche=1&amp;genre=rap&amp;nouveau=1">Rap &amp; RnB</a>`}, nil},
+		{"venue and genre", "?affiche=1&salle=salle-a&genre=rock", "5", "Rock & métal*|Pop & chanson|Électro|Rap & RnB|Autres", []string{
+			`<a href="` + g + `?affiche=1&amp;genre=pop&amp;salle=salle-a">Pop &amp; chanson</a>`,
+			`<a href="` + g + `?affiche=1&amp;salle=salle-a" aria-current="true">Rock &amp; métal`,
+			`<a href="` + g + `?affiche=1" aria-current="page">À l'affiche</a>`, // the main filters drop the genre
+			`<a href="` + g + `?mine=1">Mes concerts</a>`}, nil},
 		{"venue, empty genre", "?affiche=1&salle=salle-b&genre=electro", "", "Électro*|Jazz & monde", []string{
 			"Rien à l'affiche pour salle-b dans «\u202fÉlectro\u202f»."}, nil},
 	} {
@@ -165,6 +170,7 @@ func TestGenreFilterAnswers(t *testing.T) {
 		{"list", "1/status", "status", "interested", "list", "", "rock", g + "?genre=rock#c1"},
 		{"mine", "1/status", "status", "going", "mine", "", "rock", g + "?mine=1&genre=rock#c1"},
 		{"affiche, venue", "5/status", "status", "interested", "affiche", "salle-a", "rock", g + "?affiche=1&salle=salle-a&genre=rock#c5"},
+		{"affiche, genre", "7/status", "status", "interested", "affiche", "", "jazz", g + "?affiche=1&genre=jazz#c7"},
 		{"affiche, no genre", "3/status", "status", "interested", "affiche", "", "", g + "?affiche=1#c3"},
 		{"unknown genre", "4/status", "status", "interested", "affiche", "", "inconnu", g + "?affiche=1#c4"},
 		// Its only answer cleared, the import leaves the list: followed to « À l'affiche », under the genre.

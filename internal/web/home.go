@@ -37,8 +37,8 @@ type homePage struct {
 	Salle     string      // under Affiche, the venue key the cards are limited to, or ""
 	Nouveau   bool        // under Affiche, ?nouveau=1: the « Nouveau » cards only
 	NewCount  int         // under Affiche, the « Nouveau » cards of the view, Nouveau or not
-	Genre     family      // under Affiche, the family the cards are limited to; Key "" if none
-	Genres    []family    // under Affiche, the « Genre » filter: families of the view, ignoring Genre, plus Genre
+	Genre     family      // the family the cards are limited to; Key "" if none
+	Genres    []family    // the « Genre » filter: families of the view, ignoring Genre, plus Genre
 	Venues    []venueLink // followed venues, the « Annoncé par » filter
 	Months    []month     // upcoming, chronological
 	Past      []card      // newest first, in a collapsed section; the pastShown newest unless PastOpen

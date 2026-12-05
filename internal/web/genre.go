@@ -6,7 +6,7 @@ import (
 	"unicode"
 )
 
-// family is a group of genres offered as a filter of « À l'affiche ». Genres are free text in
+// family is a group of genres offered as a filter of the lists. Genres are free text in
 // each venue's vocabulary, so a family matches keywords: whole words, or word sequences, of the
 // genre lowered and stripped of accents.
 type family struct {
