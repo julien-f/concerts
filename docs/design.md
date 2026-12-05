@@ -209,22 +209,24 @@ Web Push ([ADR 0013](decisions/0013-web-push.md)), revealed by `push.js` where t
 │ (▶ Écouter Spotify)          │  pills: one per artist, named
 │                              │  when several, platform muted;
 │                              │  own link, else YouTube search
+│ statuses + my 2 buttons      │  same block as the card (past:
+│                              │  « J'y étais », then ratings),
+│                              │  first after « Écouter » in the
+│                              │  DOM: in a phone's first screen
+│ Places en trop : [1][2][3][4]│  upcoming, if I go
 │ Zénith Paris                 │
 │ Prix : 29–32 € COMPLET       │  if set; tag if sold out
 │ Post-punk, Rap               │  genre if set (meta line)
 │ Mise en vente : ven. 3 oct.  │  if set
 │ 📅 Ajouter à mon agenda      │  .ics, a link like the map's
-│ ajouté par Léa               │
-│ modifié par Tom · Voir l'his…│  if edited
 │ [Billetterie ↗] [Partager]   │  the only orange button, if
 │                              │  set; share sheet (ADR 0010)
 │ Le lien montre le concert, … │  hint: sharing is safe
-│ statuses + my 2 buttons      │  same block as the card (past:
-│                              │  « J'y étais », then ratings)
-│ Places en trop : [1][2][3][4]│  upcoming, if I go
 │ ▸ En savoir plus             │  description if set: <details>,
 │                              │  folded; one <p> per line, full
 │                              │  width from 48 rem
+│ ajouté par Léa               │  under the ticket, beside
+│ modifié par Tom · Voir l'his…│  « Modifier »; if edited
 │ [Modifier] [Supprimer le c…] │
 └──────────────────────────────┘
 ```

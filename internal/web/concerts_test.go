@@ -40,6 +40,8 @@ func TestConcertLifecycle(t *testing.T) {
 		`href="https://wa.me/?text=Fontaines%20D.C.%2C%20sam.%2013%20juin`,
 		"data-share-text=\"Fontaines D.C., sam. 13 juin · 20\u00a0h\u00a030, Zénith Paris\" data-share-url=\"http://example.test"+ts.concertURL(t, secret, 1)+`">`,
 		`<script src="/static/share.`)
+	// Reading order: « Écouter », who goes and my answers, the facts; who added it beside « Modifier ».
+	assertOrder(t, body, `<p class="listen">`, `<div class="statuses">`, `id="c1-going"`, `<div class="facts">`, "Billetterie</a>", "</article>", "ajouté par Léa", ">Modifier<")
 
 	// The edit form, and its re-rendering after an invalid edit, post back to this concert.
 	_, body = b.get(t, g+"/concerts/1/edit")

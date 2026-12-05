@@ -316,6 +316,9 @@ textarea { resize: vertical; }
 .new-count.on { background: var(--accent); color: var(--on-accent); }
 
 .ticket { background: var(--paper); border-radius: 0.75rem; padding: 0 1rem 0.5rem; }
+/* Who goes and my answers, right under « Écouter »; who added and edited it, beside « Modifier ». */
+.ticket > .statuses { margin-bottom: 1rem; }
+.credits { margin-top: 1rem; }
 /* « Écouter » pills, one per artist; the rest of their look is the filters'. */
 .ticket .listen { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.75rem 0; }
 .listen a { gap: 0.35rem; padding: 0 0.9rem; font-size: 0.9rem; overflow-wrap: anywhere; }
@@ -354,7 +357,7 @@ textarea { resize: vertical; }
   .ticket p { margin: 0 0 0.5rem; }
   .ticket .facts, .ticket .side { min-width: 0; }
   .ticket { display: grid; grid-template-columns: 1fr 1fr; column-gap: 2rem; }
-  .ticket > .head, .ticket > .listen, .ticket > .about { grid-column: 1 / -1; }
+  .ticket > .head, .ticket > .listen, .ticket > .statuses, .ticket > .about { grid-column: 1 / -1; }
   .ticket .actions { margin: 0 0 0.75rem; }
 
   .fields { grid-template-columns: 1fr 1fr; column-gap: 1.25rem; row-gap: 0.9rem; }
