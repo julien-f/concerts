@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -25,7 +26,7 @@ func (c *demoClock) now() time.Time { return c.base().Add(-c.back) }
 // members, upcoming and past concerts relative to now; then a second group.
 func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock) error {
 	now := clock.base()
-	g, err := newGroup(ctx, st, baseURL, "Les copains du concert")
+	g, err := newGroup(ctx, st, os.Stdout, baseURL, "Les copains du concert")
 	if err != nil {
 		return err
 	}
@@ -133,7 +134,7 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 		return err
 	}
 	// Léa's colleagues, printed second (scripts use the first link): « Autres groupes ».
-	other, err := newGroup(ctx, st, baseURL, "Les collègues")
+	other, err := newGroup(ctx, st, os.Stdout, baseURL, "Les collègues")
 	if err != nil {
 		return err
 	}

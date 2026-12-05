@@ -180,8 +180,8 @@ func mustAffect(res sql.Result) error {
 // GroupSummary is a group as listed to the operator.
 type GroupSummary struct {
 	Group
-	Members   int
-	CreatedAt string
+	Members, Concerts int // Concerts: not deleted
+	CreatedAt         string
 }
 
 // querier is a *sql.DB or a *sql.Tx.
@@ -207,14 +207,58 @@ func queryAll[T any](ctx context.Context, db querier, fields func(*T) []any, que
 	return xs, rows.Err()
 }
 
-// Groups lists every group with its member count, oldest first.
+// Groups lists every group with its member and concert counts, oldest first.
 func (s *Store) Groups(ctx context.Context) ([]GroupSummary, error) {
 	return queryAll(ctx, s.db, func(g *GroupSummary) []any {
-		return []any{&g.ID, &g.Name, &g.CreatedAt, &g.Members}
+		return []any{&g.ID, &g.Name, &g.CreatedAt, &g.Members, &g.Concerts}
 	}, `
-		SELECT g.id, g.name, g.created_at, count(m.id)
-		FROM groups g LEFT JOIN members m ON m.group_id = g.id
-		GROUP BY g.id ORDER BY g.id`)
+		SELECT g.id, g.name, g.created_at,
+			(SELECT count(*) FROM members m WHERE m.group_id = g.id),
+			(SELECT count(*) FROM concerts c WHERE c.group_id = g.id AND c.deleted_at IS NULL)
+		FROM groups g ORDER BY g.id`)
+}
+
+// RenameGroup renames the group; ErrNotFound if no such group. Names need not be unique.
+func (s *Store) RenameGroup(ctx context.Context, groupID int64, name string) error {
+	res, err := s.db.ExecContext(ctx, "UPDATE groups SET name = ? WHERE id = ?", name, groupID)
+	if err != nil {
+		return err
+	}
+	return mustAffect(res)
+}
+
+// NameMismatchError is DeleteGroup's refusal: the group exists under another name.
+type NameMismatchError struct{ Name string }
+
+func (e *NameMismatchError) Error() string { return fmt.Sprintf("the group is named %q", e.Name) }
+
+// DeleteGroup deletes the group named name, with everything it holds (foreign keys cascade), and
+// returns how many members and concerts (not deleted, as Groups counts them) went with it. ErrNotFound if no such
+// group, *NameMismatchError if it has another name.
+func (s *Store) DeleteGroup(ctx context.Context, groupID int64, name string) (members, concerts int, err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var actual string
+	err = tx.QueryRowContext(ctx, `
+		SELECT name, (SELECT count(*) FROM members WHERE group_id = g.id), (SELECT count(*) FROM concerts WHERE group_id = g.id AND deleted_at IS NULL)
+		FROM groups g WHERE id = ?`, groupID).Scan(&actual, &members, &concerts)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, 0, ErrNotFound
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	if actual != name {
+		return 0, 0, &NameMismatchError{Name: actual}
+	}
+	// Counted before: RowsAffected misses the cascades.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM groups WHERE id = ?", groupID); err != nil {
+		return 0, 0, err
+	}
+	return members, concerts, tx.Commit()
 }
 
 // RotateSecret replaces the group's secret, which breaks the old link; ErrNotFound if no such group.

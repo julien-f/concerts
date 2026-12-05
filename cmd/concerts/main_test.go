@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -10,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -135,14 +138,125 @@ func TestRenameMember(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := renameMember(ctx, st, strconv.FormatInt(g.ID, 10), "lea", "\u200bLéa"); err == nil {
+	if err := renameMember(ctx, st, io.Discard, strconv.FormatInt(g.ID, 10), "lea", "\u200bLéa"); err == nil {
 		t.Error("invisible character accepted")
 	}
-	if err := renameMember(ctx, st, strconv.FormatInt(g.ID, 10), "lea", "  Léa   B. "); err != nil {
+	var out bytes.Buffer
+	if err := renameMember(ctx, st, &out, strconv.FormatInt(g.ID, 10), "lea", "  Léa   B. "); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := st.Member(ctx, g.ID, m.ID); got.Name != "Léa B." {
 		t.Errorf("name = %q, want the cleaned %q", got.Name, "Léa B.")
+	}
+	if want := fmt.Sprintf("member \"lea\" of group %d renamed \"Léa B.\"\n", g.ID); out.String() != want {
+		t.Errorf("output %q, want %q", out.String(), want)
+	}
+	out.Reset()
+	if err := deleteMember(ctx, st, &out, strconv.FormatInt(g.ID, 10), "léa b."); err != nil {
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("member \"léa b.\" of group %d deleted\n", g.ID); out.String() != want {
+		t.Errorf("output %q, want %q", out.String(), want)
+	}
+}
+
+func TestGroupCommands(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openStore(t)
+	g, err := st.CreateGroup(ctx, "Les  copains", "s") // stored as given: new-group cleans before
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateMember(ctx, g.ID, "Lea"); err != nil {
+		t.Fatal(err)
+	}
+	id := strconv.FormatInt(g.ID, 10)
+	var out bytes.Buffer
+
+	if err := renameGroup(ctx, st, &out, id, "\u200bX"); err == nil {
+		t.Error("invisible character accepted")
+	}
+	if err := renameGroup(ctx, st, &out, id, "  Les   amis "); err != nil {
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("group %d renamed \"Les amis\"\n", g.ID); out.String() != want {
+		t.Errorf("rename output %q, want %q", out.String(), want)
+	}
+
+	out.Reset()
+	if err := listGroups(ctx, st, &out); err != nil {
+		t.Fatal(err)
+	}
+	if lines := strings.Split(out.String(), "\n"); !strings.HasPrefix(lines[0], "ID  NAME      MEMBERS  CONCERTS  CREATED") ||
+		!strings.HasPrefix(lines[1], id+"   Les amis  1        0         ") {
+		t.Errorf("list-groups output:\n%s", out.String())
+	}
+
+	err = deleteGroup(ctx, st, io.Discard, id, "Les copains")
+	if err == nil || err.Error() != fmt.Sprintf(`group %d is named "Les amis", not "Les copains": nothing deleted`, g.ID) {
+		t.Errorf("wrong name: err = %v", err)
+	}
+	out.Reset()
+	if err := deleteGroup(ctx, st, &out, id, " Les  amis"); err != nil { // cleaned like new-group's
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("group %d \"Les amis\" deleted: 1 members, 0 concerts\n", g.ID); out.String() != want {
+		t.Errorf("delete output %q, want %q", out.String(), want)
+	}
+
+	raw, err := st.CreateGroup(ctx, " Old  raw", "s2") // before new-group cleaned names
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := deleteGroup(ctx, st, io.Discard, strconv.FormatInt(raw.ID, 10), " Old  raw"); err != nil {
+		t.Errorf("raw name as listed: %v", err)
+	}
+}
+
+func TestMergeMembersCommand(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openStore(t)
+	g, err := st.CreateGroup(ctx, "g", "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := strconv.FormatInt(g.ID, 10)
+	var ms []store.Member
+	for _, name := range []string{"Lea", "Zoé"} {
+		m, err := st.CreateMember(ctx, g.ID, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ms = append(ms, m)
+	}
+	c, err := st.CreateConcert(ctx, g.ID, ms[0].ID, store.Concert{Artist: "Muse", Date: "2027-01-02", Venue: "V"}, "2026-06-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, status := range []string{store.Going, store.Interested} {
+		if err := st.SetStatus(ctx, g.ID, c, ms[i].ID, status); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var out bytes.Buffer
+	err = mergeMembers(ctx, st, &out, id, "Lea", "Zoé")
+	if want := "\"Lea\" and \"Zoé\" answered these concerts differently:\n  2027-01-02  Muse\n" +
+		"have \"Lea\" clear these answers in the app, then rerun; or keep both names\n"; err == nil || out.String() != want {
+		t.Errorf("conflict: err = %v, output %q, want %q", err, out.String(), want)
+	}
+	if err := st.SetStatus(ctx, g.ID, c, ms[0].ID, store.Interested); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := mergeMembers(ctx, st, &out, id, "Lea", "Zoé"); err != nil {
+		t.Fatal(err)
+	}
+	if want := "\"Lea\" merged into \"Zoé\": 0 answers, 1 concerts, 0 devices moved (notifications: added reminders tickets);\n" +
+		"browsers that used \"Lea\" pick \"Zoé\" again\n"; out.String() != want {
+		t.Errorf("output %q, want %q", out.String(), want)
 	}
 }
 
@@ -220,28 +334,164 @@ func TestVenueCommands(t *testing.T) {
 	}
 }
 
-// TestUsage: every command run accepts is in the usage text, and in deploy/admin's (which passes them on)
-// except the development ones; wrong arguments print it.
-func TestUsage(t *testing.T) {
+// TestCommands: each command is in the usage, and the wrong number of arguments is refused
+// before anything opens; help prints the usage without creating a database.
+func TestCommands(t *testing.T) {
 	t.Parallel()
-	admin, err := os.ReadFile("../../deploy/admin")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, cmd := range []string{"serve", "new-group", "list-groups", "rotate-secret", "delete-member", "rename-member",
-		"backup", "list-venues", "follow-venue", "unfollow-venue", "sync", "notify", "demo", "serve-demo"} {
-		if !strings.Contains(usage, "  concerts "+cmd+" ") && !strings.Contains(usage, "  concerts "+cmd+"\n") {
-			t.Errorf("usage lacks %s", cmd)
+	u := usage()
+	var needURL []string
+	for _, c := range commands {
+		if !strings.Contains(u, "\n  "+strings.TrimSpace(c.name+" "+c.args)+" ") {
+			t.Errorf("usage lacks %s", c.name)
 		}
-		if cmd != "serve" && cmd != "demo" && cmd != "serve-demo" &&
-			!strings.Contains(string(admin), "\n  "+cmd+" ") && !strings.Contains(string(admin), "\n  "+cmd+"\n") {
-			t.Errorf("deploy/admin's usage lacks %s", cmd)
+		if c.needsURL {
+			needURL = append(needURL, c.name)
+		}
+		args := append([]string{c.name}, strings.Fields(c.args)...)
+		wrong := [][]string{append(slices.Clone(args), "extra")}
+		if len(args) > 1 {
+			wrong = append(wrong, args[:len(args)-1])
+		}
+		for _, args := range wrong {
+			if err := run(args, slog.New(slog.DiscardHandler)); err == nil || err.Error() != "invalid arguments" {
+				t.Errorf("run(%q) = %v, want invalid arguments", args, err)
+			}
 		}
 	}
-	for _, args := range [][]string{nil, {"follow-venue", "1"}, {"sync", "now"}, {"unfollow-venue"}} {
+	if want := "(required by " + strings.Join(needURL, ", ") + ")"; !strings.Contains(u, want) {
+		t.Errorf("usage lacks %q", want)
+	}
+	for _, args := range [][]string{nil, {"follow-venue", "1"}, {"help", "x"}, {"nope"}} {
 		if err := run(args, slog.New(slog.DiscardHandler)); err == nil || err.Error() != "invalid arguments" {
 			t.Errorf("run(%q) = %v, want invalid arguments", args, err)
 		}
+	}
+}
+
+// TestHelp runs in a child: run prints to os.Stdout and reads CONCERTS_DB.
+func TestHelp(t *testing.T) {
+	t.Parallel()
+	if os.Getenv("CONCERTS_TEST_HELP") == "1" {
+		if err := run([]string{"help"}, slog.New(slog.DiscardHandler)); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	db := filepath.Join(t.TempDir(), "none.db")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestHelp$") //nolint:gosec // G204: re-runs this test binary
+	cmd.Env = append(os.Environ(), "CONCERTS_TEST_HELP=1", "CONCERTS_DB="+db, "GORACE=atexit_sleep_ms=0")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("help: %v", err)
+	}
+	if !strings.HasPrefix(string(out), "usage: concerts <command>\n") {
+		t.Errorf("help output:\n%s", out)
+	}
+	if _, err := os.Stat(db); !os.IsNotExist(err) {
+		t.Errorf("help touched the database: %v", err)
+	}
+}
+
+// adminCommands are the ones deploy/admin handles itself; it passes the others on to bin/concerts.
+var adminCommands = []string{"deploy", "rollback", "restore", "sync", "notify", "logs", "delete-group", "merge-members"}
+
+func TestAdminScript(t *testing.T) {
+	t.Parallel()
+	src, err := os.ReadFile("../../deploy/admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	usageText := src[bytes.Index(src, []byte("usage() {")):bytes.Index(src, []byte("\n}\n"))]
+	for _, name := range adminCommands {
+		if !regexp.MustCompile(`\n(\S+ \| )*` + name + `( \| \S+)*\)\n`).Match(src) {
+			t.Errorf("deploy/admin has no case for %s", name)
+		}
+		if !bytes.Contains(usageText, []byte(name)) {
+			t.Errorf("deploy/admin's usage lacks %s", name)
+		}
+	}
+	if !bytes.Contains(usageText, []byte("'/^"+devSection+":/,$d'")) {
+		t.Errorf("deploy/admin's usage does not cut bin/concerts help at %q", devSection)
+	}
+	if !strings.Contains(string(src), "\n*)\n\texec bin/concerts \"$@\"\n") {
+		t.Error("deploy/admin no longer passes other commands on to bin/concerts")
+	}
+}
+
+// TestAdmin runs deploy/admin with stubs: systemctl gives the service's environment, bin/concerts
+// logs its arguments and fails a backup when BACKUP_FAILS is set.
+func TestAdmin(t *testing.T) {
+	t.Parallel()
+	script, err := filepath.Abs("../../deploy/admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stubs := t.TempDir()
+	for name, body := range map[string]string{
+		"systemctl": `[ "$1" = show ] && echo 'CONCERTS_BASE_URL=https://x.example CONCERTS_DB=data/c.db'; exit 0`,
+		"sudo":      "exit 0",
+		"curl":      "exit 0",
+	} {
+		if err := os.WriteFile(filepath.Join(stubs, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil { //nolint:gosec // G306: an executable stub
+			t.Fatal(err)
+		}
+	}
+	concerts := `echo "$*" >>"$HOME/calls"
+case $1 in
+help) printf 'usage: concerts <command>\n\ngroups:\n  list-groups  ids\n\nserver and development:\n  serve  x\n' ;;
+backup) [ -z "${BACKUP_FAILS-}" ] || exit 1 ;;
+esac
+`
+	for _, tc := range []struct {
+		name  string
+		args  []string
+		env   string
+		code  int
+		calls string // bin/concerts' arguments, one call per line; a backup's file name ends at "backup "
+	}{
+		{"help", []string{"help"}, "", 0, "help\n"},
+		{"dev refused", []string{"demo"}, "", 2, ""},
+		{"passed on", []string{"list-groups"}, "", 0, "list-groups\n"},
+		{"delete with backup", []string{"delete-group", "2", "g"}, "", 0, "backup backups/concerts-pre-delete-group-2-\ndelete-group 2 g\n"},
+		{"merge with backup", []string{"merge-members", "2", "a", "b"}, "", 0, "backup backups/concerts-pre-merge-members-2-\nmerge-members 2 a b\n"},
+		{"failed backup stops", []string{"delete-group", "2", "g"}, "BACKUP_FAILS=1", 1, "backup backups/concerts-pre-delete-group-2-\n"},
+		{"wrong arity, no backup", []string{"merge-members", "2", "a"}, "", 2, "help\n"},
+		{"id not a number, no backup", []string{"delete-group", "../x", "g"}, "", 2, "help\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			home := t.TempDir()
+			if err := os.Mkdir(filepath.Join(home, "bin"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(home, "bin", "concerts"), []byte("#!/bin/sh\n"+concerts), 0o700); err != nil { //nolint:gosec // G306: an executable stub
+				t.Fatal(err)
+			}
+			cmd := exec.Command("sh", append([]string{script}, tc.args...)...) //nolint:gosec // G204: the repository's own script
+			cmd.Env = []string{"HOME=" + home, "PATH=" + stubs + ":/usr/bin:/bin"}
+			if tc.env != "" {
+				cmd.Env = append(cmd.Env, tc.env)
+			}
+			out, err := cmd.CombinedOutput()
+			code := 0
+			if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
+				code = exit.ExitCode()
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if code != tc.code {
+				t.Errorf("exit %d, want %d; output:\n%s", code, tc.code, out)
+			}
+			calls, _ := os.ReadFile(filepath.Join(home, "calls"))
+			got := regexp.MustCompile(`(backup backups/concerts-pre-[a-z-]+-\d+-)\d{4}-\d\d-\d\dT\d{6}\.db`).ReplaceAllString(string(calls), "$1")
+			if got != tc.calls {
+				t.Errorf("bin/concerts calls:\n%s\nwant:\n%s", got, tc.calls)
+			}
+			if tc.name == "help" && (!strings.Contains(string(out), "groups:\n  list-groups") ||
+				strings.Contains(string(out), "serve") || !strings.Contains(string(out), "admin only:")) {
+				t.Errorf("admin help:\n%s", out)
+			}
+		})
 	}
 }
 
@@ -276,11 +526,11 @@ func TestNewGroupCleansName(t *testing.T) {
 	ctx := context.Background()
 	st := openStore(t)
 	for _, name := range []string{"  ", "a\u200bb"} {
-		if _, err := newGroup(ctx, st, "http://x", name); err == nil {
+		if _, err := newGroup(ctx, st, io.Discard, "http://x", name); err == nil {
 			t.Errorf("newGroup(%q) accepted", name)
 		}
 	}
-	g, err := newGroup(ctx, st, "http://x", " Les\tcopains  du concert ")
+	g, err := newGroup(ctx, st, io.Discard, "http://x", " Les\tcopains  du concert ")
 	if err != nil || g.Name != "Les copains du concert" {
 		t.Errorf("newGroup = %q, %v; want the cleaned name", g.Name, err)
 	}

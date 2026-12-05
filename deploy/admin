@@ -6,38 +6,22 @@ set -eu
 umask 077
 cd "$HOME"
 
-# Lists every concerts subcommand passed on below too, but serve and demo (cmd/concerts TestUsage).
-usage=$(cat <<'EOF'
-usage: admin <command>   (from a checkout: scripts/admin <command>)
+# The concerts commands come from bin/concerts help, up to its development ones, which are refused below.
+# A function: an older or missing binary (first deploy, rollback) must not break the other commands.
+usage() {
+	echo "usage: admin <command>   (from a checkout: scripts/admin <command>)"
+	bin/concerts help 2>/dev/null | sed -e '1d' -e '/^server and development:/,$d' || true
+	cat <<'EOF'
+admin only:
+  logs [-f | week]     last 200 journal lines, follow, or the last 7 days
+  restore <backups/…>  restore a snapshot
+  rollback             previous binary and pre-deploy database back
+  deploy               run by make deploy: install bin/concerts.new, restart, check
 
-groups:
-  list-groups
-  new-group "<name>"                      print the new group's link
-  rotate-secret <group-id>                replace the link (the old one stops working) and print it
-
-members:
-  rename-member <group-id> <name> <new-name>   keeps their answers and concerts
-  delete-member <group-id> <name>
-
-venues:
-  list-venues                             venues groups can follow, with the ids of the groups following each
-  follow-venue <group-id> <venue-key>     import its upcoming concerts into the group, from the next sync
-  unfollow-venue <group-id> <venue-key>   stop; deletes its imported concerts nobody answered or edited
-  sync                                    run the import now, in its unit, and show its log
-
-notifications:
-  notify                                  send the push notifications now, in its unit, and show its log
-
-database:
-  backup <file>                           write a consistent snapshot; <file> must not exist
-  restore <backups/…>                     restore a snapshot
-
-service:
-  logs [-f | week]                        last 200 journal lines, follow, or the last 7 days
-  rollback                                previous binary and pre-deploy database back
-  deploy                                  run by make deploy: install bin/concerts.new, restart, check
+  sync and notify run in their unit and show its log; delete-group and merge-members
+  first write backups/concerts-pre-<command>-<group-id>-<time>.db
 EOF
-)
+}
 
 SNAP=backups/pre-deploy.db
 # Written before a deploy's restart, removed once healthz passes (deploy, rollback or restore).
@@ -143,7 +127,7 @@ rollback)
 	echo "the restored database has the secrets of its time: rerun rotate-secret if a link leaked since"
 	;;
 restore)
-	[ $# = 2 ] || { echo "$usage" >&2; exit 2; }
+	[ $# = 2 ] || { usage >&2; exit 2; }
 	case $2 in
 	*..*) echo "$2: pick a snapshot in backups/" >&2; exit 2 ;;
 	backups/*.db | "$HOME"/backups/*.db) ;;
@@ -176,11 +160,27 @@ logs)
 	"") logs ;;
 	-f) exec sudo -n /usr/bin/journalctl -f -u $N.service -u $N-backup.service -u $N-sync.service -u $N-notify.service --no-pager ;;
 	week) exec sudo -n /usr/bin/journalctl -S -7d -u $N.service -u $N-backup.service -u $N-sync.service -u $N-notify.service --no-pager ;;
-	*) echo "$usage" >&2; exit 2 ;;
+	*) usage >&2; exit 2 ;;
 	esac
 	;;
 "" | -h | --help | help)
-	echo "$usage"
+	usage
+	;;
+serve | serve-demo | demo)
+	echo "$1: not through admin (the units run serve; demo is for development)" >&2
+	exit 2
+	;;
+delete-group | merge-members)
+	n=3
+	if [ "$1" = merge-members ]; then n=4; fi
+	# Checked before the backup; a number only, since it goes into the file name.
+	if [ $# != $n ]; then usage >&2; exit 2; fi
+	case $2 in '' | *[!0-9]*) usage >&2; exit 2 ;; esac
+	# Neither can be undone in place: restore this snapshot (admin restore) to go back.
+	snap=backups/concerts-pre-$1-$2-$(date +%Y-%m-%dT%H%M%S).db
+	bin/concerts backup "$snap"
+	echo "backup: $snap"
+	exec bin/concerts "$@"
 	;;
 *)
 	exec bin/concerts "$@"
