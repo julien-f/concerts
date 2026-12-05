@@ -10,10 +10,8 @@
   --line: #d9cfc2;
   --error: #a3221a;
   --perforation: 2px dashed color-mix(in oklch, var(--muted) 65%, transparent);
-  /* Stub tint: lightness and chroma here, hue from .hue-N (oklch keeps every hue equally light). */
-  --tint-l: 0.95; --tint-c: 0.035; --tint-ink-l: 0.38; --tint-ink-c: 0.13;
-  /* Genre families (familyClass, genre.go): a stub's fill and date, and a pale tint for past stubs; no hue near
-     the accent's, which reads as sold out. Contrasts checked by verify-ui. */
+  /* Genre families (familyClass, genre.go): a stub's fill and date, and a pale tint for past stubs and the concert
+     page's head; no hue near the accent's, which reads as sold out. Contrasts checked by verify-ui. */
   --fam-rock-bg: #6d2b5e; --fam-pop-bg: #8a5a00; --fam-electro-bg: #1f4e8c; --fam-rap-bg: #2f6b4f;
   --fam-jazz-bg: #7a4a1f; --fam-classique-bg: #44546a; --fam-scene-bg: #55409a; --fam-fg: #fff;
   --fam-rock-tint: #f3e4ee; --fam-pop-tint: #f6ead2; --fam-electro-tint: #e3eaf5; --fam-rap-tint: #e2efe7;
@@ -29,7 +27,6 @@
     --on-accent: #17140f;
     --line: #4a4237;
     --error: #ff9a8a;
-    --tint-l: 0.3; --tint-c: 0.04; --tint-ink-l: 0.93; --tint-ink-c: 0.05;
     --fam-rock-bg: #5a2a4f; --fam-pop-bg: #5c4110; --fam-electro-bg: #23406b; --fam-rap-bg: #234f3c;
     --fam-jazz-bg: #5a3a1e; --fam-classique-bg: #3a4656; --fam-scene-bg: #45366e; --fam-fg: #fff;
     --fam-rock-tint: #33222f; --fam-pop-tint: #352b1a; --fam-electro-tint: #1f2a3a; --fam-rap-tint: #1e2e26;
@@ -199,7 +196,7 @@ textarea { resize: vertical; }
   border-bottom-color: var(--line); /* a box-shadow cut scrolling from 59 to 52 fps on a Galaxy S10 (Firefox) */
   isolation: isolate; /* keeps .mine's z-index inside the card, under the « Ajouter » bar */
 }
-/* Notches: a card's above its stub, which the past filter paints in its own layer; the head's at its perforation. */
+/* Notches: a card's above its stub's fill; the head's at its perforation. */
 .card::before, .card::after, .head::before, .head::after {
   content: ""; position: absolute; width: 1rem; height: 1rem; border-radius: 50%; background: var(--bg);
 }
@@ -233,20 +230,15 @@ textarea { resize: vertical; }
 .stub[class*="fam-"] { background: var(--fam-bg); color: var(--fam-fg); }
 .stub[class*="fam-"] .stub-label, .stub[class*="fam-"] .stub-label b { background: none; color: inherit; }
 .past .stub[class*="fam-"] { background: var(--fam-tint); color: var(--ink); }
-/* The concert page's head: the artist's pattern (stubStyle, stubstyle.go) on a pale tint.
-   --tint and --fg are declared where --h is set, since a var() resolves where it is declared. */
-.head {
-  --tint: oklch(var(--tint-l) var(--tint-c) var(--h)); background-color: var(--tint);
-  --fg: oklch(var(--tint-ink-l) var(--tint-ink-c) var(--h) / 0.12);
-}
-/* The concert page's ticket opens on the same pattern: date stub and title, then a perforation with notches.
-   The title sits on the pattern, unchecked by axe: the tint is pale (dark in dark mode) and the lines faint. */
+/* The concert page's ticket opens on its family's pale tint (paper for « Autres »): date stub and title, then a
+   perforation with notches. */
 .head {
   position: relative; display: grid; grid-template-columns: auto 1fr; gap: 1rem; align-items: center;
   margin: 0 -1rem; padding: 1rem; border-radius: 0.75rem 0.75rem 0 0;
   border-bottom: var(--perforation);
 }
 .head::before, .head::after { bottom: calc(-0.5rem - 1px); }
+.head[class*="fam-"] { background: var(--fam-tint); }
 .head::before { left: -0.5rem; }
 .head::after { right: -0.5rem; }
 .head h1 { margin: 0; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; }
@@ -256,17 +248,6 @@ textarea { resize: vertical; }
 .head .hour {
   margin-top: 0.2rem; padding-top: 0.2rem; border-top: 1px solid var(--line);
   color: var(--ink); font-weight: 700; text-transform: none;
-}
-.hue-0 { --h: 0; } .hue-1 { --h: 30; } .hue-2 { --h: 60; } .hue-3 { --h: 90; }
-.hue-4 { --h: 120; } .hue-5 { --h: 150; } .hue-6 { --h: 180; } .hue-7 { --h: 210; }
-.hue-8 { --h: 240; } .hue-9 { --h: 270; } .hue-10 { --h: 300; } .hue-11 { --h: 330; }
-/* Rings, stripes, dots, scallops; half-pixel gaps between stops against aliasing. */
-.pat-0 { background-image: repeating-radial-gradient(circle at 20% 15%, var(--fg) 0 1.2px, transparent 1.7px 8px); }
-.pat-1 { background-image: repeating-linear-gradient(135deg, var(--fg) 0 1.5px, transparent 2px 9px); }
-.pat-2 { background-image: radial-gradient(circle, var(--fg) 0 1.6px, transparent 2.1px); background-size: 10px 10px; }
-.pat-3 {
-  background-image: radial-gradient(circle at 50% 0, transparent 0 4.5px, var(--fg) 5px 6.2px, transparent 6.7px);
-  background-size: 12px 8px;
 }
 .card .body { padding: 0.75rem; min-width: 0; }
 .artist { font-size: 1.1rem; margin: 0; overflow-wrap: anywhere; }

@@ -152,7 +152,6 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 		"static":      static.url,
 		"abs":         s.abs,
 		"stub":        stubOf,
-		"stubStyle":   stubStyle,
 		"familyClass": familyClass,
 		"ticketDate":  s.ticketDate,
 		"when":        s.when,

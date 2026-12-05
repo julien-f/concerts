@@ -16,9 +16,9 @@
 </svg>{{end}}
 
 {{- /* ticketHead opens a concert page's ticket (member or public): date stub and title on the
-artist's pattern, then one « Écouter » pill per artist. The stub is drawn for the eyes; screen
+genre family's tint, then one « Écouter » pill per artist. The stub is drawn for the eyes; screen
 readers get the full date. */}}
-{{define "ticketHead"}}<header class="head {{stubStyle .Artist}}">
+{{define "ticketHead"}}<header class="head{{with familyClass .Genre ""}} {{.}}{{end}}">
 {{with ticketDate .Concert}}<p class="date"><time datetime="{{datetime $.Concert}}">{{template "stubLabel" .}}<span class="visually-hidden">{{when $.Concert}}</span></time></p>{{end}}
 <h1>{{.Artist}}</h1>
 </header>
