@@ -1,0 +1,29 @@
+#!/bin/sh
+# Copies a fresh snapshot of the production database, unchanged, to <file> (must not exist): an off-server backup.
+# It holds names, answers and the push keys: keep it on an encrypted disk, see docs/operations.md, Backup.
+set -eu
+# shellcheck source=scripts/prod-lib.sh
+. "$(dirname "$0")/prod-lib.sh"
+[ $# = 1 ] || { echo "usage: $0 <file>" >&2; exit 2; }
+
+file=$(local_path "$1")
+for f in "$file" "$file.part"; do
+	if [ -e "$f" ]; then echo "$f exists" >&2; exit 1; fi
+done
+dir=$(dirname "$file")
+[ -d "$dir" ] && [ -w "$dir" ] || { echo "$dir: missing or not writable" >&2; exit 1; }
+umask 077
+clean_on_exit
+
+# $$: two runs never share a name, so the cleanup only ever deletes this run's file.
+remote=backups/pull-$(date -u +%Y%m%dT%H%M%SZ)-$$.db
+"$scripts/admin" backup "$remote"
+part=$file.part
+scp -q "$host:$remote" "$part"
+check_db "$part"
+# ln never replaces a file created meanwhile; mv where hard links fail (FAT, some FUSE mounts).
+if ! ln "$part" "$file" 2>/dev/null; then
+	if [ -e "$file" ]; then echo "$file appeared meanwhile: not replaced" >&2; exit 1; fi
+	mv "$part" "$file"
+fi
+echo "$file: $(wc -c <"$file" | tr -d ' ') bytes, $(db_sql "$file" 'SELECT count(*) FROM groups') groups"

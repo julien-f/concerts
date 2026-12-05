@@ -1,9 +1,8 @@
 #!/bin/sh
 # Runs SQL read-only on the production database, e.g. scripts/prod-query 'select count(*) from concerts'; no argument: SQL from stdin.
 set -eu
-# DEPLOY_HOST as make deploy reads it. MAKEFLAGS emptied: a caller's flags (e.g. --trace) would print into it.
-host=$(MAKEFLAGS='' make -s --no-print-directory -C "$(dirname "$0")/.." print-deploy-host)
-[ -n "$host" ] || { echo "DEPLOY_HOST is required: set it in local.mk, see docs/operations.md" >&2; exit 1; }
+# shellcheck source=scripts/prod-lib.sh
+. "$(dirname "$0")/prod-lib.sh"
 
 # SQL goes through stdin: no quoting for the remote shell. -safe refuses .shell, .output and ATTACH; -bail exits non-zero on the first error.
 # -T: see docs/operations.md, Admin commands.
