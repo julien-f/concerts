@@ -538,22 +538,22 @@ const screens = [
   {
     name: "affiche-venue",
     go: async (p) => {
-      await p.click(`${venue} summary`);
+      await p.click(`${venue} .picker`);
       return submit(p, `${venue} li:nth-child(3) a`);
     },
     check: async (p) => {
       const label = await p.textContent(`${venue} a[aria-current="true"]`);
-      if (!(await p.textContent(`${venue} summary`)).endsWith(label)) return "the button does not name the venue";
+      if (!(await p.textContent(`${venue} .picker`)).endsWith(label)) return "the button does not name the venue";
       return (await p.$(`${venue} .picker-clear`)) ? null : "no link clearing the venue";
     },
   },
-  // The genre selector, opened (its list in the page flow, through the screen loop's axe, dark, 200 % checks), on
+  // The genre selector, opened (its list over the page, through the screen loop's axe, dark, 200 % checks), on
   // « À l'affiche »; then a family picked from it, there and on « Notre liste ».
   {
     name: "genre-open",
     go: async (p) => {
       await p.goto(`${groupURL}?affiche=1`);
-      await p.click(`${genre} summary`);
+      await p.click(`${genre} .picker`);
       return null;
     },
     check: async (p) => {
@@ -562,7 +562,18 @@ const screens = [
       await p.setViewportSize({ width: 320, height: 844 });
       const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       await p.setViewportSize({ width: 390, height: 844 });
-      return wide ? "at 320 px the open selector scrolls horizontally" : null;
+      if (wide) return "at 320 px the open selector scrolls horizontally";
+      // Over the page: the buttons beside it stay put, and a tap above the list closes it without reaching the page.
+      const tops = () => p.$$eval("button.picker", (bs) => bs.map((b) => b.getBoundingClientRect().top).join());
+      const open = await tops();
+      await p.keyboard.press("Escape");
+      if ((await tops()) !== open) return "opening the selector moves the buttons";
+      await p.click(`${genre} .picker`);
+      const url = p.url();
+      await p.mouse.click(195, 150);
+      if (p.url() !== url || (await p.isVisible(`${genre} .picker-list`))) return "a tap beside the list did not just close it";
+      await p.click(`${genre} .picker`);
+      return null;
     },
   },
   ...[
@@ -572,13 +583,13 @@ const screens = [
     name,
     go: async (p) => {
       await p.goto(url);
-      await p.click(`${genre} summary`);
+      await p.click(`${genre} .picker`);
       return submit(p, `${genre} li:nth-child(2) a`);
     },
     check: async (p) => {
       if (!(await p.$(`${genre} li:nth-child(2) a[aria-current="true"]`))) return "no genre selected";
       const label = await p.textContent(`${genre} li:nth-child(2) a`);
-      if (!(await p.textContent(`${genre} summary`)).endsWith(label)) return "the button does not name the family";
+      if (!(await p.textContent(`${genre} .picker`)).endsWith(label)) return "the button does not name the family";
       if (!(await p.$(`${genre} .picker-clear`))) return "no link clearing the genre";
       return (await p.$(".card")) ? null : "no ticket under the genre";
     },

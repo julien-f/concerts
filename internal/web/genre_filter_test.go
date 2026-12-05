@@ -61,7 +61,7 @@ func genreChips(body string) string {
 
 // pickerSummary is the button text of the selector named label, "" without it.
 func pickerSummary(body, label string) string {
-	m := regexp.MustCompile(`<details class="picker">\n<summary>([^<]*)</summary>`).FindStringSubmatch(pickerNav(body, label))
+	m := regexp.MustCompile(`<button class="picker" type="button" popovertarget="[^"]*">([^<]*)</button>`).FindStringSubmatch(pickerNav(body, label))
 	if m == nil {
 		return ""
 	}

@@ -27,14 +27,15 @@ type month struct {
 // venueLink is a followed venue in the « Annoncé par » selector.
 type venueLink struct{ Key, Name string }
 
-// picker is a selector (« Genre », « Annoncé par »): a button naming the current choice, opening in the page flow
-// (no JS) a list of links, the first one leaving the filter; beside it while a choice is selected, a link clearing it.
+// picker is a selector (« Genre », « Annoncé par »): a button naming the current choice, opening over the page
+// (a popover: no JS) a list of links, the first one leaving the filter; beside it while a choice is selected, a link clearing it.
 type picker struct {
+	ID      string // the list's id, unique in the page
 	Label   string // the nav's name and the button's prefix
 	Current string // the button's choice: the selected one's label, else « tous » or « toutes »
 	Choices []pickerChoice
 	Clear   string // the view without this filter while a choice is selected, else ""
-	Open    bool   // shown opened (the catalogue)
+	Open    bool   // the list shown in the page flow, not as a popover (the catalogue)
 }
 
 type pickerChoice struct {
@@ -107,7 +108,7 @@ func (p *homePage) viewURL(salle, genre string) string {
 
 // GenrePicker is the « Genre » selector: « Tous », then the view's families with their stubs' swatch.
 func (p *homePage) GenrePicker() picker {
-	k := picker{Label: "Genre", Current: "tous", Choices: []pickerChoice{{URL: p.viewURL(p.Salle, ""), Label: "Tous", Current: p.Genre.Key == ""}}}
+	k := picker{ID: "pick-genre", Label: "Genre", Current: "tous", Choices: []pickerChoice{{URL: p.viewURL(p.Salle, ""), Label: "Tous", Current: p.Genre.Key == ""}}}
 	for _, f := range p.Genres {
 		k.Choices = append(k.Choices, pickerChoice{URL: p.viewURL(p.Salle, f.Key), Label: f.Label, Swatch: f.Key, Current: f.Key == p.Genre.Key})
 	}
@@ -119,7 +120,7 @@ func (p *homePage) GenrePicker() picker {
 
 // VenuePicker is the « Annoncé par » selector of « À l'affiche »: « Toutes », then the followed venues.
 func (p *homePage) VenuePicker() picker {
-	k := picker{Label: "Annoncé par", Current: "toutes", Choices: []pickerChoice{{URL: p.viewURL("", p.Genre.Key), Label: "Toutes", Current: p.Salle == ""}}}
+	k := picker{ID: "pick-salle", Label: "Annoncé par", Current: "toutes", Choices: []pickerChoice{{URL: p.viewURL("", p.Genre.Key), Label: "Toutes", Current: p.Salle == ""}}}
 	for _, v := range p.Venues {
 		k.Choices = append(k.Choices, pickerChoice{URL: p.viewURL(v.Key, p.Genre.Key), Label: v.Name, Current: v.Key == p.Salle})
 		if v.Key == p.Salle {

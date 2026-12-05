@@ -77,12 +77,14 @@ before the first answer so screen readers announce the change. */}}
 
 {{- /* picker is a selector (homePage.GenrePicker, VenuePicker). */}}
 {{define "picker"}}<nav class="picker-filter" aria-label="{{.Label}}">
-<details class="picker"{{if .Open}} open{{end}}>
-<summary>{{.Label}} : {{.Current}}</summary>
+<button class="picker" type="button" popovertarget="{{.ID}}">{{.Label}} : {{.Current}}</button>
+<div class="picker-list" id="{{.ID}}"{{if not .Open}} popover{{end}}>
 <ul role="list">
 {{range .Choices}}<li><a href="{{.URL}}"{{if .Current}} aria-current="true"{{end}}>{{with .Swatch}}<span class="swatch fam-{{.}}" aria-hidden="true"></span>{{end}}{{.Label}}</a></li>
 {{end}}</ul>
-</details>
+{{- if not .Open}}
+<button class="picker-close" type="button" popovertarget="{{.ID}}" popovertargetaction="hide"><span class="visually-hidden">Fermer</span></button>{{end}}
+</div>
 {{- with .Clear}}
 <a class="picker-clear" href="{{.}}"><span aria-hidden="true">×</span><span class="visually-hidden">{{$.Current}}, retirer ce filtre</span></a>{{end}}
 </nav>

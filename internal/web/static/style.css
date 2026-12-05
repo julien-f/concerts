@@ -376,24 +376,35 @@ textarea { resize: vertical; }
 .hint { color: var(--muted); font-size: var(--text-sm); }
 
 /* Component: .picker */
-/* A selector (genre, venue): one button naming the choice, whose list opens in the page flow, pushing the cards down
-   (no JS to close a floating panel); its × beside it while a choice is selected. A long name wraps. */
-.picker-filter { display: flex; align-items: flex-start; gap: var(--space-1); align-self: flex-start; min-width: 0; }
-.picker { min-width: 0; }
-.picker summary {
+/* A selector (genre, venue): one button naming the choice, whose list opens over the page in a popover (no JS), a
+   sheet at the bottom of a phone, centred from 48 rem, so the filters beside it never move; its × beside it while a
+   choice is selected. A long name wraps. The popover fills the screen: a tap beside the list hits its veil, a button
+   closing it, never a card's button underneath (the browser's light dismiss would let that tap through). */
+.picker-filter { display: grid; grid-template-columns: minmax(0, max-content) max-content; align-items: start; gap: var(--space-1); min-width: 0; }
+.picker {
   display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--target); min-width: 0; padding: 0 var(--space-3);
-  border: 1px solid var(--muted); border-radius: var(--radius-md); font-size: var(--text-sm); cursor: pointer; list-style: none;
-  overflow-wrap: anywhere;
+  border: 1px solid var(--muted); border-radius: var(--radius-md); background: none; color: var(--ink);
+  font: inherit; font-size: var(--text-sm); text-align: start; cursor: pointer; overflow-wrap: anywhere;
 }
-.picker summary::-webkit-details-marker { display: none; }
-.picker summary::after { content: "▾"; color: var(--muted); }
-.picker[open] summary::after { content: "▴"; }
-.picker ul { list-style: none; margin: var(--space-1) 0 0; padding: var(--space-1) 0; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper); }
-.picker li a {
+.picker::after { content: "▾"; color: var(--muted); }
+.picker-list ul {
+  list-style: none; margin: var(--space-1) 0 0; padding: var(--space-1) 0;
+  border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper); color: var(--ink);
+}
+/* The catalogue's open sample: below its button and ×, without widening them (contain: no intrinsic width). */
+.picker-list:not([popover]) { order: 1; grid-column: 1 / -1; contain: inline-size; }
+.picker-list[popover] { inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; }
+.picker-list:popover-open { display: flex; flex-direction: column; justify-content: flex-end; }
+.picker-list[popover] ul {
+  position: relative; z-index: 1; max-height: 75dvh; margin: 0; overflow: auto; /* literal: the page stays visible above */
+  padding-bottom: calc(var(--space-1) + env(safe-area-inset-bottom)); border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+.picker-close { position: absolute; inset: 0; border: 0; background: rgb(0 0 0 / 40%); cursor: pointer; } /* literal: a dim veil, the same in both themes */
+.picker-list li a {
   display: flex; align-items: center; gap: var(--space-2); min-height: var(--target); padding: 0 var(--space-3);
   color: var(--ink); font-size: var(--text-sm); text-decoration: none;
 }
-.picker a[aria-current] { font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; } /* literal: em, below the text */
+.picker-list a[aria-current] { font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; } /* literal: em, below the text */
 .picker-clear {
   display: inline-flex; align-items: center; justify-content: center; min-width: var(--target); min-height: var(--target);
   color: var(--ink); font-size: var(--text-xl); text-decoration: none;
@@ -527,6 +538,8 @@ textarea { resize: vertical; }
 /* Computers and tablets: wider column, compact tickets, two-column concert page and form. */
 @media (width >= 48rem) {
   .top, main, .foot { max-width: var(--page-wide); }
+  .picker-list:popover-open { justify-content: center; align-items: center; }
+  .picker-list[popover] ul { width: 24rem; border-radius: var(--radius-md); } /* literal: a column of short names */
 
   .card .stub { padding-block: var(--space-2); }
   .card { margin-bottom: var(--space-2); }
