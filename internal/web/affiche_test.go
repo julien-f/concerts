@@ -120,7 +120,7 @@ func TestAfficheViews(t *testing.T) {
 	_, body := b.get(t, g+"?affiche=1")
 	assertLacks(t, body, "Passés")
 	// The explanation comes after the filters, which stay at the top of a phone screen.
-	if strings.Index(body, `<p class="hint">Notre liste`) < strings.Index(body, `aria-labelledby="venues-label"`) {
+	if j := strings.Index(body, `aria-label="Annoncé par"`); j < 0 || strings.Index(body, `<p class="hint">Notre liste`) < j {
 		t.Error("the explanation comes before the sub-filters")
 	}
 	// « Ajouter » in the page, not the fixed bar that would cover the answer strips; fixed on the list.

@@ -179,8 +179,9 @@ func TestVenuePicker(t *testing.T) {
 			t.Errorf("%s: clear link %q, want %q", tc.name, got, tc.clear)
 		}
 		// Order in the sub-filters: « nouveaux », genre (when shown), venue.
-		if i, j := strings.Index(body, `aria-label="Genre"`), strings.Index(body, `aria-label="Annoncé par"`); i >= 0 && j < i {
-			t.Errorf("%s: the venue selector is not after the genre one", tc.name)
+		n, i, j := strings.Index(body, `class="filter accent"`), strings.Index(body, `aria-label="Genre"`), strings.Index(body, `aria-label="Annoncé par"`)
+		if i >= 0 && j < i || n >= 0 && (n > j || i >= 0 && n > i) {
+			t.Errorf("%s: sub-filters out of order: « nouveaux » at %d, genre at %d, venue at %d", tc.name, n, i, j)
 		}
 	}
 }
