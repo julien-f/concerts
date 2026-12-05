@@ -215,7 +215,7 @@ func TestPushKinds(t *testing.T) {
 	b, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
 	_, body := b.get(t, g+"/news")
-	assertContains(t, body, `<section id="push" class="push" hidden`,
+	assertContains(t, body, `<section id="push" class="push panel" hidden`,
 		`value="added" checked> Concerts ajoutés à notre liste</label>`, `value="answers">`, `value="reminders" checked>`, `value="night"> Aussi la nuit (22`+"\xc2\xa0"+`h`)
 	assertLacks(t, body, `value="affiche"`) // the group follows no venue
 

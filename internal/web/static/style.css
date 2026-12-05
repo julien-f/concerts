@@ -52,6 +52,8 @@
   }
 }
 * { box-sizing: border-box; }
+/* A class setting display (.button) would otherwise beat the attribute push.js toggles. */
+[hidden] { display: none !important; }
 body {
   margin: 0;
   background: var(--bg);
@@ -75,7 +77,6 @@ a.brand { display: inline-flex; align-items: center; min-height: var(--target); 
   position: absolute; top: var(--space-2); right: var(--space-2); width: 0.75rem; height: 0.75rem; /* literal: the dot's size */
   border: 2px solid var(--bg); border-radius: 50%; background: var(--accent);
 }
-.bell .dot[hidden] { display: none; }
 /* The name is the « Ce n'est pas moi » button; the arrows show it can be tapped. */
 .switch {
   display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--target); padding: 0 var(--space-2);
@@ -85,13 +86,6 @@ a.brand { display: inline-flex; align-items: center; min-height: var(--target); 
 .others { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); }
 .foot { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); margin-top: var(--space-6); padding-bottom: var(--space-4); font-size: var(--text-sm); }
 .foot a { display: inline-flex; align-items: center; min-height: var(--target-min); color: var(--muted); }
-/* « Quoi de neuf »: lines with their details below; day headings under « Cette semaine ». */
-.news { list-style: none; margin: 0; padding: 0; }
-.news li { padding: var(--space-1) 0; }
-.news a { display: inline-block; min-height: var(--target-min); }
-/* « Bientôt »: my answers under the line, as on the cards. */
-.news .mine { margin: var(--space-1) 0 var(--space-2); }
-section > h3 { font-size: var(--text-md); margin: var(--space-4) 0 var(--space-1); color: var(--muted); }
 .push p:empty { display: none; }
 .push p { margin: var(--space-1) 0; }
 .push fieldset { display: flex; flex-direction: column; border: 0; margin: 0; padding: 0; }
@@ -326,8 +320,8 @@ button { cursor: pointer; }
 .meta { color: var(--muted); font-size: var(--text-sm); margin: 0; overflow-wrap: anywhere; }
 /* Card: status lines share lines; answers in a foot strip, one two-half control, mine tinted once pressed (bold and
    framed too: a cue beyond colour). Picked on mockups (2026-12-05). */
-.card .who-list { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin-top: var(--space-1); }
-.card .who { margin: 0; }
+.card .who-list, .panel .who-list { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin-top: var(--space-1); }
+.card .who, .panel .who { margin: 0; }
 .card .strip {
   position: relative; z-index: 1; /* above the card-wide artist link, gaps included */
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2);
@@ -414,6 +408,20 @@ textarea { resize: vertical; }
   .facts-list { grid-template-columns: 1fr; row-gap: 0; }
   .facts-list dd { margin-bottom: var(--space-2); }
 }
+/* Component: .panel */
+/* A block on paper, its foot line a card's (« Quoi de neuf »). No display: the hidden attribute keeps working. */
+.panel {
+  margin-bottom: var(--space-3); padding: var(--space-3); background: var(--paper);
+  border: 1px solid transparent; border-bottom-color: var(--line); border-radius: var(--radius-lg);
+}
+.panel > :first-child { margin-top: 0; }
+.panel > :last-child { margin-bottom: 0; }
+.panel h3 { margin: 0; font-size: var(--text-lg); overflow-wrap: anywhere; }
+.panel h3 a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--ink); }
+.panel .meta { margin-top: var(--space-1); }
+/* « Billetterie » in its line: a 24 px target, as the cards' « Billets ». */
+.panel .tickets { display: inline-flex; align-items: center; min-height: var(--target-min); }
+
 /* Components end */
 
 /* The concert page's ticket opens on its family's pale tint (paper for « Autres »): date stub and title, then a

@@ -7,29 +7,25 @@
 {{template "answerStatus"}}
 {{with .Soon}}<section aria-labelledby="soon-title">
 <h2 id="soon-title">Bientôt</h2>
-<ul class="news" role="list">
-{{- /* No « Billetterie » once sold out; my answers as on the cards, so one answers here. */}}
-{{range .}}<li><a href="/c/{{.Token}}">{{.Text}}</a>{{if .SoldOut}} <span class="tag">Complet</span>{{else}}{{with .TicketURL}} <a href="{{.}}" rel="noopener noreferrer">Billetterie ↗</a>{{end}}{{end}}
-{{template "statuses" .Statuses}}</li>
+<ul class="concerts" role="list">
+{{range .}}<li>{{template "soonBlock" .}}</li>
 {{end}}</ul>
 </section>{{end}}
 <section aria-labelledby="week-title">
 <h2 id="week-title">Cette semaine</h2>
 {{with .NewCount}}<p><a href="{{$.Base}}?affiche=1&amp;nouveau=1">{{.}} {{if eq . 1}}nouveau{{else}}nouveaux{{end}} à l'affiche cette semaine</a></p>{{end}}
-{{range .Days}}<h3>{{.Label}}</h3>
-<ul class="news" role="list">
-{{range .Items}}<li><a href="/c/{{.Token}}">{{.Text}}</a>
-<p class="meta">{{.When}}{{if .SoldOut}} <span class="tag">Complet</span>{{end}}</p></li>
+{{with .Blocks}}<ul class="concerts" role="list">
+{{range .}}<li>{{template "weekBlock" .}}</li>
 {{end}}</ul>
 {{else}}{{if not .NewCount}}<p class="empty">Rien de neuf cette semaine.</p>{{end}}
 {{end}}</section>
 {{- /* Revealed by push.js where the browser has Web Push; no JS, no notifications. Moved first while off. */}}
-<section id="push" class="push" hidden data-key="{{pushKey}}" data-icon="{{static "icon-192.png"}}" aria-labelledby="push-title">
+<section id="push" class="push panel" hidden data-key="{{pushKey}}" data-icon="{{static "icon-192.png"}}" aria-labelledby="push-title">
 <h2 id="push-title">Notifications sur cet appareil</h2>
 <p role="status"></p>
 {{- /* Off only: what turning them on brings, the kinds a new member starts with (CreateMember). */}}
 <p id="push-what" data-push-what hidden>Reçois une notification quand un concert rejoint notre liste, avant tes concerts, et quand quelqu'un a des places en trop pour un concert qui t'intéresse. Tu choisis ensuite quoi recevoir.</p>
-<button type="button" class="link" data-push-on aria-describedby="push-what" hidden>Activer les notifications</button>
+<button type="button" class="button secondary" data-push-on aria-describedby="push-what" hidden>Activer les notifications</button>
 <form method="post" action="{{.Base}}/push/kinds" data-hx-post="{{.Base}}/push/kinds" data-hx-trigger="change" data-hx-swap="none" data-push-kinds hidden>
 <fieldset><legend>Me prévenir pour</legend>
 {{range pushKinds .Me .AfficheLink}}{{if .Shown}}<label class="check"><input type="checkbox" name="kind" value="{{.Value}}"{{if .Checked}} checked{{end}}> {{.Label}}</label>

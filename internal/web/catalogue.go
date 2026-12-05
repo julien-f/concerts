@@ -39,6 +39,8 @@ type cataloguePage struct {
 	Band    card      // drawn in a narrow box, where the stub becomes a band
 	Ticket  ticketCut // a concert page's ticket
 	Pickers []picker  // genre closed with nothing selected; venue open, a long name selected
+	Soon    newsBlock // « Quoi de neuf »: « Bientôt », my answers
+	Week    newsBlock // « Cette semaine », its status lines
 }
 
 // ticketCut is the top of a concert page's ticket: its head, my answer and spare places, then a past
@@ -111,6 +113,18 @@ func (s *server) catalogue(w http.ResponseWriter, r *http.Request) {
 			Rating:       newStatusBlock(gr, roster, rated, answers(9, [3]string{store.Going, store.Liked}), "concert", false),
 		},
 	}
+	event := func(c store.Concert) store.PushEvent {
+		return store.PushEvent{ID: c.ID, Token: c.Token, Artist: c.Artist, Date: c.Date, Time: c.Time, Venue: c.Venue, TicketURL: c.TicketURL, SoldOut: c.SoldOut}
+	}
+	zaz := concert(10, "Zaz", "", 12, 22)
+	zaz.TicketURL = "https://example.com/billets"
+	p.Soon = s.newsBlock(event(zaz))
+	p.Soon.Statuses = newStatusBlock(gr, nil, zaz, answers(10, interested), "news", true)
+	tempest := concert(11, "Kae Tempest", "", 12, 23)
+	tempest.SoldOut = true
+	p.Week = s.newsBlock(event(tempest))
+	p.Week.Why = "ajouté par Tom · Nina, Inès ont répondu · hier"
+	p.Week.Lines = statusLines(roster, answers(11, going, interested, [3]string{}, [3]string{}, going, [3]string{}, [3]string{store.Going, "", store.Spare2}), gr.Me.ID, true)
 	// Labels unique per page (axe landmark-unique): the venue sample shows the open and selected states.
 	longName := venueLink{"long", "Le Théâtre municipal de la Ville de Paris, grande salle"}
 	venue := (&homePage{groupRequest: gr, Affiche: true, Venues: []venueLink{{"cigale", "La Cigale"}, longName}, Salle: longName.Key}).VenuePicker()

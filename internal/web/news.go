@@ -5,9 +5,9 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
-	"concerts/internal/push"
 	"concerts/internal/store"
 	"concerts/internal/validate"
 )
@@ -15,25 +15,22 @@ import (
 // newsDays is how far « Cette semaine » looks back and « Bientôt » ahead.
 const newsDays = 7
 
-// newsItem is a line of « Quoi de neuf »: an event, or a concert of « Bientôt ».
-type newsItem struct {
-	store.PushEvent
-	Text     string      // the link's text
-	When     string      // « jeu. 2 juil. · 20 h, La Cigale »
-	Statuses statusBlock // « Bientôt »: my answer buttons, as on the cards
-}
-
-type newsDay struct {
-	Label string // « Aujourd'hui », « Hier », « lun. 30 nov. »
-	Items []newsItem
+// newsBlock is a concert of « Quoi de neuf »: of « Bientôt », with my answers; of « Cette semaine »,
+// why it is there and its status lines, as on its card.
+type newsBlock struct {
+	store.PushEvent        // the concert's fields; of « Cette semaine », its newest event's
+	When            string // « jeu. 2 juil. · 20 h, La Cigale »
+	Why             string // « ajouté par Tom · Nina, Inès ont répondu · hier »
+	Lines           []statusLine
+	Statuses        statusBlock // « Bientôt »: my answer buttons, as on the cards
 }
 
 type newsPage struct {
 	*groupRequest
-	Soon []newsItem // « Ça m'intéresse » from tomorrow to newsDays ahead
+	Soon []newsBlock // « Ça m'intéresse » from tomorrow to newsDays ahead
 	week
-	Days        []newsDay // week.Events by Paris day
-	AfficheLink bool      // as homePage's: « Nouveautés à l'affiche » among the kinds
+	Blocks      []newsBlock // week.Events by concert, ordered by each one's newest
+	AfficheLink bool        // as homePage's: « Nouveautés à l'affiche » among the kinds
 }
 
 // news is « Quoi de neuf »: what others did this week, my concerts soon, and the push settings.
@@ -51,12 +48,11 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		return
 	}
 	for _, e := range soon {
-		it := s.newsItem(e)
-		it.Text = e.Artist + " · " + it.When + "\u202f: tu y vas\u202f?"
+		b := s.newsBlock(e)
 		// Answered lists my « Ça m'intéresse »: the buttons need nothing more.
 		mine := []store.Status{{ConcertID: e.ID, Member: *gr.Me, Status: store.Interested}}
-		it.Statuses = newStatusBlock(gr, nil, store.Concert{ID: e.ID, Artist: e.Artist}, mine, "news", true)
-		p.Soon = append(p.Soon, it)
+		b.Statuses = newStatusBlock(gr, nil, store.Concert{ID: e.ID, Artist: e.Artist}, mine, "news", true)
+		p.Soon = append(p.Soon, b)
 	}
 
 	cs, err := s.store.Concerts(ctx, gr.Group.ID)
@@ -74,24 +70,98 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		s.fail(w, r, err)
 		return
 	}
+	if len(p.Events) == 0 {
+		s.render(w, r, http.StatusOK, "news", p)
+		return
+	}
+	ss, err := s.store.Statuses(ctx, gr.Group.ID, 0)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	roster, err := s.roster(ctx, gr.Group.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	statuses := map[int64][]store.Status{} // by concert id
+	for _, st := range ss {
+		statuses[st.ConcertID] = append(statuses[st.ConcertID], st)
+	}
+	events := map[int64][]store.PushEvent{} // by concert id, newest first
 	for _, e := range p.Events {
-		label := e.At.In(validate.Paris).Format(time.DateOnly)
-		switch label {
+		if events[e.ID] == nil {
+			b := s.newsBlock(e)
+			b.Lines = statusLines(roster, statuses[e.ID], gr.Me.ID, true)
+			p.Blocks = append(p.Blocks, b)
+		}
+		events[e.ID] = append(events[e.ID], e)
+	}
+	for i, b := range p.Blocks {
+		day := b.At.In(validate.Paris).Format(time.DateOnly)
+		switch day {
 		case today:
-			label = "Aujourd'hui"
+			day = "aujourd'hui"
 		case date(-1):
-			label = "Hier"
+			day = "hier"
 		default:
-			label = s.frDate(label)
+			day = s.frDate(day)
 		}
-		if len(p.Days) == 0 || p.Days[len(p.Days)-1].Label != label {
-			p.Days = append(p.Days, newsDay{Label: label})
-		}
-		it := s.newsItem(e)
-		it.Text = push.Describe(e)
-		p.Days[len(p.Days)-1].Items = append(p.Days[len(p.Days)-1].Items, it)
+		p.Blocks[i].Why = strings.Join(append(why(events[b.ID]), day), " · ")
 	}
 	s.render(w, r, http.StatusOK, "news", p)
+}
+
+// why names who acted this week on one concert, from its events: « ajouté par Tom »,
+// « Nina, Inès ont répondu », « Sam a des places en trop ». A member named for adding it or for
+// spare places is not named again for an answer, which the status lines show.
+func why(events []store.PushEvent) []string {
+	var added, answered, spare []string
+	for _, e := range events {
+		switch {
+		case e.Ticket != "":
+			spare = append(spare, e.Member)
+		case e.Status != "":
+			answered = append(answered, e.Member)
+		default:
+			added = append(added, e.Member)
+		}
+	}
+	spare = uniq(spare)
+	answered = slices.DeleteFunc(uniq(answered), func(m string) bool {
+		return slices.Contains(added, m) || slices.Contains(spare, m)
+	})
+	var out []string
+	if len(added) > 0 {
+		out = append(out, "ajouté par "+added[0])
+	}
+	plural := func(names []string, one, many string) {
+		switch len(names) {
+		case 0:
+		case 1:
+			out = append(out, names[0]+" "+one)
+		default:
+			out = append(out, strings.Join(names, ", ")+" "+many)
+		}
+	}
+	plural(answered, "a répondu", "ont répondu")
+	plural(spare, "a des places en trop", "ont des places en trop")
+	return out
+}
+
+// uniq is names without repeats, in their first order.
+func uniq(names []string) []string {
+	var out []string
+	for _, n := range names {
+		if !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func (s *server) newsBlock(e store.PushEvent) newsBlock {
+	return newsBlock{PushEvent: e, When: s.when(store.Concert{Date: e.Date, Time: e.Time}) + ", " + e.Venue}
 }
 
 // week is « Cette semaine », which the bell's dot also tells about.
@@ -142,8 +212,4 @@ func (s *server) week(ctx context.Context, gr *groupRequest, cs []store.Concert,
 		wk.Latest = latest.UTC().Format(time.RFC3339)
 	}
 	return wk, nil
-}
-
-func (s *server) newsItem(e store.PushEvent) newsItem {
-	return newsItem{PushEvent: e, When: s.when(store.Concert{Date: e.Date, Time: e.Time}) + ", " + e.Venue}
 }
