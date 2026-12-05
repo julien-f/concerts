@@ -11,11 +11,13 @@ import (
 func TestCatalogueOffByDefault(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
-	resp, body := ts.get(t, "/catalogue")
-	if resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("status %d, want 404", resp.StatusCode)
+	for _, path := range []string{"/catalogue", "/catalogue/erreur"} {
+		resp, body := ts.get(t, path)
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("%s: status %d, want 404", path, resp.StatusCode)
+		}
+		assertContains(t, body, "Page introuvable")
 	}
-	assertContains(t, body, "Page introuvable")
 }
 
 // TestCatalogue: /catalogue shows every :root name with its sample, and every class and attribute

@@ -128,7 +128,9 @@ func TestPublicLinkNotFound(t *testing.T) {
 	lea.postRedirect(t, g+"/concerts/1/delete", nil)
 
 	_, want := ts.get(t, "/c/unknown")
-	assertContains(t, want, `<html lang="fr">`, "<h1>Concert introuvable</h1>", "Il a été supprimé ou ce lien est incomplet.")
+	// Its own line points to the group's link, the way back without the cookie.
+	assertContains(t, want, `<html lang="fr">`, "<h1>Concert introuvable</h1>", "<p>Il a été supprimé ou ce lien est incomplet.</p>\n<p>Pour revoir notre liste, ouvre le lien du groupe dans WhatsApp.</p>")
+	assertLacks(t, want, "Revenir à notre liste")
 	assertLacks(t, want, "/g/")
 	for name, get := range map[string]func() (*http.Response, string){
 		"deleted, outsider": func() (*http.Response, string) { return ts.get(t, deleted) },

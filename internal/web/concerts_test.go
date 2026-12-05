@@ -557,7 +557,7 @@ func TestUpcomingLimit(t *testing.T) {
 			t.Fatalf("%s at the limit: status = %d, want 422", name, resp.StatusCode)
 		}
 		assertContains(t, body, "<h1>Groupe complet</h1>", "Le groupe a atteint 500 concerts à venir : supprimes-en d&#39;abord.",
-			`<a class="back" href="`+g+`">← Notre liste</a>`)
+			`<a class="button block" href="`+g+`">Revenir à notre liste</a>`)
 	}
 	if resp, _ := b.post(t, g+"/concerts", concertValues("Past", "2026-05-30", "", "V", "", "")); resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("past create at the limit: status = %d, want 303", resp.StatusCode)

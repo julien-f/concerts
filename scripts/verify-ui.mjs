@@ -69,6 +69,7 @@ const pickerNames = async (p) => {
   return null;
 };
 let catalogueStatus; // set by the catalogue screen's go, which the loop checks only for a 5xx
+let errorStatus; // set by the error screen's go, checked by its check
 const screens = [
   // The second group's picker first, so the list shows « Autres groupes ».
   { name: "picker", go: (p) => p.goto(otherURL).then(() => p.goto(groupURL)), check: (p) => pickerNames(p) },
@@ -853,6 +854,19 @@ const screens = [
   { name: "not-found", go: (p) => p.goto(`${groupURL}/concerts/1`) },
   // Outside any group: the same page for an unknown path, secret or the site's root.
   { name: "not-found-page", go: (p) => p.goto(new URL("/pas-une-page", groupURL).href) },
+  // The 500 page, served by the demo at /catalogue/erreur: returned as an in-page screen, since the loop stops on a 5xx.
+  {
+    name: "error",
+    go: async (p) => {
+      errorStatus = (await p.goto(new URL("/catalogue/erreur", groupURL).href)).status();
+      return null;
+    },
+    check: async (p) => {
+      if (errorStatus !== 500) return `HTTP ${errorStatus}, want 500`;
+      if (!(await p.$('h1:text-is("Ça n\'a pas marché")'))) return "no « Ça n'a pas marché »";
+      return (await p.$('a.button:text-is("Réessayer")')) ? null : "no « Réessayer »";
+    },
+  },
   // The demo's catalogue: every named value and component in each state (axe, vnu and the widths come from the loop).
   {
     name: "catalogue",

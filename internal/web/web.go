@@ -10,6 +10,7 @@ import (
 	"embed"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -202,6 +203,10 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	mux.HandleFunc("GET /c/{token}/agenda.ics", s.agenda)
 	if cfg.Catalogue {
 		mux.HandleFunc("GET /catalogue", s.catalogue)
+		// The 500 page, for verify-ui.
+		mux.HandleFunc("GET /catalogue/erreur", func(w http.ResponseWriter, r *http.Request) {
+			s.fail(w, r, errors.New("catalogue: sample error"))
+		})
 	}
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) { s.notFound(w, r, nil) })
 	return s.logRequests(securityHeaders(http.NewCrossOriginProtection().Handler(mux))), nil
@@ -293,10 +298,35 @@ func (s *server) render(w http.ResponseWriter, r *http.Request, status int, page
 	_, _ = buf.WriteTo(w)
 }
 
-// fail logs err and answers a 500 that reveals nothing.
+// fail logs err and answers a 500 that reveals nothing: a page for a navigation, « Réessayer » on a
+// GET, else plain text (htmx and fetch requests show it as a message). The page is executed here, not
+// through render, which calls fail on a template error; a failed execution falls back to the text.
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	s.log.ErrorContext(r.Context(), "internal error", "err", err)
+	if navigation(r) {
+		p := &errorPage{groupRequest: &groupRequest{Notice: "Erreur"}, Title: "Ça n'a pas marché",
+			Text: "Une erreur de notre côté\u202f: réessaie dans un moment."}
+		if r.Method == http.MethodGet {
+			p.Retry = r.URL.RequestURI()
+		} else {
+			p.Hint = "Reviens à la page précédente pour réessayer."
+		}
+		var buf bytes.Buffer
+		if s.pages["notfound"].ExecuteTemplate(&buf, "layout", p) == nil {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = buf.WriteTo(w)
+			return
+		}
+	}
 	http.Error(w, "Erreur interne, réessaie plus tard.", http.StatusInternalServerError)
+}
+
+// navigation reports whether r loads a page in the browser: Sec-Fetch-Mode says so, and where it is
+// missing (Safari before 16.4), any request but htmx's.
+func navigation(r *http.Request) bool {
+	mode := r.Header.Get("Sec-Fetch-Mode")
+	return mode == "navigate" || (mode == "" && !isHTMX(r))
 }
 
 // The iPhone hint is for a home-screen app, which keeps opening the link it was added from.
@@ -321,11 +351,13 @@ func (s *server) notFound(w http.ResponseWriter, r *http.Request, gr *groupReque
 	}
 }
 
-// errorPage is an error shown as a page (notfound.html): the group header and « ← Notre liste »
-// when the group is known, else the site's name only.
+// errorPage is an error shown as a page (notfound.html): the group header and « Revenir à notre
+// liste » when the group is known, else the site's name only.
 type errorPage struct {
 	*groupRequest
 	Title, Text string
+	Hint        string // a paragraph of its own, after Text
+	Retry       string // the URL « Réessayer » loads again, "" for none
 }
 
 // errorPage renders title and text as a page with status; gr may be nil.
@@ -334,7 +366,7 @@ func (s *server) errorPage(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		gr = &groupRequest{}
 	}
 	gr.Notice = "Erreur"
-	s.render(w, r, status, "notfound", &errorPage{gr, title, text})
+	s.render(w, r, status, "notfound", &errorPage{groupRequest: gr, Title: title, Text: text})
 }
 
 // contentSecurityPolicy allows only same-origin resources and no inline code;

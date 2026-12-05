@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"image/png"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -182,12 +183,56 @@ func TestDatabaseDown(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
 	secret := ts.newGroup(t, "g")
-	if err := ts.store.Close(); err != nil {
+	g := "/g/" + secret
+	if err := ts.store.Close(); err != nil { // the cleanup's second Close only returns an error
 		t.Fatal(err)
 	}
-	resp, body := ts.get(t, "/g/"+secret)
-	if resp.StatusCode != http.StatusInternalServerError || strings.TrimSpace(body) != "Erreur interne, réessaie plus tard." {
-		t.Errorf("group page: %d %q, want 500 and the generic message", resp.StatusCode, body)
+	const text = "Erreur interne, réessaie plus tard."
+	page := []string{"<title>Erreur – Ça n&#39;a pas marché · Concerts</title>", `<span class="brand">Concerts</span>`,
+		"<h1>Ça n&#39;a pas marché</h1>", "<p>Une erreur de notre côté\u202f: réessaie dans un moment.</p>"}
+	for _, tt := range []struct {
+		name, method, path string
+		headers            map[string]string
+		want               []string // the page's lines; nil: the plain text
+		lacks              []string
+	}{
+		{"navigating GET: the page, « Réessayer » with the query", "GET", g + "?genre=jazz", map[string]string{"Sec-Fetch-Mode": "navigate"},
+			append(page, `<a class="button block" href="`+g+`?genre=jazz">Réessayer</a>`), []string{"Reviens à la page précédente"}},
+		{"navigating POST: the page, no « Réessayer »", "POST", g + "/me", map[string]string{"Sec-Fetch-Mode": "navigate"},
+			append(page, "<p>Reviens à la page précédente pour réessayer.</p>"), []string{"Réessayer</a>"}},
+		{"no Sec-Fetch-Mode (old Safari): the page", "GET", g, nil, page, nil},
+		{"fetch POST: the text", "POST", g + "/push/kinds", map[string]string{"Sec-Fetch-Mode": "cors"}, nil, nil},
+		{"htmx: the text", "POST", g + "/concerts/1/status", map[string]string{"HX-Request": "true"}, nil, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			req, err := http.NewRequest(tt.method, ts.URL+tt.path, strings.NewReader("name=L%C3%A9a"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("Origin", ts.URL)
+			for k, v := range tt.headers {
+				req.Header.Set(k, v)
+			}
+			resp, err := ts.Client().Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			body := string(b)
+			if resp.StatusCode != http.StatusInternalServerError {
+				t.Fatalf("status = %d, want 500", resp.StatusCode)
+			}
+			if tt.want == nil {
+				if strings.TrimSpace(body) != text {
+					t.Errorf("body = %q, want the plain text", body)
+				}
+				return
+			}
+			assertContains(t, body, tt.want...)
+			assertLacks(t, body, append(tt.lacks, "database is closed", "← Notre liste")...)
+		})
 	}
 	if !strings.Contains(ts.logs.String(), "database is closed") {
 		t.Errorf("log lacks the cause:\n%s", ts.logs.String())
