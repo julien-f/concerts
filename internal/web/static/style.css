@@ -282,10 +282,11 @@ textarea { resize: vertical; }
 .card .mine button[aria-pressed="true"] { color: var(--bg); border-color: var(--ink); }
 .card .rating button { min-width: 2.75rem; padding: 0; }
 .card .rating .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* « Billets », above the card-wide link: padding makes a 44 px target, negative margins keep the line's height. */
+/* « Billets », above the card-wide link: a 24 px target that grows its own line, not one spilling onto the genre's
+   (a 44 px one with negative margins opened the ticketing site on a tap on the genre). */
 .card .tickets {
   position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 0.25rem;
-  padding: 0.7rem 0.4rem; margin: -0.7rem -0.4rem -0.7rem -0.15rem; font-weight: 600; white-space: nowrap;
+  padding: 0.15rem 0.4rem; margin: 0 -0.4rem 0 -0.15rem; font-weight: 600; white-space: nowrap;
 }
 
 /* Sub-filters: the « nouveaux » toggle, styled like the « Nouveau » tag, then the genres and the venues (both .venues). */
