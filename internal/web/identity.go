@@ -200,10 +200,16 @@ func (s *server) remember(w http.ResponseWriter, gr *groupRequest, id int64) {
 	s.setMember(w, gr, strconv.FormatInt(id, 10), 400*24*3600)
 }
 
+// pickName is a member of the picker with their disc, as the status lines show them.
+type pickName struct {
+	store.Member
+	person
+}
+
 type pickerPage struct {
 	*groupRequest
 	Next     string // group-relative page to return to after picking
-	Members  []store.Member
+	Members  []pickName
 	MaxRunes int
 	Name     string        // refilled first-name field
 	Error    string        // validation error on Name
@@ -226,7 +232,11 @@ func (s *server) picker(w http.ResponseWriter, r *http.Request, status int, p *p
 		s.fail(w, r, err)
 		return
 	}
-	p.Members, p.MaxRunes = ms, maxNameRunes
+	discs := newRoster(ms)
+	for _, m := range ms {
+		p.Members = append(p.Members, pickName{m, discs[m.ID]})
+	}
+	p.MaxRunes = maxNameRunes
 	if p.Error != "" || p.Taken != nil {
 		p.Notice = "Erreur"
 	}

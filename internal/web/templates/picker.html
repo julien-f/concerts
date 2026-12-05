@@ -11,10 +11,10 @@
 <form method="post" action="{{.Base}}/me" id="pick">
 {{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
 {{if .Members}}
-{{- /* Names alone: a « C'est moi : Léa » label was once copied as a new member's name. */}}
+{{- /* Names alone, the disc hidden: a « C'est moi : Léa » label was once copied as a new member's name. */}}
 <p id="pick-hint">Touche ton nom.</p>
 <ul class="names" role="list" aria-labelledby="pick-hint">
-{{range .Members}}<li><button class="button secondary block" name="member_id" value="{{.ID}}">{{.Name}}</button></li>
+{{range .Members}}<li><button class="button secondary block" name="member_id" value="{{.ID}}"><span class="disc tone-{{.Tone}}" aria-hidden="true">{{.Initials}}</span>{{.Name}}</button></li>
 {{end}}</ul>
 {{end}}
 </form>
