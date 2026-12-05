@@ -438,8 +438,8 @@ func (s *server) updateConcert(w http.ResponseWriter, r *http.Request, gr *group
 }
 
 // addGenre is the concert page's « Genre » form: it sets a missing genre and nothing else, so a
-// sync since the page was read loses nothing. Already set by someone else: back to the page,
-// which shows it.
+// sync since the page was read loses nothing. Already set: back to the page, which shows it,
+// with the banner if this member's newest edit set it (a double tap).
 func (s *server) addGenre(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	id, ok := s.pathID(w, r, gr)
 	if !ok || !parseForm(w, r) {
@@ -453,10 +453,32 @@ func (s *server) addGenre(w http.ResponseWriter, r *http.Request, gr *groupReque
 	}
 	rev, err := s.store.SetGenre(r.Context(), gr.Group.ID, gr.Me.ID, id, genre)
 	if errors.Is(err, store.ErrHasGenre) {
-		seeOther(w, r, fmt.Sprintf("%s/concerts/%d", gr.Base, id))
-		return
+		rev, err = s.ownGenreRev(r, gr, id)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if rev == 0 {
+			seeOther(w, r, fmt.Sprintf("%s/concerts/%d", gr.Base, id))
+			return
+		}
 	}
 	s.done(w, r, gr, err, revisedURL(gr, id, "saved", rev))
+}
+
+// ownGenreRev returns the concert's newest revision if it is gr.Me's edit of an empty genre, else 0.
+func (s *server) ownGenreRev(r *http.Request, gr *groupRequest, id int64) (int64, error) {
+	c, err := s.store.Concert(r.Context(), gr.Group.ID, id)
+	if err == nil && c.LastRevID != 0 {
+		var before store.Revision
+		if before, err = s.store.Revision(r.Context(), gr.Group.ID, id, c.LastRevID); err == nil && before.Genre == "" && before.EditedBy == gr.Me.Name {
+			return c.LastRevID, nil
+		}
+	}
+	if errors.Is(err, store.ErrNotFound) { // deleted since: the plain page answers 404
+		err = nil
+	}
+	return 0, err
 }
 
 // knownVenues lists the venues the form offers: those of the group's concerts, most used first,

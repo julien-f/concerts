@@ -85,6 +85,28 @@ func TestAddGenre(t *testing.T) {
 	}
 }
 
+// TestAddGenreTwice: a double tap on « Ajouter » keeps the banner and its « Annuler », which
+// only the member who added the genre gets.
+func TestAddGenreTwice(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	c1 := g + "/concerts/1"
+	lea.postRedirect(t, g+"/concerts", validConcert())
+	lea.post(t, c1+"/genre", url.Values{"genre": {"Jazz"}})
+	resp, _ := lea.post(t, c1+"/genre", url.Values{"genre": {"Jazz"}})
+	if got := location(t, resp); got != c1+"?saved=1" {
+		t.Errorf("second tap: Location = %q, want ?saved=1", got)
+	}
+	tom := ts.browser(t)
+	tom.join(t, secret, "Tom")
+	resp, _ = tom.post(t, c1+"/genre", url.Values{"genre": {"Rock"}})
+	if got := location(t, resp); got != c1 {
+		t.Errorf("another member: Location = %q, want the concert page", got)
+	}
+}
+
 // genreImport is a member's group with one import, concert 1, without a genre, dated date.
 func genreImport(t *testing.T, ts *testServer, date string) (*browser, string) {
 	t.Helper()
