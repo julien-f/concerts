@@ -11,7 +11,7 @@ listen_artist), so the pairs survive any re-render; htmx swaps the div when « A
 {{define "listenFields"}}<div id="listen-fields">
 {{- with .Listen}}
 <fieldset class="listen-fields">
-<legend>Liens d'écoute <span class="hint">(facultatif : Spotify, YouTube, SoundCloud, Bandcamp, Deezer, Apple Music)</span></legend>
+<legend>Liens d'écoute <span class="hint">(facultatif : Spotify, YouTube, SoundCloud, Bandcamp, Deezer, Apple Music)</span></legend>
 {{range .}}{{$l := .}}<div class="field">
 <input type="hidden" name="listen_artist" value="{{.Artist}}">
 <label for="listen-{{.N}}">{{.Artist}}</label>
@@ -20,15 +20,15 @@ listen_artist), so the pairs survive any re-render; htmx swaps the div when « A
 {{- if or .Error .DescribedBy}} aria-describedby="{{if .Error}}listen-{{.N}}-error{{if .DescribedBy}} {{end}}{{end}}{{.DescribedBy}}"{{end}}{{if .Autofocus}} autofocus{{end}}>
 {{with .Error}}<p id="listen-{{$l.N}}-error" class="error">{{.}}</p>{{end}}
 </div>
-{{end}}<p class="hint">Sans lien : une recherche YouTube.</p>
+{{end}}<p class="hint">Sans lien : une recherche YouTube.</p>
 </fieldset>
 {{end}}</div>{{end}}
 {{define "content"}}
 <p><a class="back" href="{{.Base}}{{with .ID}}/concerts/{{.}}{{end}}">← Annuler</a></p>
 <h1>{{if .ID}}Modifier le concert{{else}}Ajouter un concert{{end}}</h1>
 {{with .FormError}}<p class="error">{{.}}</p>
-{{- else with .Duplicate}}<p id="duplicate" class="error">
-{{- if $.OnAffiche}}{{.Artist}}, {{when .}}, est à l'affiche (annoncé par {{venue .Source}}), pas encore dans la liste. Réponds-y pour l'ajouter.
+{{- else with .Duplicate}}<p id="duplicate" class="warning">
+{{- if $.OnAffiche}}{{.Artist}}, {{when .}}, est à l'affiche (annoncé par {{venue .Source}}) : réponds-y et il rejoindra notre liste, pas besoin de l'ajouter.
 {{- else}}{{.Artist}}, {{when .}}, est déjà dans la liste ({{.Venue}}{{with .AddedBy}}, ajouté par {{.}}{{end}}).{{end}}
 {{/* Focus on the link, not on « Ajouter quand même »: a stray Enter must not add the duplicate. */ -}}
 <a href="{{$.Base}}/concerts/{{.ID}}" aria-describedby="duplicate" autofocus>Voir ce concert</a></p>
@@ -39,7 +39,7 @@ listen_artist), so the pairs survive any re-render; htmx swaps the div when « A
 <form method="get" action="{{.Base}}/concerts/new" class="prefill"
  data-hx-get="{{.Base}}/concerts/new" data-hx-target="main" data-hx-select="main" data-hx-swap="outerHTML"
  data-hx-push-url="true" data-hx-sync="this:drop" data-hx-indicator="find .wait">
-<label for="url">Lien de la billetterie <span class="hint">(facultatif : colle d'abord la page d'achat pour pré-remplir)</span></label>
+<label for="url">Pré-remplir depuis la billetterie <span class="hint">(facultatif : colle le lien de la page d'achat)</span></label>
 <div class="row">
 <input id="url" name="url" type="url" value="{{.PrefillURL}}" maxlength="2000" inputmode="url"
 {{- if .BadLink}} aria-invalid="true" aria-describedby="prefill-msg" autofocus{{end}}>
@@ -76,7 +76,8 @@ listen_artist), so the pairs survive any re-render; htmx swaps the div when « A
 {{if eq .Name "artist"}}{{template "listenFields" $}}{{end}}
 {{end}}
 <div class="submit">
-<button class="big">Enregistrer</button>
+{{- /* Saving an import nobody answered would only warn again: answering it is the way. */}}
+{{if not .OnAffiche}}<button class="big">Enregistrer</button>{{end}}
 {{- /* After « Enregistrer », which stays the default button: Enter warns again. */}}
 {{if and .Duplicate (not .OnAffiche)}}<button class="button secondary" name="anyway" value="1" aria-describedby="duplicate">Ajouter quand même</button>{{end}}
 </div>

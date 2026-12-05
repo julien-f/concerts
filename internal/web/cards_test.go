@@ -65,12 +65,12 @@ func TestListEmptyMessages(t *testing.T) {
 	b, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
 	_, body := b.get(t, g)
-	assertContains(t, body, "Aucun concert pour l'instant. Ajoute le premier !")
+	assertContains(t, body, "Aucun concert pour l'instant. Ajoute le premier\u202f!")
 	b.postRedirect(t, g+"/concerts", concertValues("Passé", "2026-05-01", "", "V", "", ""))
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Ancien", Date: "2026-05-02", Venue: "Salle A"})
 	for _, tc := range []struct{ query, want string }{
-		{"", "Aucun concert à venir. Ajoute le prochain !"},
-		{"?mine=1", "Tu n'as encore réagi à aucun concert."},
+		{"", "Aucun concert à venir. Ajoute le prochain\u202f!"},
+		{"?mine=1", "Touche « J'y vais » ou « Ça m'intéresse » sur un concert : il apparaîtra ici."},
 		{"?affiche=1", "Rien à l'affiche pour l'instant."},
 		{"?affiche=1&nouveau=1", "Rien de nouveau cette semaine."},
 		{"?affiche=1&salle=salle-a", "Rien à l'affiche pour salle-a."},
@@ -112,7 +112,7 @@ func TestAfficheNouveauWithoutVenues(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, body := b.get(t, g+"?affiche=1")
-	assertContains(t, body, `<a class="new-count" href="`+g+`?affiche=1&amp;nouveau=1">1 nouveau cette semaine</a>`)
+	assertContains(t, body, `<a class="new-count" href="`+g+`?affiche=1&amp;nouveau=1">1 nouveau concert cette semaine</a>`)
 	assertLacks(t, body, "Annoncé par")
 }
 
@@ -124,7 +124,7 @@ func TestCardRatingTooltip(t *testing.T) {
 	lea, secret := ratingGroup(t, ts)
 	g := "/g/" + secret
 	_, body := lea.get(t, g+"?past=all")
-	assertContains(t, body, `id="c1-loved" name="rating" value="loved" aria-pressed="false" title="J&#39;ai adoré"><svg class="icon" aria-hidden="true"><use href="#i-loved"/></svg><span class="label">J&#39;ai adoré</span></button>`)
+	assertContains(t, body, `id="c1-loved" name="rating" value="loved" aria-pressed="false" title="J&#39;ai adoré"><svg class="icon" aria-hidden="true"><use href="#i-loved"/></svg><span class="label">J&#39;ai adoré</span><span class="visually-hidden"> pour A</span></button>`)
 	assertLacks(t, body, `id="c1-going" name="status" value="" aria-pressed="true" title=`)
 	_, body = lea.follow(t, g+"/concerts/1")
 	assertContains(t, body, `<span class="label">J&#39;ai adoré</span>`)

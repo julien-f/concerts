@@ -1,6 +1,7 @@
 package web
 
 import (
+	"html"
 	"net/http"
 	"net/url"
 	"strings"
@@ -84,12 +85,30 @@ func TestConcertNotFoundPage(t *testing.T) {
 		}
 	})
 
-	t.Run("unknown secret stays plain", func(t *testing.T) {
+	t.Run("unknown secret reveals nothing", func(t *testing.T) {
+		_, want := ts.get(t, "/pas-une-page")
 		resp, body := ts.get(t, "/g/unknown/concerts/1")
-		if resp.StatusCode != http.StatusNotFound || body != notFoundText+"\n" {
-			t.Errorf("status = %d, body = %q; want 404 and the plain message", resp.StatusCode, body)
+		if resp.StatusCode != http.StatusNotFound || body != want {
+			t.Errorf("status = %d, body = %q; want 404 and the page of any unknown path", resp.StatusCode, body)
 		}
 	})
+}
+
+// Outside a group (unknown secret or path, the site's root), a French page with an h1, the same for
+// every miss, so it reveals nothing; no group header, no way into a group.
+func TestPageNotFound(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	_, want := ts.get(t, "/pas-une-page")
+	assertContains(t, want, `<html lang="fr">`, "<title>Erreur – Page introuvable · Concerts</title>", `<span class="brand">Concerts</span>`,
+		"<h1>Page introuvable</h1>", html.EscapeString(notFoundText))
+	assertLacks(t, want, "/g/", "← Notre liste")
+	for _, path := range []string{"/", "/g/unknown", "/g/unknown/news", "/static/unknown.css"} {
+		resp, body := ts.get(t, path)
+		if resp.StatusCode != http.StatusNotFound || body != want {
+			t.Errorf("%s: status = %d; want 404 and the same page as any unknown path", path, resp.StatusCode)
+		}
+	}
 }
 
 // A rotated link answers exactly like one that never existed, and points to whoever runs the group.
@@ -101,10 +120,9 @@ func TestRotatedSecretNotFound(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp, body := b.get(t, "/g/"+secret)
-	want := "Page introuvable. Si ce lien vient de ton groupe, il a peut-être changé ou été coupé : " +
-		"demande le bon lien à la personne qui gère le groupe. Sur iPhone, si tu l'avais ajouté à l'écran d'accueil\u202f: " +
-		"supprime l'appli et rajoute-la depuis le nouveau lien.\n"
-	if resp.StatusCode != http.StatusNotFound || body != want {
+	_, want := ts.get(t, "/g/never-issued")
+	if resp.StatusCode != http.StatusNotFound || body != want ||
+		!strings.Contains(body, "demande le bon lien à la personne qui gère le groupe. Sur iPhone, si tu l&#39;avais ajouté") {
 		t.Errorf("status = %d, body = %q; want 404 and %q", resp.StatusCode, body, want)
 	}
 }

@@ -54,7 +54,7 @@ func TestHomeMonthsAndPast(t *testing.T) {
 	// Without a time, the meta line starts with the venue; screen readers still get the date.
 	assertContains(t, body, `<time datetime="2026-07-03"><span class="visually-hidden">ven. 3 juil. · </span></time>V</p>`)
 	// A past concert offers « J'y étais » only.
-	went := `id="c3-going" name="status" value="going" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-going"/></svg>J&#39;y étais</button>`
+	went := `id="c3-going" name="status" value="going" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-going"/></svg>J&#39;y étais<span class="visually-hidden"> pour Hier</span></button>`
 	past := body[strings.Index(body, "Passés (2)"):]
 	assertContains(t, past, went)
 	assertLacks(t, past, `id="c3-interested"`, "J&#39;y vais")
@@ -67,7 +67,7 @@ func TestHomeMonthsAndPast(t *testing.T) {
 	if _, body = b.get(t, g); !strings.Contains(body, "Passés (3)") {
 		t.Errorf("at 22:30 UTC (00:30 in Paris) the concert of June 1st is not past:\n%s", body)
 	}
-	assertContains(t, body, `id="c2-going" name="status" value="going" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-going"/></svg>J&#39;y étais</button>`)
+	assertContains(t, body, `id="c2-going" name="status" value="going" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-going"/></svg>J&#39;y étais<span class="visually-hidden"> pour Aujourd&#39;hui</span></button>`)
 
 	// Restoring a past concert opens the section so its card is in view.
 	b.postRedirect(t, g+"/concerts/4/delete", nil)
@@ -82,7 +82,7 @@ func TestHomeMineFilter(t *testing.T) {
 	g := "/g/" + secret
 
 	_, body := b.get(t, g+"?mine=1")
-	assertContains(t, body, `href="`+g+`?mine=1" aria-current="page"`, "Tu n'as encore réagi à aucun concert.")
+	assertContains(t, body, `href="`+g+`?mine=1" aria-current="page"`, "Touche « J'y vais » ou « Ça m'intéresse » sur un concert : il apparaîtra ici.")
 
 	b.postRedirect(t, g+"/concerts", concertValues("Mien", "2026-07-01", "", "V", "", ""))
 	b.postRedirect(t, g+"/concerts", concertValues("Autre", "2026-07-02", "", "V", "", ""))
@@ -157,6 +157,42 @@ func TestHomePastShown(t *testing.T) {
 
 // TestStaleBanners: a banner from the URL shows only while true, so a reload or a shared
 // address never announces a concert that is no longer there.
+// TestAddedCard: adding a concert lands on its card, outlined and tagged « Ajouté », not only on the banner.
+func TestAddedCard(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	b, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	b.postRedirect(t, g+"/concerts", concertValues("Autre", "2026-08-01", "", "V", "", ""))
+	resp, _ := b.post(t, g+"/concerts", validConcert())
+	if loc := location(t, resp); loc != g+"?added=2#c2" {
+		t.Fatalf("Location = %q, want the new card", loc)
+	}
+	_, body := b.get(t, g+"?added=2")
+	assertContains(t, body, "Concert ajouté", `<article class="card added" id="c2">`, `<span class="new">Ajouté</span>`,
+		`<article class="card" id="c1">`)
+	_, body = b.get(t, g)
+	assertLacks(t, body, "card added", "Ajouté<")
+}
+
+// TestSkipLink: a list's first keyboard stop skips the header and filters, on every filter.
+func TestSkipLink(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	b, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	for _, q := range []string{"", "?mine=1", "?affiche=1"} {
+		_, body := b.get(t, g+q)
+		skip := strings.Index(body, `<a class="skip" href="#concerts">Aller aux concerts</a>`)
+		if skip < 0 || skip > strings.Index(body, `<header class="top">`) {
+			t.Errorf("%q: no skip link before the header", q)
+		}
+		assertContains(t, body, `<div id="concerts">`)
+	}
+	_, body := b.get(t, g+"/news")
+	assertLacks(t, body, `class="skip"`)
+}
+
 func TestStaleBanners(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)

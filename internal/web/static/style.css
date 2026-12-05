@@ -105,6 +105,8 @@ textarea { resize: vertical; }
 .check { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; cursor: pointer; }
 .check input { flex: none; width: 1.375rem; height: 1.375rem; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
 .error { color: var(--error); margin: 0; }
+/* A duplicate concert: worth a look, nothing to correct. */
+.warning { margin: 0; padding: 0.5rem 0.75rem; border: 1px solid var(--muted); border-left: 4px solid var(--accent); border-radius: 0.5rem; background: var(--paper); }
 .empty { color: var(--muted); }
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
@@ -112,6 +114,9 @@ textarea { resize: vertical; }
 }
 .hint { color: var(--muted); font-size: 0.875rem; }
 .back { display: inline-flex; align-items: center; min-height: 2.75rem; }
+/* « Aller aux concerts »: first stop on a list, shown only once focused. */
+.skip { position: absolute; z-index: 3; top: 0.5rem; left: 1rem; padding: 0.5rem 1rem; border-radius: 0.5rem; background: var(--paper); }
+.skip:not(:focus) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Buttons that are links or small forms */
 .button {
@@ -282,10 +287,11 @@ textarea { resize: vertical; }
 .card .mine button[aria-pressed="true"] { color: var(--bg); border-color: var(--ink); }
 .card .rating button { min-width: 2.75rem; padding: 0; }
 .card .rating .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* « Billets », above the card-wide link: padding makes a 44 px target, negative margins keep the line's height. */
+/* « Billets », above the card-wide link: a 24 px target that grows its own line, not one spilling onto the genre's
+   (a 44 px one with negative margins opened the ticketing site on a tap on the genre). */
 .card .tickets {
   position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 0.25rem;
-  padding: 0.7rem 0.4rem; margin: -0.7rem -0.4rem -0.7rem -0.15rem; font-weight: 600; white-space: nowrap;
+  padding: 0.15rem 0.4rem; margin: 0 -0.4rem 0 -0.15rem; font-weight: 600; white-space: nowrap;
 }
 
 /* Sub-filters: the « nouveaux » toggle, styled like the « Nouveau » tag, then the genres and the venues (both .venues). */
@@ -298,6 +304,8 @@ textarea { resize: vertical; }
   color: var(--error); font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
 }
 .new { border-color: var(--accent); color: var(--accent); vertical-align: 0.15em; }
+/* The card just added, where the redirect lands: an outline and its « Ajouté » tag, not colour alone. */
+.card.added { outline: 2px solid var(--accent); outline-offset: 2px; }
 .new-count {
   display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.8rem; border: 1px solid var(--accent);
   border-radius: 999px; color: var(--accent); font-size: 0.9rem; font-weight: 700; text-decoration: none;

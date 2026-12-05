@@ -8,6 +8,32 @@ import (
 	"time"
 )
 
+// TestAnswerStatusRegion: every page with answer buttons holds the status region from load, and an
+// answer's swap writes its outcome there out of band.
+func TestAnswerStatusRegion(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	lea.postRedirect(t, g+"/concerts", validConcert())
+	region := `<p id="answer-status" class="visually-hidden" role="status"></p>`
+	page := ts.concertURL(t, secret, 1)
+	for _, path := range []string{g, g + "?mine=1", page} {
+		_, body := lea.get(t, path)
+		assertContains(t, body, region)
+	}
+	_, body := ts.get(t, page) // the public card has no buttons
+	assertLacks(t, body, "answer-status")
+	for _, tc := range []struct{ back, status, want string }{
+		{"list", "going", "A : J&#39;y vais."},
+		{"mine", "interested", "A : Ça m&#39;intéresse."},
+		{"concert", "", "A : réponse retirée."},
+	} {
+		body := htmxPost(t, lea, g+"/concerts/1/status", url.Values{"status": {tc.status}, "back": {tc.back}})
+		assertContains(t, body, `<p id="answer-status" data-hx-swap-oob="innerHTML">`+tc.want+`</p>`)
+	}
+}
+
 func TestStatusWithoutJS(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
@@ -152,6 +178,6 @@ func TestStatusPast(t *testing.T) {
 	req := lea.postRequest(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"concert"}})
 	req.Header.Set("HX-Request", "true")
 	_, body = lea.do(t, req)
-	assertContains(t, body, "Y étaient\u202f: ", `id="c1-going" name="status" value="" aria-pressed="true"`, "J&#39;y étais</button>")
+	assertContains(t, body, "Y étaient\u202f: ", `id="c1-going" name="status" value="" aria-pressed="true"`, `J&#39;y étais<span class="visually-hidden"> pour A</span></button>`)
 	assertLacks(t, body, "Intérêt", `id="c1-interested"`)
 }

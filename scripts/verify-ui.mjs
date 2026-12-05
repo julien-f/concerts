@@ -60,6 +60,21 @@ const screens = [
         await p.setViewportSize({ width: 390, height: 844 });
         if (!hit) return `${sel} covers the « Ajouter » bar`;
       }
+      // « Billets » once spilled onto the line below: a tap on the genre opened the ticketing site.
+      const spill = await p.$$eval(".card:has(.tickets):has(.genre)", (cs) => {
+        if (!cs.length) return "no card with « Billets » and a genre";
+        for (const c of cs) {
+          c.scrollIntoView({ block: "center" });
+          const t = c.querySelector(".tickets").getBoundingClientRect();
+          const g = c.querySelector(".genre").getBoundingClientRect();
+          if (t.height < 24) return `${c.id}: « Billets » is ${t.height} px tall`;
+          for (const y of [g.top + 1, g.top + g.height / 2]) {
+            if (document.elementFromPoint(t.left + t.width / 2, y)?.closest(".tickets")) return `${c.id}: a tap on the genre opens the ticketing site`;
+          }
+        }
+        return null;
+      });
+      if (spill) return spill;
       // The strip's answers on one line; a card's status lines flow on shared lines.
       const oneLine = await p.$$eval(".card .strip", (ss) =>
         ss.every((s) => new Set([...s.querySelectorAll("button")].map((b) => b.getBoundingClientRect().top)).size === 1),
@@ -393,8 +408,10 @@ const screens = [
       const card = await p.getAttribute(".card:has(.announced)", "id");
       if (!(await focusOn(p, `${card}-going`))) return "focus left « J'y vais » after the swap";
       const artist = await p.textContent(`#${card} .artist a`);
-      const said = await p.textContent("#affiche-status[role=status]");
-      return said === `${artist} : J'y vais. Ajouté à la liste du groupe.` ? null : `status region says « ${said} »`;
+      const said = await p.textContent("#answer-status[role=status]");
+      if (said !== `${artist} : J'y vais. Ajouté à la liste du groupe.`) return `status region says « ${said} »`;
+      // Shown on the card too, for the eyes.
+      return (await p.isVisible(`#${card} .note:text-is("Ajouté à la liste du groupe.")`)) ? null : "no visible note on the card";
     },
   },
   { name: "concert", go: (p) => p.goto(`${groupURL}/concerts/1`) },
@@ -533,11 +550,13 @@ const screens = [
     name: "deleted",
     go: async (p) => {
       await p.goto(`${groupURL}/concerts/1`);
-      return submit(p, 'button:has-text("Supprimer")');
+      return submit(p, 'button:has-text("Supprimer le concert")');
     },
   },
   // The concert deleted above, as reached from a shared link: 404 page.
   { name: "not-found", go: (p) => p.goto(`${groupURL}/concerts/1`) },
+  // Outside any group: the same page for an unknown path, secret or the site's root.
+  { name: "not-found-page", go: (p) => p.goto(new URL("/pas-une-page", groupURL).href) },
   // A live concert's public link opened by an outsider (last: it drops the cookies).
   {
     name: "public",

@@ -71,13 +71,13 @@ func TestAfficheViews(t *testing.T) {
 			`href="` + g + `?affiche=1" aria-current="page">À l'affiche</a>`,
 			`<nav class="filters venues" aria-labelledby="venues-label"><span id="venues-label">Annoncé par</span>`,
 			`<a href="` + g + `?affiche=1&amp;salle=salle-b">salle-b</a>`,
-			`<p id="affiche-status" class="visually-hidden" role="status"></p>`,
+			`<p id="answer-status" class="visually-hidden" role="status"></p>`,
 			`<h2 class="month">juin 2026</h2>`, `<span class="sold">Complet</span>`, `datetime="2026-07-03T20:00"`,
 			// The list's ticket, with its source and both answers.
 			`<article class="card" id="c2">`, `<p class="meta announced">annoncé par salle-a</p>`,
 			`<div role="group" aria-label="Ma réponse pour Importé A">`,
-			`id="c2-interested" name="status" value="interested" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-interested"/></svg>Ça m&#39;intéresse</button>`,
-			`id="c2-going" name="status" value="going" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-going"/></svg>J&#39;y vais</button>`,
+			`id="c2-interested" name="status" value="interested" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-interested"/></svg>Ça m&#39;intéresse<span class="visually-hidden"> pour Importé A</span></button>`,
+			`id="c2-going" name="status" value="going" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-going"/></svg>J&#39;y vais<span class="visually-hidden"> pour Importé A</span></button>`,
 			`name="back" value="affiche"`, `<input type="hidden" name="salle" value="">`,
 			// A member's concert, among the imports, announced by no venue.
 			`<article class="card" id="c1">`, `<div role="group" aria-label="Ma réponse pour Manuel">`}},
@@ -151,15 +151,15 @@ func TestAfficheNouveau(t *testing.T) {
 		want, lack         []string
 	}{
 		{"affiche", "?affiche=1", "1,2,3,4", []string{tag,
-			`<a class="new-count" href="` + g + `?affiche=1&amp;nouveau=1">1 nouveau cette semaine</a>`},
+			`<a class="new-count" href="` + g + `?affiche=1&amp;nouveau=1">1 nouveau concert cette semaine</a>`},
 			[]string{`Premier A</a> <span class="new">`, `Tardif A</a> <span`, `Premier B</a> <span`}},
 		{"nouveau", "?affiche=1&nouveau=1", "3", []string{tag,
-			`<a class="new-count on" href="` + g + `?affiche=1" aria-current="true">1 nouveau cette semaine<span class="visually-hidden">, retirer ce filtre</span>`,
+			`<a class="new-count on" href="` + g + `?affiche=1" aria-current="true">1 nouveau concert cette semaine<span class="visually-hidden">, retirer ce filtre</span>`,
 			`<a href="` + g + `?affiche=1&amp;salle=salle-a&amp;nouveau=1">salle-a</a>`}, nil},
 		{"one venue", "?affiche=1&salle=salle-a", "1,2,3", []string{
-			`<a class="new-count" href="` + g + `?affiche=1&amp;salle=salle-a&amp;nouveau=1">1 nouveau cette semaine</a>`}, nil},
+			`<a class="new-count" href="` + g + `?affiche=1&amp;salle=salle-a&amp;nouveau=1">1 nouveau concert cette semaine</a>`}, nil},
 		{"one venue, nouveau", "?affiche=1&salle=salle-a&nouveau=1", "3", []string{
-			`<a class="new-count on" href="` + g + `?affiche=1&amp;salle=salle-a" aria-current="true">1 nouveau cette semaine<span`,
+			`<a class="new-count on" href="` + g + `?affiche=1&amp;salle=salle-a" aria-current="true">1 nouveau concert cette semaine<span`,
 			`<a href="` + g + `?affiche=1&amp;salle=salle-a&amp;nouveau=1" aria-current="page">salle-a</a>`}, nil},
 		{"a venue without news: no line", "?affiche=1&salle=salle-b", "4", nil, []string{`class="new-count"`, `class="new"`}},
 	} {
@@ -188,7 +188,7 @@ func TestAfficheNouveau(t *testing.T) {
 	assertLacks(t, body, `class="new"`, `class="new-count"`)
 	_, body = b.get(t, g+"?affiche=1&nouveau=1")
 	assertContains(t, body, "Rien de nouveau cette semaine.",
-		`<a class="new-count on" href="`+g+`?affiche=1" aria-current="true">0 nouveaux cette semaine<span`)
+		`<a class="new-count on" href="`+g+`?affiche=1" aria-current="true">0 nouveaux concerts cette semaine<span`)
 }
 
 // TestAfficheSalle: the venue filter names only a followed venue, never what the URL says.
@@ -262,7 +262,9 @@ func TestAfficheToggle(t *testing.T) {
 		}
 		return body
 	}
-	said := func(s string) string { return `<p id="affiche-status" data-hx-swap-oob="innerHTML">` + s + `</p>` }
+	said := func(s string) string { return `<p id="answer-status" data-hx-swap-oob="innerHTML">` + s + `</p>` }
+	// Shown on the card, without a live region of its own: the status region announces it.
+	note := func(s string) string { return `<p class="note">` + s + `</p>` }
 	for _, tc := range []struct {
 		name, id, status string
 		who              *browser
@@ -270,21 +272,21 @@ func TestAfficheToggle(t *testing.T) {
 	}{
 		{"interested", "2", "interested", b, []string{`id="c2-interested" name="status" value="" aria-pressed="true"`,
 			`id="c2-going" name="status" value="going" aria-pressed="false"`,
-			said("Importé A\u202f: Ça m&#39;intéresse. Ajouté à la liste du groupe.")}},
+			said("Importé A\u202f: Ça m&#39;intéresse. Ajouté à la liste du groupe."), note("Ajouté à la liste du groupe.")}},
 		// Exclusive: « J'y vais » replaces « Ça m'intéresse ».
 		{"going", "2", "going", b, []string{`id="c2-interested" name="status" value="interested" aria-pressed="false"`,
 			`id="c2-going" name="status" value="" aria-pressed="true"`,
 			said("Importé A\u202f: J&#39;y vais.")}},
 		{"remove", "2", "", b, []string{`id="c2-going" name="status" value="going" aria-pressed="false"`,
-			said("Retiré de la liste du groupe.")}},
+			said("Importé A\u202f: réponse retirée. Retiré de la liste du groupe."), note("Retiré de la liste du groupe.")}},
 		// Again, from a stale tab: nothing left the list.
-		{"remove again", "2", "", b, []string{said("Importé A\u202f: pas de réponse.")}},
+		{"remove again", "2", "", b, []string{said("Importé A\u202f: réponse retirée.")}},
 		// Another member's answer keeps it in the list.
 		{"remove mine, not Marc's", "3", "", b, []string{`aria-pressed="false"`,
-			said("Complet A\u202f: réponse retirée, toujours dans la liste du groupe.")}},
+			said("Complet A\u202f: réponse retirée. Toujours dans la liste du groupe."), note("Toujours dans la liste du groupe.")}},
 		// A member's concert is in the list whatever the answers.
 		{"member's concert", "1", "interested", b, []string{said("Manuel\u202f: Ça m&#39;intéresse.")}},
-		{"member's concert, removed", "1", "", b, []string{said("Manuel\u202f: réponse retirée, toujours dans la liste du groupe.")}},
+		{"member's concert, removed", "1", "", b, []string{said("Manuel\u202f: réponse retirée. Toujours dans la liste du groupe.")}},
 	} {
 		if tc.id == "3" {
 			htmx(marc, "3", "going")
@@ -371,8 +373,11 @@ func TestClearLastAnswerHTMX(t *testing.T) {
 		_, body := b.do(t, req)
 		return body
 	}
-	assertContains(t, unanswer("2"), `<p class="note" role="status">Retiré de la liste du groupe, toujours à l&#39;affiche.</p>`)
-	assertLacks(t, unanswer("1"), "Retiré")
+	assertContains(t, unanswer("2"), `<p class="note">Retiré de la liste du groupe, toujours à l&#39;affiche.</p>`,
+		`<p id="answer-status" data-hx-swap-oob="innerHTML">Importé A`+"\u202f"+`: réponse retirée. Retiré de la liste du groupe, toujours à l&#39;affiche.</p>`)
+	body := unanswer("1")
+	assertLacks(t, body, "Retiré", `class="note"`)
+	assertContains(t, body, `<p id="answer-status" data-hx-swap-oob="innerHTML">Manuel`+"\u202f"+`: réponse retirée.</p>`)
 }
 
 func TestImportConcertPage(t *testing.T) {
@@ -425,13 +430,14 @@ func TestDuplicateOfImport(t *testing.T) {
 		t.Fatalf("status = %d, want 422", resp.StatusCode)
 	}
 	assertContains(t, body, "<title>Déjà à l&#39;affiche – ",
-		"Importé A, jeu. 2 juil., est à l'affiche (annoncé par salle-a), pas encore dans la liste. Réponds-y pour l'ajouter.",
+		`<p id="duplicate" class="warning">Importé A, jeu. 2 juil., est à l'affiche (annoncé par salle-a) : réponds-y et il rejoindra notre liste, pas besoin de l'ajouter.`,
 		`<a href="`+g+`/concerts/2" aria-describedby="duplicate" autofocus>Voir ce concert</a>`)
-	assertLacks(t, body, "Ajouter quand même")
+	// Saving would only warn again.
+	assertLacks(t, body, "Ajouter quand même", ">Enregistrer<")
 
 	b.postRedirect(t, g+"/concerts/2/status", url.Values{"status": {"interested"}})
 	_, body = b.post(t, g+"/concerts", concertValues("importé a", "2026-07-02", "", "Ailleurs", "", ""))
-	assertContains(t, body, "est déjà dans la liste (Salle A)", "Ajouter quand même")
+	assertContains(t, body, "est déjà dans la liste (Salle A)", "Ajouter quand même", ">Enregistrer<")
 
 	// A past import nobody answered is in no view: it can be added anyway.
 	ts.clock.Advance(2 * 24 * time.Hour)

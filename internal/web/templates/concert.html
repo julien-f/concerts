@@ -9,6 +9,7 @@
 <p>{{if .Saved}}Modifications enregistrées.{{else}}Version rétablie.{{end}}</p>
 {{if and .UndoRev .Me}}<form method="post" action="{{.Base}}/concerts/{{.ID}}/revisions/{{.UndoRev}}/revert"><button class="button secondary">Annuler</button></form>{{end}}
 </div>{{end}}
+{{if .Me}}{{template "answerStatus"}}{{end}}
 <article class="ticket">
 {{template "ticketHead" .}}
 <div class="facts">
@@ -20,6 +21,7 @@
 {{with .TicketURL}}<a class="button" href="{{.}}" rel="noopener noreferrer">Billetterie</a>{{end}}
 {{template "shareButton" .Share}}
 </p>
+<p class="hint">Le lien montre le concert, pas les noms du groupe.</p>
 {{template "statuses" .Statuses}}
 </div>
 {{template "about" .Description}}
@@ -27,7 +29,7 @@
 {{if .Me}}
 <div class="actions">
 <a class="button secondary" href="{{.Base}}/concerts/{{.ID}}/edit">Modifier</a>
-<form method="post" action="{{.Base}}/concerts/{{.ID}}/delete"><button class="button secondary">Supprimer</button></form>
+<form method="post" action="{{.Base}}/concerts/{{.ID}}/delete"><button class="button secondary">Supprimer le concert</button></form>
 </div>
 {{else}}
 <p><a class="button" href="{{.Base}}?next=/concerts/{{.ID}}">Choisis ton nom pour répondre</a></p>

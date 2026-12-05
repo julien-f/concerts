@@ -6,6 +6,8 @@
 {{with .Others}}<nav class="others" aria-labelledby="others-label"><span id="others-label">Autres groupes :</span>
 {{range .}}<a href="{{.Base}}">{{.Name}}</a>
 {{end}}</nav>{{end}}</div>{{end}}
+{{- /* Past the header, filters and « Ajouter »: a dozen keyboard stops before the first concert. */}}
+{{define "skip"}}<a class="skip" href="#concerts">Aller aux concerts</a>{{end}}
 {{define "content"}}
 {{with .Added}}<div class="banner" role="status">
 <p>Concert ajouté : {{.Artist}}.</p>
@@ -13,7 +15,7 @@
 </div>{{end}}
 {{with .Restored}}<div class="banner" role="status"><p>Concert rétabli : {{.Artist}}.</p></div>{{end}}
 {{with .Deleted}}<div class="banner" role="status">
-<p>Concert supprimé : {{.Artist}}.</p>
+<p>Concert supprimé pour tout le groupe : {{.Artist}}.</p>
 <form method="post" action="{{$.Base}}/concerts/{{.ID}}/restore"><button class="button secondary">Annuler la suppression</button></form>
 </div>{{end}}
 <div class="toolbar">
@@ -30,7 +32,7 @@
 <p class="hint">Tous les concerts à venir, notre liste comme les annonces des salles suivies. Réponds à une annonce pour l'ajouter à notre liste.</p>
 {{- /* « nouveaux » toggles its filter, shown while on even at 0 so one can leave it; then genres and venues. */}}
 {{if or .Venues .NewCount .Nouveau .ShowGenres}}<div class="sub-filters">
-{{if or .NewCount .Nouveau}}<a class="new-count{{if .Nouveau}} on{{end}}" href="{{.Base}}?affiche=1{{with .Salle}}&amp;salle={{.}}{{end}}{{with .Genre.Key}}&amp;genre={{.}}{{end}}{{if not .Nouveau}}&amp;nouveau=1{{end}}"{{if .Nouveau}} aria-current="true"{{end}}>{{.NewCount}} {{if eq .NewCount 1}}nouveau{{else}}nouveaux{{end}} cette semaine
+{{if or .NewCount .Nouveau}}<a class="new-count{{if .Nouveau}} on{{end}}" href="{{.Base}}?affiche=1{{with .Salle}}&amp;salle={{.}}{{end}}{{with .Genre.Key}}&amp;genre={{.}}{{end}}{{if not .Nouveau}}&amp;nouveau=1{{end}}"{{if .Nouveau}} aria-current="true"{{end}}>{{.NewCount}} {{if eq .NewCount 1}}nouveau concert{{else}}nouveaux concerts{{end}} cette semaine
 {{- if .Nouveau}}<span class="visually-hidden">, retirer ce filtre</span><span aria-hidden="true"> ×</span>{{end}}</a>
 {{end -}}
 {{template "genreFilter" .}}
@@ -38,11 +40,11 @@
 {{range .}}<a href="{{$.Base}}?affiche=1&amp;salle={{.Key}}{{with $.Genre.Key}}&amp;genre={{.}}{{end}}{{if $.Nouveau}}&amp;nouveau=1{{end}}"{{if eq .Key $.Salle}} aria-current="page"{{end}}>{{.Name}}</a>
 {{end}}</nav>
 {{end}}</div>{{end}}
-{{- /* Present before the first answer, so screen readers announce what an answer's swap writes into it. */}}
-<p id="affiche-status" class="visually-hidden" role="status"></p>
 {{else if .ShowGenres}}<div class="sub-filters">
 {{template "genreFilter" .}}</div>
 {{end}}
+{{- template "answerStatus"}}
+<div id="concerts">
 {{- /* One list for every filter; « À l'affiche » has no past section (its Past is empty). */}}
 {{range .Months}}
 <h2 class="month">{{.Label}}</h2>
@@ -54,9 +56,9 @@
 {{if .Affiche}}<p class="empty">{{if .Nouveau}}Rien de nouveau cette semaine{{$in}}.{{else if .Salle}}Rien à l'affiche pour {{venue .Salle}}{{$in}}.{{else if $in}}Rien à l'affiche{{$in}}.{{else}}Rien à l'affiche pour l'instant.{{end}}</p>
 {{else if $in}}<p class="empty">Aucun concert à venir{{$in}}.</p>
 {{else if and .Mine .Past}}<p class="empty">Aucun concert à venir parmi les tiens.</p>
-{{else if .Mine}}<p class="empty">Tu n'as encore réagi à aucun concert.</p>
-{{else if .Past}}<p class="empty">Aucun concert à venir. Ajoute le prochain !</p>
-{{else}}<p class="empty">Aucun concert pour l'instant. Ajoute le premier !</p>{{end}}
+{{else if .Mine}}<p class="empty">Touche « J'y vais » ou « Ça m'intéresse » sur un concert : il apparaîtra ici.</p>
+{{else if .Past}}<p class="empty">Aucun concert à venir. Ajoute le prochain !</p>
+{{else}}<p class="empty">Aucun concert pour l'instant. Ajoute le premier !</p>{{end}}
 {{end}}
 {{with .Past}}
 {{- /* The heading stays outside <summary>, whose button role hides headings from screen readers. */}}
@@ -69,4 +71,5 @@
 {{with $.PastMore}}<a class="more" href="{{$.Base}}?past=all{{if $.Mine}}&amp;mine=1{{end}}{{with $.Genre.Key}}&amp;genre={{.}}{{end}}#c{{.}}">Afficher les {{$.PastTotal}} concerts passés</a>{{end}}
 </details>
 {{end}}
+</div>
 {{end}}

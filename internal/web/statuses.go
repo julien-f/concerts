@@ -40,10 +40,10 @@ var spareLabels = []answer{
 }
 
 // notRateable answers a rating of a concert not past or not answered « J'y vais ».
-const notRateable = "Pour noter un concert passé, il faut avoir répondu “J'y vais”."
+const notRateable = "Pour noter un concert passé, il faut avoir répondu «\u202fJ'y vais\u202f»."
 
 // noTicket answers spare places on a concert not upcoming or not answered « J'y vais ».
-const noTicket = "Pour proposer des places sur un concert à venir, réponds “J'y vais”."
+const noTicket = "Pour proposer des places sur un concert à venir, réponds «\u202fJ'y vais\u202f»."
 
 // wentLabel replaces going's labels on a past concert: an interest no longer matters, being there does.
 var wentLabel = answer{Value: store.Going, Button: "J'y étais", One: "Y était", Many: "Y étaient"}
@@ -77,9 +77,9 @@ type statusBlock struct {
 	Genre     string // in a list, the view's genre filter, kept by a no-JS answer or rating
 	Lines     []statusLine
 	Forms     []buttonForm // the status buttons, then the rating (past, if I went) or ticket buttons
-	Note      string       // after a swap that took the import out of the list or my spare places, or refused a rating or ticket
+	Note      string       // after a swap that moved the import into or out of the list or took my spare places, or refused a rating or ticket
 	Refused   bool         // Note says a rating or ticket was refused: the pressed button may be gone, so it takes the focus
-	Said      string       // after a swap under « À l'affiche », written out of band into its status region
+	Said      string       // after an answer's swap, written out of band into the page's status region
 }
 
 // statusOf is memberID's answer among statuses, "" if none.
@@ -251,7 +251,7 @@ func (s *server) setTicket(w http.ResponseWriter, r *http.Request, gr *groupRequ
 }
 
 // setChoice records my rating or ticket; htmx gets the new status block (with the reason if
-// refused: htmx swaps no 4xx), a browser without JS a 303 back or a plain 422.
+// refused: htmx swaps no 4xx), a browser without JS a 303 back or a 422 page.
 func (s *server) setChoice(w http.ResponseWriter, r *http.Request, gr *groupRequest, ch choice) {
 	c, ok := s.concert(w, r, gr)
 	if !ok || !parseForm(w, r) {
@@ -270,7 +270,7 @@ func (s *server) setChoice(w http.ResponseWriter, r *http.Request, gr *groupRequ
 	refused := errors.Is(err, ch.refusal)
 	switch {
 	case refused && !isHTMX(r):
-		http.Error(w, ch.refused, http.StatusUnprocessableEntity)
+		s.errorPage(w, r, gr, http.StatusUnprocessableEntity, "Réponse refusée", ch.refused)
 		return
 	case !refused && (err != nil || !isHTMX(r)):
 		s.done(w, r, gr, err, target)
@@ -289,8 +289,8 @@ func (s *server) setChoice(w http.ResponseWriter, r *http.Request, gr *groupRequ
 	s.fragment(w, r, "statuses", b)
 }
 
-// setStatus records my answer; htmx gets the new status block (under « À l'affiche », with the
-// status region's text out of band), a browser without JS a 303 back.
+// setStatus records my answer; htmx gets the new status block, with the status region's text out
+// of band, a browser without JS a 303 back.
 func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	c, ok := s.concert(w, r, gr)
 	if !ok || !parseForm(w, r) {
@@ -351,16 +351,19 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 	default:
 		b := newStatusBlock(gr, c, ss, back, s.upcoming(c))
 		b.Genre = genre
+		var notes []string
 		switch {
-		case leaving && !visible(c, ss) && s.upcoming(c):
-			b.Note = "Retiré de la liste du groupe, toujours à l'affiche."
-		case status == store.Interested && s.upcoming(c) && spareCount(answerOf(before, gr.Me.ID).Ticket) > 0:
-			b.Note = "Places en trop retirées."
-		}
-		if back == "affiche" {
+		case back == "affiche":
 			b.Salle = r.PostForm.Get("salle")
-			b.Said = afficheSaid(c, ss, gr.Me.ID, visible(c, before))
+			notes = append(notes, listMove(c, ss, status, visible(c, before)))
+		case leaving && !visible(c, ss) && s.upcoming(c):
+			notes = append(notes, "Retiré de la liste du groupe, toujours à l'affiche.")
 		}
+		if status == store.Interested && s.upcoming(c) && spareCount(answerOf(before, gr.Me.ID).Ticket) > 0 {
+			notes = append(notes, "Places en trop retirées.")
+		}
+		b.Note = strings.TrimSpace(strings.Join(notes, " "))
+		b.Said = strings.TrimSpace(answerText(c.Artist, status) + " " + b.Note)
 		s.fragment(w, r, "statuses", b)
 	}
 }
@@ -400,26 +403,30 @@ func afficheURL(gr *groupRequest, salle string, id int64) string {
 	return fmt.Sprintf("%s#c%d", u, id)
 }
 
-// afficheSaid is what an answer under « À l'affiche » writes into its status region: the answer,
-// and whether it moved an import into or out of the list (listed: in it before the answer).
-func afficheSaid(c store.Concert, ss []store.Status, me int64, listed bool) string {
-	mine := statusOf(ss, me)
+// answerText is how the status region words my answer: « <Artiste> : J'y vais. », or « réponse retirée. ».
+func answerText(artist, status string) string {
 	for _, l := range statusLabels {
-		if l.Value != mine {
-			continue
+		if l.Value == status {
+			return artist + "\u202f: " + l.Button + "."
 		}
-		if listed {
-			return c.Artist + "\u202f: " + l.Button + "."
-		}
-		return c.Artist + "\u202f: " + l.Button + ". Ajouté à la liste du groupe."
 	}
+	return artist + "\u202f: réponse retirée."
+}
+
+// listMove is what an answer under « À l'affiche » shows on its card, and adds to the status region:
+// whether it moved an import into or out of the list (listed: in it before the answer), "" if neither.
+func listMove(c store.Concert, ss []store.Status, status string, listed bool) string {
 	switch {
+	case status != "" && !listed:
+		return "Ajouté à la liste du groupe."
+	case status != "":
+		return ""
 	case visible(c, ss):
-		return c.Artist + "\u202f: réponse retirée, toujours dans la liste du groupe."
+		return "Toujours dans la liste du groupe."
 	case listed:
 		return "Retiré de la liste du groupe."
 	}
-	return c.Artist + "\u202f: pas de réponse." // a clear from a stale tab: nothing left the list
+	return "" // a clear from a stale tab: nothing left the list
 }
 
 // fragment renders one shared template (from partials.html) for htmx to swap in.

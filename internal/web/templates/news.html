@@ -24,7 +24,9 @@
 <section id="push" class="push" hidden data-key="{{pushKey}}" data-icon="{{static "icon-192.png"}}" aria-labelledby="push-title">
 <h2 id="push-title">Notifications sur cet appareil</h2>
 <p role="status"></p>
-<button type="button" class="link" data-push-on hidden>Activer</button>
+{{- /* Off only: what turning them on brings, the kinds a new member starts with (CreateMember). */}}
+<p id="push-what" data-push-what hidden>Reçois une notification quand un concert rejoint notre liste, avant tes concerts, et quand quelqu'un a des places en trop pour un concert qui t'intéresse. Tu choisis ensuite quoi recevoir.</p>
+<button type="button" class="link" data-push-on aria-describedby="push-what" hidden>Activer les notifications</button>
 <form method="post" action="{{.Base}}/push/kinds" data-hx-post="{{.Base}}/push/kinds" data-hx-trigger="change" data-hx-swap="none" data-push-kinds hidden>
 <fieldset><legend>Me prévenir pour</legend>
 {{range pushKinds .Me .AfficheLink}}{{if .Shown}}<label class="check"><input type="checkbox" name="kind" value="{{.Value}}"{{if .Checked}} checked{{end}}> {{.Label}}</label>

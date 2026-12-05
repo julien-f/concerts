@@ -22,11 +22,11 @@ var serviceWorkerJS string
 
 // kindLabels name push.Kinds in the settings.
 var kindLabels = map[string]string{
-	push.KindAdded:     "Nouveautés de notre liste",
-	push.KindAnswers:   "Toutes les réponses",
-	push.KindAffiche:   "Nouveautés à l'affiche",
-	push.KindReminders: "Rappels avant mes concerts",
-	push.KindTickets:   "Places en trop",
+	push.KindAdded:     "Concerts ajoutés à notre liste",
+	push.KindAnswers:   "Toutes les réponses du groupe",
+	push.KindAffiche:   "Nouveaux concerts à l'affiche des salles suivies",
+	push.KindReminders: "Rappels avant mes concerts (la veille, ou 7 jours avant si ça m'intéresse)",
+	push.KindTickets:   "Places en trop pour un concert qui m'intéresse",
 	push.KindNight:     "Aussi la nuit (22\xc2\xa0h – 8\xc2\xa0h)",
 }
 
@@ -142,7 +142,7 @@ func (s *server) unsubscribe(w http.ResponseWriter, r *http.Request, gr *groupRe
 }
 
 // notSubscribed answers a test for a subscription the group no longer has.
-const notSubscribed = "Cet appareil n'est plus abonné : touche « Activer »."
+const notSubscribed = "Cet appareil n'est plus abonné : touche « Activer les notifications »."
 
 // testPush sends this browser's subscription, as the group stored it, a notification through
 // its push service: the path the real ones take, which the one shown on « Activer » skips.

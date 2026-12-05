@@ -11,13 +11,16 @@ const resume = "pushResume:" + base;
 
 const messages = {
   denied: "Notifications bloquées : réactive-les dans les réglages de l'appareil ou du navigateur (iPhone : Réglages → Notifications → Concerts).",
-  ios: "Sur iPhone : depuis cette page, ⋯ → Partager → Sur l'écran d'accueil, puis ouvre l'appli et retouche ton nom.",
+  // The menu differs between iOS versions (share button in the toolbar, or under « ⋯ »): both are named.
+  ios: "Sur iPhone, les notifications passent par l'appli de l'écran d'accueil : touche le bouton Partager (ou « ⋯ » puis Partager), puis « Sur l'écran d'accueil ». Ouvre ensuite l'appli depuis sa nouvelle icône et touche ton nom.",
   failed: "Impossible d'activer les notifications ici.",
 };
 
-// show reveals the control in one state: off (« Activer »), on (kinds, « Désactiver »), or a message only.
+// show reveals the control in one state: off (what they bring, « Activer les notifications »), on (kinds,
+// « Désactiver »), or a message only.
 function show(state, message = messages[state] || "") {
   setPushOff(state !== "on");
+  box.querySelector("[data-push-what]").hidden = state !== "off";
   box.querySelector("[data-push-on]").hidden = state !== "off";
   box.querySelector("[data-push-off]").hidden = state !== "on";
   box.querySelector("[data-push-test]").hidden = state !== "on";

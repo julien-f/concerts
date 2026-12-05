@@ -34,7 +34,7 @@ A WhatsApp group of friends (5–30 people) shares concerts and sees who goes to
 - **Identity cookie**: `HttpOnly`, `SameSite=Lax`, `Path=/g/<secret>`, `Secure` when the base URL is https (`serve` logs a warning for a plain-http one outside localhost), `Max-Age` 400 days. It holds the member id, checked against the group on every request.
 - **Public concert link** ([ADR 0009](decisions/0009-public-concert-link.md)): a concert page's address is `/c/<token>`, so what members copy or share (address bar, share sheet, « Partager ») never holds the secret.
   - Token: 12 random bytes in hex (96 bits), per concert, stored in clear (it must be rendered into links); a database leak exposes only public cards. It never rotates: deleting the concert is the only revocation.
-  - Without a valid group cookie, the page is the public card: concert facts and a count of members going, no group name, member names or link into the group. Unknown and deleted tokens give the same plain 404, cookie or not; the response varies on `Cookie`.
+  - Without a valid group cookie, the page is the public card: concert facts and a count of members going, no group name, member names or link into the group. Unknown and deleted tokens give the same 404 page (« Concert introuvable », no group header), cookie or not; the response varies on `Cookie`.
   - Group cookie `g<group id>`: `<secret>.<member id>`, `Path=/` (slice 13; `/c` before), other attributes as the identity cookie; refreshed by every GET under `/g/<secret>`. It is a bearer credential like the link, sent with every request to the host (static files, `/healthz` included); neither the app nor the proxy logs cookies. On `/c` it is parsed strictly, resolved like the link and must name the concert's group, else the card. The member page it unlocks holds the secret in its links and forms, never in its address.
   - Links sent before this slice carry the secret: rotate once after deploying it.
 - **Other groups** (slice 13): the main page of group A lists the groups whose cookie the browser sends, with their name and link (secret).
@@ -54,12 +54,12 @@ A WhatsApp group of friends (5–30 people) shares concerts and sees who goes to
 ## User journeys
 
 1. **Join**: tap the link in WhatsApp → picker screen → tap one's name, or type a new name → main screen. Later visits skip the picker (cookie). Opening a concert link after the group link but without identity, the concert page shows « Choisis ton nom pour répondre », and the picker returns to that concert (`next`); the add and edit forms send there too, with `next`.
-2. **Add**: tap « Ajouter un concert » (fixed at the bottom on a phone, beside the filters on a computer) → paste a ticket URL, tap « Pré-remplir » → check or type the fields → « Enregistrer » → main screen with a banner « Concert ajouté » and « Partager » (the share sheet, else WhatsApp, with artist, date and the concert link; [ADR 0010](decisions/0010-share-sheet.md)).
+2. **Add**: tap « Ajouter un concert » (fixed at the bottom on a phone, beside the filters on a computer) → paste a ticket URL, tap « Pré-remplir » → check or type the fields → « Enregistrer » → main screen at the new card (outlined, tagged « Ajouté »: not colour alone), with a banner « Concert ajouté » and « Partager » (the share sheet, else WhatsApp, with artist, date and the concert link; [ADR 0010](decisions/0010-share-sheet.md)).
 3. **Respond**: on a card, tap « Ça m'intéresse » or « J'y vais »; tapping the active one clears it. The status block updates in place (htmx) or after a full reload (no JS).
 4. **Plan**: filter « Mes concerts »; open a concert → « Écouter » opens the artist's own link (Spotify, YouTube, SoundCloud, Bandcamp, Deezer, Apple Music) or else searches the artist on YouTube (one « Écouter <artiste> » per artist of a line-up written with a spaced « + » or « / », the separator prefill joins the performers with); « Ajouter à mon agenda » downloads its `.ics`; « Billetterie » opens the ticket link.
-5. **Fix**: open a concert → « Modifier » (banner with « Annuler ») or « Supprimer » (banner « Concert supprimé » with « Annuler la suppression »). A bad edit noticed later: « Voir l'historique » → « Revenir avant cette modification ».
+5. **Fix**: open a concert → « Modifier » (banner with « Annuler ») or « Supprimer le concert » (banner « Concert supprimé pour tout le groupe : <Artiste>. » with « Annuler la suppression »). A bad edit noticed later: « Voir l'historique » → « Revenir avant cette modification ».
 6. **Shared phone**: « Ce n'est pas moi » in every page header → picker again.
-7. **Invite a friend to one concert**: copy the concert page's address (or share it) → the friend sees the public card: the concert, « Billetterie », « Ajouter à mon agenda » and how many members go, nothing of the group. A member whose browser never opened the group link sees the same card, with a hint to open it once.
+7. **Invite a friend to one concert**: copy the concert page's address (or share it; under « Partager », « Le lien montre le concert, pas les noms du groupe. ») → the friend sees the public card, under « Un ami t'a envoyé ce concert. »: the concert, « Billetterie », « Ajouter à mon agenda » and how many members go, nothing of the group. A member whose browser never opened the group link sees the same card, with a hint to open it once.
 8. **Spot**: filter « À l'affiche » (every upcoming concert, the group's and those announced by the venues it follows) → « Ça m'intéresse » or « J'y vais » on an announced one → it joins « Notre liste » for everyone.
 9. **Operator**: [operations.md](operations.md).
 
@@ -74,8 +74,8 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 │ Les copains du concert       │
 │ Qui es-tu ?                  │  h1
 │ Pas de compte ni de mot de   │  hint: the link is the key
-│ passe : ce lien suffit. Ne   │  (members had no other way
-│ le partage pas hors du groupe│  to learn it)
+│ passe : ce lien suffit.      │  (members had no other way
+│ Garde-le entre vous.         │  to learn it)
 │ Touche ton nom.              │  names alone: a « C'est moi : »
 │ ┌───────────┐  ┌───────────┐ │  label was copied as a name
 │ │    Léa    │  │   Marc    │ │  one big button per member,
@@ -127,18 +127,20 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 └──────────────────────────────┘
 ```
 
+- « Aller aux concerts », first keyboard stop of every list (shown only once focused), skips the header, filters and « Ajouter » (about a dozen stops) to the cards (`#concerts`).
 - « Autres groupes : » under the group name (a `nav`, links in group id order): the other groups whose link this browser opened, from their group cookies (threat model). Main page only, every filter; not the picker.
-- « Billets ↗ » (`.tickets`) closes the meta line of an upcoming concert with a ticket link, sold out included (resale), in every filter; « Billets » here, « Billetterie » on the concert page on purpose: short in a line. Its accessible name adds « pour <artiste> »; above the card-wide link, its target widened by padding. Not in the answers' strip: it needed 304 px of a 276 px strip at 390 px.
-- The answers sit in a strip at the foot of the card, under a dashed perforation, at every width: unpressed answers unframed, the pressed one a filled pill; the strip covers its gaps above the card-wide link, so a tap between buttons does not open the concert. A past card's ratings show their icon only (label kept in the button for screen readers, `title` for a mouse; the concert page keeps labelled ratings), on « J'y étais »'s line.
+- « Billets ↗ » (`.tickets`) closes the meta line of an upcoming concert with a ticket link, sold out included (resale), in every filter; « Billets » here, « Billetterie » on the concert page on purpose: short in a line. Its accessible name adds « pour <artiste> »; above the card-wide link, its target widened by padding to 24 px, growing its own line rather than spilling onto the genre's (a 44 px one with negative margins opened the ticketing site on a tap on the genre; `verify-ui` taps the genre to check). Not in the answers' strip: it needed 304 px of a 276 px strip at 390 px.
+- The answers sit in a strip at the foot of the card, under a dashed perforation, at every width: unpressed answers unframed, the pressed one a filled pill; the strip covers its gaps above the card-wide link, so a tap between buttons does not open the concert. A past card's ratings show their icon only (label kept in the button for screen readers, `title` for a mouse; the concert page keeps labelled ratings), on « J'y étais »'s line. Answer and rating buttons end with a visually hidden « pour <Artiste> », after the visible label (WCAG 2.5.3), so screen readers and voice control tell the cards' buttons apart.
+- Answer outcomes: « Notre liste », « Mes concerts », « À l'affiche » and the concert page hold, from load, a visually hidden `role=status` region (`#answer-status`); an answer's htmx swap fills it out of band with « <Artiste> : J'y vais. » (« Ça m'intéresse », or « réponse retirée. ») then the block's note, if any. The note itself (« Places en trop retirées. », « Retiré de la liste du groupe, toujours à l'affiche. », a refused rating) is shown on the card without a live region: one inserted already filled is not reliably announced. Without JS nothing changes.
 - Status lines: « Y va : » / « Y vont : » (« Y était : » / « Y étaient : » once past), « Intérêt : » (no gender, count-aware).
 - Spare places line (slice 17), upcoming only, after the status lines: « Place en trop : » when one place in all, else « Places en trop : Marc (2), Zoé » (the count from 2). Buttons on the concert page only.
 - An import (from a venue's agenda) is in the list (« Notre liste », « Mes concerts », « Passés ») only while someone answered it, computed in Go from the statuses already loaded; the « À l'affiche » filter shows only for a group following a venue or holding upcoming imports (edited ones outlive an unfollow).
 - « Mes concerts » = concerts where I have a status, computed in Go from the statuses already loaded; « Passés » is filtered too; clearing a status under the filter keeps the card until reload.
 - Past cards show the names and one button, « J'y étais » (status `going`: who went is worth recording, a past interest is not; an earlier « Intérêt » still shows), then the rating buttons for a member who went (slice 14), newest first, under an `h2` « Passés (N) » followed by a `<details>` (« Afficher les concerts passés »). Only the 30 newest are rendered (cards are built for those only), then « Afficher les N concerts passés » (`?past=all`, keeping `mine=1`) lands on the first card not shown so far. N is the total. All are rendered, `open`, with `?past=all` or when an added or restored concert is past.
 - Empty filter with only past answers: « Aucun concert à venir parmi les tiens. »
-- Empty list: « Aucun concert pour l'instant. Ajoute le premier ! »; empty filter: « Tu n'as encore réagi à aucun concert. »
+- Empty list: « Aucun concert pour l'instant. Ajoute le premier ! »; empty filter: « Touche « J'y vais » ou « Ça m'intéresse » sur un concert : il apparaîtra ici. »
 - « Genre », on every list (« Notre liste », « Mes concerts », « À l'affiche »), a `nav` of chips labelled by its visible « Genre »: `?genre=<key>` keeps the cards of one family, upcoming and past (« Passés (N) » counts them). Families are matched at display from the free-text genre by keywords (`internal/web/genre.go`): « Rock & métal », « Pop & chanson », « Électro », « Rap & RnB », « Jazz & monde », « Théâtre & spectacles », then « Autres » for a genre unknown or matching no family, so every card is under some chip; a card may be under two. The chips are the families of the view's cards, the other filters applied but not the genre; shown from two chips, or with one selected. The selected chip is `aria-current="true"`, styled as the current filter, and links to the view without the genre (« , retirer ce filtre » for screen readers, `×`); an unknown key is ignored; the main filters' links drop it. Empty: « Aucun concert à venir dans « <Famille> ». ». Answers and ratings post the view's genre, kept by their no-JS redirect (a known family only), and by the htmx block; restore and delete drop it.
-- Banners come from the URL but show only while true: `?added=<id>` and `?restored=<id>` if that concert's card is in the current view, `?deleted=<id>` (« Annuler la suppression ») if it is still deleted. An edit returns to the concert page with `?saved=<rev>`, going back to a revision with `?reverted=<rev>` (no `=<rev>` when nothing changed); their « Annuler » shows only while `<rev>` is the concert's newest revision.
+- Banners come from the URL but show only while true: `?added=<id>` (its card outlined and tagged « Ajouté ») and `?restored=<id>` if that concert's card is in the current view, `?deleted=<id>` (« Annuler la suppression ») if it is still deleted. An edit returns to the concert page with `?saved=<rev>`, going back to a revision with `?reverted=<rev>` (no `=<rev>` when nothing changed); their « Annuler » shows only while `<rev>` is the concert's newest revision.
 
 ### À l'affiche (`/g/<secret>?affiche=1`)
 
@@ -147,7 +149,7 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 │ (Notre liste) (Mes concerts… │  « À l'affiche » aria-current
 │ Tous les concerts à venir,   │  explanation, after a visually
 │ notre liste comme les…       │  hidden h2 « À l'affiche »
-│ (2 nouveaux cette semaine)   │  toggle chip for &nouveau=1
+│ (2 nouveaux concerts cette s…│  toggle chip for &nouveau=1
 │ Annoncé par (MC2) (La Source)│  nav, &salle=<key>, aria-current
 │ DÉCEMBRE 2026                │  h2 per month
 │ ┌────┬─────────────────────┐ │  the list's ticket card;
@@ -165,8 +167,8 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 - Every upcoming concert (`affiche=1` wins over `mine=1`): the list's (every concert members added plus the answered imports) and the imports nobody answered; a venue's filter keeps its imports only. Same page as « Notre liste », a filter with its own explanation and sub-filters (one list in `group.html`, one `card` template), plus « annoncé par <Source> » on imports; answers exclusive, tapping the pressed one clears it. No past section: a past unanswered import shows nowhere.
 - `<title>` « À l'affiche · … »; empty: « Rien à l'affiche pour l'instant. », or « Rien à l'affiche pour <Source>. » under a followed venue; any other `salle` is ignored.
 - « Nouveau » (text, styled like « Complet » in the accent color) right after the artist: an import created in the last 7 days (UTC `created_at` against the injected clock), except one created within 24 h of the group's earliest live import from the same venue, since a venue's first sync is not news. Computed in Go from the concerts already loaded; no per-member « seen » state.
-- Under the explanation, the chip « N nouveau(x) cette semaine », then « Genre » (the more useful filter, before seven venues on a phone), then the venues. The chip toggles `?affiche=1&nouveau=1` (with `salle` and `genre` if set), which lists only those (« Rien de nouveau cette semaine. » once they age out): on, it is `aria-current="true"` (the venue keeps `page`) and links back without `nouveau`; hidden when N = 0 unless on, so one can leave it. N counts within the venue and the genre; the genre chips follow `nouveau`. « Annoncé par » shows only with a followed venue. Under `nouveau=1` the venue links keep it; venue and genre links keep each other. A no-JS answer returns to the view without it. Empty under a genre: « Rien à l'affiche dans « <Famille> ». », « Rien à l'affiche pour <Source> dans « <Famille> ». », « Rien de nouveau cette semaine dans « <Famille> ». ».
-- The answers post `back=affiche` and the view's `salle`; htmx swaps the status block, as on the list (stable ids `c<id>-interested`, `c<id>-going`, so focus stays) and, out of band, writes « <Artiste> : J'y vais. Ajouté à la liste du groupe. » (or « Ça m'intéresse »; without « Ajouté… » when someone had already answered, the statuses read before the write), « Retiré de la liste du groupe. », or « <Artiste> : réponse retirée, toujours dans la liste du groupe. » when another member answered or a member added it, or « <Artiste> : pas de réponse. » after a clear from a stale tab, into a visually hidden `role=status` region present before the swap. The card stays. Without JS: back to `?affiche=1` (with the posted `salle`, ignored there unless followed) at that card.
+- Under the explanation, the chip « N nouveau(x) concert(s) cette semaine », then « Genre » (the more useful filter, before seven venues on a phone), then the venues. The chip toggles `?affiche=1&nouveau=1` (with `salle` and `genre` if set), which lists only those (« Rien de nouveau cette semaine. » once they age out): on, it is `aria-current="true"` (the venue keeps `page`) and links back without `nouveau`; hidden when N = 0 unless on, so one can leave it. N counts within the venue and the genre; the genre chips follow `nouveau`. « Annoncé par » shows only with a followed venue. Under `nouveau=1` the venue links keep it; venue and genre links keep each other. A no-JS answer returns to the view without it. Empty under a genre: « Rien à l'affiche dans « <Famille> ». », « Rien à l'affiche pour <Source> dans « <Famille> ». », « Rien de nouveau cette semaine dans « <Famille> ». ».
+- The answers post `back=affiche` and the view's `salle`; htmx swaps the status block, as on the list (stable ids `c<id>-interested`, `c<id>-going`, so focus stays). Whether the answer moved the import is shown on the card, under the strip (no live region of its own): « Ajouté à la liste du groupe. » (not when someone had already answered, the statuses read before the write), « Retiré de la liste du groupe. », or « Toujours dans la liste du groupe. » when clearing one another member answered or a member added; the status region (Main screen) gets the answer then that text, e.g. « <Artiste> : J'y vais. Ajouté à la liste du groupe. ». The card stays. Without JS: back to `?affiche=1` (with the posted `salle`, ignored there unless followed) at that card.
 - Venue names come from `web.Config.VenueName` (the compiled-in list); a key no longer listed shows as is.
 
 ### Quoi de neuf (`/g/<secret>/news`)
@@ -182,11 +184,11 @@ Behind a bell in every member page's header, before the name (a link, `aria-labe
 
 Web Push ([ADR 0013](decisions/0013-web-push.md)), revealed by `push.js` where the browser has it (no JS, no control):
 
-- Off: « Activer »; the tap asks the permission, registers `/sw.js` and subscribes, then shows a first notification at once (« Notifications activées sur cet appareil. »), proof the phone displays them. Permission granted but no subscription: « Activer » again.
-- On: « Me prévenir pour » with the member's kinds as checkboxes (« Nouveautés de notre liste »: concerts added by hand and imports another member answered first; « Toutes les réponses »; « Nouveautés à l'affiche » where the group follows a venue; « Rappels avant mes concerts »: the day before if I go, 7 days before if interested; « Places en trop »: spare places on a concert I answered « Ça m'intéresse »; then « Aussi la nuit (22 h – 8 h) », off by default: the others' messages of the night wait for 08:00, reminders always for 10:00), saved on change (htmx), then « Enregistré. » (« Non enregistré : réessaie. » on a failure); « M'envoyer un essai »; « Désactiver ».
-- « M'envoyer un essai » posts the endpoint to `push/test`, which sends the group's stored row a real notification (« Essai réussi : les notifications arrivent sur cet appareil. », opening the group) through its push service, the path the first notification skips: « Essai envoyé : la notification arrive d'ici quelques secondes. Sinon, vérifie les réglages de notifications de l'appareil. »; a row gone, or one the service says is gone (then deleted): « Cet appareil n'est plus abonné : touche « Activer ». » and back to Off; any other refusal: « Le service de notifications n'a pas pris l'essai : réessaie plus tard. ». No rate limit: it reaches only this group's stored rows, and the button waits for the answer.
+- Off: one line on what they bring, the kinds a new member starts with (« Reçois une notification quand un concert rejoint notre liste, avant tes concerts, et quand quelqu'un a des places en trop pour un concert qui t'intéresse. Tu choisis ensuite quoi recevoir. »), describing (`aria-describedby`) the button « Activer les notifications »; the tap asks the permission, registers `/sw.js` and subscribes, then shows a first notification at once (« Notifications activées sur cet appareil. »), proof the phone displays them. Permission granted but no subscription: « Activer les notifications » again.
+- On: « Me prévenir pour » with the member's kinds as checkboxes (« Concerts ajoutés à notre liste »: concerts added by hand and imports another member answered first; « Toutes les réponses du groupe »; « Nouveaux concerts à l'affiche des salles suivies » where the group follows a venue; « Rappels avant mes concerts (la veille, ou 7 jours avant si ça m'intéresse) »: the day before if I go, 7 days before if interested; « Places en trop pour un concert qui m'intéresse »: spare places on a concert I answered « Ça m'intéresse »; then « Aussi la nuit (22 h – 8 h) », off by default: the others' messages of the night wait for 08:00, reminders always for 10:00), saved on change (htmx), then « Enregistré. » (« Non enregistré : réessaie. » on a failure); « M'envoyer un essai »; « Désactiver ».
+- « M'envoyer un essai » posts the endpoint to `push/test`, which sends the group's stored row a real notification (« Essai réussi : les notifications arrivent sur cet appareil. », opening the group) through its push service, the path the first notification skips: « Essai envoyé : la notification arrive d'ici quelques secondes. Sinon, vérifie les réglages de notifications de l'appareil. »; a row gone, or one the service says is gone (then deleted): « Cet appareil n'est plus abonné : touche « Activer les notifications ». » and back to Off; any other refusal: « Le service de notifications n'a pas pris l'essai : réessaie plus tard. ». No rate limit: it reaches only this group's stored rows, and the button waits for the answer.
 - Blocked: « Notifications bloquées : réactive-les dans les réglages de l'appareil ou du navigateur (iPhone : Réglages → Notifications → Concerts). »
-- iPhone Safari outside the home-screen app: « Sur iPhone : depuis cette page, ⋯ → Partager → Sur l'écran d'accueil, puis ouvre l'appli et retouche ton nom. »
+- iPhone Safari outside the home-screen app: « Sur iPhone, les notifications passent par l'appli de l'écran d'accueil : touche le bouton Partager (ou « ⋯ » puis Partager), puis « Sur l'écran d'accueil ». Ouvre ensuite l'appli depuis sa nouvelle icône et touche ton nom. » Both the share button and « ⋯ » are named: where Partager sits depends on the iOS version, and no exact path was checked on a device.
 - Each load re-posts an existing subscription, refreshing only a row this group has (it follows the member picked on this phone; a phone subscribed for another group, or turned off here, stays off here); « Ce n'est pas moi » first deletes the row but, if there was one, keeps the browser's subscription and marks it in `localStorage`: the next member picked here gets the row again without a tap, with their own kinds (nothing is sent in between). « Désactiver » deletes it, and the browser drops it once no other group uses it.
 - A notification: the group name as title, one line merging the run's events (« Léa va à Pomme », « Demain : Pomme (20 h, La Cigale). 2 nouveautés : Tom a ajouté Zaz, Léa va à Pomme »; an import enters « Notre liste » with its first answer, so another member's first answer comes with added concerts, worded as an answer, and once only for a member who also has every answer; past 3 added concerts or answers, a count: « 4 concerts ajoutés »; spare places first among the news and each named: « Tom a une place en trop pour Pomme », « Tom a 2 places en trop pour Pomme », told when they are news (offered where there were none, or more of them; not fewer, the same again or a clear), and their member's « J'y vais » then goes untold; 7 days before a concert I answered « Ça m'intéresse », after 10:00: « Dans 7 jours : Pomme (20 h, La Cigale). Tu y vas ? », so one thinks of tickets while there are some); a tap opens the concert, « À l'affiche » limited to « Nouveau » when only new imports are told, or « Quoi de neuf » when it merges several events with added concerts, answers, spare places or new imports (`/n/<group id>?news`), where a swiped one's events are found again; several reminders only open the main screen, since « Quoi de neuf » lists none of my « J'y vais ».
 
@@ -214,13 +216,14 @@ Web Push ([ADR 0013](decisions/0013-web-push.md)), revealed by `push.js` where t
 │ modifié par Tom · Voir l'his…│  if edited
 │ [Billetterie ↗] [Partager]   │  the only orange button, if
 │                              │  set; share sheet (ADR 0010)
+│ Le lien montre le concert, … │  hint: sharing is safe
 │ statuses + my 2 buttons      │  same block as the card (past:
 │                              │  « J'y étais », then ratings)
 │ Places en trop : [1][2][3][4]│  upcoming, if I go
 │ ▸ En savoir plus             │  description if set: <details>,
 │                              │  folded; one <p> per line, full
 │                              │  width from 48 rem
-│ [Modifier]   [Supprimer]     │
+│ [Modifier] [Supprimer le c…] │
 └──────────────────────────────┘
 ```
 
@@ -235,11 +238,12 @@ Without identity: statuses shown, buttons and edit/delete replaced by « Choisis
 ```
 ┌──────────────────────────────┐
 │ Concerts                     │  no group name
+│ Un ami t'a envoyé ce concert.│  why the outsider is here
 │ head and pills               │  same as the member page
 │ Zénith Paris                 │
 │ Mise en vente : ven. 3 oct.  │  if set
 │ 📅 Ajouter à mon agenda      │
-│ 3 personnes du groupe y vont │  « J'y vais », if any; « y
+│ 3 amis y vont                │  « J'y vais », if any; « y
 │                              │  étaient » once past
 │ [Billetterie ↗]              │
 │ Tu fais partie du groupe ? … │  open the group link once
@@ -252,7 +256,7 @@ Without identity: statuses shown, buttons and edit/delete replaced by « Choisis
 ┌──────────────────────────────┐
 │ ← Annuler                    │
 │ Ajouter un concert           │
-│ Lien de la billetterie       │  own GET form (new only),
+│ Pré-remplir depuis la billet…│  own GET form (new only),
 │ [https://…        ][Pré-remplir]│ hx-sync drop, role=status
 │ (Impossible de lire cette    │  « Lecture de la page… »;
 │  page : essaie le lien de la │  failure/limit: described-by
@@ -263,7 +267,7 @@ Without identity: statuses shown, buttons and edit/delete replaced by « Choisis
 │ Liens d'écoute (facultatif…) │  one url input per artist of
 │ Fontaines D.C. [___________] │  the line-up; htmx swaps them
 │ Kneecap        [___________] │  on a change of Artiste
-│ Sans lien : une recherche…   │
+│ Sans lien : une recherche…   │
 │ Date*  [jj/mm/aaaa] Heure [--:--]│
 │ Salle*        [____________] │  datalist: the group's venues, most used first
 │ Adresse       [____________] │  autocomplete=off
@@ -290,6 +294,7 @@ After « Relire la billetterie », a differing field (edit form):
 │ 20 h 30 [Utiliser]           │  posts use=time, swaps <main>
 ```
 
+- The prefill block's label, « Pré-remplir depuis la billetterie (facultatif : colle le lien de la page d'achat) », says what it does, apart from the main form's « Lien de billetterie ».
 - The ticket link field of the main form carries the prefilled URL, so Enter in any field saves instead of prefilling.
 - Errors: listed above the form and tied to each field (`aria-describedby`, `aria-invalid`); the first invalid field gets `autofocus`; fields come back as typed, rejected characters included.
 - « Utiliser » buttons come before « Enregistrer » in the form, so a visually hidden « Enregistrer » (`tabindex=-1`, `aria-hidden`) opens the form while one is shown: Enter still saves.
@@ -374,31 +379,31 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c` and push
 | GET | `…/news` | « Quoi de neuf »: « Bientôt », « Cette semaine », the push settings | page |
 | POST | `…/logout` | « Ce n'est pas moi »: clears cookie | 303 `…` |
 | GET | `…/concerts/new` | add form; `?url=` pre-fills from the ticket page | page; htmx swaps the form (`hx-select`) |
-| POST | `…/concerts` | create; `anyway=1` skips the duplicate check | 303 `…?added=<id>`; 422 form (invalid or duplicate); 422 if the group is full |
+| POST | `…/concerts` | create; `anyway=1` skips the duplicate check | 303 `…?added=<id>#c<id>`; 422 form (invalid or duplicate); 422 if the group is full |
 | GET | `…/concerts/{id}` | old and internal concert URL; sets the group cookie | 303 `/c/<token>`, query kept |
 | GET | `…/concerts/{id}/edit` | edit form | page |
 | POST | `…/concerts/{id}/refresh` | « Relire la billetterie »: fills the posted form's empty fields and offers the differing ones from the ticket link's page (the hop included), for every concert; `use=<field>` takes the offered value posted back as `source_<field>`, reading nothing; saves nothing | form page (200, as htmx swaps no 4xx) |
 | POST | `…/concerts/{id}` | update, recording a revision | 303 `…/concerts/{id}?saved=<rev>`; 422 form; 422 if the group is full |
-| POST | `…/concerts/{id}/rating` | set my `rating` of a past concert I answered « J'y vais » (empty clears); `back` = `list`, `mine` or `concert` | htmx: status block fragment, also when refused (the reason in its note, focused: htmx swaps no 4xx); else 303 to `…?past=all#c<id>`, `…?mine=1&past=all#c<id>` or the concert page; 422 plain text if not rateable |
+| POST | `…/concerts/{id}/rating` | set my `rating` of a past concert I answered « J'y vais » (empty clears); `back` = `list`, `mine` or `concert` | htmx: status block fragment, also when refused (the reason in its note, focused: htmx swaps no 4xx); else 303 to `…?past=all#c<id>`, `…?mine=1&past=all#c<id>` or the concert page; 422 a page if not rateable |
 | GET | `…/concerts/{id}/history` | edits, newest first, with the fields each changed | page |
 | POST | `…/concerts/{id}/revisions/{rev}/revert` | go back to before that edit (an edit itself) | 303 `…/concerts/{id}?reverted=<rev>`; 422 if a value is no longer valid or the group is full |
 | POST | `…/concerts/{id}/delete` | soft delete | 303 `…?deleted=<id>` |
 | POST | `…/concerts/{id}/restore` | undo delete | 303 `…?restored=<id>#c<id>` (`…?affiche=1&restored=<id>#c<id>` for an upcoming import nobody answered, plain `…` for a past one); 422 if the group is full |
-| POST | `…/concerts/{id}/ticket` | set my `ticket` (`spare1`…`spare4`; empty clears) on an upcoming concert I answered « J'y vais » | htmx: status block fragment, always the concert page's (`back=concert`), also when refused (the reason in its note, focused); else 303 to the concert page; 422 plain text if refused |
-| POST | `…/concerts/{id}/status` | set `status` (empty clears); `back` = `list`, `mine`, `concert` or `affiche` | htmx: status block fragment (`affiche`: with the status region out of band; « Retiré de la liste du groupe, toujours à l'affiche. » in it when clearing the last answer of an upcoming import from the list); else 303 to `…#c<id>`, `…?mine=1#c<id>`, `…?affiche=1[&salle=<key>]#c<id>` for `affiche`, `…?affiche=1#c<id>` (on clearing the last answer of an upcoming import from the list; `…` or `…?mine=1` for a past one) or the concert page |
-| GET | `/c/{token}` | concert page with the group cookie (`?saved`, `?reverted` banners), else public card | page; 404 plain |
+| POST | `…/concerts/{id}/ticket` | set my `ticket` (`spare1`…`spare4`; empty clears) on an upcoming concert I answered « J'y vais » | htmx: status block fragment, always the concert page's (`back=concert`), also when refused (the reason in its note, focused); else 303 to the concert page; 422 a page if refused |
+| POST | `…/concerts/{id}/status` | set `status` (empty clears); `back` = `list`, `mine`, `concert` or `affiche` | htmx: status block fragment, with the status region out of band (« Retiré de la liste du groupe, toujours à l'affiche. » in the block and the region when clearing the last answer of an upcoming import from the list); else 303 to `…#c<id>`, `…?mine=1#c<id>`, `…?affiche=1[&salle=<key>]#c<id>` for `affiche`, `…?affiche=1#c<id>` (on clearing the last answer of an upcoming import from the list; `…` or `…?mine=1` for a past one) or the concert page |
+| GET | `/c/{token}` | concert page with the group cookie (`?saved`, `?reverted` banners), else public card | page; 404 page |
 | GET | `/c/{token}/agenda.ics` | one-event calendar, public | `text/calendar` |
 | GET | `…/manifest.webmanifest` | the group's web app manifest (`id` `/g/<group id>`, `start_url` the group link, `scope` `/`) | `application/manifest+json`, `no-store` |
 | POST | `…/push` | subscribe this browser (`endpoint`, `p256dh`, `auth`) for me; moves it from another member | 204; 400 invalid; 422 past 10 per member |
 | POST | `…/push/delete` | delete this group's row for `endpoint` | JSON `{"deleted": bool, "elsewhere": bool}`: there was a row; another group still uses it |
 | POST | `…/push/kinds` | my notification kinds (`kind`, repeated) | htmx: 204; else 303 `…/news` |
 | GET | `/sw.js` | service worker (not hashed: its URL must stay) | JS, `no-cache` |
-| GET | `/n/{group}` | a notification's group link: the group cookie gives the secret | 303 `/g/<secret>`, keeping only `?affiche=1&nouveau=1` (a notification of new imports only), `?news` to `…/news` (several events); 404 plain |
+| GET | `/n/{group}` | a notification's group link: the group cookie gives the secret | 303 `/g/<secret>`, keeping only `?affiche=1&nouveau=1` (a notification of new imports only), `?news` to `…/news` (several events); 404 page |
 
 - Every GET under `…` refreshes the group cookie (threat model, public concert link).
 - Routes needing an identity (all but the picker, `/me`, logout, the old concert URL, the concert page and history) redirect to `…` (303) without a valid member cookie.
 - htmx requests get `HX-Redirect` instead of a 303 (htmx would swap the target page into the fragment) and `HX-Refresh` with a 404 (htmx swaps no 4xx).
-- Errors: 404 for unknown concert or a concert of another group: inside a group, a page « Concert introuvable » with the group header and « ← Notre liste » (htmx gets `HX-Refresh`, then that page); an unknown secret (rotated, truncated or never issued) gets the same plain « Page introuvable. », which reveals nothing, plus a hint to ask whoever runs the group (not the members: a rotation cuts off the leaker); other unmatched paths get Go's default 404; 500 is a generic page, details only in logs. Pages render into a buffer first, so a template error never sends a truncated 200.
+- Errors: 404 for unknown concert or a concert of another group: inside a group, a page « Concert introuvable » with the group header and « ← Notre liste » (htmx gets `HX-Refresh`, then that page); an unknown secret (rotated, truncated or never issued), static file or any other path (the site's root included, through a `GET /` catch-all) gets the same page « Page introuvable », which reveals nothing, with a hint to ask whoever runs the group (not the members: a rotation cuts off the leaker). Error pages share `notfound.html` (`errorPage`): French, an h1, the group header and « ← Notre liste » where the group is known, « Concerts » alone otherwise; also the 422s of a no-JS form (group full, a revision no longer valid, a refused rating or ticket). 500 is a plain generic text, details only in logs; htmx gets plain text with `HX-Refresh`. Pages render into a buffer first, so a template error never sends a truncated 200.
 
 ## Edge cases
 
@@ -412,10 +417,10 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c` and push
 - **Deleted member**: their statuses, ratings and tickets go (cascade); their concerts stay, shown without « ajouté par ».
 - **Ticket URL**: only `http`/`https`; rendered with `rel="noopener noreferrer"`.
 - **Edit history**: going back to a revision is an ordinary edit with its values, so it is recorded and can be undone; they go through today's validation first (a value accepted then but refused now → 422, nothing written). Concurrent edits: last write wins, each recorded. A deleted member's edits stay, as « Ancien membre ». The history page is readable without identity (like the concert page), its buttons are not.
-- **Ratings**: changing or clearing one's status drops one's rating (`SetStatus`); « J'y vais » posted again keeps it. A rated concert whose date moves to the future (an edit, or the sync updating an import) keeps the rating stored but hidden, shown again if the date returns to the past. A refused rating without JS is a plain text 422, with no way back but the browser's.
-- **Tickets**: a change of answer other than « J'y vais » drops one's spare places (under htmx, with the note « Places en trop retirées. »); so does clearing the answer. A concert moved to the past keeps its tickets stored but hidden, shown again if the date returns to the future. Clearing an absent ticket is not an error. A refused ticket without JS is a plain text 422.
+- **Ratings**: changing or clearing one's status drops one's rating (`SetStatus`); « J'y vais » posted again keeps it. A rated concert whose date moves to the future (an edit, or the sync updating an import) keeps the rating stored but hidden, shown again if the date returns to the past. A refused rating without JS is a 422 page with « ← Notre liste ».
+- **Tickets**: a change of answer other than « J'y vais » drops one's spare places (under htmx, with the note « Places en trop retirées. »); so does clearing the answer. A concert moved to the past keeps its tickets stored but hidden, shown again if the date returns to the future. Clearing an absent ticket is not an error. A refused ticket without JS is a 422 page.
 - **Double submit**: status, rating and ticket writes are idempotent (the form sends the target state, not a toggle); a second create asks first, as for any duplicate concert.
-- **Duplicate concert** (add only): a live concert of the group with the same date and artist (case ignored, as member names) re-renders the form with 422, fields kept: « <artist>, <date>, est déjà dans la liste (<venue>, ajouté par X). Voir ce concert », focus on that link; « Ajouter quand même » (`anyway=1`) comes after « Enregistrer », which stays the button Enter submits. Against an upcoming import nobody answered: « <artist>, <date>, est à l'affiche (annoncé par <Source>), pas encore dans la liste. Réponds-y pour l'ajouter. », without « Ajouter quand même »; a past one is in no view, so it gets the plain warning. A warning, not a constraint: an artist may play twice a day, and two concurrent adds both pass. An edit is not checked.
+- **Duplicate concert** (add only): a live concert of the group with the same date and artist (case ignored, as member names) re-renders the form with 422, fields kept, and a warning (framed, not the error style: nothing typed is wrong): « <artist>, <date>, est déjà dans la liste (<venue>, ajouté par X). Voir ce concert », focus on that link; « Ajouter quand même » (`anyway=1`) comes after « Enregistrer », which stays the button Enter submits. Against an upcoming import nobody answered: « <artist>, <date>, est à l'affiche (annoncé par <Source>) : réponds-y et il rejoindra notre liste, pas besoin de l'ajouter. Voir ce concert », without « Ajouter quand même » or « Enregistrer » (it would only warn again); a past one is in no view, so it gets the plain warning. A warning, not a constraint: an artist may play twice a day, and two concurrent adds both pass. An edit is not checked.
 - **Venue imports**: a deleted import stays a tombstone and never comes back; a member's edit (even reverted) makes the row the members', no longer updated by the sync, whose own updates leave no revision (the history may say « Aucune modification. » while the venue moved the date). An event gone from a later listing (cancelled) stays until a member deletes it. Answering adds an import to « Notre liste », where it stays while answered, past included; it stays « À l'affiche » while upcoming; clearing its last answer takes it out of the list (htmx: « Retiré de la liste du groupe, toujours à l'affiche. » in its status block); editing does not. A past unanswered import shows nowhere. One concert spelled differently by two sources gives two rows, deleted by hand.
 
 ## Slices

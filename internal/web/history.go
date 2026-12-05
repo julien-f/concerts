@@ -104,7 +104,7 @@ func (s *server) revertConcert(w http.ResponseWriter, r *http.Request, gr *group
 	}
 	c, errs := validate.Concert(rev.Concert)
 	if len(errs) > 0 {
-		http.Error(w, "Cette version n'est plus valide : modifie le concert à la main.", http.StatusUnprocessableEntity)
+		s.errorPage(w, r, gr, http.StatusUnprocessableEntity, "Version plus valide", "Cette version n'est plus valide : modifie le concert à la main.")
 		return
 	}
 	newRev, err := s.store.UpdateConcert(r.Context(), gr.Group.ID, gr.Me.ID, id, c, s.today())

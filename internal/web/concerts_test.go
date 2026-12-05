@@ -55,13 +55,14 @@ func TestConcertLifecycle(t *testing.T) {
 	_, body = b.postRedirect(t, g+"/concerts/1", concertValues("Fontaines D.C.", "2027-01-09", "9:05", "Olympia", "", ""))
 	assertContains(t, body, "<title>Concert modifié – ", "Modifications enregistrées", "<h1>Fontaines D.C.</h1>",
 		"sam. 9 janv. 2027 · 9\u00a0h\u00a005", `datetime="2027-01-09T09:05"`, "Olympia",
-		"<span>janv.</span><span>2027</span><span class=\"hour\">9\u00a0h\u00a005</span>")
+		"<span>janv.</span><span>2027</span><span class=\"hour\">9\u00a0h\u00a005</span>",
+		`/concerts/1/delete"><button class="button secondary">Supprimer le concert</button>`)
 	if strings.Contains(body, "Billetterie") || strings.Contains(body, "Mise en vente") {
 		t.Errorf("cleared optional fields still shown:\n%s", body)
 	}
 
 	_, body = b.postRedirect(t, g+"/concerts/1/delete", nil)
-	assertContains(t, body, "Concert supprimé\u202f: Fontaines D.C.", `/concerts/1/restore"><button class="button secondary">Annuler la suppression</button>`, "Aucun concert")
+	assertContains(t, body, "Concert supprimé pour tout le groupe\u202f: Fontaines D.C.", `/concerts/1/restore"><button class="button secondary">Annuler la suppression</button>`, "Aucun concert")
 	if resp, _ := b.get(t, g+"/concerts/1"); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("deleted concert page: status = %d, want 404", resp.StatusCode)
 	}
@@ -189,7 +190,9 @@ func TestConcertSoldOut(t *testing.T) {
 	g := "/g/" + secret
 
 	_, body := b.get(t, g+"/concerts/new")
-	assertContains(t, body, `<label class="check"><input id="sold_out" name="sold_out" type="checkbox" value="1">Complet <span class="hint">(plus de billets en vente)</span></label>`)
+	assertContains(t, body, `<label class="check"><input id="sold_out" name="sold_out" type="checkbox" value="1">Complet <span class="hint">(plus de billets en vente)</span></label>`,
+		// The prefill block says what it does, apart from the main form's « Lien de billetterie ».
+		`<label for="url">Pré-remplir depuis la billetterie <span class="hint">(facultatif`, `colle le lien de la page d'achat)</span></label>`)
 	form := concertValues("Zaz", "2026-06-13", "", "L'Olympia", "", "")
 	form.Set("sold_out", "1")
 	b.postRedirect(t, g+"/concerts", form)
@@ -361,7 +364,7 @@ func TestDuplicateConcert(t *testing.T) {
 	if resp.StatusCode != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422", resp.StatusCode)
 	}
-	assertContains(t, body, "<title>Déjà dans la liste – ",
+	assertContains(t, body, "<title>Déjà dans la liste – ", `<p id="duplicate" class="warning">`,
 		"Fontaines D.C., sam. 13 juin · 20 h 30, est déjà dans la liste (Zénith Paris, ajouté par Léa).",
 		`ajouté par Léa).
 <a href="`+g+`/concerts/1" aria-describedby="duplicate" autofocus>Voir ce concert</a>`,
@@ -549,7 +552,8 @@ func TestUpcomingLimit(t *testing.T) {
 		if resp.StatusCode != http.StatusUnprocessableEntity {
 			t.Fatalf("%s at the limit: status = %d, want 422", name, resp.StatusCode)
 		}
-		assertContains(t, body, "Le groupe a atteint 500 concerts à venir : supprimes-en d'abord.")
+		assertContains(t, body, "<h1>Groupe complet</h1>", "Le groupe a atteint 500 concerts à venir : supprimes-en d&#39;abord.",
+			`<a class="back" href="`+g+`">← Notre liste</a>`)
 	}
 	if resp, _ := b.post(t, g+"/concerts", concertValues("Past", "2026-05-30", "", "V", "", "")); resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("past create at the limit: status = %d, want 303", resp.StatusCode)

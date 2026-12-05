@@ -87,7 +87,7 @@ func TestTicketWithHTMX(t *testing.T) {
 	// A stale tab: Léa switched to « Ça m'intéresse » since. The reason, focused, and no spare buttons left.
 	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"interested"}})
 	body = htmxPost(t, lea, path, url.Values{"ticket": {"spare1"}, "back": {"concert"}})
-	assertContains(t, body, `<p class="note" role="status" tabindex="-1" autofocus>`+html.EscapeString(noTicket)+`</p>`)
+	assertContains(t, body, `<p class="note" tabindex="-1" autofocus>`+html.EscapeString(noTicket)+`</p>`)
 	assertLacks(t, body, "spare1", `name="ticket"`)
 }
 
@@ -128,7 +128,7 @@ func TestTicketRejected(t *testing.T) {
 				t.Fatalf("status = %d, want %d", resp.StatusCode, tt.want)
 			}
 			if tt.want == http.StatusUnprocessableEntity {
-				assertContains(t, body, noTicket)
+				assertContains(t, body, "<h1>Réponse refusée</h1>", html.EscapeString(noTicket), `href="`+g+`">← Notre liste</a>`)
 			}
 			if got := resp.Header.Get("Location"); tt.want == http.StatusSeeOther && got != g {
 				t.Errorf("Location = %q, want the picker %q", got, g)
@@ -165,7 +165,9 @@ func TestTicketStatusChange(t *testing.T) {
 	marc.postRedirect(t, g+"/concerts/1/ticket", url.Values{"ticket": {"spare2"}})
 
 	body := htmxPost(t, marc, status, url.Values{"status": {"interested"}, "back": {"concert"}})
-	assertContains(t, body, `<p class="note" role="status">Places en trop retirées.</p>`)
+	// Shown on the block, announced by the page's status region.
+	assertContains(t, body, `<p class="note">Places en trop retirées.</p>`,
+		`<p id="answer-status" data-hx-swap-oob="innerHTML">A`+"\u202f"+`: Ça m&#39;intéresse. Places en trop retirées.</p>`)
 	assertLacks(t, body, "Places en trop :", `value="spare`, "autofocus")
 
 	marc.postRedirect(t, status, url.Values{"status": {"going"}})

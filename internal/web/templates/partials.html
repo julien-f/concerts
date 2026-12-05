@@ -31,7 +31,8 @@ readers get the full date. */}}
 {{define "agendaLink"}}<p><a class="with-icon" href="/c/{{.Token}}/agenda.ics"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Ajouter à mon agenda</a></p>{{end}}
 
 {{- /* statuses is a statusBlock; htmx replaces the whole div after an answer, keeping the buttons' ids
-(and so the focus); under « À l'affiche » it also fills the status region out of band. */}}
+(and so the focus), and fills the page's status region out of band: the note shown here is no live region
+of its own, since one inserted already filled is not reliably announced. */}}
 {{define "statuses"}}<div class="statuses">
 {{with .Lines}}<div class="who-list">
 {{range .}}<p class="who"><svg class="icon" aria-hidden="true"><use href="#i-{{.Icon}}"/></svg>{{.Label}} : {{.Names}}</p>
@@ -51,17 +52,23 @@ readers get the full date. */}}
 {{- /* Pressed sends empty, so a tap clears; a card's ratings hide their label but for screen readers and a tooltip. */}}
 {{range .Buttons}}<button id="c{{$.ConcertID}}-{{.Status}}" name="{{$form.Field}}" value="{{if not .Pressed}}{{.Status}}{{end}}" aria-pressed="{{.Pressed}}"{{with .Name}} aria-label="{{.}}"{{end}}
 {{- if and (eq $form.Class "rating") (ne $.Back "concert")}} title="{{.Label}}"{{end}}>{{with .Icon}}<svg class="icon" aria-hidden="true"><use href="#i-{{.}}"/></svg>{{end}}
-{{- if eq $form.Class "rating"}}<span class="label">{{.Label}}</span>{{else}}{{.Label}}{{end}}</button>
+{{- if eq $form.Class "rating"}}<span class="label">{{.Label}}</span>{{else}}{{.Label}}{{end}}
+{{- /* Every card has the same buttons: the artist tells them apart, after the visible label (WCAG 2.5.3). */}}
+{{- if not .Name}}<span class="visually-hidden"> pour {{$.Artist}}</span>{{end}}</button>
 {{end}}</div>
 </form>
 {{- end}}
 </div>{{end}}
 {{- with .Note}}
 {{- /* A refusal may have removed the pressed button: focus moves to the reason, which is read out. */}}
-<p class="note" role="status"{{if $.Refused}} tabindex="-1" autofocus{{end}}>{{.}}</p>{{end}}
+<p class="note"{{if $.Refused}} tabindex="-1" autofocus{{end}}>{{.}}</p>{{end}}
 </div>
 {{- with .Said}}
-<p id="affiche-status" data-hx-swap-oob="innerHTML">{{.}}</p>{{end}}{{end}}
+<p id="answer-status" data-hx-swap-oob="innerHTML">{{.}}</p>{{end}}{{end}}
+
+{{- /* answerStatus is the status region an answer's swap writes into (statusBlock.Said), present
+before the first answer so screen readers announce the change. */}}
+{{define "answerStatus"}}<p id="answer-status" class="visually-hidden" role="status"></p>{{end}}
 
 {{- /* The « Genre » filter of a list (homePage); the selected family links back to the view without it. */}}
 {{define "genreFilter"}}{{if .ShowGenres}}<nav class="filters venues" aria-labelledby="genres-label"><span id="genres-label">Genre</span>
@@ -71,10 +78,10 @@ readers get the full date. */}}
 {{end}}{{end}}
 
 {{- /* card is a homePage card: the ticket of one concert in a list, « À l'affiche » included. */}}
-{{define "card"}}<li><article class="card" id="c{{.ID}}">
+{{define "card"}}<li><article class="card{{if .Added}} added{{end}}" id="c{{.ID}}">
 {{with stub .Date}}<div class="stub {{stubStyle $.Artist}}" aria-hidden="true">{{template "stubLabel" .}}</div>{{end}}
 <div class="body">
-<h3 class="artist"><a href="/c/{{.Token}}">{{.Artist}}</a>{{if .New}} <span class="new">Nouveau</span>{{end}}</h3>
+<h3 class="artist"><a href="/c/{{.Token}}">{{.Artist}}</a>{{if .New}} <span class="new">Nouveau</span>{{end}}{{if .Added}} <span class="new">Ajouté</span>{{end}}</h3>
 {{- /* The stub shows the date: here it is for screen readers only. */}}
 <p class="meta"><time datetime="{{datetime .Concert}}"><span class="visually-hidden">{{frdate .Date}} · </span>{{with .Time}}{{frtime .}}{{end}}</time>{{if .Time}} · {{end}}{{.Venue}}{{with .Price}} <span class="price">· {{.}}</span>{{end}}{{if .SoldOut}} <span class="sold">Complet</span>{{end}}
 {{- /* Beside the price: the ticketing site in one tap, while it still matters. */}}

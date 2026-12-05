@@ -19,7 +19,7 @@ func TestFooter(t *testing.T) {
 				t.Errorf("contact link shown = %v, want %v", got, contact != "")
 			}
 			if contact != "" {
-				assertContains(t, home, `<a href="`+contact+`">Une idée, un bug ?</a>`)
+				assertContains(t, home, `<a href="`+contact+`">Une idée, un bug`+"\u202f"+`?</a>`)
 			}
 
 			// Strangers see no footer: neither the picker nor the public concert page.

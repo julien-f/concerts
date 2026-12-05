@@ -131,13 +131,14 @@ func (s *server) concert(w http.ResponseWriter, r *http.Request, gr *groupReques
 	return c, true
 }
 
-// done ends a write: 404 for ErrNotFound, a plain 422 for ErrLimit, 500 for other errors, else a 303 to target.
+// done ends a write: 404 for ErrNotFound, a 422 page for ErrLimit, 500 for other errors, else a 303 to target.
 func (s *server) done(w http.ResponseWriter, r *http.Request, gr *groupRequest, err error, target string) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		s.notFound(w, r, gr)
 	case errors.Is(err, store.ErrLimit):
-		http.Error(w, fmt.Sprintf("Le groupe a atteint %d concerts à venir : supprimes-en d'abord.", store.MaxConcerts), http.StatusUnprocessableEntity)
+		s.errorPage(w, r, gr, http.StatusUnprocessableEntity, "Groupe complet",
+			fmt.Sprintf("Le groupe a atteint %d concerts à venir : supprimes-en d'abord.", store.MaxConcerts))
 	case err != nil:
 		s.fail(w, r, err)
 	default:
@@ -206,7 +207,8 @@ func (s *server) createConcert(w http.ResponseWriter, r *http.Request, gr *group
 		}
 	}
 	id, err := s.store.CreateConcert(r.Context(), gr.Group.ID, gr.Me.ID, c, s.today())
-	s.done(w, r, gr, err, fmt.Sprintf("%s?added=%d", gr.Base, id))
+	// At its card, which the list marks: the banner alone left it to be found among the others.
+	s.done(w, r, gr, err, fmt.Sprintf("%s?added=%d#c%d", gr.Base, id, id))
 }
 
 type concertPage struct {
@@ -245,14 +247,15 @@ func (s *server) redirectToConcert(w http.ResponseWriter, r *http.Request, gr *g
 	}
 }
 
-// byToken loads the live concert named by the {token} path value, else answers the same plain 404 for every miss.
+// byToken loads the live concert named by the {token} path value, else answers the same 404 for every miss,
+// with or without the group cookie.
 func (s *server) byToken(w http.ResponseWriter, r *http.Request) (groupID int64, c store.Concert, ok bool) {
 	groupID, id, err := s.store.ConcertByToken(r.Context(), r.PathValue("token"))
 	if err == nil {
 		c, err = s.store.Concert(r.Context(), groupID, id)
 	}
 	if errors.Is(err, store.ErrNotFound) || (err == nil && c.Deleted) {
-		http.Error(w, "Concert introuvable : il a été supprimé ou ce lien est incomplet.", http.StatusNotFound)
+		s.errorPage(w, r, nil, http.StatusNotFound, "Concert introuvable", "Il a été supprimé ou ce lien est incomplet.")
 		return 0, c, false
 	}
 	if err != nil {

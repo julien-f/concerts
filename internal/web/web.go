@@ -198,6 +198,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	mux.HandleFunc("POST /g/{secret}/concerts/{id}/revisions/{rev}/revert", s.inGroup(requireMe(s.revertConcert)))
 	mux.HandleFunc("GET /c/{token}", s.publicConcert)
 	mux.HandleFunc("GET /c/{token}/agenda.ics", s.agenda)
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) { s.notFound(w, r, nil) })
 	return s.logRequests(securityHeaders(http.NewCrossOriginProtection().Handler(mux))), nil
 }
 
@@ -294,25 +295,41 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 // The iPhone hint is for a home-screen app, which keeps opening the link it was added from.
-// notFoundText is the same for an unknown, rotated or truncated secret, so it reveals nothing;
-// it sends whoever was cut off by a rotation to the operator, not to the members.
-const notFoundText = "Page introuvable. Si ce lien vient de ton groupe, il a peut-être changé ou été coupé : " +
+// notFoundText is the same for an unknown, rotated or truncated secret and any other unknown path,
+// so it reveals nothing; it sends whoever was cut off by a rotation to the operator, not to the members.
+const notFoundText = "Si ce lien vient de ton groupe, il a peut-être changé ou été coupé : " +
 	"demande le bon lien à la personne qui gère le groupe. Sur iPhone, si tu l'avais ajouté à l'écran d'accueil\u202f: " +
 	"supprime l'appli et rajoute-la depuis le nouveau lien."
 
-// notFound answers 404: inside a group (gr != nil), a page with the group header and
-// a way back; for an unknown secret or static file, notFoundText.
+// notFound answers 404: inside a group (gr != nil), « Concert introuvable » with the group header
+// and a way back; for an unknown secret, static file or path, « Page introuvable » and notFoundText.
 // htmx, which swaps no 4xx, is told to reload instead (e.g. a concert deleted meanwhile).
 func (s *server) notFound(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
-	if isHTMX(r) {
+	switch {
+	case isHTMX(r):
 		w.Header().Set("HX-Refresh", "true") // the reload then gets the page
+		http.Error(w, "Page introuvable.", http.StatusNotFound)
+	case gr == nil:
+		s.errorPage(w, r, nil, http.StatusNotFound, "Page introuvable", notFoundText)
+	default:
+		s.errorPage(w, r, gr, http.StatusNotFound, "Concert introuvable", "Ce concert a été supprimé ou n'existe pas.")
 	}
-	if gr == nil || isHTMX(r) {
-		http.Error(w, notFoundText, http.StatusNotFound)
-		return
+}
+
+// errorPage is an error shown as a page (notfound.html): the group header and « ← Notre liste »
+// when the group is known, else the site's name only.
+type errorPage struct {
+	*groupRequest
+	Title, Text string
+}
+
+// errorPage renders title and text as a page with status; gr may be nil.
+func (s *server) errorPage(w http.ResponseWriter, r *http.Request, gr *groupRequest, status int, title, text string) {
+	if gr == nil {
+		gr = &groupRequest{}
 	}
 	gr.Notice = "Erreur"
-	s.render(w, r, http.StatusNotFound, "notfound", gr)
+	s.render(w, r, status, "notfound", &errorPage{gr, title, text})
 }
 
 // contentSecurityPolicy allows only same-origin resources and no inline code;

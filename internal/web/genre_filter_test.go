@@ -84,7 +84,7 @@ func TestGenreFilter(t *testing.T) {
 			`<a href="` + g + `?affiche=1" aria-current="true">Rock &amp; métal`}, []string{`class="new-count`}},
 		{"affiche, no genre", "?affiche=1&genre=autres", "4", strings.Replace(all, "Autres", "Autres*", 1), nil, nil},
 		{"affiche, new count within the genre", "?affiche=1&genre=rap", "6", strings.Replace(all, "Rap & RnB", "Rap & RnB*", 1), []string{
-			`<a class="new-count" href="` + g + `?affiche=1&amp;genre=rap&amp;nouveau=1">1 nouveau cette semaine</a>`}, nil},
+			`<a class="new-count" href="` + g + `?affiche=1&amp;genre=rap&amp;nouveau=1">1 nouveau concert cette semaine</a>`}, nil},
 		{"nouveau: one family, no filter", "?affiche=1&nouveau=1", "6", "", nil, []string{`id="genres-label"`}},
 		{"nouveau, empty genre", "?affiche=1&nouveau=1&genre=jazz", "", "Rap & RnB|Jazz & monde*", []string{
 			"Rien de nouveau cette semaine dans «\u202fJazz &amp; monde\u202f».",
