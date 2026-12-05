@@ -88,7 +88,7 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 			VALUES (1, 1, '0123456789abcdef01234567', 'A', '2026-03-14', 'V', 1, '2026-01-01T00:00:00Z');
 		INSERT INTO members (id, group_id, name, name_key, created_at) VALUES (2, 1, 'Marc', 'marc', '2026-01-01T00:00:00Z');
 		INSERT INTO members (id, group_id, name, name_key, created_at, push_kinds) VALUES (3, 1, 'Zoé', 'zoé', '2026-01-01T00:00:00Z', '');
-		INSERT INTO statuses (concert_id, member_id, status, rating, ticket, ticket_at) VALUES (1, 1, 'going', 'hated', NULL, NULL), (1, 2, 'interested', NULL, 'seek', '2026-01-01T00:00:00Z');
+		INSERT INTO statuses (concert_id, member_id, status, rating, ticket, ticket_at) VALUES (1, 1, 'going', 'hated', NULL, NULL), (1, 2, 'interested', NULL, NULL, NULL);
 		INSERT INTO concert_revisions (id, concert_id, artist, date, venue, edited_by, edited_at)
 			VALUES (1, 1, 'Before', '2026-03-14', 'V', 1, '2026-01-02T00:00:00Z');
 		INSERT INTO event_details (source, source_id, date, time, description, read_at)
@@ -118,7 +118,8 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM statuses WHERE answered_at IS NULL").Scan(&unset); err != nil || unset != 2 {
 		t.Errorf("statuses without answered_at: %d, %v", unset, err)
 	}
-	if m, err := s.Member(ctx, g.ID, 1); err != nil || fmt.Sprint(m.PushKinds) != "[added reminders]" {
+	// A member not seen since the migration has no date yet.
+	if m, err := s.Member(ctx, g.ID, 1); err != nil || fmt.Sprint(m.PushKinds) != "[added reminders]" || m.SeenOn != "" {
 		t.Errorf("Member = %+v, %v", m, err)
 	}
 	if m, err := s.Member(ctx, g.ID, 3); err != nil || len(m.PushKinds) != 0 {
@@ -127,7 +128,7 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 	if d, err := s.EventDetail(ctx, "src", "e"); err != nil || d.Time != "20:30" || d.Description != "Un." || d.ReadAt.IsZero() {
 		t.Fatalf("EventDetail = %+v, %v", d, err)
 	}
-	// Answers and ratings stay, a sought ticket goes; a going member can then offer places.
+	// Answers and ratings stay; a going member can then offer places.
 	statuses := func() string {
 		t.Helper()
 		ss, err := s.Statuses(ctx, g.ID, 1)
@@ -191,7 +192,7 @@ func TestMembers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprint(ms); got != fmt.Sprintf("[{%d Marc []} {%d Zoé []} {%d élodie []}]", marc.ID, ms[1].ID, ms[2].ID) {
+	if got := fmt.Sprint(ms); got != fmt.Sprintf("[{%d Marc [] } {%d Zoé [] } {%d élodie [] }]", marc.ID, ms[1].ID, ms[2].ID) {
 		t.Fatalf("Members = %s", got)
 	}
 	if _, err := s.Member(ctx, other.ID, marc.ID); !errors.Is(err, ErrNotFound) {
@@ -203,6 +204,46 @@ func TestMembers(t *testing.T) {
 	}
 	if err := s.DeleteMember(ctx, g.ID, "marc"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("second DeleteMember: err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestMemberSummaries(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := openTest(t)
+	g := mustGroup(t, s, "g", "s1")
+	zoe := mustMember(t, s, g.ID, "Zoé")
+	lea := mustMember(t, s, g.ID, "léa")
+	c1 := mustConcert(t, s, g.ID, zoe.ID, Concert{Artist: "A", Date: "2026-03-01", Venue: "V"}, "2026-01-02")
+	c2 := mustConcert(t, s, g.ID, zoe.ID, Concert{Artist: "B", Date: "2026-03-02", Venue: "V"}, "2026-01-02")
+	for _, c := range []int64{c1, c2} {
+		if err := s.SetStatus(ctx, g.ID, c, zoe.ID, Going); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.DeleteConcert(ctx, g.ID, c2); err != nil { // neither its answer nor its creation count
+		t.Fatal(err)
+	}
+	if err := s.Subscribe(ctx, g.ID, zoe.ID, "https://push.example/1", []byte("k"), []byte("a"), false); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetSeen(ctx, zoe.ID, "2026-01-03"); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := s.Member(ctx, g.ID, zoe.ID); err != nil || m.SeenOn != "2026-01-03" {
+		t.Fatalf("Member = %+v, %v; want SeenOn 2026-01-03", m, err)
+	}
+
+	ms, err := s.MemberSummaries(ctx, g.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []MemberSummary{
+		{Name: lea.Name, CreatedAt: "2026-01-02T03:04:05Z", PushKinds: "added reminders tickets"},
+		{Name: "Zoé", CreatedAt: "2026-01-02T03:04:05Z", SeenOn: "2026-01-03", Answers: 1, Added: 1, Devices: 1, PushKinds: "added reminders tickets"},
+	}
+	if !slices.Equal(ms, want) {
+		t.Errorf("MemberSummaries =\n%+v, want\n%+v", ms, want)
 	}
 }
 

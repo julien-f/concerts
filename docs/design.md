@@ -351,7 +351,7 @@ push_subscriptions (id PK, group_id → groups ON DELETE CASCADE, member_id → 
           endpoint, p256dh BLOB, auth BLOB, created_at, notified_until,  -- events up to then sent or dropped
           UNIQUE (group_id, endpoint))  -- one browser, one endpoint for all its groups
 push_keys (id PK CHECK (id = 1), private_key BLOB)  -- VAPID
--- members also: push_kinds (CreateMember sets 'added reminders tickets'; the column DEFAULT 'added reminders' is unused), reminded_on NULL (Paris date)
+-- members also: push_kinds (CreateMember sets 'added reminders tickets'; the column DEFAULT 'added reminders' is unused), reminded_on NULL (Paris date), seen_on NULL (Paris date of the last visit)
 -- statuses also: answered_at NULL (when the answer last changed; NULL before slice 22, never notified),
 --   ticket_at NULL (when the ticket last became news; NULL before slice 24, never notified)
 ```
@@ -502,6 +502,7 @@ One slice per branch, merged with `--no-ff`. 0–11 shipped as v1.
    - Out of scope: telling fewer spare places or a cleared ticket (the card shows it); not re-telling a ticket cleared then set again (needs the last told value; a re-offer is meant); telling a sought ticket to members going without spare places.
 25. **No more « Je cherche un billet »**: no member had used it (2026-12-05), and « Ça m'intéresse » already says it to whoever has a place. The button and its line go; « Places en trop » notifies only members interested in the concert. Migration 0023 clears any sought ticket. A member going without a ticket yet answers « Ça m'intéresse » to be told.
 26. **Notifications at night, by choice**: « Aussi la nuit (22 h – 8 h) » among the kinds, off by default (decided 2026-12-05): the quiet hours delayed spare places and friends' news by up to 10 h, while a member who wants none at night can still have them held. Stored as the kind `night`, so no migration; it names no event.
+27. **Members listed for the operator**: `concerts list-members <group-id>` prints, by name (as the picker sorts them), the join date, the last visit (« vu le »), answers and concerts added on live concerts, push devices and kinds. Migration 0024 adds `members.seen_on`, the Paris day of the member's last request with an identity, written once a day at most (`resolve`); no time, visit count or device, and members never see it (decided 2026-12-05).
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
 

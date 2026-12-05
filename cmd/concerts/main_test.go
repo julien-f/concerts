@@ -146,6 +146,34 @@ func TestRenameMember(t *testing.T) {
 	}
 }
 
+func TestListMembers(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openStore(t)
+	g, err := st.CreateGroup(ctx, "g", "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Zoé", "léa"} {
+		if _, err := st.CreateMember(ctx, g.ID, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	if err := listMembers(ctx, st, &out, strconv.FormatInt(g.ID, 10)); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 3 || !strings.HasPrefix(lines[0], "NAME") ||
+		strings.Join(strings.Fields(lines[1]), " ") != "léa 2026-06-01 - 0 0 0 added reminders tickets" ||
+		!strings.HasPrefix(lines[2], "Zoé ") {
+		t.Errorf("list-members output:\n%s", out.String())
+	}
+	if err := listMembers(ctx, st, &out, "x"); err == nil {
+		t.Error("non-numeric group id accepted")
+	}
+}
+
 func TestVenueCommands(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
