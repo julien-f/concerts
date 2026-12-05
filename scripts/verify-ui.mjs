@@ -53,6 +53,32 @@ const screens = [
       // The three main filters on one row, so the first card shows higher.
       const rows = await p.$$eval(".toolbar > .filters a", (as) => new Set(as.map((a) => a.getBoundingClientRect().top)).size);
       if (rows !== 1) return `at 390 px the main filters take ${rows} rows`;
+      // Text at 200 %: the stub turns into a band above the body, whose words no longer break mid-word.
+      const at200 = await p.evaluate(() => {
+        const band = () => {
+          const r = document.querySelector(".card .stub").getBoundingClientRect();
+          return r.width > r.height;
+        };
+        if (band()) return "at 100 % the stub is a band";
+        document.documentElement.style.fontSize = "200%";
+        try {
+          if (!band()) return "at 200 % the stub is not a band";
+          const walk = document.createTreeWalker(document.querySelector("#concerts"), NodeFilter.SHOW_TEXT);
+          const range = document.createRange();
+          for (let n; (n = walk.nextNode()); ) {
+            if (!n.parentElement.closest(".card .body")) continue;
+            for (const m of n.data.matchAll(/\S+/g)) {
+              range.setStart(n, m.index);
+              range.setEnd(n, m.index + m[0].length);
+              if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) return `at 200 % « ${m[0]} » breaks mid-word`;
+            }
+          }
+          return null;
+        } finally {
+          document.documentElement.style.fontSize = "";
+        }
+      });
+      if (at200) return at200;
       for (const sel of [".card .mine button", ".card .tickets"]) {
         const top = await p.$eval(sel, (b) => b.getBoundingClientRect().top);
         await p.setViewportSize({ width: 390, height: Math.round(top) + 30 });
