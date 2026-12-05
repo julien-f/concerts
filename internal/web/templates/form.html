@@ -64,7 +64,7 @@ listen_artist), so the pairs survive any re-render; htmx swaps the div when « A
 <div class="row">
 <input id="url" name="url" type="url" value="{{.PrefillURL}}" maxlength="2000" inputmode="url"
 {{- if .BadLink}} aria-invalid="true" aria-describedby="prefill-msg" autofocus{{end}}>
-<button class="button">Pré-remplir</button>
+<button class="button secondary">Pré-remplir</button>
 </div>
 {{- /* Present before the request, so screen readers announce « Lecture… » when it appears. */}}
 <p class="wait" role="status"><span>Lecture de la page…</span></p>
@@ -78,7 +78,7 @@ listen_artist), so the pairs survive any re-render; htmx swaps the div when « A
 {{template "field" ($.View .)}}
 {{if eq .Name "artist"}}{{template "listenFields" $}}{{end}}
 {{end}}{{end}}
-{{- /* After a prefill, the optional fields still empty and without error (fold), so « Enregistrer » comes closer. */}}
+{{- /* On the add form, the optional fields still empty and without error (fold), so « Enregistrer » comes closer. */}}
 {{with .Folded}}<details class="more-fields">
 <summary><span>Plus de détails <span class="hint">(facultatif : {{$.FoldedNames}})</span></span></summary>
 <div class="folded">

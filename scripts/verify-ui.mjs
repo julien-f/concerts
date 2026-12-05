@@ -704,7 +704,18 @@ const screens = [
       return (await p.$("#genre-new")) ? "the form is still there" : null;
     },
   },
-  { name: "add", go: (p) => p.goto(`${groupURL}/concerts/new`) },
+  {
+    // The blank add form folds its optional fields but « Heure » and the ticket link; « Enregistrer » is its only filled button.
+    name: "add",
+    go: (p) => p.goto(`${groupURL}/concerts/new`),
+    check: async (p) => {
+      if (await p.$eval(".more-fields", (d) => d.open)) return "« Plus de détails » is open";
+      if (await p.$(".more-fields #time, .more-fields #ticket_url")) return "« Heure » or the ticket link is folded";
+      if (!(await p.$(".more-fields #address"))) return "the empty address is not folded";
+      const filled = await p.$$eval("main .button:not(.secondary)", (bs) => bs.map((b) => b.textContent.trim()));
+      return filled.join() === "Enregistrer" ? null : `filled buttons: ${filled.join(", ")}`;
+    },
+  },
   {
     // « Liens d'écoute » follow the line-up as « Artiste » changes, links kept by artist.
     name: "listen-swap",
@@ -731,6 +742,7 @@ const screens = [
       await p.waitForSelector(".prefill-msg");
       return null;
     },
+    check: async (p) => ((await p.$(".more-fields")) ? "a field is folded after a failed read" : null),
   },
   {
     // The demo's Bagarre (demoFetch): the optional fields left empty fold under « Plus de détails », closed.

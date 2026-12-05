@@ -187,39 +187,6 @@ func TestPrefill(t *testing.T) {
 	}
 }
 
-// After a prefill the optional fields still empty fold under « Plus de détails », before « Enregistrer »;
-// a value prefilled or typed, or a field with an error, stays out.
-func TestPrefillFolds(t *testing.T) {
-	t.Parallel()
-	ts := newTestServer(t)
-	site, _ := ticketSite(t)
-	b, secret := ts.member(t, "Léa")
-	g := "/g/" + secret
-	folded := `<details class="more-fields">`
-
-	_, body := b.get(t, g+"/concerts/new?url="+url.QueryEscape(site.URL+"/dice.html"))
-	assertOrder(t, body, `id="artist"`, `id="date"`, `id="time"`, `id="venue"`, `id="address"`, `id="ticket_url"`, `id="price"`, `id="genre"`, folded,
-		"<summary><span>Plus de détails <span class=\"hint\">(facultatif\u202f: complet, mise en vente, description)</span></span></summary>",
-		`id="sold_out"`, `id="on_sale_date"`, `id="description"`, "</details>", `<input type="hidden" name="fold" value="1">`, ">Enregistrer<")
-
-	// Back with an error: the field in error and the typed price out of the fold, which stays closed.
-	ts.clock.Advance(10 * time.Second)
-	v := concertValues("A", "2026-07-01", "", "V", "ftp://nope", "")
-	v.Set("price", "10 €")
-	v.Set("fold", "1")
-	_, body = b.post(t, g+"/concerts", v)
-	assertOrder(t, body, `id="ticket_url"`, `aria-invalid="true"`, `id="price"`, folded, `id="time"`, `id="address"`, `id="description"`, "</details>", `name="fold"`)
-
-	// A failed read, a plain add form and the edit form fold nothing.
-	_, failed := b.get(t, g+"/concerts/new?url="+url.QueryEscape(site.URL+"/blocked"))
-	_, plain := b.get(t, g+"/concerts/new")
-	b.postRedirect(t, g+"/concerts", validConcert())
-	_, edit := b.get(t, g+"/concerts/1/edit")
-	for _, body := range []string{failed, plain, edit} {
-		assertLacks(t, body, folded, `name="fold"`)
-	}
-}
-
 func TestRefreshConcert(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)

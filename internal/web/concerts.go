@@ -21,7 +21,7 @@ type field struct {
 	Autocomplete             string // "off" where browsers would offer the user's own data
 	Max                      int    // maxlength, 0 for none
 	Optional                 bool
-	Fold                     bool // under « Plus de détails »: optional and still empty after a prefill
+	Fold                     bool // under « Plus de détails » (concertForm.fold)
 	Error                    string
 	Autofocus                bool   // first invalid field, or the artist after a prefill
 	DescribedBy              string // ids of extra descriptions (the prefill outcome, the source's value)
@@ -45,17 +45,18 @@ type concertForm struct {
 	OnAffiche    bool           // Duplicate is an import nobody answered: answering it adds it, not « Ajouter quand même »
 	Listen       []listenInput  // « Liens d'écoute », one per artist of the line-up, under « Artiste »
 	Venues       []string       // offered under « Salle » (knownVenues)
-	Fold         bool           // after a prefill, its empty optional fields under « Plus de détails »; posted back
+	Fold         bool           // add form unless a read failed: its empty optional fields under « Plus de détails »; posted back
 }
 
 // fold puts the optional fields still empty under « Plus de détails », bringing « Enregistrer » closer:
 // a value prefilled or typed always shows, and so does a field with an error, which autofocus and the
-// error's link must reach without opening anything.
+// error's link must reach without opening anything. « Heure » pairs with « Date » on wide screens, and
+// the ticket link is the one the duplicate and prefill messages point to: neither folds.
 func (f *concertForm) fold() {
 	f.Fold = true
 	for i := range f.Fields {
 		fd := &f.Fields[i]
-		fd.Fold = fd.Optional && fd.Value == "" && fd.Error == ""
+		fd.Fold = fd.Optional && fd.Value == "" && fd.Error == "" && fd.Name != "time" && fd.Name != "ticket_url"
 	}
 }
 
@@ -191,7 +192,9 @@ func (s *server) done(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 func (s *server) newConcert(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	u := validate.StripTracking(strings.TrimSpace(r.URL.Query().Get("url"))) // as the form keeps it, so c.TicketURL compares
 	if u == "" {
-		s.renderForm(w, r, http.StatusOK, newConcertForm(gr, store.Concert{}, nil))
+		f := newConcertForm(gr, store.Concert{}, nil)
+		f.fold()
+		s.renderForm(w, r, http.StatusOK, f)
 		return
 	}
 	c, _, msg, bad := s.prefill(r, gr, u)
@@ -523,7 +526,7 @@ func (s *server) renderForm(w http.ResponseWriter, r *http.Request, status int, 
 		return
 	}
 	f.Venues = vs
-	if f.ID == 0 && r.PostForm.Get("fold") == "1" { // a prefilled add form, back with an error or a duplicate
+	if f.ID == 0 && r.PostForm.Get("fold") == "1" { // an add form back with an error or a duplicate
 		f.fold()
 	}
 	s.render(w, r, status, "form", f)
