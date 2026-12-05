@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -113,11 +114,43 @@ func (s *server) revertConcert(w http.ResponseWriter, r *http.Request, gr *group
 		s.fail(w, r, err)
 		return
 	}
+	if rev.GenreOnly {
+		frozen, err := s.editedSince(r, gr, id, revID)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if !frozen {
+			s.revertGenre(w, r, gr, id, rev.Genre)
+			return
+		}
+	}
 	c, errs := validate.Concert(rev.Concert)
 	if len(errs) > 0 {
 		s.errorPage(w, r, gr, http.StatusUnprocessableEntity, "Version plus valide", "Cette version n'est plus valide : modifie le concert à la main.")
 		return
 	}
 	newRev, err := s.store.UpdateConcert(r.Context(), gr.Group.ID, gr.Me.ID, id, c, s.today())
+	s.done(w, r, gr, err, revisedURL(gr, id, "reverted", newRev))
+}
+
+// editedSince reports whether the concert has a full revision newer than revID: then going back
+// before a genre-only revision is an ordinary revert.
+func (s *server) editedSince(r *http.Request, gr *groupRequest, id, revID int64) (bool, error) {
+	rs, err := s.store.Revisions(r.Context(), gr.Group.ID, id)
+	return slices.ContainsFunc(rs, func(rev store.Revision) bool { return rev.ID > revID && !rev.GenreOnly }), err
+}
+
+// revertGenre goes back before a genre-only revision: its genre alone, as the venue's later
+// updates of the other fields are no member's edit; itself genre only, so it can be undone the same way.
+func (s *server) revertGenre(w http.ResponseWriter, r *http.Request, gr *groupRequest, id int64, genre string) {
+	if genre != "" {
+		var ok bool
+		if genre, ok = validate.Text(genre, validate.MaxGenreRunes); !ok {
+			s.errorPage(w, r, gr, http.StatusUnprocessableEntity, "Version plus valide", "Cette version n'est plus valide : modifie le concert à la main.")
+			return
+		}
+	}
+	newRev, err := s.store.RevertGenre(r.Context(), gr.Group.ID, gr.Me.ID, id, genre)
 	s.done(w, r, gr, err, revisedURL(gr, id, "reverted", newRev))
 }

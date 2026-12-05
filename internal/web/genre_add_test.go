@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"concerts/internal/store"
 )
 
 // TestAddGenre: the concert page's « Genre » form sets a missing genre alone.
@@ -81,6 +83,55 @@ func TestAddGenre(t *testing.T) {
 			}
 		})
 	}
+}
+
+// genreImport is a member's group with one import, concert 1, without a genre, dated date.
+func genreImport(t *testing.T, ts *testServer, date string) (*browser, string) {
+	t.Helper()
+	lea, secret := ts.member(t, "Léa")
+	ts.importInto(t, secret, "src", store.Concert{Artist: "A", Date: date, Venue: "V"})
+	return lea, secret
+}
+
+// TestRevertGenre: going back before a genre-only revision restores the genre alone, the
+// venue's later updates kept and still coming; after a full edit, a revert works as any other.
+func TestRevertGenre(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := genreImport(t, ts, "2026-07-01")
+	g := "/g/" + secret
+	c1 := g + "/concerts/1"
+	revert := func(rev string) string { return c1 + "/revisions/" + rev + "/revert" }
+	lea.postRedirect(t, c1+"/genre", url.Values{"genre": {"Jazz"}})
+	ts.importInto(t, secret, "src", store.Concert{Artist: "A", Date: "2026-07-02", Venue: "V"})
+
+	resp, _ := lea.post(t, revert("1"), nil)
+	if got := location(t, resp); got != c1+"?reverted=2" {
+		t.Fatalf("after « Annuler »: Location = %q, want ?reverted=2", got)
+	}
+	_, body := lea.follow(t, c1+"?reverted=2")
+	assertContains(t, body, "Version rétablie.", `<time datetime="2026-07-02">`, `id="genre-new"`)
+	assertLacks(t, body, `class="meta genre"`)
+	ts.importInto(t, secret, "src", store.Concert{Artist: "A", Date: "2026-07-03", Venue: "V"})
+	_, body = lea.follow(t, c1)
+	assertContains(t, body, `<time datetime="2026-07-03">`)
+
+	_, body = lea.postRedirect(t, revert("2"), nil)
+	assertContains(t, body, "Version rétablie.", `<time datetime="2026-07-03">`, `<p class="meta genre">Jazz</p>`)
+	ts.importInto(t, secret, "src", store.Concert{Artist: "A", Date: "2026-07-04", Venue: "V"})
+	_, body = lea.follow(t, c1)
+	assertContains(t, body, `<time datetime="2026-07-04">`, `<p class="meta genre">Jazz</p>`)
+
+	// A full edit after it: going back before the genre is an ordinary revert, and the row stays the group's.
+	form := concertValues("A", "2026-07-04", "20:00", "V", "", "")
+	form.Set("genre", "Jazz")
+	lea.postRedirect(t, c1, form)
+	_, body = lea.postRedirect(t, revert("3"), nil) // its values, as before it: 3 July, no genre
+	assertContains(t, body, "Version rétablie.", `<time datetime="2026-07-03">`)
+	assertLacks(t, body, "20 h", `class="meta genre"`)
+	ts.importInto(t, secret, "src", store.Concert{Artist: "A", Date: "2026-07-05", Venue: "V"})
+	_, body = lea.follow(t, c1)
+	assertContains(t, body, `<time datetime="2026-07-03">`)
 }
 
 // TestAddGenreBanner: the banner after adding a genre names its families, and offers to undo it.

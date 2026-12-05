@@ -234,6 +234,13 @@ func (s *Store) SetGenre(ctx context.Context, groupID, memberID, id int64, genre
 	return s.writeGenre(ctx, groupID, memberID, id, genre, ErrHasGenre, "genre IS NULL")
 }
 
+// RevertGenre is SetGenre whatever the current genre, "" emptying it: going back before a
+// genre-only revision restores its genre alone, the venue's later updates kept. revID is 0 if
+// nothing changed.
+func (s *Store) RevertGenre(ctx context.Context, groupID, memberID, id int64, genre string) (revID int64, err error) {
+	return s.writeGenre(ctx, groupID, memberID, id, genre, nil, "genre IS NOT nullif(?, '')", genre)
+}
+
 // writeGenre sets the genre of the group's live concert id on behalf of memberID, if cond
 // (taking condArgs) holds for its row, first saving a revision, which it returns. A live row
 // for which cond does not hold returns 0 and unmet; ErrNotFound if there is no such row.
