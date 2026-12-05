@@ -78,9 +78,6 @@ func (p *homePage) ShowGenres() bool {
 	return len(p.Genres) > 1 || p.Genre.Key != ""
 }
 
-// GenreURL is this view under the family key, or without a genre if "".
-func (p *homePage) GenreURL(key string) string { return p.viewURL(p.Salle, key) }
-
 // viewURL is this view limited to the venue key (under Affiche) and the family key, "" for none.
 func (p *homePage) viewURL(salle, genre string) string {
 	v := url.Values{}
@@ -110,12 +107,12 @@ func (p *homePage) viewURL(salle, genre string) string {
 
 // GenrePicker is the « Genre » selector: « Tous », then the view's families with their stubs' swatch.
 func (p *homePage) GenrePicker() picker {
-	k := picker{Label: "Genre", Current: "tous", Choices: []pickerChoice{{URL: p.GenreURL(""), Label: "Tous", Current: p.Genre.Key == ""}}}
+	k := picker{Label: "Genre", Current: "tous", Choices: []pickerChoice{{URL: p.viewURL(p.Salle, ""), Label: "Tous", Current: p.Genre.Key == ""}}}
 	for _, f := range p.Genres {
-		k.Choices = append(k.Choices, pickerChoice{URL: p.GenreURL(f.Key), Label: f.Label, Swatch: f.Key, Current: f.Key == p.Genre.Key})
+		k.Choices = append(k.Choices, pickerChoice{URL: p.viewURL(p.Salle, f.Key), Label: f.Label, Swatch: f.Key, Current: f.Key == p.Genre.Key})
 	}
 	if p.Genre.Key != "" {
-		k.Current, k.Clear = p.Genre.Label, p.GenreURL("")
+		k.Current, k.Clear = p.Genre.Label, p.viewURL(p.Salle, "")
 	}
 	return k
 }

@@ -209,12 +209,11 @@ button { cursor: pointer; }
 .tab[aria-current="page"] { border-bottom-color: var(--ink); color: var(--ink); font-weight: 700; }
 
 /* Component: .filter */
-/* A pill toggling a filter of the list, filled while on; .accent for « nouveaux », styled like the « Nouveau » tag. */
+/* A pill toggling a filter of the list (« nouveaux », .accent: styled like the « Nouveau » tag), filled while on. */
 .filter {
   display: inline-flex; align-items: center; min-height: var(--target); padding: 0 var(--space-3);
   border: 1px solid var(--muted); border-radius: var(--radius-pill); color: var(--ink); font-size: var(--text-sm); text-decoration: none;
 }
-.filter[aria-current] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .filter.accent { border-color: var(--accent); color: var(--accent); font-weight: 700; }
 .filter.accent[aria-current] { background: var(--accent); color: var(--on-accent); }
 
