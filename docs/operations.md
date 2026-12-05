@@ -165,7 +165,7 @@ scripts/admin rotate-secret <id>  # prints the new link; the old one returns 404
 
 - Share the new link only where the leaker cannot see it; everyone picks their name again. What the leaker already saw stays disclosed.
 - Review every concert, ticket links included: the intruder may have added or edited them under any name, an existing one too, and nothing tells such a change from the real person's. Fix or delete them in the app.
-- Then remove a name nobody in the group claims: `scripts/admin delete-member <id> "<name>"`. Its answers go with it, whoever used it is sent back to the picker, and its concerts lose « ajouté par », so review those first.
+- Then remove a name nobody in the group claims (`scripts/admin list-members <id>` shows each name's join date, last visit and activity): `scripts/admin delete-member <id> "<name>"`. Its answers go with it, whoever used it is sent back to the picker, and its concerts lose « ajouté par », so review those first.
 - Restoring a backup or `make rollback` brings the old secret back: run `rotate-secret` again afterwards.
 - A lost database copy (see [A copy off the server](#a-copy-off-the-server)) holds no working link, but its names and answers are disclosed, and its VAPID key lets its holder notify members' phones, with no rotation yet.
 - Concert links (`/c/…`) survive the rotation and keep showing their public card; deleting a concert is the only way to cut its link.

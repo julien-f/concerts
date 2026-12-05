@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	"concerts/internal/agenda"
 	"concerts/internal/push"
 	"concerts/internal/store"
+	"concerts/internal/validate"
 	"concerts/internal/web"
 )
 
@@ -27,6 +29,7 @@ const usage = `usage:
   concerts serve
   concerts new-group "<name>"                    print the new group's link
   concerts list-groups
+  concerts list-members <group-id>               names, join and last-visit dates, answers, concerts added, push devices and kinds
   concerts rotate-secret <group-id>              replace the link (the old one stops working) and print it
   concerts delete-member <group-id> <name>
   concerts rename-member <group-id> <name> <new-name>   keeps their answers and concerts
@@ -91,6 +94,8 @@ func run(args []string, log *slog.Logger) error {
 		cmd = func(st *store.Store) error { _, err := newGroup(ctx, st, baseURL, args[1]); return err }
 	case len(args) == 1 && args[0] == "list-groups":
 		cmd = func(st *store.Store) error { return listGroups(ctx, st) }
+	case len(args) == 2 && args[0] == "list-members":
+		cmd = func(st *store.Store) error { return listMembers(ctx, st, os.Stdout, args[1]) }
 	case len(args) == 2 && args[0] == "rotate-secret":
 		needsURL = true
 		cmd = func(st *store.Store) error { return rotateSecret(ctx, st, baseURL, args[1]) }
@@ -165,6 +170,28 @@ func listGroups(ctx context.Context, st *store.Store) error {
 	_, _ = fmt.Fprintln(tw, "ID\tNAME\tMEMBERS\tCREATED")
 	for _, g := range gs {
 		_, _ = fmt.Fprintf(tw, "%d\t%s\t%d\t%s\n", g.ID, g.Name, g.Members, g.CreatedAt)
+	}
+	return tw.Flush()
+}
+
+func listMembers(ctx context.Context, st *store.Store, w io.Writer, groupID string) error {
+	id, err := parseGroupID(groupID)
+	if err != nil {
+		return err
+	}
+	ms, err := st.MemberSummaries(ctx, id)
+	if err != nil {
+		return err
+	}
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "NAME\tJOINED\tSEEN\tANSWERS\tADDED\tDEVICES\tKINDS")
+	for _, m := range ms {
+		joined := m.CreatedAt
+		if t, err := time.Parse(time.RFC3339, m.CreatedAt); err == nil {
+			joined = validate.Today(t)
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%d\t%d\t%s\n",
+			m.Name, joined, cmp.Or(m.SeenOn, "-"), m.Answers, m.Added, m.Devices, m.PushKinds)
 	}
 	return tw.Flush()
 }

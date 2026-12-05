@@ -34,7 +34,7 @@ type groupRequest struct {
 }
 
 // resolve finds the group of secret (store.ErrNotFound if none) and the member named by
-// memberID, ignored unless it is a member of that group.
+// memberID, ignored unless it is a member of that group, and records that member's visit.
 func (s *server) resolve(ctx context.Context, secret, memberID string) (*groupRequest, error) {
 	g, err := s.store.GroupBySecret(ctx, secret)
 	if err != nil {
@@ -47,6 +47,12 @@ func (s *server) resolve(ctx context.Context, secret, memberID string) (*groupRe
 		switch {
 		case err == nil:
 			gr.Me = &m
+			// One write per member and day, not per request.
+			if today := s.today(); m.SeenOn != today {
+				if err := s.store.SetSeen(ctx, m.ID, today); err != nil {
+					return nil, err
+				}
+			}
 		case !errors.Is(err, store.ErrNotFound):
 			return nil, err
 		}

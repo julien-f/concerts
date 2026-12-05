@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"concerts/internal/store"
 )
@@ -58,6 +59,29 @@ func TestJoin(t *testing.T) {
 }
 
 // TestJoinWithoutJS walks the picker as a browser without JS: 303, then full pages.
+// TestSeenOn: a member's visit records the Paris date, which list-members shows.
+func TestSeenOn(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t) // 2026-06-01 20:00 UTC, 22:00 in Paris
+	b, secret := ts.member(t, "Marc")
+	seen := func() string {
+		t.Helper()
+		m, err := ts.store.Member(context.Background(), 1, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.SeenOn
+	}
+	if got := seen(); got != "2026-06-01" {
+		t.Errorf("after joining: SeenOn = %q, want 2026-06-01", got)
+	}
+	ts.clock.Advance(3 * time.Hour) // 01:00 in Paris, still June 1 in UTC
+	b.get(t, "/g/"+secret)
+	if got := seen(); got != "2026-06-02" {
+		t.Errorf("next Paris day: SeenOn = %q, want 2026-06-02", got)
+	}
+}
+
 func TestJoinWithoutJS(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
