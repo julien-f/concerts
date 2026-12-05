@@ -18,11 +18,6 @@ Mockups picked by the user (2026-12-05, canvas « Concerts — écrans restants 
 
 Numbered across slices; each slice's items under its heading.
 
-### Slice 35: the picker shows each member's colour (`picker-discs`)
-
-18. **A disc per name.** Each name button of « Qui es-tu ? » (`picker.html`) starts with the member's disc (initials and tone from `newRoster` on the members the page already reads: « MC » and « MT » for Marc and Martin), left-aligned, the name after; the disc `aria-hidden`, so the button's name is the first name alone (the « C'est moi : » lesson). The disc is 24 px (`--target-min`) (U12). « Pas dans la liste ? » stays open below. The catalogue's `.names` sample gains discs. Proven by: `identity_test` (each button: the disc's initials and tone class, the disc `aria-hidden="true"`, the button's other text the name alone; the duplicate case unchanged); `verify-ui` `picker` and `picker-duplicate` check each button by `getByRole('button', { name, exact: true })` (F9); axe on the real discs.
-19. **Docs.** design.md « Picker » sketch. Proven by: diff review.
-
 ### Slice 36: error pages (`error-pages`)
 
 20. **Concert introuvable.** In a group, the « ← Notre liste » link becomes the page's action: a `.button.block` « Revenir à notre liste » after the text (`notfound.html`). From a shared link without the group (`concerts.go:314`), a second paragraph says « Pour revoir notre liste, ouvre le lien du groupe dans WhatsApp. » (U4; its own line, not read as a second cause). Page introuvable (no group): unchanged. Proven by: `TestConcertNotFoundPage`, `TestPublicLinkNotFound` (`public_test.go:131`), `TestPageNotFound`, `TestRotatedSecretNotFound`.
@@ -31,7 +26,6 @@ Numbered across slices; each slice's items under its heading.
 
 ## Dropped
 
-- Picker A, « Pas dans la liste ? » folded: hides the path a new member needs; the duplicate warning already exists.
 - Errors A, an empty ticket with « 404 »: jargon for the members.
 - « Rien n'a été enregistré » on the 500 page: not guaranteed after a partial write.
 - `.soldout-note`: it is `.hint` (all reviewers).
