@@ -223,6 +223,48 @@ func (s *Store) UpdateConcert(ctx context.Context, groupID, memberID, id int64, 
 	return revID, commitWithin(ctx, tx, groupID, today)
 }
 
+// ErrHasGenre is returned by SetGenre for a concert that already has a genre.
+var ErrHasGenre = errors.New("has a genre")
+
+// SetGenre gives genre to the group's live concert id, which has none, on behalf of memberID,
+// leaving its other fields as they are now: a sync between the page's read and this write loses
+// nothing. It returns the revision, genre only on an import not otherwise edited. ErrHasGenre if
+// the concert already has a genre, ErrNotFound if there is no such concert.
+func (s *Store) SetGenre(ctx context.Context, groupID, memberID, id int64, genre string) (revID int64, err error) {
+	return s.writeGenre(ctx, groupID, memberID, id, genre, ErrHasGenre, "genre IS NULL")
+}
+
+// writeGenre sets the genre of the group's live concert id on behalf of memberID, if cond
+// (taking condArgs) holds for its row, first saving a revision, which it returns. A live row
+// for which cond does not hold returns 0 and unmet; ErrNotFound if there is no such row.
+func (s *Store) writeGenre(ctx context.Context, groupID, memberID, id int64, genre string, unmet error, cond string, condArgs ...any) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	revID, err := addRevision(ctx, tx, groupID, memberID, id, s.timestamp(), "1", nil, cond, condArgs...)
+	if err != nil {
+		return 0, err
+	}
+	if revID == 0 {
+		var n int
+		err := tx.QueryRowContext(ctx, "SELECT count(*) FROM concerts WHERE id = ? AND group_id = ? AND deleted_at IS NULL",
+			id, groupID).Scan(&n)
+		switch {
+		case err != nil:
+			return 0, err
+		case n == 0:
+			return 0, ErrNotFound
+		}
+		return 0, unmet
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE concerts SET genre = nullif(?, '') WHERE id = ?", genre, id); err != nil {
+		return 0, err
+	}
+	return revID, tx.Commit()
+}
+
 // addRevision saves the editable fields of the group's live concert id as a revision by memberID,
 // if cond (taking condArgs) holds for its row, and returns it, 0 if none. genreOnly (taking
 // genreArgs) tells that the edit changes the genre alone: the revision is then genre only on an

@@ -245,6 +245,44 @@ func TestApplyImportsMemberGenre(t *testing.T) {
 	sync("Pop", ImportCounts{Updated: 1}, "Pop")
 }
 
+// TestSetGenre: a sync between the page's read and SetGenre loses nothing, and the row still
+// follows its venue; a second SetGenre changes nothing.
+func TestSetGenre(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := openTest(t)
+	g := mustGroup(t, s, "g", "s")
+	m := mustMember(t, s, g.ID, "Léa")
+	mustApply(t, s, g.ID, "src", testToday, ev("a", "A", later))
+	id := importedID(t, s, g.ID, "src", "a")
+	mustApply(t, s, g.ID, "src", testToday, ev("a", "A", "2026-07-02")) // after the page's read
+	rev, err := s.SetGenre(ctx, g.ID, m.ID, id, "Jazz")
+	if err != nil || rev == 0 || !genreOnly(t, s, rev) {
+		t.Fatalf("SetGenre = %d, %v; want a genre-only revision", rev, err)
+	}
+	if c, _ := s.Concert(ctx, g.ID, id); c.Date != "2026-07-02" || c.Genre != "Jazz" || c.LastRevID != rev {
+		t.Errorf("after SetGenre: %+v", c)
+	}
+	if got := mustApply(t, s, g.ID, "src", testToday, ev("a", "A", "2026-07-03")); got != (ImportCounts{Updated: 1, Moved: 1}) {
+		t.Errorf("sync after SetGenre: counts = %+v, want an update", got)
+	}
+	if rev, err := s.SetGenre(ctx, g.ID, m.ID, id, "Rock"); !errors.Is(err, ErrHasGenre) || rev != 0 {
+		t.Errorf("second SetGenre = %d, %v; want ErrHasGenre", rev, err)
+	}
+	if rs, _ := s.Revisions(ctx, g.ID, id); len(rs) != 1 {
+		t.Errorf("%d revisions, want 1", len(rs))
+	}
+	if c, _ := s.Concert(ctx, g.ID, id); c.Genre != "Jazz" {
+		t.Errorf("genre = %q after a refused SetGenre", c.Genre)
+	}
+	if err := s.DeleteConcert(ctx, g.ID, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetGenre(ctx, g.ID, m.ID, id, "Rock"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetGenre on a deleted concert: %v, want ErrNotFound", err)
+	}
+}
+
 func TestApplyImportsRefusesNoSource(t *testing.T) {
 	t.Parallel()
 	s := openTest(t)
