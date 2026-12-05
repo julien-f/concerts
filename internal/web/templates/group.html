@@ -28,17 +28,20 @@
 {{if .Affiche}}
 <h2 class="visually-hidden">À l'affiche</h2>
 <p class="hint">Tous les concerts à venir, notre liste comme les annonces des salles suivies. Réponds à une annonce pour l'ajouter à notre liste.</p>
-{{- /* « nouveaux » toggles its filter, shown while on even at 0 so one can leave it; then the venues. */}}
-{{if or .Venues .NewCount .Nouveau}}<div class="sub-filters">
-{{if or .NewCount .Nouveau}}<a class="new-count{{if .Nouveau}} on{{end}}" href="{{.Base}}?affiche=1{{with .Salle}}&amp;salle={{.}}{{end}}{{if not .Nouveau}}&amp;nouveau=1{{end}}">{{.NewCount}} {{if eq .NewCount 1}}nouveau{{else}}nouveaux{{end}} cette semaine
+{{- /* « nouveaux » toggles its filter, shown while on even at 0 so one can leave it; then genres and venues. */}}
+{{if or .Venues .NewCount .Nouveau .ShowGenres}}<div class="sub-filters">
+{{if or .NewCount .Nouveau}}<a class="new-count{{if .Nouveau}} on{{end}}" href="{{.Base}}?affiche=1{{with .Salle}}&amp;salle={{.}}{{end}}{{with .Genre.Key}}&amp;genre={{.}}{{end}}{{if not .Nouveau}}&amp;nouveau=1{{end}}"{{if .Nouveau}} aria-current="true"{{end}}>{{.NewCount}} {{if eq .NewCount 1}}nouveau{{else}}nouveaux{{end}} cette semaine
 {{- if .Nouveau}}<span class="visually-hidden">, retirer ce filtre</span><span aria-hidden="true"> ×</span>{{end}}</a>
 {{end -}}
-{{with .Venues}}<nav class="filters venues" aria-labelledby="venues-label"><span id="venues-label">Annoncé par</span>
-{{range .}}<a href="{{$.Base}}?affiche=1&amp;salle={{.Key}}{{if $.Nouveau}}&amp;nouveau=1{{end}}"{{if eq .Key $.Salle}} aria-current="page"{{end}}>{{.Name}}</a>
+{{template "genreFilter" .}}
+{{- with .Venues}}<nav class="filters venues" aria-labelledby="venues-label"><span id="venues-label">Annoncé par</span>
+{{range .}}<a href="{{$.Base}}?affiche=1&amp;salle={{.Key}}{{with $.Genre.Key}}&amp;genre={{.}}{{end}}{{if $.Nouveau}}&amp;nouveau=1{{end}}"{{if eq .Key $.Salle}} aria-current="page"{{end}}>{{.Name}}</a>
 {{end}}</nav>
 {{end}}</div>{{end}}
 {{- /* Present before the first answer, so screen readers announce what an answer's swap writes into it. */}}
 <p id="affiche-status" class="visually-hidden" role="status"></p>
+{{else if .ShowGenres}}<div class="sub-filters">
+{{template "genreFilter" .}}</div>
 {{end}}
 {{- /* One list for every filter; « À l'affiche » has no past section (its Past is empty). */}}
 {{range .Months}}
@@ -47,7 +50,9 @@
 <ol class="concerts" role="list">
 {{range .Cards}}{{template "card" .}}{{end}}</ol>
 {{else}}
-{{if .Affiche}}<p class="empty">{{if .Nouveau}}Rien de nouveau cette semaine.{{else if .Salle}}Rien à l'affiche pour {{venue .Salle}}.{{else}}Rien à l'affiche pour l'instant.{{end}}</p>
+{{- $in := ""}}{{with .Genre.Label}}{{$in = printf " dans « %s »" .}}{{end}}
+{{if .Affiche}}<p class="empty">{{if .Nouveau}}Rien de nouveau cette semaine{{$in}}.{{else if .Salle}}Rien à l'affiche pour {{venue .Salle}}{{$in}}.{{else if $in}}Rien à l'affiche{{$in}}.{{else}}Rien à l'affiche pour l'instant.{{end}}</p>
+{{else if $in}}<p class="empty">Aucun concert à venir{{$in}}.</p>
 {{else if and .Mine .Past}}<p class="empty">Aucun concert à venir parmi les tiens.</p>
 {{else if .Mine}}<p class="empty">Tu n'as encore réagi à aucun concert.</p>
 {{else if .Past}}<p class="empty">Aucun concert à venir. Ajoute le prochain !</p>
@@ -61,7 +66,7 @@
 <ol class="concerts" role="list">
 {{range .}}{{template "card" .}}{{end}}</ol>
 {{- /* Lands on the first card not shown so far. */}}
-{{with $.PastMore}}<a class="more" href="{{$.Base}}?past=all{{if $.Mine}}&amp;mine=1{{end}}#c{{.}}">Afficher les {{$.PastTotal}} concerts passés</a>{{end}}
+{{with $.PastMore}}<a class="more" href="{{$.Base}}?past=all{{if $.Mine}}&amp;mine=1{{end}}{{with $.Genre.Key}}&amp;genre={{.}}{{end}}#c{{.}}">Afficher les {{$.PastTotal}} concerts passés</a>{{end}}
 </details>
 {{end}}
 {{end}}

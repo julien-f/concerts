@@ -44,6 +44,8 @@ readers get the full date. */}}
 <input type="hidden" name="back" value="{{$.Back}}">
 {{if eq $.Back "affiche"}}<input type="hidden" name="salle" value="{{$.Salle}}">
 {{end -}}
+{{with $.Genre}}<input type="hidden" name="genre" value="{{.}}">
+{{end -}}
 {{if .Legend}}<div role="group" aria-labelledby="c{{$.ConcertID}}-{{.Class}}-label"><span id="c{{$.ConcertID}}-{{.Class}}-label" class="legend">{{.Group}}<span class="visually-hidden"> pour {{$.Artist}}</span> :</span>
 {{- else}}<div role="group" aria-label="{{.Group}}">{{end}}
 {{- /* Pressed sends empty, so a tap clears; a card's ratings hide their label but for screen readers and a tooltip. */}}
@@ -60,6 +62,13 @@ readers get the full date. */}}
 </div>
 {{- with .Said}}
 <p id="affiche-status" data-hx-swap-oob="innerHTML">{{.}}</p>{{end}}{{end}}
+
+{{- /* The « Genre » filter of a list (homePage); the selected family links back to the view without it. */}}
+{{define "genreFilter"}}{{if .ShowGenres}}<nav class="filters venues" aria-labelledby="genres-label"><span id="genres-label">Genre</span>
+{{range .Genres}}{{if eq .Key $.Genre.Key}}<a href="{{$.GenreURL ""}}" aria-current="true">{{.Label}}<span class="visually-hidden">, retirer ce filtre</span><span aria-hidden="true"> ×</span></a>
+{{else}}<a href="{{$.GenreURL .Key}}">{{.Label}}</a>
+{{end}}{{end}}</nav>
+{{end}}{{end}}
 
 {{- /* card is a homePage card: the ticket of one concert in a list, « À l'affiche » included. */}}
 {{define "card"}}<li><article class="card" id="c{{.ID}}">
