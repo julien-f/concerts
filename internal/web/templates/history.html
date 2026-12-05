@@ -2,15 +2,16 @@
 {{define "content"}}
 <p><a class="back" href="/c/{{.Token}}">← Retour au concert</a></p>
 <h1>Historique : {{.Artist}}</h1>
+{{- /* One block per edit, newest first, then the creation; the revert button is described by its block's heading.
+     No landmarks: two edits in one minute by one member would share a name. */}}
 {{range .Edits}}
-<section class="edit" aria-labelledby="rev{{.RevID}}">
-<h2 id="rev{{.RevID}}">{{or .By "Ancien membre"}} · {{.At}}</h2>
-<ul>
-{{range .Changes}}<li>{{.Label}} : {{.Before}} → {{.After}}</li>
-{{end}}</ul>
-{{if $.Me}}<form method="post" action="{{$.Base}}/concerts/{{$.ID}}/revisions/{{.RevID}}/revert"><button class="button secondary">Revenir avant cette modification</button></form>{{end}}
+<section class="panel">
+<h2 class="by" id="rev{{.RevID}}">{{with .Disc}}<span class="disc tone-{{.Tone}}" aria-hidden="true">{{.Initials}}</span>{{end}}{{or .By "Ancien membre"}} · {{.At}}</h2>
+{{template "diff" .Changes}}
+{{if $.Me}}<form method="post" action="{{$.Base}}/concerts/{{$.ID}}/revisions/{{.RevID}}/revert"><button class="link" aria-describedby="rev{{.RevID}}">Revenir avant cette modification</button></form>{{end}}
 </section>
-{{else}}
-<p>Aucune modification.</p>
 {{end}}
+<section class="panel">
+<h2 class="by" id="created">{{if .Source}}Annoncé par {{venue .Source}}{{else}}{{or .AddedBy "Ancien membre"}} a ajouté le concert{{end}} · {{.Created}}</h2>
+</section>
 {{end}}

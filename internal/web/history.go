@@ -10,20 +10,22 @@ import (
 	"concerts/internal/validate"
 )
 
-// change is one field an edit changed, formatted for reading.
+// change is one field an edit changed, formatted for reading; "" is an empty value.
 type change struct{ Label, Before, After string }
 
 // edit is one entry of a concert's history.
 type edit struct {
 	RevID   int64
-	By, At  string // « Tom », « mar. 3 mars à 18 h 05 »
+	By, At  string  // « Tom » ("" once deleted), « mar. 3 mars à 18 h 05 »
+	Disc    *person // the editor's, nil once deleted
 	Changes []change
 }
 
 type historyPage struct {
 	*groupRequest
 	store.Concert
-	Edits []edit
+	Edits   []edit
+	Created string // when it was added or imported: « lun. 1 juin à 22 h »
 }
 
 // showHistory lists a concert's edits, newest first, each with the fields it changed.
@@ -37,16 +39,28 @@ func (s *server) showHistory(w http.ResponseWriter, r *http.Request, gr *groupRe
 		s.fail(w, r, err)
 		return
 	}
-	p := &historyPage{groupRequest: gr, Concert: c}
+	roster, err := s.roster(r.Context(), gr.Group.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p := &historyPage{groupRequest: gr, Concert: c, Created: s.at(c.CreatedAt)}
 	after := c // values each edit produced: the next newer revision's, or the current ones
 	for _, rev := range rs {
-		at := rev.EditedAt.In(validate.Paris)
-		p.Edits = append(p.Edits, edit{RevID: rev.ID, By: rev.EditedBy,
-			At:      s.frDate(at.Format(time.DateOnly)) + " à " + validate.FrTime(at.Format("15:04")),
-			Changes: s.editChanges(rev, after)})
+		e := edit{RevID: rev.ID, By: rev.EditedBy, At: s.at(rev.EditedAt), Changes: s.editChanges(rev, after)}
+		if d, ok := roster[rev.EditedByID]; ok {
+			e.Disc = &d
+		}
+		p.Edits = append(p.Edits, e)
 		after = rev.Concert
 	}
 	s.render(w, r, http.StatusOK, "history", p)
+}
+
+// at is t in Paris, as the history dates it: « lun. 1 juin à 22 h ».
+func (s *server) at(t time.Time) string {
+	t = t.In(validate.Paris)
+	return s.frDate(t.Format(time.DateOnly)) + " à " + validate.FrTime(t.Format("15:04"))
 }
 
 // editChanges lists what revision rev's edit changed, after being the values it produced: the
@@ -66,13 +80,21 @@ func (s *server) changes(before, after store.Concert) []change {
 	var cs []change
 	for i := range b {
 		if b[i].Value != a[i].Value {
-			cs = append(cs, change{b[i].Label, s.fieldText(b[i].Name, b[i].Value), s.fieldText(a[i].Name, a[i].Value)})
+			cs = append(cs, change{b[i].Label, s.changeText(b[i].Name, b[i].Value), s.changeText(a[i].Name, a[i].Value)})
 		}
 		if b[i].Name == "artist" && before.Listen != after.Listen { // as in the form, under « Artiste »
-			cs = append(cs, change{"Liens d'écoute", s.fieldText("", listenText(before.Listen)), s.fieldText("", listenText(after.Listen))})
+			cs = append(cs, change{"Liens d'écoute", listenText(before.Listen), listenText(after.Listen)})
 		}
 	}
 	return cs
+}
+
+// changeText is fieldText, but "" for an empty value, which the history shows apart.
+func (s *server) changeText(name, v string) string {
+	if v == "" && name != "sold_out" {
+		return ""
+	}
+	return s.fieldText(name, v)
 }
 
 // fieldText is a form value as the concert page shows it.
@@ -82,8 +104,6 @@ func (s *server) fieldText(name, v string) string {
 		return "non"
 	case name == "sold_out":
 		return "oui"
-	case v == "":
-		return "(vide)"
 	case name == "date" || name == "on_sale_date":
 		return s.frDate(v)
 	case name == "time":

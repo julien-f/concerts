@@ -18,12 +18,6 @@ Mockups picked by the user (2026-12-05, canvas « Concerts — écrans restants 
 
 Numbered across slices; each slice's items under its heading.
 
-### Slice 34: history as blocks with a diff (`history-diff`)
-
-15. **One block per edit.** `store.Revision` gains `EditedByID` (`r.edited_by` in `revisionSelect`, `store/revisions.go:24`; 0 once the member is deleted, G4). Each revision is a `.panel` (slice 33): heading « <disc> <member> · <date> » (disc from the roster by id; « Ancien membre » without a disc), then a `ul.diff`: each change's label in monospace caps, the old value in `<del>` (muted), « → » `aria-hidden` with a visually hidden « devient », the new one in `<ins>` (bold, no underline); an empty side shows « (vide) » plain, outside `<del>`/`<ins>` (U11, F6). « Revenir avant cette modification » is a `.link` button, member only, with `aria-describedby` on its block's heading (F6). New component `.diff`. Proven by: `TestEditHistory` (one change and several; `del`/`ins` content; « (vide) » before and after, unstruck; a deleted editor; no revert button without identity; each revert described by its heading, « <member> · <date> » without initials); `TestHistoryDates`; store test for `EditedByID`; `verify-ui` `history`, axe on `del`/`ins` contrast.
-16. **The creation at the bottom.** A last block, chosen on `Source` first: « annoncé par <venue> » for an import (the `venue` template func, as `concert.html:41`), else « <member> a ajouté le concert », else « Ancien membre a ajouté le concert » (`AddedBy` is "" for both a deleted member and an import, `store/concerts.go:35`, G5), with `CreatedAt` in Paris time; « Aucune modification. » goes. Proven by: `TestEditHistory` cases (added by a member, renamed since; an import; a deleted member; 20 revisions, `maxRevisions`, the creation still shown).
-17. **Docs.** design.md: a « History (`/g/<secret>/concerts/<id>/history`) » screen section with a sketch (none today), « Visual direction » (`.diff`). Proven by: diff review.
-
 ### Slice 35: the picker shows each member's colour (`picker-discs`)
 
 18. **A disc per name.** Each name button of « Qui es-tu ? » (`picker.html`) starts with the member's disc (initials and tone from `newRoster` on the members the page already reads: « MC » and « MT » for Marc and Martin), left-aligned, the name after; the disc `aria-hidden`, so the button's name is the first name alone (the « C'est moi : » lesson). The disc is 24 px (`--target-min`) (U12). « Pas dans la liste ? » stays open below. The catalogue's `.names` sample gains discs. Proven by: `identity_test` (each button: the disc's initials and tone class, the disc `aria-hidden="true"`, the button's other text the name alone; the duplicate case unchanged); `verify-ui` `picker` and `picker-duplicate` check each button by `getByRole('button', { name, exact: true })` (F9); axe on the real discs.
@@ -38,10 +32,8 @@ Numbered across slices; each slice's items under its heading.
 ## Dropped
 
 - Picker A, « Pas dans la liste ? » folded: hides the path a new member needs; the duplicate warning already exists.
-- History B, a dated timeline with icon buttons: heavier, the revert competes with the content.
 - Errors A, an empty ticket with « 404 »: jargon for the members.
 - « Rien n'a été enregistré » on the 500 page: not guaranteed after a partial write.
-- A disc found by name in the history: `r.edited_by` gives the id (G4).
 - `.soldout-note`: it is `.hint` (all reviewers).
 - No `verify-ui` screen for the 500 page: its markup differs from the 404's (« Réessayer », the POST sentence, no group header) and only a live screen gets axe, vnu, dark and 200 % (round 2, all three).
 

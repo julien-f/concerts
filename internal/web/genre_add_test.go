@@ -169,14 +169,14 @@ func TestGenreHistory(t *testing.T) {
 	lea.postRedirect(t, c1+"/genre", url.Values{"genre": {"Jazz"}})
 	ts.importInto(t, secret, "src", store.Concert{Artist: "A", Date: "2026-07-02", Venue: "V"})
 	_, body := lea.follow(t, c1+"/history")
-	assertContains(t, body, "Léa · ", "<li>Genre : (vide) → Jazz</li>")
+	assertContains(t, body, "Léa · ", diffLine("Genre", "", "Jazz"))
 	assertLacks(t, body, "Date :")
 
 	form := concertValues("A", "2026-07-02", "20:00", "V", "", "")
 	form.Set("genre", "Jazz")
 	lea.postRedirect(t, c1, form)
 	_, body = lea.follow(t, c1+"/history")
-	assertOrder(t, body, "<li>Heure : (vide) → 20 h</li>", "<li>Genre : (vide) → Jazz</li>")
+	assertOrder(t, body, diffLine("Heure", "", "20 h"), diffLine("Genre", "", "Jazz"))
 	assertLacks(t, body, "Date :")
 }
 

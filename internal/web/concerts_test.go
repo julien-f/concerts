@@ -179,7 +179,7 @@ func TestConcertDescriptionPrice(t *testing.T) {
 	}
 	// The clearing edit is in the history, and undoing it brings both back.
 	_, body = b.get(t, g+"/concerts/1/history")
-	assertContains(t, body, "<li>Prix : 29–32 € → (vide)</li>")
+	assertContains(t, body, diffLine("Prix", "29–32 €", ""))
 	b.postRedirect(t, g+"/concerts/1/revisions/1/revert", nil)
 	_, body = b.follow(t, g+"/concerts/1")
 	assertContains(t, body, "<dt>Prix</dt>\n<dd>29–32 €</dd>", `<details class="about">`)
@@ -224,7 +224,7 @@ func TestConcertSoldOut(t *testing.T) {
 	// Unticking it is an edit like any other: in the history, and undone by going back.
 	b.postRedirect(t, g+"/concerts/1", concertValues("Zaz", "2026-06-13", "", "L'Olympia", "", ""))
 	_, body = b.get(t, g+"/concerts/1/history")
-	assertContains(t, body, "<li>Complet : oui → non</li>")
+	assertContains(t, body, diffLine("Complet", "oui", "non"))
 	b.postRedirect(t, g+"/concerts/1/revisions/1/revert", nil)
 	_, body = b.follow(t, g+"/concerts/1")
 	assertContains(t, body, `<span class="tag">Complet</span>`)
@@ -278,7 +278,7 @@ func TestConcertGenre(t *testing.T) {
 	form.Del("genre")
 	b.postRedirect(t, g+"/concerts/1", form)
 	_, body = b.get(t, g+"/concerts/1/history")
-	assertContains(t, body, "<li>Genre : Jazz, Chanson → (vide)</li>")
+	assertContains(t, body, diffLine("Genre", "Jazz, Chanson", ""))
 	b.postRedirect(t, g+"/concerts/1/revisions/1/revert", nil)
 	_, body = b.follow(t, g+"/concerts/1")
 	assertContains(t, body, "<dt>Genre</dt>\n<dd>Jazz, Chanson</dd>")

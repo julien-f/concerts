@@ -360,9 +360,36 @@ After « Relire la billetterie », a differing field (edit form):
 - Errors: listed above the form and tied to each field (`aria-describedby`, `aria-invalid`); the first invalid field gets `autofocus`; fields come back as typed, rejected characters included.
 - « Utiliser » buttons come before « Enregistrer » in the form, so a visually hidden « Enregistrer » (`tabindex=-1`, `aria-hidden`) opens the form while one is shown: Enter still saves.
 
+### History (`/g/<secret>/concerts/<id>/history`)
+
+```
+┌──────────────────────────────┐
+│ ← Retour au concert          │
+│ Historique : Pomme           │
+│┌────────────────────────────┐│
+││ (T) Tom · mar. 3 mars à    ││  h2; the editor's disc, hidden
+││ 18 h 05                    ││  from screen readers
+││ SALLE                      ││  monospace caps
+││ La Cigale → Le Trianon     ││  old struck and muted (<del>),
+││ HEURE                      ││  new bold (<ins>, no underline);
+││ (vide) → 20 h 30           ││  « (vide) » plain, neither
+││ Revenir avant cette modif. ││  text button, members only
+│└────────────────────────────┘│
+│┌────────────────────────────┐│
+││ Léa a ajouté le concert ·  ││  last: how the concert came
+││ lun. 1 juin à 22 h         ││
+│└────────────────────────────┘│
+└──────────────────────────────┘
+```
+
+- One block (`.panel`) per edit, newest first, at most 20 (`maxRevisions`); the heading is « <member> · <date> » (Paris time), the member's disc before it from the roster by id; once the member is deleted, « Ancien membre », no disc (slice 34).
+- Each changed field (`.diff`), labelled as in the form: the old value in `<del>`, « → » hidden from screen readers, which hear « devient », the new one in `<ins>`; an empty side is « (vide) », outside both, so it is neither struck nor bold.
+- « Revenir avant cette modification » is a text button (`.link`), for a member only, described by its block's heading (`aria-describedby`): each says which edit it undoes.
+- The last block says how the concert came, with its creation time: « Annoncé par <salle> » for an import, else « <member> a ajouté le concert », else « Ancien membre a ajouté le concert » (a deleted member). A never edited concert shows it alone.
+
 ## Visual direction
 
-- Named values and components ([ADR 0014](decisions/0014-named-values-and-components.md)): `style.css`'s `:root` holds the scales (space, text, radii) and sizes, its `/* Component: */` sections the roles (button, secondary button, tag, tab, filter, answer, card, field, picker, facts list, panel); `make demo` serves them in every state on `/catalogue`.
+- Named values and components ([ADR 0014](decisions/0014-named-values-and-components.md)): `style.css`'s `:root` holds the scales (space, text, radii) and sizes, its `/* Component: */` sections the roles (button, secondary button, tag, tab, filter, answer, card, field, picker, facts list, panel, diff); `make demo` serves them in every state on `/catalogue`.
 - **Motif: the ticket stub**, chosen over a gig-poster direction (phase 0 mockup, removed once applied in slice 2): denser, warmer, the stub naturally carries the date. Implemented in `internal/web/static/style.css`.
 - Card = stub (weekday, day, month in `ui-monospace`) + dashed perforation + body; half-circle notches cut into the card. A card narrower than 18em (large text: from about 125 % on a 390 px phone; a 320 px one at 100 % keeps its stub) turns its stub into a one-line band above the body (« MAR. 8 DÉC. »), notches at the band's perforation, so the body gets the full width and no word breaks mid-word (a container query on the card's `<li>`; `verify-ui` checks both at 100 % and 200 %).
 - The artist's link covers the whole card (`.artist a::after`), a large thumb target; answers, « Billets » and the strip sit above it. Accepted cost: it also covers the meta, genre and status lines, so a screen reader's touch exploration announces the link instead of the names, and a long press on them can't select or copy text. Kept on review (2026-12-05) for the target size.
@@ -371,6 +398,7 @@ After « Relire la billetterie », a differing field (edit form):
 - A filled accent button marks a screen's main action (« Billetterie » unless sold out, « Ajouter un concert », form submits); banner buttons (« Partager », « Annuler ») are secondary, outlined on paper.
 - Month headings: small monospace caps in muted ink. Red marks actions (slice 29): filled main buttons, pressed answers, the « Nouveau » tag and « N nouveaux concerts » chip, other pages' links, focus; « Complet » is an ink tag (cards and concert page), « Billets » ink and underlined.
 - Views (« Notre liste », « Mes concerts », « À l'affiche »): text tabs, the current one bold with an ink underline (`aria-current="page"`, no `role=tab`). Genre and venue: one selector component (`.picker`, slice 30).
+- Diff (`.diff`, slice 34): an edit's changes in the history, each label in monospace caps, the old value struck and muted, the new one bold, not underlined.
 - Panel (`.panel`, slice 33): a block on paper with a card's foot line, no stub; « Quoi de neuf »'s concerts and its notifications settings. It sets no `display`, and a global `[hidden] { display: none !important }` keeps the attribute stronger than a class that does (`.button`).
 - Member discs: tones `#0f6e6a`, `#b45309`, `#2f5ea8`, `#7a3e9d`, `#a3335e`, `#4d7c0f`, `#5b5f97`, `#8a5a2b` (lighter in dark mode), white letters (dark in dark mode); every member in their tone (the user's choice, board « E · Initiales en couleur », over ink discs with mine alone coloured), one CSS change away thanks to the `tone-N` and `disc-me` classes; rings lettered in the tone on paper. `verify-ui` checks tone against letters and paper (≥ 4.5:1).
 - Pressed answer (slice 29, superseding « filled ink button »), on cards and the concert page, ratings and spare places alike: accent tint `#f7e1d9`, accent-dark bold text `#8e2914`, a 2 px accent frame (border plus inset outline, not a shadow: forced colors keep it, in `Highlight`), icon and `aria-pressed`; never colour alone. The focused segment is raised so its ring shows whole. `verify-ui` checks the frame against the strip (≥ 3:1) and captures it under forced colors.
@@ -453,7 +481,7 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c` and push
 | POST | `…/concerts/{id}/genre` | add the missing `genre` alone (validated alone), recording a revision | 303 `…/concerts/{id}?saved=<rev>`; 303 `…/concerts/{id}` (no banner) if it already has one; 422 page if empty or too long |
 | POST | `…/concerts/{id}` | update, recording a revision | 303 `…/concerts/{id}?saved=<rev>`; 422 form; 422 if the group is full |
 | POST | `…/concerts/{id}/rating` | set my `rating` of a past concert I answered « J'y vais » (empty clears); `back` = `list`, `mine` or `concert` | htmx: status block fragment, also when refused (the reason in its note, focused: htmx swaps no 4xx); else 303 to `…?past=all#c<id>`, `…?mine=1&past=all#c<id>` or the concert page; 422 a page if not rateable |
-| GET | `…/concerts/{id}/history` | edits, newest first, with the fields each changed | page |
+| GET | `…/concerts/{id}/history` | edits, newest first, with the fields each changed, then how the concert came | page |
 | POST | `…/concerts/{id}/revisions/{rev}/revert` | go back to before that edit (an edit itself); before a genre-only one with no newer full edit, its genre alone | 303 `…/concerts/{id}?reverted=<rev>`; 422 if a value is no longer valid or the group is full |
 | POST | `…/concerts/{id}/delete` | soft delete | 303 `…?deleted=<id>` |
 | POST | `…/concerts/{id}/restore` | undo delete | 303 `…?restored=<id>#c<id>` (`…?affiche=1&restored=<id>#c<id>` for an upcoming import nobody answered, plain `…` for a past one); 422 if the group is full |
@@ -489,7 +517,7 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c` and push
 - **Tickets**: a change of answer other than « J'y vais » drops one's spare places (under htmx, with the note « Places en trop retirées. »); so does clearing the answer. A concert moved to the past keeps its tickets stored but hidden, shown again if the date returns to the future. Clearing an absent ticket is not an error. A refused ticket without JS is a 422 page.
 - **Double submit**: status, rating and ticket writes are idempotent (the form sends the target state, not a toggle); a second create asks first, as for any duplicate concert.
 - **Duplicate concert** (add only): a live concert of the group with the same date and artist (case ignored, as member names) re-renders the form with 422, fields kept, and a warning (framed, not the error style: nothing typed is wrong): « <artist>, <date>, est déjà dans la liste (<venue>, ajouté par X). Voir ce concert », focus on that link; « Ajouter quand même » (`anyway=1`) comes after « Enregistrer », which stays the button Enter submits. Against an upcoming import nobody answered: « <artist>, <date>, est à l'affiche (annoncé par <Source>) : réponds-y et il rejoindra notre liste, pas besoin de l'ajouter. Voir ce concert », without « Ajouter quand même » or « Enregistrer » (it would only warn again); a past one is in no view, so it gets the plain warning. A warning, not a constraint: an artist may play twice a day, and two concurrent adds both pass. An edit is not checked.
-- **Venue imports**: a deleted import stays a tombstone and never comes back; a member's edit (even reverted) makes the row the members', no longer updated by the sync, whose own updates leave no revision (the history may say « Aucune modification. » while the venue moved the date). An edit changing the genre alone on a row never otherwise edited (« genre only », slice 28) does not: the sync still updates the other fields and keeps the member's genre over the venue's (the venue's again once emptied); unfollowing deletes such a row if unanswered, and following again re-imports it without that genre. An event gone from a later listing (cancelled) stays until a member deletes it. Answering adds an import to « Notre liste », where it stays while answered, past included; it stays « À l'affiche » while upcoming; clearing its last answer takes it out of the list (htmx: « Retiré de la liste du groupe, toujours à l'affiche. » in its status block); editing does not. A past unanswered import shows nowhere. One concert spelled differently by two sources gives two rows, deleted by hand.
+- **Venue imports**: a deleted import stays a tombstone and never comes back; a member's edit (even reverted) makes the row the members', no longer updated by the sync, whose own updates leave no revision (the history may show only « Annoncé par <salle> » while the venue moved the date). An edit changing the genre alone on a row never otherwise edited (« genre only », slice 28) does not: the sync still updates the other fields and keeps the member's genre over the venue's (the venue's again once emptied); unfollowing deletes such a row if unanswered, and following again re-imports it without that genre. An event gone from a later listing (cancelled) stays until a member deletes it. Answering adds an import to « Notre liste », where it stays while answered, past included; it stays « À l'affiche » while upcoming; clearing its last answer takes it out of the list (htmx: « Retiré de la liste du groupe, toujours à l'affiche. » in its status block); editing does not. A past unanswered import shows nowhere. One concert spelled differently by two sources gives two rows, deleted by hand.
 
 ## Slices
 
@@ -582,6 +610,7 @@ One slice per branch, merged with `--no-ff`. 0–11 shipped as v1.
 31. **Concert facts and sold out**: the concert page's and public card's facts become labelled rows (`.facts-list`, a `/* Component: */` section with its sample on `/catalogue`); a sold-out « Billetterie » turns secondary under a line saying resale may still offer places. Picked on mockups (2026-12-05): concert page A « Fiche », sold out 1 « bouton secondaire ». See the Concert and Public card screens.
 32. **The add form folds its optional fields**: blank or prefilled, the add form folds its empty optional fields under « Plus de détails », « Heure » and « Lien de billetterie » excepted; « Pré-remplir » turns secondary, « Enregistrer » the only filled button. Picked on mockups (2026-12-05): form A « un seul repli », over three sections (a new component, and a taller edit form for little gain). See the Concert form screen.
 33. **« Quoi de neuf » per concert**: « Cette semaine » shows one block per concert (new component `.panel`) saying who acted this week and its current status lines, over day headings and one line per event; « Bientôt » and the notifications settings become blocks too, « Activer les notifications » a secondary button. Picked on mockups (2026-12-05): « Quoi de neuf » A « un bloc par concert », over the list's cards (as long as a list, duplicating « Notre liste ») and one sentence per concert (long once several things happen). The blocks list the concert's status lines rather than the week's events in the cards' format (« Y va : Sam » reads as « only Sam goes » when six go). See the Quoi de neuf screen.
+34. **History as blocks with a diff**: each edit is a block (`.panel`) headed by its editor's disc, name and date, its changes as old struck → new bold (new component `.diff`), « (vide) » plain; the revert button is a text button described by the heading; a last block says how the concert came (added by a member, a deleted one, or announced by a venue), replacing « Aucune modification. ». `store.Revision` gains `EditedByID` for the disc. Picked on mockups (2026-12-05): history A « un bloc par modification », over a dated timeline with icon buttons (heavier, the revert competing with the content). See the History screen.
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
 

@@ -41,6 +41,7 @@ type cataloguePage struct {
 	Pickers []picker  // genre closed with nothing selected; venue open, a long name selected
 	Soon    newsBlock // « Quoi de neuf »: « Bientôt », my answers
 	Week    newsBlock // « Cette semaine », its status lines
+	Diff    []change  // an edit: a value changed, one filled, one emptied
 }
 
 // ticketCut is the top of a concert page's ticket: its head, my answer and spare places, then a past
@@ -125,6 +126,7 @@ func (s *server) catalogue(w http.ResponseWriter, r *http.Request) {
 	p.Week = s.newsBlock(event(tempest))
 	p.Week.Why = "ajouté par Tom · Nina, Inès ont répondu · hier"
 	p.Week.Lines = statusLines(roster, answers(11, going, interested, [3]string{}, [3]string{}, going, [3]string{}, [3]string{store.Going, "", store.Spare2}), gr.Me.ID, true)
+	p.Diff = []change{{"Salle", "La Cigale", "Le Trianon"}, {"Heure", "", "20\u00a0h\u00a030"}, {"Prix", "39,90 €", ""}}
 	// Labels unique per page (axe landmark-unique): the venue sample shows the open and selected states.
 	longName := venueLink{"long", "Le Théâtre municipal de la Ville de Paris, grande salle"}
 	venue := (&homePage{groupRequest: gr, Affiche: true, Venues: []venueLink{{"cigale", "La Cigale"}, longName}, Salle: longName.Key}).VenuePicker()

@@ -176,3 +176,11 @@ before the first answer so screen readers announce the change. */}}
 <p class="meta">{{.When}}{{if .SoldOut}} <span class="tag">Complet</span>{{end}}</p>
 <p class="meta">{{.Why}}</p>
 {{template "whoList" .Lines}}</article>{{end}}
+
+{{- /* diff is an edit's changes (history): the old value struck, the new one bold; « (vide) » plain, neither. */}}
+{{define "diff"}}<ul class="diff" role="list">
+{{range .}}<li><span class="label">{{.Label}}</span><span class="visually-hidden"> :</span>
+{{if .Before}}<del>{{.Before}}</del>{{else}}(vide){{end}} <span aria-hidden="true">→</span><span class="visually-hidden">devient</span>
+{{if .After}}<ins>{{.After}}</ins>{{else}}(vide){{end}}</li>
+{{end}}</ul>
+{{end}}

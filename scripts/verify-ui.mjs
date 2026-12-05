@@ -664,7 +664,20 @@ const screens = [
     },
   },
   // Concert 1 is edited twice by the demo (revisions 1 and 2).
-  { name: "history", go: (p) => p.goto(`${groupURL}/concerts/1/history`) },
+  {
+    name: "history",
+    go: (p) => p.goto(`${groupURL}/concerts/1/history`),
+    // Blocks with a struck old value and a bold new one; each revert described by its block's heading; the creation last.
+    check: async (p) => {
+      if (!(await p.$(".diff del")) || !(await p.$(".diff ins"))) return "no struck and new values";
+      const described = await p.$$eval("button.link[aria-describedby]", (bs) =>
+        bs.every((b) => document.getElementById(b.getAttribute("aria-describedby"))?.closest(".panel") === b.closest(".panel")),
+      );
+      if (!described) return "a revert is not described by its own block's heading";
+      const last = await p.$eval("main .panel:last-of-type h2", (h) => h.textContent);
+      return last.includes("a ajouté le concert") ? null : `the last block is not the creation: ${last}`;
+    },
+  },
   { name: "saved", go: (p) => p.goto(`${groupURL}/concerts/1?saved=2`) },
   { name: "edit", go: (p) => p.goto(`${groupURL}/concerts/1/edit`) },
   {
