@@ -363,7 +363,7 @@ func TestDuplicateConcert(t *testing.T) {
 	if resp.StatusCode != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422", resp.StatusCode)
 	}
-	assertContains(t, body, "<title>Déjà dans la liste – ",
+	assertContains(t, body, "<title>Déjà dans la liste – ", `<p id="duplicate" class="warning">`,
 		"Fontaines D.C., sam. 13 juin · 20 h 30, est déjà dans la liste (Zénith Paris, ajouté par Léa).",
 		`ajouté par Léa).
 <a href="`+g+`/concerts/1" aria-describedby="duplicate" autofocus>Voir ce concert</a>`,

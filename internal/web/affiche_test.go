@@ -430,13 +430,14 @@ func TestDuplicateOfImport(t *testing.T) {
 		t.Fatalf("status = %d, want 422", resp.StatusCode)
 	}
 	assertContains(t, body, "<title>Déjà à l&#39;affiche – ",
-		"Importé A, jeu. 2 juil., est à l'affiche (annoncé par salle-a), pas encore dans la liste. Réponds-y pour l'ajouter.",
+		`<p id="duplicate" class="warning">Importé A, jeu. 2 juil., est à l'affiche (annoncé par salle-a) : réponds-y et il rejoindra notre liste, pas besoin de l'ajouter.`,
 		`<a href="`+g+`/concerts/2" aria-describedby="duplicate" autofocus>Voir ce concert</a>`)
-	assertLacks(t, body, "Ajouter quand même")
+	// Saving would only warn again.
+	assertLacks(t, body, "Ajouter quand même", ">Enregistrer<")
 
 	b.postRedirect(t, g+"/concerts/2/status", url.Values{"status": {"interested"}})
 	_, body = b.post(t, g+"/concerts", concertValues("importé a", "2026-07-02", "", "Ailleurs", "", ""))
-	assertContains(t, body, "est déjà dans la liste (Salle A)", "Ajouter quand même")
+	assertContains(t, body, "est déjà dans la liste (Salle A)", "Ajouter quand même", ">Enregistrer<")
 
 	// A past import nobody answered is in no view: it can be added anyway.
 	ts.clock.Advance(2 * 24 * time.Hour)

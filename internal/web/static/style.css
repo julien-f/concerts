@@ -105,6 +105,8 @@ textarea { resize: vertical; }
 .check { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; cursor: pointer; }
 .check input { flex: none; width: 1.375rem; height: 1.375rem; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
 .error { color: var(--error); margin: 0; }
+/* A duplicate concert: worth a look, nothing to correct. */
+.warning { margin: 0; padding: 0.5rem 0.75rem; border: 1px solid var(--muted); border-left: 4px solid var(--accent); border-radius: 0.5rem; background: var(--paper); }
 .empty { color: var(--muted); }
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
