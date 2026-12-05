@@ -310,7 +310,21 @@ const screens = [
       if (said !== `${artist} : J'y vais.`) return `status region says « ${said} »`;
       const line = await p.textContent("#c1 .who-going");
       if (!line.endsWith(", toi")) return `the going line says « ${line} »`;
-      if (!(await p.$("#c1 .who-going .disc.me"))) return "no disc of mine on the going line";
+      // Six going (the demo's five and me): five discs, then « +1 », in the line at 320 px and with text at 200 %.
+      const discs = await p.$$eval("#c1 .who-going .disc", (ds) => ds.map((d) => d.textContent));
+      if (discs.length !== 6 || discs[5] !== "+1") return `the going line's discs are ${discs.join(" ")}`;
+      for (const [width, size] of [[320, ""], [390, "200%"]]) {
+        await p.setViewportSize({ width, height: 844 });
+        const out = await p.$eval("#c1", (c, size) => {
+          document.documentElement.style.fontSize = size;
+          const card = c.getBoundingClientRect();
+          const out = [...c.querySelectorAll(".who-going .disc")].some((d) => d.getBoundingClientRect().right > card.right);
+          document.documentElement.style.fontSize = "";
+          return out;
+        }, size);
+        await p.setViewportSize({ width: 390, height: 844 });
+        if (out) return `at ${width} px${size && `, text at ${size}`}, the discs overflow the card`;
+      }
       // Forced colors drop backgrounds and shadows: the pressed half keeps a 2 px frame unlike its neighbour.
       await p.emulateMedia({ forcedColors: "active" });
       await p.$eval("#c1", (c) => c.scrollIntoView({ block: "center" }));
@@ -415,6 +429,11 @@ const screens = [
       if (!cards.some((c) => c.lines)) return "no answered import with its status lines";
       if ((await p.$$(".card .artist .new")).length !== 1) return "not one « Nouveau » tag";
       if (!(await p.$(".card .genre"))) return "no genre line";
+      // One card per genre family, so axe and the colour check below see every stub fill.
+      const fams = await p.$$eval(".card .stub", (ss) => ss.flatMap((s) => [...s.classList].filter((c) => c.startsWith("fam-"))));
+      for (const f of ["rock", "pop", "electro", "rap", "jazz", "classique", "scene"]) {
+        if (!fams.includes(`fam-${f}`)) return `no card in fam-${f}`;
+      }
       // « Ajouter » sits after the filters here, never fixed over the answer strips.
       if ((await p.$eval(".add", (a) => getComputedStyle(a.parentElement).position)) === "fixed") return "the « Ajouter » bar is fixed";
       await p.setViewportSize({ width: 320, height: 844 });

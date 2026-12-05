@@ -275,7 +275,7 @@ textarea { resize: vertical; }
   width: 1.1em; height: 1.1em; flex: none; vertical-align: -0.15em;
   fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
 }
-.who { display: flex; gap: 0.35rem; align-items: baseline; margin: 0.25rem 0 0; font-size: 0.9rem; overflow-wrap: anywhere; }
+.who { display: flex; flex-wrap: wrap; gap: 0 0.35rem; align-items: baseline; margin: 0.25rem 0 0; font-size: 0.9rem; overflow-wrap: anywhere; }
 .who .icon { align-self: center; }
 .who-going { font-weight: 700; }
 /* Who goes as discs, in the line's height: filled for going, dashed rings for interested; the names follow. */

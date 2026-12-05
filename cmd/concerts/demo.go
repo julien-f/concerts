@@ -22,7 +22,7 @@ type demoClock struct {
 func (c *demoClock) now() time.Time { return c.base().Add(-c.back) }
 
 // demo fills a fresh database with a group for `make demo` and scripts/verify-ui.sh:
-// three members, upcoming and past concerts relative to now; then a second group.
+// members, upcoming and past concerts relative to now; then a second group.
 func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock) error {
 	now := clock.base()
 	g, err := newGroup(ctx, st, baseURL, "Les copains du concert")
@@ -72,6 +72,17 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 		{concerts[1], lea, store.Going}, {concerts[3], lea, store.Going}, {concerts[3], sam, store.Going},
 	} {
 		if err := st.SetStatus(ctx, g.ID, s.concert, s.member, s.status); err != nil {
+			return err
+		}
+	}
+	// Martin shares Marc's first letter (discs « MC », « MT »); with Inès and Nina, Fontaines has five going, six
+	// once verify-ui answers as Léa: five discs, then « +1 ».
+	for _, name := range []string{"Martin", "Inès", "Nina"} {
+		m, err := st.CreateMember(ctx, g.ID, name)
+		if err != nil {
+			return err
+		}
+		if err := st.SetStatus(ctx, g.ID, concerts[0], m.ID, store.Going); err != nil {
 			return err
 		}
 	}
@@ -147,6 +158,10 @@ func demoAgendas(day func(int) string) (first map[string][]store.Concert, late s
 				{Artist: "Kompromat", Date: day(45), Time: "21:00", Venue: "La Source", Genre: "Électro, Techno"},
 				// No genre, as L'ilyade and MC2 publish none: verify-ui adds one from its page.
 				{Artist: "Maîtrise de Grenoble", Date: day(28), Time: "20:00", Venue: "La Source"},
+				// With the above, one upcoming card per genre family on « À l'affiche ».
+				{Artist: "Rouge Béton", Date: day(21), Time: "20:30", Venue: "La Source", Genre: "Rap"},
+				{Artist: "Ensemble baroque alpin", Date: day(35), Time: "18:00", Venue: "La Source", Genre: "Baroque"},
+				{Artist: "Cabaret mécanique", Date: day(55), Time: "20:00", Venue: "La Source", Genre: "Cabaret"},
 			},
 		}, store.Concert{Artist: "Bolis Pupul", Date: day(50), Time: "20:00",
 			Venue: "La Belle Électrique", Genre: "Électro"}

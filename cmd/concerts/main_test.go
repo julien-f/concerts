@@ -322,8 +322,8 @@ func TestDemo(t *testing.T) {
 		t.Errorf("push subscriptions = %+v, %v; want none", subs, err)
 	}
 	cs, err := st.Concerts(ctx, gs[0].ID)
-	if err != nil || len(cs) != 42 {
-		t.Errorf("concerts = %d, %v; want 42", len(cs), err)
+	if err != nil || len(cs) != 45 {
+		t.Errorf("concerts = %d, %v; want 45", len(cs), err)
 	}
 	// « Nouveau » needs an import a day or more after its venue's first sync.
 	var first, last time.Time
