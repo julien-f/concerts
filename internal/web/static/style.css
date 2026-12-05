@@ -182,7 +182,7 @@ textarea { resize: vertical; }
 .toolbar > .filters a[aria-current] { border-bottom-color: var(--ink); color: var(--ink); font-weight: 700; }
 .month {
   font: 700 0.8rem/1.2 ui-monospace, monospace; letter-spacing: 0.15em; text-transform: uppercase;
-  color: var(--accent); margin: 1.25rem 0 0.6rem;
+  color: var(--muted); margin: 1.25rem 0 0.6rem;
 }
 .past summary, .about summary, .more-fields summary { display: flex; align-items: center; min-height: 2.75rem; cursor: pointer; list-style: none; }
 .past .more { display: flex; align-items: center; min-height: 2.75rem; }
@@ -309,6 +309,7 @@ textarea { resize: vertical; }
 .card .tickets {
   position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 0.25rem;
   padding: 0.15rem 0.4rem; margin: 0 -0.4rem 0 -0.15rem; font-weight: 600; white-space: nowrap;
+  color: var(--ink); text-decoration: underline; /* ink: the main action, the answer, keeps the red */
 }
 
 /* A card narrow in em (large text; 18em: a 320 px phone at 100 % keeps its stub): the stub becomes a one-line
@@ -355,9 +356,10 @@ textarea { resize: vertical; }
   display: inline-flex; align-items: center; justify-content: center; min-width: 2.75rem; min-height: 2.75rem;
   color: var(--ink); font-size: 1.25rem; text-decoration: none;
 }
+/* Tags. Red stays on « Nouveau », an invitation; « Complet » is a fact, in ink, so red marks actions only. */
 .sold, .new {
-  display: inline-block; padding: 0 0.35rem; border: 1px solid var(--error); border-radius: 0.25rem;
-  color: var(--error); font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+  display: inline-block; padding: 0 0.35rem; border: 1px solid var(--ink); border-radius: 0.25rem;
+  color: var(--ink); font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
 }
 .new { border-color: var(--accent); color: var(--accent); vertical-align: 0.15em; }
 /* The card just added, where the redirect lands: an outline and its « Ajouté » tag, not colour alone. */
