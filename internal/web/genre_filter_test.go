@@ -75,6 +75,7 @@ func TestGenreFilter(t *testing.T) {
 			`<a href="` + g + `?genre=rock&amp;past=all">`}, nil},
 		{"mine", "?mine=1&genre=rock", "1", "Rock & métal*|Jazz & monde", []string{
 			`<a href="` + g + `?mine=1" aria-current="true">`, `<a href="` + g + `?genre=jazz&amp;mine=1">`}, nil},
+		{"a banner opens the past, not the chips", "?restored=2", "1,2", "Rock & métal|Jazz & monde", nil, []string{"past=all"}},
 		{"unknown genre", "?genre=inconnu", "1,2", "Rock & métal|Jazz & monde", nil, []string{`aria-current="true"`}},
 		{"affiche", "?affiche=1", "1,3,4,5,6,7", all, []string{
 			`<a href="` + g + `?affiche=1&amp;salle=salle-b">salle-b</a>`}, nil},
@@ -105,6 +106,28 @@ func TestGenreFilter(t *testing.T) {
 		}
 		assertContains(t, body, tc.want...)
 		assertLacks(t, body, tc.lack...)
+	}
+}
+
+// TestGenreFilterPastMore: past cards beyond the first rendered ones open under the genre.
+func TestGenreFilterPastMore(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	b, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	for i := range pastShown + 2 {
+		v := concertValues("Rocker", time.Date(2026, 4, 1+i, 0, 0, 0, 0, time.UTC).Format(time.DateOnly), "", "V", "", "")
+		v.Set("genre", "Rock")
+		b.postRedirect(t, g+"/concerts", v)
+	}
+	v := concertValues("Jazzman", "2026-03-01", "", "V", "", "")
+	v.Set("genre", "Jazz")
+	b.postRedirect(t, g+"/concerts", v)
+	_, body := b.get(t, g+"?genre=rock")
+	assertContains(t, body, `?past=all&amp;genre=rock#c2">Afficher les 32 concerts passés</a>`)
+	_, body = b.get(t, g+"?genre=rock&past=all")
+	if got := strings.Count(body, `<article class="card"`); got != pastShown+2 {
+		t.Errorf("%d cards, want %d", got, pastShown+2)
 	}
 }
 

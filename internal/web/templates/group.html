@@ -66,7 +66,7 @@
 <ol class="concerts" role="list">
 {{range .}}{{template "card" .}}{{end}}</ol>
 {{- /* Lands on the first card not shown so far. */}}
-{{with $.PastMore}}<a class="more" href="{{$.Base}}?past=all{{if $.Mine}}&amp;mine=1{{end}}#c{{.}}">Afficher les {{$.PastTotal}} concerts passés</a>{{end}}
+{{with $.PastMore}}<a class="more" href="{{$.Base}}?past=all{{if $.Mine}}&amp;mine=1{{end}}{{with $.Genre.Key}}&amp;genre={{.}}{{end}}#c{{.}}">Afficher les {{$.PastTotal}} concerts passés</a>{{end}}
 </details>
 {{end}}
 {{end}}

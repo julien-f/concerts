@@ -45,6 +45,7 @@ type homePage struct {
 	PastTotal int
 	PastMore  int64          // first past concert not rendered (link to all of them), 0 if none
 	PastOpen  bool           // ?past=all, or a banner targets a past concert: all of them, section open
+	pastAll   bool           // ?past=all itself, kept by the genre links
 	Added     *store.Concert // banner « Concert ajouté » with « Partager »
 	Share     shareLink
 	Restored  *store.Concert // banner « Concert rétabli »
@@ -79,7 +80,7 @@ func (p *homePage) GenreURL(key string) string {
 	if key != "" {
 		v.Set("genre", key)
 	}
-	if p.PastOpen && !p.Affiche {
+	if p.pastAll && !p.Affiche {
 		v.Set("past", "all")
 	}
 	if len(v) == 0 {
@@ -234,7 +235,8 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	if p.Restored = find("restored"); p.Restored != nil {
 		p.Notice = "Concert rétabli"
 	}
-	p.PastOpen = q.Get("past") == "all"
+	p.pastAll = q.Get("past") == "all"
+	p.PastOpen = p.pastAll
 	for _, c := range []*store.Concert{p.Added, p.Restored} {
 		if c != nil && c.Date < today {
 			p.PastOpen = true
