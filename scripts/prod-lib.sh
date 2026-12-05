@@ -7,9 +7,7 @@ scripts=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 host=$(MAKEFLAGS='' make -s --no-print-directory -C "$scripts/.." print-deploy-host)
 [ -n "$host" ] || { echo "DEPLOY_HOST is required: set it in local.mk, see docs/operations.md" >&2; exit 1; }
 
-# Reads the database file $1 alone. -init /dev/null: a ~/.sqliterc (.echo, .mode box) would change the output.
-# -readonly: a missing file fails instead of being created. immutable: a WAL-mode file gets no -wal/-shm beside it.
-# -safe: a tampered file cannot reach .shell or ATTACH.
+# No ~/.sqliterc, no file created, no -wal/-shm left beside it, no .shell or ATTACH from a tampered file.
 db_sql() {
 	uri=$(printf '%s' "$1" | sed 's/%/%25/g; s/?/%3f/g; s/#/%23/g')
 	sqlite3 -init /dev/null -readonly -safe -batch -noheader -list "file:$uri?immutable=1" "$2"
@@ -26,8 +24,7 @@ remote_quote() {
 	printf '%s' "${q# }"
 }
 
-# Run on the server by remote_db: $1 the file's immutable URI, $2 its path. trusted_schema off: a tampered
-# file's schema cannot call functions. integrity_check(1): one line, nothing for a non-database.
+# Run on the server ($1 the URI, $2 the path); trusted_schema off: a tampered schema cannot call functions.
 # shellcheck disable=SC2016 # expanded on the server
 remote_db_script='
 q() { sqlite3 -init /dev/null -readonly -safe -batch -noheader -list -cmd "PRAGMA trusted_schema=OFF" "$1" "$2" 2>/dev/null; }
@@ -86,9 +83,7 @@ local_path() {
 	esac
 }
 
-# On exit, signals included (dash runs no EXIT trap on them): deletes $part (and its SQLite siblings) and
-# $tmpdir locally and, unless $keep is set, $remote on the server. Callers set $remote before the command
-# creating it, and $pending while it runs: interrupted, it may still write the file after the deletion.
+# Cleanup on exit and signals (dash skips EXIT traps on them); $pending: an interrupted command may still write $remote.
 part=
 tmpdir=
 remote=
