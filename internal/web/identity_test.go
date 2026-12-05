@@ -58,6 +58,19 @@ func TestJoin(t *testing.T) {
 	}
 }
 
+// Each name of the picker follows its member's disc, hidden, so the button's name is the first name alone.
+func TestPickerDiscs(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	secret := ts.newGroup(t, "g")
+	ts.browser(t).join(t, secret, "Marc")
+	ts.browser(t).join(t, secret, "Martin")
+	_, body := ts.browser(t).get(t, "/g/"+secret)
+	assertContains(t, body,
+		`<button class="button secondary block" name="member_id" value="1"><span class="disc tone-0" aria-hidden="true">MC</span>Marc</button>`,
+		`<button class="button secondary block" name="member_id" value="2"><span class="disc tone-1" aria-hidden="true">MT</span>Martin</button>`)
+}
+
 // TestJoinWithoutJS walks the picker as a browser without JS: 303, then full pages.
 // TestSeenOn: a member's visit records the Paris date, which list-members shows.
 func TestSeenOn(t *testing.T) {
@@ -97,7 +110,7 @@ func TestJoinWithoutJS(t *testing.T) {
 	// Another phone: Léa is listed, and picking her restores the identity.
 	b := ts.browser(t)
 	_, picker := b.get(t, "/g/"+secret)
-	if !strings.Contains(picker, `value="1">Léa</button>`) {
+	if !strings.Contains(picker, `value="1"><span class="disc tone-0" aria-hidden="true">L</span>Léa</button>`) {
 		t.Fatalf("picker lacks Léa:\n%s", picker)
 	}
 	_, body = b.postRedirect(t, "/g/"+secret+"/me", url.Values{"member_id": {"1"}})

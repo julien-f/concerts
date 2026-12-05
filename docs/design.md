@@ -78,11 +78,11 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 │ Garde-le entre vous.         │  to learn it)
 │ Touche ton nom.              │  names alone: a « C'est moi : »
 │ ┌───────────┐  ┌───────────┐ │  label was copied as a name
-│ │    Léa    │  │   Marc    │ │  one big button per member,
+│ │ (L) Léa   │  │ (MC) Marc │ │  one big button per member,
 │ └───────────┘  └───────────┘ │  alphabetical, in columns
-│ ┌───────────┐  ┌───────────┐ │  (8rem min.: 2 on a phone)
-│ │   Nina    │  │   Paul    │ │
-│ └───────────┘  └───────────┘ │
+│ ┌───────────┐  ┌───────────┐ │  (8rem min.: 2 on a phone);
+│ │(MT) Martin│  │ (N) Nina  │ │  the member's disc first,
+│ └───────────┘  └───────────┘ │  hidden, left-aligned
 │ ── Pas dans la liste ? ───── │
 │ Ton nom [_________________]  │
 │ Marc est déjà dans la liste :│  on duplicate: aria-invalid,
@@ -92,6 +92,8 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 │ [        Rejoindre         ] │
 └──────────────────────────────┘
 ```
+
+- Each name follows its member's disc (initials and tone, as on the status lines; 24 px), `aria-hidden`, so a button's name is the first name alone; the name left-aligned after it (slice 35).
 
 ### Main (`/g/<secret>`)
 
@@ -611,6 +613,7 @@ One slice per branch, merged with `--no-ff`. 0–11 shipped as v1.
 32. **The add form folds its optional fields**: blank or prefilled, the add form folds its empty optional fields under « Plus de détails », « Heure » and « Lien de billetterie » excepted; « Pré-remplir » turns secondary, « Enregistrer » the only filled button. Picked on mockups (2026-12-05): form A « un seul repli », over three sections (a new component, and a taller edit form for little gain). See the Concert form screen.
 33. **« Quoi de neuf » per concert**: « Cette semaine » shows one block per concert (new component `.panel`) saying who acted this week and its current status lines, over day headings and one line per event; « Bientôt » and the notifications settings become blocks too, « Activer les notifications » a secondary button. Picked on mockups (2026-12-05): « Quoi de neuf » A « un bloc par concert », over the list's cards (as long as a list, duplicating « Notre liste ») and one sentence per concert (long once several things happen). The blocks list the concert's status lines rather than the week's events in the cards' format (« Y va : Sam » reads as « only Sam goes » when six go). See the Quoi de neuf screen.
 34. **History as blocks with a diff**: each edit is a block (`.panel`) headed by its editor's disc, name and date, its changes as old struck → new bold (new component `.diff`), « (vide) » plain; the revert button is a text button described by the heading; a last block says how the concert came (added by a member, a deleted one, or announced by a venue), replacing « Aucune modification. ». `store.Revision` gains `EditedByID` for the disc. Picked on mockups (2026-12-05): history A « un bloc par modification », over a dated timeline with icon buttons (heavier, the revert competing with the content). See the History screen.
+35. **The picker shows each member's colour**: each name button of « Qui es-tu ? » starts with the member's disc, hidden from screen readers, so one finds oneself by colour and initials as on the cards. Picked on mockups (2026-12-05): picker B « pastilles », over folding « Pas dans la liste ? » (it hides the path a new member needs; the duplicate warning already exists). See the Picker screen.
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
 

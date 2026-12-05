@@ -56,16 +56,29 @@ const cssNames = (p) =>
     if (!families.length || !tones.length) throw new Error("the stylesheet defines no --fam-*-bg or no --tone-*");
     return { families, tones };
   });
+// The picker's names: each button named by the first name alone (its disc hidden), the disc left of the name.
+const pickerNames = async (p) => {
+  const names = await p.$$eval(".names button", (bs) => bs.map((b) => b.textContent.replace(b.querySelector(".disc")?.textContent ?? "", "")));
+  if (names.length < 2) return "fewer than two names in the picker";
+  for (const name of names) {
+    const button = p.getByRole("button", { name, exact: true });
+    if ((await button.count()) !== 1) return `no button named exactly « ${name} »`;
+    const [disc, text] = await button.evaluate((b) => [b.querySelector(".disc").getBoundingClientRect(), b.getBoundingClientRect()].map((r) => r.left));
+    if (disc - text > 20) return `the disc of « ${name} » is not left-aligned`;
+  }
+  return null;
+};
 let catalogueStatus; // set by the catalogue screen's go, which the loop checks only for a 5xx
 const screens = [
   // The second group's picker first, so the list shows « Autres groupes ».
-  { name: "picker", go: (p) => p.goto(otherURL).then(() => p.goto(groupURL)) },
+  { name: "picker", go: (p) => p.goto(otherURL).then(() => p.goto(groupURL)), check: (p) => pickerNames(p) },
   {
     name: "picker-duplicate",
     go: async (p) => {
       await p.fill("#name", "marc");
       return submit(p, 'button:has-text("Rejoindre")');
     },
+    check: (p) => pickerNames(p),
   },
   {
     name: "group",
