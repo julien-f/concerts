@@ -214,15 +214,15 @@ func TestPushKinds(t *testing.T) {
 	g := "/g/" + secret
 	_, body := b.get(t, g+"/news")
 	assertContains(t, body, `<section id="push" class="push" hidden`,
-		`value="added" checked>`, `value="answers">`, `value="reminders" checked>`)
+		`value="added" checked>`, `value="answers">`, `value="reminders" checked>`, `value="night"> Aussi la nuit (22`+"\xc2\xa0"+`h`)
 	assertLacks(t, body, `value="affiche"`) // the group follows no venue
 
 	// Without JS, the save returns to « Quoi de neuf », where the form is.
 	if resp, _ := b.post(t, g+"/push/kinds", url.Values{"kind": {"added"}}); location(t, resp) != g+"/news" {
 		t.Errorf("no-JS save: to %s, want %s/news", resp.Header.Get("Location"), g)
 	}
-	_, body = b.postRedirect(t, g+"/push/kinds", url.Values{"kind": {"reminders", "answers"}})
-	assertContains(t, body, `value="added">`, `value="answers" checked>`, `value="reminders" checked>`)
+	_, body = b.postRedirect(t, g+"/push/kinds", url.Values{"kind": {"reminders", "answers", "night"}})
+	assertContains(t, body, `value="added">`, `value="answers" checked>`, `value="reminders" checked>`, `value="night" checked>`)
 	req := b.postRequest(t, g+"/push/kinds", url.Values{})
 	req.Header.Set("HX-Request", "true")
 	if resp, _ := b.do(t, req); resp.StatusCode != http.StatusNoContent {

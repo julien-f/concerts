@@ -124,7 +124,7 @@ scripts/admin sync                            # run the unit now, then show its 
 
 ## Notifications
 
-`concerts-notify.timer` runs `concerts notify` every 15 min (caught up after downtime): each push subscription gets one message merging what happened in its group since its last one, nothing from 22:00 to 08:00 (Paris), « La veille » reminders after 10:00 ([design.md, slice 22](design.md#slices), [ADR 0013](decisions/0013-web-push.md)).
+`concerts-notify.timer` runs `concerts notify` every 15 min (caught up after downtime): each push subscription gets one message merging what happened in its group since its last one, nothing from 22:00 to 08:00 (Paris) but to members who ticked « Aussi la nuit », reminders after 10:00 ([design.md, slice 22](design.md#slices), [ADR 0013](decisions/0013-web-push.md)).
 
 ```sh
 scripts/admin notify    # run the unit now, then show its log
