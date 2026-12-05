@@ -310,7 +310,21 @@ const screens = [
       if (said !== `${artist} : J'y vais.`) return `status region says « ${said} »`;
       const line = await p.textContent("#c1 .who-going");
       if (!line.endsWith(", toi")) return `the going line says « ${line} »`;
-      return (await p.$("#c1 .who-going .disc.me")) ? null : "no disc of mine on the going line";
+      if (!(await p.$("#c1 .who-going .disc.me"))) return "no disc of mine on the going line";
+      // Forced colors drop backgrounds and shadows: the pressed half keeps a 2 px frame unlike its neighbour.
+      await p.emulateMedia({ forcedColors: "active" });
+      await p.$eval("#c1", (c) => c.scrollIntoView({ block: "center" }));
+      await p.screenshot({ path: `${shotsDir}/status-htmx-forced.png`, animations: "disabled" });
+      const frames = await p.$$eval("#c1 .mine:not(.rating) button", (bs) =>
+        bs.map((b) => {
+          const s = getComputedStyle(b);
+          return `${s.borderTopColor}/${s.outlineStyle}`;
+        }),
+      );
+      await p.emulateMedia({ forcedColors: "none" });
+      if (!frames[1].endsWith("/solid") || frames[0].endsWith("/solid") || frames[0] === frames[1])
+        return `in forced colors the pressed half is not framed apart: ${frames.join(" | ")}`;
+      return null;
     },
   },
   {
