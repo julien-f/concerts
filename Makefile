@@ -12,7 +12,7 @@ $(shell git config core.hooksPath >/dev/null 2>&1 || git config core.hooksPath .
 ADDR ?= :8080
 DEMO_DB ?= demo.db
 
-.PHONY: run test lint fmt vuln check build demo verify-ui measure-scroll measure install uninstall deploy rollback print-deploy-host
+.PHONY: run test lint fmt vuln check build demo verify-ui shots-diff measure-scroll measure install uninstall deploy rollback print-deploy-host
 
 run:
 	CONCERTS_BASE_URL=http://localhost:8080 go run ./cmd/concerts serve
@@ -44,8 +44,12 @@ demo: build
 verify-ui:
 	scripts/verify-ui.sh
 
-# Scroll smoothness of style.css at REF vs the working tree's, on a phone on the same network; PAGE=list or affiche.
 REF ?= main
+# verify-ui, then the screenshots that differ from REF's, cropped before | after into shots/diff.
+shots-diff:
+	scripts/shots-diff.sh $(REF)
+
+# Scroll smoothness of style.css at REF vs the working tree's, on a phone on the same network; PAGE=list or affiche.
 PAGE ?= list
 measure-scroll:
 	scripts/measure-scroll.sh $(REF) $(PAGE)

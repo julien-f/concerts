@@ -1,13 +1,13 @@
 // Driven by verify-ui.sh: visits each screen at 390 px, runs each screen's own
 // check, then at 390 and 768 px (phone, narrowest desktop layout) checks for
 // horizontal overflow (also at 390 px with text at 200 %) and runs axe-core in
-// light and dark mode; saves the server HTML for vnu and checks the group page
-// weight.
+// light and dark mode, saving a screenshot of each; saves the server HTML for vnu
+// and checks the group page weight.
 import { createRequire } from "node:module";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
-const [tools, groupURL, htmlDir, maxWeight, otherURL] = process.argv.slice(2);
+const [tools, groupURL, htmlDir, maxWeight, otherURL, shotsDir] = process.argv.slice(2);
 const require = createRequire(`${tools}/node_modules/`);
 const { chromium } = require("playwright-core");
 const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
@@ -638,6 +638,7 @@ const screens = [
 ];
 
 mkdirSync(htmlDir, { recursive: true });
+mkdirSync(shotsDir, { recursive: true });
 // Full Chromium's headless mode: the headless shell denies notifications, which the push steps need.
 const browser = await chromium.launch({ channel: "chromium" });
 const context = await browser.newContext({ viewport: { width: 390, height: 844 }, bypassCSP: true, hasTouch: true });
@@ -697,6 +698,8 @@ for (const s of screens) {
         console.log(`axe ${s.name} (${width} px, ${colorScheme}): ${v.id}: ${v.help}`);
         for (const n of v.nodes) console.log(`  ${n.target.join(" ")}: ${n.failureSummary.split("\n").join(" ")}`);
       }
+      // The viewport already spans the whole page, so this is a full-page shot.
+      await page.screenshot({ path: `${shotsDir}/${s.name}-${width}-${colorScheme}.png`, animations: "disabled" });
     }
   }
   await page.setViewportSize({ width: 390, height: 844 });
