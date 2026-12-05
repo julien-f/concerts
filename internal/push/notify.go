@@ -24,7 +24,7 @@ const (
 	KindAnswers   = "answers"   // « Toutes les réponses »
 	KindAffiche   = "affiche"   // « Nouveautés à l'affiche »
 	KindReminders = "reminders" // « Rappels avant mes concerts »: the day before if going, 7 days before if interested
-	KindTickets   = "tickets"   // « Places en trop et billets cherchés »: spare places where I'm interested or seek, a ticket sought where I have some
+	KindTickets   = "tickets"   // « Places en trop »: spare places on a concert I'm interested in
 )
 
 // Kinds lists every kind, in the settings' order.
@@ -183,7 +183,7 @@ type message struct {
 	added      []store.PushEvent
 	answers    []store.PushEvent
 	affiche    int
-	tickets    []store.PushEvent // spare places or a ticket sought that concern the member
+	tickets    []store.PushEvent // spare places on a concert the member is interested in
 	reminders  []store.PushEvent // « J'y vais » tomorrow
 	interested []store.PushEvent // « Ça m'intéresse » in interestedAhead days
 }
@@ -219,7 +219,7 @@ func (m *message) collect(ctx context.Context, st *store.Store, sub store.Subscr
 		if m.tickets, err = st.Tickets(ctx, sub.GroupID, sub.MemberID, from, to, today, true); err != nil {
 			return err
 		}
-		// A ticket tells its member's answer too: spare places come with « J'y vais », a ticket sought with interest.
+		// Spare places tell their member's « J'y vais » too.
 		m.answers = slices.DeleteFunc(m.answers, func(a store.PushEvent) bool {
 			return slices.ContainsFunc(m.tickets, func(e store.PushEvent) bool { return e.ID == a.ID && e.Member == a.Member })
 		})
@@ -342,8 +342,6 @@ func (m *message) payload(group string) Payload {
 func Describe(e store.PushEvent) string {
 	switch e.Ticket {
 	case "":
-	case store.Seek:
-		return e.Member + " cherche un billet pour " + e.Artist
 	case store.Spare1:
 		return e.Member + " a une place en trop pour " + e.Artist
 	default:

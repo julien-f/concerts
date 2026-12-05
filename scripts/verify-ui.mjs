@@ -146,7 +146,7 @@ const screens = [
     },
     // Unticking a kind saves it (htmx), says so, and the reloaded page shows it.
     check: async (p) => {
-      if (!(await p.isChecked('#push input[value="tickets"]'))) return "« Places en trop et billets cherchés » not on by default";
+      if (!(await p.isChecked('#push input[value="tickets"]'))) return "« Places en trop » not on by default";
       const saved = p.waitForResponse((r) => r.url().endsWith("/push/kinds") && r.status() === 204);
       await p.uncheck('#push input[value="added"]');
       await saved;
@@ -354,7 +354,7 @@ const screens = [
     },
   },
   {
-    // Yuksek (concert 2): Léa goes without spare places; Marc and Sam seek, Tom has 2 spare.
+    // Yuksek (concert 2): Léa goes without spare places; Tom has 2 spare.
     name: "ticket-htmx",
     go: async (p) => {
       await p.goto(`${groupURL}/concerts/2`);

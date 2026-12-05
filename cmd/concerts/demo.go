@@ -75,15 +75,10 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 			return err
 		}
 	}
-	// Yuksek's card carries both ticket lines, one with two names; Léa, verify-ui's identity, goes
-	// without spare places, so her spare buttons show (not on concert 1, whose answer verify-ui changes).
-	for _, t := range []struct {
-		member int64
-		ticket string
-	}{{marc, store.Seek}, {sam, store.Seek}, {tom.ID, store.Spare2}} {
-		if err := st.SetTicket(ctx, g.ID, concerts[1], t.member, t.ticket, day(0)); err != nil {
-			return err
-		}
+	// Yuksek's card carries the spare places line; Léa, verify-ui's identity, goes without spare
+	// places, so her spare buttons show (not on concert 1, whose answer verify-ui changes).
+	if err := st.SetTicket(ctx, g.ID, concerts[1], tom.ID, store.Spare2, day(0)); err != nil {
+		return err
 	}
 	// Sam rated Air; Léa, verify-ui's identity, went unrated, so her rating buttons show.
 	if err := st.SetRating(ctx, g.ID, concerts[3], sam, store.Loved, day(0)); err != nil {

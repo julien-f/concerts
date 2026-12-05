@@ -52,8 +52,7 @@ func TestTicketAt(t *testing.T) {
 		{Spare1, false}, // the same re-posted
 		{Spare3, true},  // more spare places
 		{Spare2, false}, // one given away
-		{Seek, true},    // the other kind
-		{Spare1, true},  // and back
+		{Spare1, false}, // another
 		{"", false},     // cleared
 		{Spare1, true},  // set again after a clear
 	} {
@@ -84,7 +83,7 @@ func TestTicketEvents(t *testing.T) {
 	s.now = func() time.Time { return clock }
 	g := mustGroup(t, s, "Potes", "s")
 	member := func(name string) int64 { return mustMember(t, s, g.ID, name).ID }
-	me, seller, buyer, gone := member("Moi"), member("Vend"), member("Cherche"), member("Parti")
+	me, seller, seller2, gone := member("Moi"), member("Vend"), member("Aussi"), member("Parti")
 	concert := func(artist, date string) int64 {
 		return mustConcert(t, s, g.ID, me, Concert{Artist: artist, Date: date, Venue: "V"}, "2026-01-01")
 	}
@@ -102,24 +101,18 @@ func TestTicketEvents(t *testing.T) {
 	from := clock
 	clock = clock.Add(time.Minute)
 
-	// I'm interested: spare places concern me, a ticket sought doesn't.
+	// I'm interested: spare places concern me.
 	interested := concert("Intéressé", "2026-07-01")
 	set(interested, me, Interested, "")
 	set(interested, seller, Going, Spare2)
-	set(interested, buyer, Interested, Seek)
-	// I seek a ticket: spare places concern me.
-	seeking := concert("Je cherche", "2026-07-01")
-	set(seeking, me, Going, Seek)
-	set(seeking, seller, Going, Spare1)
-	// I have spare places: a ticket sought concerns me.
-	selling := concert("Je vends", testToday) // dated today: still upcoming
-	set(selling, me, Going, Spare1)
-	set(selling, buyer, Interested, Seek)
-	// Going without spare places: nothing concerns me.
+	set(interested, seller2, Going, Spare1)
+	todays := concert("Ce soir", testToday) // dated today: still upcoming
+	set(todays, me, Interested, "")
+	set(todays, seller, Going, Spare1)
+	// Going: nothing concerns me.
 	going := concert("J'y vais", "2026-07-01")
 	set(going, me, Going, "")
 	set(going, seller, Going, Spare1)
-	set(going, buyer, Going, Seek)
 	// Not answered: nothing concerns me.
 	unanswered := concert("Pas répondu", "2026-07-01")
 	set(unanswered, seller, Going, Spare1)
@@ -191,10 +184,10 @@ func TestTicketEvents(t *testing.T) {
 		return fmt.Sprint(got)
 	}
 	// Oldest first, then by concert and member.
-	if got, want := names(true), "[Intéressé:Vend:spare2 Je cherche:Vend:spare1 Je vends:Cherche:seek À to:Vend:spare1]"; got != want {
+	if got, want := names(true), "[Intéressé:Vend:spare2 Intéressé:Aussi:spare1 Ce soir:Vend:spare1 À to:Vend:spare1]"; got != want {
 		t.Errorf("concerned = %v\nwant %v", got, want)
 	}
-	if got, want := names(false), "[Intéressé:Vend:spare2 Intéressé:Cherche:seek Je cherche:Vend:spare1 Je vends:Cherche:seek J'y vais:Vend:spare1 J'y vais:Cherche:seek Pas répondu:Vend:spare1 À to:Vend:spare1]"; got != want {
+	if got, want := names(false), "[Intéressé:Vend:spare2 Intéressé:Aussi:spare1 Ce soir:Vend:spare1 J'y vais:Vend:spare1 Pas répondu:Vend:spare1 À to:Vend:spare1]"; got != want {
 		t.Errorf("all = %v\nwant %v", got, want)
 	}
 }
