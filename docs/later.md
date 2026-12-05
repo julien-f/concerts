@@ -67,6 +67,12 @@ Wanted: answering once for a concert present in several groups, the answer share
 - Concerts shared between groups: one row seen by every group instead of one per group, so an import or an edit is done once. Each group keeps its own answers; the shared fields (date, links, price) then change for all groups at once, so who may edit them needs deciding.
 - My other groups see which concerts I go to: the same person link as shared answers, plus a per-member choice of which groups may see it, off by default (it breaks « no group sees anything of another »).
 
+Brainstorm of 2026-12-05 (privacy, UX and data-model angles); then 1 active group in production, so no demand yet:
+- « No other leak » cannot be fully kept against someone in both groups: two answers at the same instant (`answered_at`, « Quoi de neuf », pushes) and « N y vont » moving on both public cards show the two members are one person. The UI must say so.
+- Recommended smallest version, nothing stored: on an imported concert's page, « Répondre aussi dans <groupe> » when the browser sends that group's cookie and that group has a live row with the same `(source, source_id)`; one tap answers there as that group's own member. Never a fuzzy match (`sameBill` stays within one group), never a row created in the other group (it would expose this group's agenda), status and rating copied but never `ticket` (spare tickets are offered to one group). ADR 0002 unchanged.
+- Rejected for now: a stored person link with automatic fan-out (`persons`, `members.person_id`, one more write in `SetStatus`): a new ADR, a person graph in a database leak, and a wrong match leaks. A shared `events` table with per-group links is worse: nearly every store query and a data migration, hard to undo; if ever wanted, do it before [event groups](#event-groups-festivals-series).
+- UX view: only members of several groups gain, one tap per concert; a read-only « Tous mes concerts » built from the browser's cookies may be worth more.
+
 ## Comments on a concert
 
 Wanted: comments on a concert, private to the group (never on the public `/c/{token}` card). Out of scope so far ([design.md](design.md)): the group already talks in WhatsApp, so first check what a comment would add there (a note that stays with the concert: meeting place, who has the tickets). Needs moderation (delete one's own; a deleted member takes theirs) and, once [notifications](#notifications) are on, whether a comment notifies.
@@ -88,6 +94,17 @@ Asked 2026-12-04: name the guests who aren't in the group, « Je viens avec Amar
 ## Other kinds of events
 
 When the group wants to share plays, exhibitions or festivals: the schema, wording (« concert », « Artiste ») and venue parsers assume concerts; a `kind` column and neutral labels would be the start, the kind then a [filter](#filters-on-the-lists).
+
+Brainstorm of 2026-12-05, the first of these ideas worth doing (then [several groups](#several-groups-per-person), then [event groups](#event-groups-festivals-series): the wording sweep covers every template once, before event groups add UI):
+- Recommended: the kind as genre families (« Théâtre & spectacles » exists in `internal/web/genre.go`; add e.g. « Expos », « Festivals ») rather than a second filter meaning the same; neutral labels where the kind doesn't matter (wording to test with members, e.g. « Ajouter une sortie »); « Écouter » hidden without music.
+- The cost is the wording: « concert » 53 times in 10 templates, plus strings in `internal/web/*.go`, `ics.go`, `internal/push/notify.go`; « Artiste » needs another label. Table and identifiers keep « concert ». If a column is needed: `kind TEXT NOT NULL DEFAULT 'concert'`, also in `concert_revisions` if editable; venue parsers keep the default.
+- Privacy: a private kind (a dinner at someone's home) would put its address on the public card, the `.ics` and the map link: no public card, or no address on it.
+
+## Event groups (festivals, series)
+
+When a real festival floods « Notre liste » (10–40 cards at once). Brainstorm of 2026-12-05:
+- Smallest version: a festival is one card spanning several days, line-up in its text, a case of [other kinds](#other-kinds-of-events); answers per day only if asked.
+- A theme or series tag overlaps the genre and venue filters. If wanted anyway: `series (id, group_id → groups, name)` and `concerts.series_id NULL ON DELETE SET NULL`, per group; the public card never lists a series' other events (one shared link would reveal the group's agenda).
 
 ## A public API
 
