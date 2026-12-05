@@ -4,12 +4,5 @@ set -eu
 # shellcheck source=scripts/prod-lib.sh
 . "$(dirname "$0")/prod-lib.sh"
 
-# ssh joins its arguments into one remote command: single-quote each for the remote /bin/sh.
-cmd=bin/admin
-for arg; do
-	# x: $(…) would strip the argument's trailing newlines.
-	arg=$(printf '%sx' "$arg" | sed "s/'/'\\\\''/g")
-	cmd="$cmd '${arg%x}'"
-done
 # -T: see docs/operations.md, Admin commands. -n: nothing remote reads stdin, so a caller's loop keeps it.
-exec ssh -n -T "$host" "$cmd"
+exec ssh -n -T "$host" "bin/admin $(remote_quote "$@")"

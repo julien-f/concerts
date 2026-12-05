@@ -5,12 +5,17 @@ set -eu
 . "$(dirname "$0")/prod-lib.sh"
 cd "$scripts/.."
 db=prod.db
+# Until its DELETE, the raw copy holds members' real push endpoints.
+umask 077
 
-# A stale one would make backup-pull refuse; until its DELETE, prod.db.new holds members' real push endpoints.
-rm -f "$db.new" "$db.new.part" "$db.new-wal" "$db.new-shm" "$db.new-journal"
+# A stale one would be replayed into the next copy.
+rm -rf "$db.new" "$db.new.part" "$db.new-wal" "$db.new-shm" "$db.new-journal" "$db".tmp.*
 part=$db.new
 clean_on_exit
-"$scripts/backup-pull" "$db.new"
+# Beside prod.db rather than in /tmp, which may be on another, unencrypted disk; git-ignored by *.db*.
+tmpdir=$(mktemp -d "$db.tmp.XXXXXX")
+"$scripts/backup-pull" "$tmpdir"
+gzip -dc -- "$tmpdir"/concerts-*.db.gz >"$db.new"
 # A local concerts notify must never reach members' phones. The table is missing from a server older than Web Push.
 if [ "$(db_sql "$db.new" "SELECT count(*) FROM sqlite_schema WHERE name = 'push_subscriptions'")" = 1 ]; then
 	sqlite3 -init /dev/null -batch "$db.new" 'DELETE FROM push_subscriptions'
