@@ -26,7 +26,7 @@ The review found duplicates, venue spellings, tracking links and bare prices (no
 - La Belle Électrique descriptions glue a heading to its paragraph in the JSON-LD itself (« Independent Music LiveUne soirée »), its meta description spaced but cut. A heading repeated by its paragraph is split (« LémanLéman »); the rest would need the page's HTML body.
 - A check of the production data after each sync, logging what this review found by hand (two rows with one ticket link the same day, a venue spelled two ways, tracking parameters, glued words), so a regression shows in `admin logs` instead of a review.
 - The venue's address from the compiled venue list when the event page gives none: MC2 and L'Ampérage never read event pages, La Belle Électrique and La Source fill theirs over several runs; L'ilyade's reads « Seyssinet-Pariset » only.
-- Genres mapped to one list at import (« Electro », « Soirées Electro » → « Électro »), once filters by genre exist ([Filters on the lists](#filters-on-the-lists)).
+- Genres for MC2 and L'ilyade, which give none (39 of the 44 upcoming imports without one on 2026-12-05): their cards fall under « Autres » in the genre filter, mapped to families at display.
 - Product questions, not bugs: MC2 imports humour, dance and theatre too, one card per date of a run; L'Ampérage's club nights read « ven. 04 déc. 00h00 – 06h00 », shown on the day after the evening one goes out.
 - Rows saved before these rules keep their spelling, links and prices until edited (or re-imported, for rows the import owns).
 
@@ -54,7 +54,10 @@ Debated 2026-12-04 by four reviewers (product, privacy, engineering, data), two 
 
 ## Filters on the lists
 
-When a list gets long to scan: beyond « Mes concerts » and the venue filter of « À l'affiche », criteria to settle, e.g. venue, genre (free text today, so loose matching), who goes or is interested, and the [kind of event](#other-kinds-of-events) if added. Filters live in the query string, like `mine=1` and `salle`. Another answer to the long list than [a window on « À l'affiche »](#a-window-on--à-laffiche-).
+When a list gets long to scan: beyond « Mes concerts », the genre filter of every list and the venue filter of « À l'affiche », criteria to settle, e.g. the hall on « Notre liste » (hand-added concerts have no announcing venue), who goes or is interested, and the [kind of event](#other-kinds-of-events) if added. Filters live in the query string, like `mine=1`, `genre` and `salle`. Another answer to the long list than [a window on « À l'affiche »](#a-window-on--à-laffiche-).
+
+- The selected venue of « Annoncé par » toggling off like the selected genre and « Nouveau » (today one leaves it through « À l'affiche », dropping the other filters).
+- Already done: genre by family (`internal/web/genre.go`), on every list.
 
 ## Several groups per person
 
