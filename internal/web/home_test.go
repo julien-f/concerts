@@ -167,7 +167,7 @@ func TestAddedCard(t *testing.T) {
 		t.Fatalf("Location = %q, want the new card", loc)
 	}
 	_, body := b.get(t, g+"?added=2")
-	assertContains(t, body, "Concert ajouté", `<article class="card added" id="c2">`, `<span class="new">Ajouté</span>`,
+	assertContains(t, body, "Concert ajouté", `<article class="card added" id="c2">`, `<span class="tag accent">Ajouté</span>`,
 		`<article class="card" id="c1">`)
 	_, body = b.get(t, g)
 	assertLacks(t, body, "card added", "Ajouté<")

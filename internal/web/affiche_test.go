@@ -83,21 +83,21 @@ func TestAfficheViews(t *testing.T) {
 			"<title>À l'affiche · g · Concerts</title>", `<h2 class="visually-hidden">À l'affiche</h2>`,
 			"Notre liste et les annonces des salles suivies. Réponds à une annonce pour l'ajouter à notre liste.",
 			`href="` + g + `?affiche=1" aria-current="page">À l'affiche</a>`,
-			`<nav class="filters venues" aria-labelledby="venues-label"><span id="venues-label">Annoncé par</span>`,
-			`<a href="` + g + `?affiche=1&amp;salle=salle-b">salle-b</a>`,
+			`<nav class="filters" aria-labelledby="venues-label"><span id="venues-label">Annoncé par</span>`,
+			`<a class="filter" href="` + g + `?affiche=1&amp;salle=salle-b">salle-b</a>`,
 			`<p id="answer-status" class="visually-hidden" role="status"></p>`,
-			`<h2 class="month">juin 2026</h2>`, `<span class="sold">Complet</span>`, `datetime="2026-07-03T20:00"`,
+			`<h2 class="month">juin 2026</h2>`, `<span class="tag">Complet</span>`, `datetime="2026-07-03T20:00"`,
 			// The list's ticket, with its source and both answers.
 			`<article class="card" id="c2">`, `<p class="meta announced">annoncé par salle-a</p>`,
-			`<div role="group" aria-label="Ma réponse pour Importé A">`,
+			`<div class="answer" role="group" aria-label="Ma réponse pour Importé A">`,
 			`id="c2-interested" name="status" value="interested" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-interested"/></svg>Ça m&#39;intéresse<span class="visually-hidden"> pour Importé A</span></button>`,
 			`id="c2-going" name="status" value="going" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-going"/></svg>J&#39;y vais<span class="visually-hidden"> pour Importé A</span></button>`,
 			`name="back" value="affiche"`, `<input type="hidden" name="salle" value="">`,
 			// A member's concert, among the imports, announced by no venue.
-			`<article class="card" id="c1">`, `<div role="group" aria-label="Ma réponse pour Manuel">`}},
+			`<article class="card" id="c1">`, `<div class="answer" role="group" aria-label="Ma réponse pour Manuel">`}},
 		{"affiche wins over mine", "?affiche=1&mine=1", "5,1,2,3,4", []string{`aria-current="page">À l'affiche</a>`}},
 		{"one venue", "?affiche=1&salle=salle-b", "4", []string{
-			`<a href="` + g + `?affiche=1" aria-current="true">salle-b<span class="visually-hidden">, retirer ce filtre</span>`,
+			`<a class="filter" href="` + g + `?affiche=1" aria-current="true">salle-b<span class="visually-hidden">, retirer ce filtre</span>`,
 			`<input type="hidden" name="salle" value="salle-b">`}},
 		{"venue not followed: ignored", "?affiche=1&salle=autre", "5,1,2,3,4", nil},
 	} {
@@ -168,23 +168,23 @@ func TestAfficheNouveau(t *testing.T) {
 		}
 		return strings.Join(ids, ",")
 	}
-	tag := `Neuf A</a> <span class="new">Nouveau</span></h3>`
+	tag := `Neuf A</a> <span class="tag accent">Nouveau</span></h3>`
 	for _, tc := range []struct {
 		name, query, cards string
 		want, lack         []string
 	}{
 		{"affiche", "?affiche=1", "1,2,3,4", []string{tag,
-			`<a class="new-count" href="` + g + `?affiche=1&amp;nouveau=1">1 nouveau concert cette semaine</a>`},
-			[]string{`Premier A</a> <span class="new">`, `Tardif A</a> <span`, `Premier B</a> <span`}},
+			`<a class="filter accent" href="` + g + `?affiche=1&amp;nouveau=1">1 nouveau concert cette semaine</a>`},
+			[]string{`Premier A</a> <span class="tag accent">`, `Tardif A</a> <span`, `Premier B</a> <span`}},
 		{"nouveau", "?affiche=1&nouveau=1", "3", []string{tag,
-			`<a class="new-count on" href="` + g + `?affiche=1" aria-current="true">1 nouveau concert cette semaine<span class="visually-hidden">, retirer ce filtre</span>`,
-			`<a href="` + g + `?affiche=1&amp;salle=salle-a&amp;nouveau=1">salle-a</a>`}, nil},
+			`<a class="filter accent" href="` + g + `?affiche=1" aria-current="true">1 nouveau concert cette semaine<span class="visually-hidden">, retirer ce filtre</span>`,
+			`<a class="filter" href="` + g + `?affiche=1&amp;salle=salle-a&amp;nouveau=1">salle-a</a>`}, nil},
 		{"one venue", "?affiche=1&salle=salle-a", "1,2,3", []string{
-			`<a class="new-count" href="` + g + `?affiche=1&amp;salle=salle-a&amp;nouveau=1">1 nouveau concert cette semaine</a>`}, nil},
+			`<a class="filter accent" href="` + g + `?affiche=1&amp;salle=salle-a&amp;nouveau=1">1 nouveau concert cette semaine</a>`}, nil},
 		{"one venue, nouveau", "?affiche=1&salle=salle-a&nouveau=1", "3", []string{
-			`<a class="new-count on" href="` + g + `?affiche=1&amp;salle=salle-a" aria-current="true">1 nouveau concert cette semaine<span`,
-			`<a href="` + g + `?affiche=1&amp;nouveau=1" aria-current="true">salle-a<span`}, nil},
-		{"a venue without news: no line", "?affiche=1&salle=salle-b", "4", nil, []string{`class="new-count"`, `class="new"`}},
+			`<a class="filter accent" href="` + g + `?affiche=1&amp;salle=salle-a" aria-current="true">1 nouveau concert cette semaine<span`,
+			`<a class="filter" href="` + g + `?affiche=1&amp;nouveau=1" aria-current="true">salle-a<span`}, nil},
+		{"a venue without news: no line", "?affiche=1&salle=salle-b", "4", nil, []string{`class="filter accent"`, `class="tag accent"`}},
 	} {
 		_, body := b.get(t, g+tc.query)
 		if got := cards(body); got != tc.cards {
@@ -197,7 +197,7 @@ func TestAfficheNouveau(t *testing.T) {
 	// Answered, a new import leaves « À l'affiche » for the list, which tags nothing.
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Liste A", Date: "2026-07-05", Venue: "Salle A"})
 	b.postRedirect(t, g+"/concerts/5/status", url.Values{"status": {"going"}, "back": {"list"}})
-	if _, body := b.get(t, g); cards(body) != "5" || strings.Contains(body, `class="new`) {
+	if _, body := b.get(t, g); cards(body) != "5" || strings.Contains(body, `accent`) {
 		t.Errorf("list: cards %q, or tagged", cards(body))
 	}
 
@@ -208,10 +208,10 @@ func TestAfficheNouveau(t *testing.T) {
 	}
 	ts.clock.Advance(time.Second)
 	_, body := b.get(t, g+"?affiche=1")
-	assertLacks(t, body, `class="new"`, `class="new-count"`)
+	assertLacks(t, body, `class="tag accent"`, `class="filter accent"`)
 	_, body = b.get(t, g+"?affiche=1&nouveau=1")
 	assertContains(t, body, "Rien de nouveau cette semaine.",
-		`<a class="new-count on" href="`+g+`?affiche=1" aria-current="true">0 nouveaux concerts cette semaine<span`)
+		`<a class="filter accent" href="`+g+`?affiche=1" aria-current="true">0 nouveaux concerts cette semaine<span`)
 }
 
 // TestAfficheSalle: the venue filter names only a followed venue, never what the URL says.

@@ -90,13 +90,13 @@ func TestGenreFilter(t *testing.T) {
 		{"unknown genre", "?genre=inconnu", "1,2", "Rock & métal|Jazz & monde", []string{`<li><a href="` + g + `" aria-current="true">Tous</a></li>`},
 			[]string{`aria-current="true"><span class="swatch`, `class="genre-clear"`}},
 		{"affiche", "?affiche=1", "1,3,4,5,6,7", all, []string{
-			`<a href="` + g + `?affiche=1&amp;salle=salle-b">salle-b</a>`}, nil},
+			`<a class="filter" href="` + g + `?affiche=1&amp;salle=salle-b">salle-b</a>`}, nil},
 		{"affiche, two families", "?affiche=1&genre=rock", "1,5", strings.Replace(all, "Rock & métal", "Rock & métal*", 1), []string{
-			`<a href="` + g + `?affiche=1&amp;salle=salle-b&amp;genre=rock">salle-b</a>`,
-			`<a class="genre-clear" href="` + g + `?affiche=1">`, `<a href="` + g + `?affiche=1&amp;genre=rock" aria-current="true">`}, []string{`class="new-count`}},
+			`<a class="filter" href="` + g + `?affiche=1&amp;salle=salle-b&amp;genre=rock">salle-b</a>`,
+			`<a class="genre-clear" href="` + g + `?affiche=1">`, `<a href="` + g + `?affiche=1&amp;genre=rock" aria-current="true">`}, []string{`class="filter accent`}},
 		{"affiche, no genre", "?affiche=1&genre=autres", "4", strings.Replace(all, "Autres", "Autres*", 1), nil, nil},
 		{"affiche, new count within the genre", "?affiche=1&genre=rap", "6", strings.Replace(all, "Rap & RnB", "Rap & RnB*", 1), []string{
-			`<a class="new-count" href="` + g + `?affiche=1&amp;genre=rap&amp;nouveau=1">1 nouveau concert cette semaine</a>`}, nil},
+			`<a class="filter accent" href="` + g + `?affiche=1&amp;genre=rap&amp;nouveau=1">1 nouveau concert cette semaine</a>`}, nil},
 		{"nouveau: one family, no filter", "?affiche=1&nouveau=1", "6", "", nil, []string{`class="genre-filter"`}},
 		{"nouveau, empty genre", "?affiche=1&nouveau=1&genre=jazz", "", "Rap & RnB|Jazz & monde*", []string{
 			"Rien de nouveau cette semaine dans «\u202fJazz &amp; monde\u202f».",
@@ -104,8 +104,8 @@ func TestGenreFilter(t *testing.T) {
 		{"venue and genre", "?affiche=1&salle=salle-a&genre=rock", "5", "Rock & métal*|Pop & chanson|Électro|Rap & RnB|Autres", []string{
 			`<a href="` + g + `?affiche=1&amp;genre=pop&amp;salle=salle-a"><span class="swatch fam-pop" aria-hidden="true"></span>Pop &amp; chanson</a>`,
 			`<a class="genre-clear" href="` + g + `?affiche=1&amp;salle=salle-a">`,
-			`<a href="` + g + `?affiche=1" aria-current="page">À l'affiche</a>`, // the main filters drop the genre
-			`<a href="` + g + `?mine=1">Mes concerts</a>`}, nil},
+			`<a class="tab" href="` + g + `?affiche=1" aria-current="page">À l'affiche</a>`, // the main filters drop the genre
+			`<a class="tab" href="` + g + `?mine=1">Mes concerts</a>`}, nil},
 		{"venue, empty genre", "?affiche=1&salle=salle-b&genre=electro", "", "Électro*|Jazz & monde", []string{
 			"Rien à l'affiche pour salle-b dans «\u202fÉlectro\u202f»."}, nil},
 	} {

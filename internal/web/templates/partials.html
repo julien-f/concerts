@@ -51,8 +51,8 @@ of its own, since one inserted already filled is not reliably announced. */}}
 {{end -}}
 {{with $.Genre}}<input type="hidden" name="genre" value="{{.}}">
 {{end -}}
-{{if .Legend}}<div role="group" aria-labelledby="c{{$.ConcertID}}-{{.Class}}-label"><span id="c{{$.ConcertID}}-{{.Class}}-label" class="legend">{{.Group}}<span class="visually-hidden"> pour {{$.Artist}}</span> :</span>
-{{- else}}<div role="group" aria-label="{{.Group}}">{{end}}
+{{if .Legend}}<div class="answer" role="group" aria-labelledby="c{{$.ConcertID}}-{{.Class}}-label"><span id="c{{$.ConcertID}}-{{.Class}}-label" class="legend">{{.Group}}<span class="visually-hidden"> pour {{$.Artist}}</span> :</span>
+{{- else}}<div class="answer" role="group" aria-label="{{.Group}}">{{end}}
 {{- /* Pressed sends empty, so a tap clears; a card's unpressed ratings hide their label but for screen readers and a tooltip. */}}
 {{range .Buttons}}<button id="c{{$.ConcertID}}-{{.Status}}" name="{{$form.Field}}" value="{{if not .Pressed}}{{.Status}}{{end}}" aria-pressed="{{.Pressed}}"{{with .Name}} aria-label="{{.}}"{{end}}
 {{- if and (eq $form.Class "rating") (ne $.Back "concert")}} title="{{.Label}}"{{end}}>{{with .Icon}}<svg class="icon" aria-hidden="true"><use href="#i-{{.}}"/></svg>{{end}}
@@ -93,9 +93,9 @@ view's families, each with its stubs' swatch; beside it while a family is select
 {{define "card"}}<li><article class="card{{if .Added}} added{{end}}" id="c{{.ID}}">
 {{with stub .Date}}<div class="stub{{with familyClass $.Genre $.Statuses.Genre}} {{.}}{{end}}" aria-hidden="true">{{template "stubLabel" .}}</div>{{end}}
 <div class="body">
-<h3 class="artist"><a href="/c/{{.Token}}">{{.Artist}}</a>{{if .New}} <span class="new">Nouveau</span>{{end}}{{if .Added}} <span class="new">Ajouté</span>{{end}}</h3>
+<h3 class="artist"><a href="/c/{{.Token}}">{{.Artist}}</a>{{if .New}} <span class="tag accent">Nouveau</span>{{end}}{{if .Added}} <span class="tag accent">Ajouté</span>{{end}}</h3>
 {{- /* The stub shows the date: here it is for screen readers only. */}}
-<p class="meta"><time datetime="{{datetime .Concert}}"><span class="visually-hidden">{{frdate .Date}} · </span>{{with .Time}}{{frtime .}}{{end}}</time>{{if .Time}} · {{end}}{{.Venue}}{{with .Price}} <span class="price">· {{.}}</span>{{end}}{{if .SoldOut}} <span class="sold">Complet</span>{{end}}
+<p class="meta"><time datetime="{{datetime .Concert}}"><span class="visually-hidden">{{frdate .Date}} · </span>{{with .Time}}{{frtime .}}{{end}}</time>{{if .Time}} · {{end}}{{.Venue}}{{with .Price}} <span class="price">· {{.}}</span>{{end}}{{if .SoldOut}} <span class="tag">Complet</span>{{end}}
 {{- /* Beside the price: the ticketing site in one tap, while it still matters. */}}
 {{- if .Upcoming}}{{with .TicketURL}} <a class="tickets" href="{{.}}" rel="noopener noreferrer">Billets<span class="visually-hidden"> pour {{$.Artist}}</span><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>{{end}}{{end}}</p>
 {{with .Genre}}<p class="meta genre">{{.}}</p>
@@ -134,8 +134,8 @@ view's families, each with its stubs' swatch; beside it while a family is select
 {{end}}
 {{define "concertFacts"}}<p>{{.Venue}}</p>
 {{with .Map}}<p>{{$.Address}}<br><a href="{{.}}" rel="noopener noreferrer">Voir sur la carte<span class="visually-hidden"> OpenStreetMap</span></a></p>{{end}}
-{{with .Price}}<p>Prix : {{.}}{{if $.SoldOut}} <span class="sold">Complet</span>{{end}}</p>
-{{- else}}{{if .SoldOut}}<p><span class="sold">Complet</span></p>{{end}}{{end}}
+{{with .Price}}<p>Prix : {{.}}{{if $.SoldOut}} <span class="tag">Complet</span>{{end}}</p>
+{{- else}}{{if .SoldOut}}<p><span class="tag">Complet</span></p>{{end}}{{end}}
 {{with .Genre}}<p class="meta genre">{{.}}</p>{{end}}
 {{with .OnSaleDate}}<p>Mise en vente : <time datetime="{{.}}">{{frdate .}}</time></p>{{end}}
 {{template "agendaLink" .}}

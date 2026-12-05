@@ -89,7 +89,7 @@ listen_artist), so the pairs survive any re-render; htmx swaps the div when « A
 {{- if .Fold}}<input type="hidden" name="fold" value="1">{{end}}
 <div class="submit">
 {{- /* Saving an import nobody answered would only warn again: answering it is the way. */}}
-{{if not .OnAffiche}}<button class="big">Enregistrer</button>{{end}}
+{{if not .OnAffiche}}<button class="button block">Enregistrer</button>{{end}}
 {{- /* After « Enregistrer », which stays the default button: Enter warns again. */}}
 {{if and .Duplicate (not .OnAffiche)}}<button class="button secondary" name="anyway" value="1" aria-describedby="duplicate">Ajouter quand même</button>{{end}}
 </div>

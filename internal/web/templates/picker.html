@@ -14,7 +14,7 @@
 {{- /* Names alone: a « C'est moi : Léa » label was once copied as a new member's name. */}}
 <p id="pick-hint">Touche ton nom.</p>
 <ul class="names" role="list" aria-labelledby="pick-hint">
-{{range .Members}}<li><button class="big" name="member_id" value="{{.ID}}">{{.Name}}</button></li>
+{{range .Members}}<li><button class="button secondary block" name="member_id" value="{{.ID}}">{{.Name}}</button></li>
 {{end}}</ul>
 {{end}}
 </form>
@@ -29,6 +29,6 @@
 {{with .Taken}}<p id="name-error" class="error">{{.Name}} est déjà dans la liste. Si c'est toi :
 <button class="inline" form="pick" name="member_id" value="{{.ID}}">C'est moi</button>
 Sinon, ajoute une initiale (ex. « {{.Name}} D. »).</p>{{end}}
-<button class="big">Rejoindre</button>
+<button class="button block">Rejoindre</button>
 </form>
 {{end}}

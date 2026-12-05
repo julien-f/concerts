@@ -9,7 +9,7 @@
 <h2 id="soon-title">Bientôt</h2>
 <ul class="news" role="list">
 {{- /* No « Billetterie » once sold out; my answers as on the cards, so one answers here. */}}
-{{range .}}<li><a href="/c/{{.Token}}">{{.Text}}</a>{{if .SoldOut}} <span class="sold">Complet</span>{{else}}{{with .TicketURL}} <a href="{{.}}" rel="noopener noreferrer">Billetterie ↗</a>{{end}}{{end}}
+{{range .}}<li><a href="/c/{{.Token}}">{{.Text}}</a>{{if .SoldOut}} <span class="tag">Complet</span>{{else}}{{with .TicketURL}} <a href="{{.}}" rel="noopener noreferrer">Billetterie ↗</a>{{end}}{{end}}
 {{template "statuses" .Statuses}}</li>
 {{end}}</ul>
 </section>{{end}}
@@ -19,7 +19,7 @@
 {{range .Days}}<h3>{{.Label}}</h3>
 <ul class="news" role="list">
 {{range .Items}}<li><a href="/c/{{.Token}}">{{.Text}}</a>
-<p class="meta">{{.When}}{{if .SoldOut}} <span class="sold">Complet</span>{{end}}</p></li>
+<p class="meta">{{.When}}{{if .SoldOut}} <span class="tag">Complet</span>{{end}}</p></li>
 {{end}}</ul>
 {{else}}{{if not .NewCount}}<p class="empty">Rien de neuf cette semaine.</p>{{end}}
 {{end}}</section>

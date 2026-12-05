@@ -71,9 +71,9 @@ const screens = [
     check: async (p) => {
       if (!(await p.$(`.others a[href="${new URL(otherURL).pathname}"]`))) return "no link to the other group";
       // The three main filters on one row, so the first card shows higher.
-      const rows = await p.$$eval(".toolbar > .filters a", (as) => new Set(as.map((a) => a.getBoundingClientRect().top)).size);
+      const rows = await p.$$eval("nav.tabs .tab", (as) => new Set(as.map((a) => a.getBoundingClientRect().top)).size);
       if (rows !== 1) return `at 390 px the main filters take ${rows} rows`;
-      const low = await p.$$eval(".toolbar > .filters a", (as) => as.some((a) => a.getBoundingClientRect().height < 44));
+      const low = await p.$$eval("nav.tabs .tab", (as) => as.length < 3 || as.some((a) => a.getBoundingClientRect().height < 44));
       if (low) return "a view tab is under 44 px tall";
       // Text at 200 %: the stub turns into a band above the body, whose words no longer break mid-word.
       const at200 = await p.evaluate(() => {
@@ -114,7 +114,7 @@ const screens = [
       });
       if (bandAxe) return `at 200 % the band stub fails axe: ${bandAxe}`;
       // Each scrolled to 30 px above the screen's bottom, where the bar is.
-      for (const sel of [".card .mine button", ".card .tickets"]) {
+      for (const sel of [".card .answer button", ".card .tickets"]) {
         const hit = await p.$$eval(sel, (bs) => {
           const b = bs.find((b) => b.getBoundingClientRect().top + scrollY > innerHeight);
           if (!b) return null;
@@ -175,7 +175,7 @@ const screens = [
       if (levels[0] !== 1 || levels.some((l, i) => i > 0 && l > levels[i - 1] + 1)) return `heading levels ${levels}`;
       for (const h of ["Bientôt", "Cette semaine"]) if (!(await p.$(`h2:text-is("${h}")`))) return `no « ${h} »`;
       if (!(await p.$("main h3"))) return "« Cette semaine » is empty";
-      if ((await p.$$('[aria-labelledby="soon-title"] .mine button')).length < 2) return "« Bientôt » lacks its answer buttons";
+      if ((await p.$$('[aria-labelledby="soon-title"] .answer button')).length < 2) return "« Bientôt » lacks its answer buttons";
       if (!(await p.$('main a:text-is("Tom a 2 places en trop pour Yuksek")'))) return "no spare places in « Cette semaine »";
       // The bell and the name's switch button on one line at 320 px.
       await p.setViewportSize({ width: 320, height: 844 });
@@ -349,7 +349,7 @@ const screens = [
       await p.emulateMedia({ forcedColors: "active" });
       await p.$eval("#c1", (c) => c.scrollIntoView({ block: "center" }));
       await p.screenshot({ path: `${shotsDir}/status-htmx-forced.png`, animations: "disabled" });
-      const frames = await p.$$eval("#c1 .mine:not(.rating) button", (bs) =>
+      const frames = await p.$$eval("#c1 .mine:not(.rating) .answer button", (bs) =>
         bs.map((b) => {
           const s = getComputedStyle(b);
           return `${s.borderTopColor}/${s.outlineStyle}`;
@@ -387,8 +387,8 @@ const screens = [
       const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       await p.setViewportSize({ width: 390, height: 844 });
       const layout = await p.$eval("#c4", (c) => {
-        const a = c.querySelector(".mine:not(.rating)").getBoundingClientRect();
-        const b = c.querySelector(".mine.rating").getBoundingClientRect();
+        const a = c.querySelector(".mine:not(.rating) .answer").getBoundingClientRect();
+        const b = c.querySelector(".rating .answer").getBoundingClientRect();
         return { covered: a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top };
       });
       const width = (sel) => p.$eval(sel, (l) => l.getBoundingClientRect().width);
@@ -408,7 +408,7 @@ const screens = [
       for (const width of [320, 390]) {
         for (const size of ["", "200%"]) {
           await p.setViewportSize({ width, height: 844 });
-          const rows = await p.$eval(".rating [role=group]", (g, size) => {
+          const rows = await p.$eval(".rating .answer", (g, size) => {
             document.documentElement.style.fontSize = size;
             const bs = [...g.querySelectorAll("button")];
             const tops = bs.map((b) => Math.round(b.getBoundingClientRect().top));
@@ -460,7 +460,7 @@ const screens = [
     check: async (p) => {
       const cards = await p.$$eval(".card", (cs) =>
         cs.map((c) => ({
-          answers: c.querySelectorAll(".mine button").length,
+          answers: c.querySelectorAll(".answer button").length,
           source: c.querySelector(".announced")?.textContent.startsWith("annoncé par ") ?? false,
           lines: c.querySelectorAll(".who").length,
         })),
@@ -470,7 +470,7 @@ const screens = [
       if (!cards.some((c) => !c.source)) return "no member's concert among the announced ones";
       if (!cards.some((c) => c.source)) return "no ticket with « annoncé par »";
       if (!cards.some((c) => c.lines)) return "no answered import with its status lines";
-      if ((await p.$$(".card .artist .new")).length !== 1) return "not one « Nouveau » tag";
+      if ((await p.$$(".card .artist .tag.accent")).length !== 1) return "not one « Nouveau » tag";
       if (!(await p.$(".card .genre"))) return "no genre line";
       // One card per genre family, so axe and the colour check below see every stub fill.
       const fams = await p.$$eval(".card .stub", (ss) => ss.flatMap((s) => [...s.classList].filter((c) => c.startsWith("fam-"))));
@@ -487,10 +487,10 @@ const screens = [
   },
   {
     name: "affiche-nouveau",
-    go: (p) => submit(p, ".new-count"),
+    go: (p) => submit(p, ".filter.accent"),
     check: async (p) => {
-      if (!(await p.$(".new-count.on"))) return "the count chip is not on";
-      const tags = await p.$$eval(".card", (cs) => cs.map((c) => !!c.querySelector(".new")));
+      if (!(await p.$(".filter.accent[aria-current]"))) return "the count chip is not on";
+      const tags = await p.$$eval(".card", (cs) => cs.map((c) => !!c.querySelector(".tag.accent")));
       return tags.length && tags.every(Boolean) ? null : "lists a ticket that is not « Nouveau »";
     },
   },
