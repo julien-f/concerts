@@ -1,7 +1,5 @@
 #!/bin/sh
-# Restores <file.db.gz>, a copy made by scripts/backup-pull, onto production: uploads it decompressed, checks it
-# on the server, then runs admin restore, which keeps the live database aside. Only a copy you pulled yourself:
-# a tampered database can hold a link someone knows. See docs/operations.md, Restore a backup.
+# Restores a copy made by scripts/backup-pull onto production, checked on the server: docs/operations.md, Restore a backup.
 set -eu
 # shellcheck source=scripts/prod-lib.sh
 . "$(dirname "$0")/prod-lib.sh"
@@ -38,6 +36,7 @@ sha_ok "$(field "$info" sha256)" "$sha"
 remote_check "$info"
 # A copy from a newer binary would be refused at startup, with the service already stopped.
 mine=$(field "$info" version)
+case $mine in '' | *[!0-9]*) echo "the copy's version is unreadable: $mine" >&2; exit 1 ;; esac
 theirs=$(live_version)
 if [ "$mine" -gt "$theirs" ]; then
 	echo "$file is from a newer version (migration $mine, server $theirs): deploy that version first" >&2
@@ -53,8 +52,7 @@ y | Y | yes) ;;
 *) echo "nothing done" >&2; exit 1 ;;
 esac
 
-# Kept, and named on exit, if the restore fails or is interrupted: it may have stopped midway, and its messages
-# say what to do.
+# Kept and named if the restore fails or is interrupted: it may have stopped midway, and its messages say what to do.
 keep=1
 "$scripts/admin" restore "$remote"
 keep=
