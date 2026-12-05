@@ -41,7 +41,7 @@ func TestStyleClasses(t *testing.T) {
 }
 
 // styleFiles are the stylesheets held to the named values of style.css's :root.
-var styleFiles = []string{"style.css"}
+var styleFiles = []string{"style.css", "catalogue.css"}
 
 // TestStyleLiterals: outside :root, lengths and colours come from named values, unless a line says
 // /* literal: why */; every var() is defined and every custom property used.
@@ -88,6 +88,7 @@ func TestCheckStyles(t *testing.T) {
 		{"literal: exempts its line", root + "p { margin: 3rem; color: var(--c); padding: var(--a); } /* literal: why */", ""},
 		{"literal: on another line", root + "/* literal: why */\np { margin: 3rem; color: var(--c); padding: var(--a); }", `t.css:3: literal "3rem" in margin`},
 		{"unused local", root + "p { --tone: var(--c); margin: var(--a); }", "t.css:2: --tone defined but unused"},
+		{"block left open", root + "@media (width >= 48rem) {\n  p { margin: var(--a); color: var(--c); }\n", "t.css: 1 block(s) left open"},
 		{"undefined fallback", root + "p { margin: var(--a); color: var(--x, var(--c)); }", "t.css:2: var(--x) undefined"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -180,6 +181,9 @@ func checkStyles(files ...styleFile) []string {
 				stack = stack[:len(stack)-1]
 			}
 			start = i + 1
+		}
+		if len(stack) > 0 { // a block left open swallows every rule after it
+			problems = append(problems, fmt.Sprintf("%s: %d block(s) left open", f.name, len(stack)))
 		}
 	}
 	for name, s := range used {

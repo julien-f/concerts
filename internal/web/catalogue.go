@@ -1,0 +1,113 @@
+package web
+
+import (
+	"fmt"
+	"net/http"
+
+	"concerts/internal/store"
+	"concerts/internal/validate"
+)
+
+// valueGroup is a heading of /catalogue's named values; Kind picks the sample drawn beside each name
+// (catalogue.css): "colour", "bar" (a length), "text", "radius" or "line".
+type valueGroup struct {
+	Title, Kind string
+	Names       []string // without their leading "--"
+}
+
+// catalogueValues lists style.css's :root names; TestCatalogue checks none is missing.
+var catalogueValues = []valueGroup{
+	{"Couleurs", "colour", []string{"bg", "paper", "ink", "muted", "accent", "on-accent", "line", "error", "strip", "pressed-bg", "pressed-fg"}},
+	{"Familles", "colour", []string{"fam-rock-bg", "fam-pop-bg", "fam-electro-bg", "fam-rap-bg", "fam-jazz-bg", "fam-classique-bg", "fam-scene-bg", "fam-fg",
+		"fam-rock-tint", "fam-pop-tint", "fam-electro-tint", "fam-rap-tint", "fam-jazz-tint", "fam-classique-tint", "fam-scene-tint"}},
+	{"Tons", "colour", []string{"tone-0", "tone-1", "tone-2", "tone-3", "tone-4", "tone-5", "tone-6", "tone-7", "on-tone"}},
+	{"Espacements", "bar", []string{"space-1", "space-2", "space-3", "space-4", "space-5", "space-6"}},
+	{"Texte", "text", []string{"text-xs", "text-sm", "text-md", "text-lg", "text-xl", "text-2xl", "font-mono", "tracking", "tracking-wide"}},
+	{"Rayons", "radius", []string{"radius-sm", "radius-md", "radius-lg", "radius-pill"}},
+	{"Tailles", "bar", []string{"target", "target-fine", "target-min", "band", "add-bar", "stub", "notch", "block", "page", "page-wide"}},
+	{"Traits", "line", []string{"perforation", "focus", "rule"}},
+}
+
+// cataloguePage is /catalogue, served by the demo only: every named value and component in each of its
+// states, built from fake data through the same code as the real pages. Its forms post nowhere (405).
+type cataloguePage struct {
+	*groupRequest
+	Values []valueGroup
+	Cards  []card    // upcoming, one per state
+	Past   card      // past, my rating pressed
+	Long   card      // long names
+	Band   card      // drawn in a narrow box, where the stub becomes a band
+	Ticket ticketCut // a concert page's ticket
+	Picker *homePage // the genre filter
+}
+
+// ticketCut is the top of a concert page's ticket: its head, my answer and spare places, then a past
+// concert's worded ratings.
+type ticketCut struct {
+	concertFacts
+	Statuses, Rating statusBlock
+}
+
+func (s *server) catalogue(w http.ResponseWriter, r *http.Request) {
+	members := []store.Member{{ID: 1, Name: "Léa"}, {ID: 2, Name: "Inès"}, {ID: 3, Name: "Marc"}, {ID: 4, Name: "Martin"},
+		{ID: 5, Name: "Nina"}, {ID: 6, Name: "Sam"}, {ID: 7, Name: "Tom"}, {ID: 8, Name: "Zoé"}}
+	gr := &groupRequest{Group: store.Group{Name: "Catalogue"}, Base: "/catalogue", Me: &members[0]}
+	roster := newRoster(members)
+	year := s.now().In(validate.Paris).Year()
+	concert := func(id int64, artist, genre string, month, day int) store.Concert {
+		return store.Concert{ID: id, Token: fmt.Sprint("demo", id), Artist: artist, Genre: genre, Venue: "La Cigale",
+			Date: fmt.Sprintf("%d-%02d-%02d", year, month, day), Time: "20:00"}
+	}
+	// answers gives member i (members[i]) status, and rating or ticket when not "".
+	answers := func(id int64, rows ...[3]string) []store.Status {
+		var sts []store.Status
+		for i, row := range rows {
+			if row != [3]string{} {
+				sts = append(sts, store.Status{ConcertID: id, Member: members[i], Status: row[0], Rating: row[1], Ticket: row[2]})
+			}
+		}
+		return sts
+	}
+	going, interested := [3]string{store.Going}, [3]string{store.Interested}
+	newCard := func(c store.Concert, upcoming bool, sts []store.Status) card {
+		return card{Concert: c, Upcoming: upcoming, Statuses: newStatusBlock(gr, roster, c, sts, "list", upcoming)}
+	}
+
+	rock := concert(1, "Fontaines D.C.", "Post-punk, Rock", 12, 15)
+	rock.Price, rock.TicketURL = "39,90–52 €", "https://example.com/billets"
+	pop := concert(2, "Pomme", "Chanson", 12, 16)
+	pop.SoldOut, pop.TicketURL = true, "https://example.com/billets"
+	electro := concert(3, "Yuksek", "Électro", 12, 17)
+	other := concert(4, "Concert sans genre", "", 12, 18)
+	cards := []card{
+		newCard(rock, true, answers(1, going, going, going, interested)),
+		newCard(pop, true, answers(2, interested, going, going, going, going, going, going, going)),
+		newCard(electro, true, answers(3, [3]string{}, interested)),
+		newCard(other, true, nil),
+	}
+	cards[1].New, cards[2].Added = true, true
+
+	jazz := concert(5, "Thomas de Pourquery", "Jazz", 1, 20)
+	long := concert(6, "Orchestre national de jazz et ses invités venus de toute l'Europe", "Classique", 12, 19)
+	long.Venue = "Philharmonie de Paris – Grande salle Pierre Boulez"
+	band := concert(7, "Zaho de Sagazan", "Théâtre", 12, 20)
+
+	head := concert(8, "Kneecap", "Rap", 12, 21)
+	head.Listen = "Kneecap\thttps://example.com/kneecap"
+	rated := concert(9, "Massive Attack", "Trip hop", 1, 21)
+	p := &cataloguePage{
+		groupRequest: gr,
+		Values:       catalogueValues,
+		Cards:        cards,
+		Past:         newCard(jazz, false, answers(5, [3]string{store.Going, store.Loved}, going)),
+		Long:         newCard(long, true, answers(6, interested)),
+		Band:         newCard(band, true, answers(7, going)),
+		Ticket: ticketCut{
+			concertFacts: s.facts(head),
+			Statuses:     newStatusBlock(gr, roster, head, answers(8, [3]string{store.Going, "", store.Spare2}), "concert", true),
+			Rating:       newStatusBlock(gr, roster, rated, answers(9, [3]string{store.Going, store.Liked}), "concert", false),
+		},
+		Picker: &homePage{groupRequest: gr, Genres: families, Genre: families[0]},
+	}
+	s.render(w, r, http.StatusOK, "catalogue", p)
+}
