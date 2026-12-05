@@ -242,7 +242,7 @@ func (s *Store) Tickets(ctx context.Context, groupID, memberID int64, from, to t
 			AND s.member_id <> ?3 AND s.ticket IS NOT NULL AND s.ticket_at > ?4 AND s.ticket_at <= ?5
 			AND (NOT ?6 OR EXISTS (SELECT 1 FROM statuses me WHERE me.concert_id = s.concert_id AND me.member_id = ?3
 				AND CASE WHEN s.ticket = 'seek' THEN me.ticket LIKE 'spare_' ELSE me.status = 'interested' OR me.ticket = 'seek' END))
-		ORDER BY s.ticket_at, c.id`, groupID, today, memberID, utc(from), utc(to), concerned)
+		ORDER BY s.ticket_at, c.id, s.member_id`, groupID, today, memberID, utc(from), utc(to), concerned)
 }
 
 func pushEventFields(e *PushEvent) []any {

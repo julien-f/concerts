@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"fmt"
-	"slices"
 	"testing"
 	"time"
 )
@@ -189,13 +188,13 @@ func TestTicketEvents(t *testing.T) {
 			}
 			got = append(got, e.Artist+":"+e.Member+":"+e.Ticket)
 		}
-		slices.Sort(got)
 		return fmt.Sprint(got)
 	}
+	// Oldest first, then by concert and member.
 	if got, want := names(true), "[Intéressé:Vend:spare2 Je cherche:Vend:spare1 Je vends:Cherche:seek À to:Vend:spare1]"; got != want {
 		t.Errorf("concerned = %v\nwant %v", got, want)
 	}
-	if got, want := names(false), "[Intéressé:Cherche:seek Intéressé:Vend:spare2 J'y vais:Cherche:seek J'y vais:Vend:spare1 Je cherche:Vend:spare1 Je vends:Cherche:seek Pas répondu:Vend:spare1 À to:Vend:spare1]"; got != want {
+	if got, want := names(false), "[Intéressé:Vend:spare2 Intéressé:Cherche:seek Je cherche:Vend:spare1 Je vends:Cherche:seek J'y vais:Vend:spare1 J'y vais:Cherche:seek Pas répondu:Vend:spare1 À to:Vend:spare1]"; got != want {
 		t.Errorf("all = %v\nwant %v", got, want)
 	}
 }
