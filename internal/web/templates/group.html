@@ -35,16 +35,13 @@
 {{if or .NewCount .Nouveau}}<a class="filter accent" href="{{.Base}}?affiche=1{{with .Salle}}&amp;salle={{.}}{{end}}{{with .Genre.Key}}&amp;genre={{.}}{{end}}{{if not .Nouveau}}&amp;nouveau=1{{end}}"{{if .Nouveau}} aria-current="true"{{end}}>{{.NewCount}} {{if eq .NewCount 1}}nouveau concert{{else}}nouveaux concerts{{end}} cette semaine
 {{- if .Nouveau}}<span class="visually-hidden">, retirer ce filtre</span><span aria-hidden="true"> ×</span>{{end}}</a>
 {{end -}}
-{{template "genreFilter" .}}
-{{- with .Venues}}<nav class="filters" aria-labelledby="venues-label"><span id="venues-label">Annoncé par</span>
-{{range .}}{{if eq .Key $.Salle}}<a class="filter" href="{{$.Base}}?affiche=1{{with $.Genre.Key}}&amp;genre={{.}}{{end}}{{if $.Nouveau}}&amp;nouveau=1{{end}}" aria-current="true">{{.Name}}<span class="visually-hidden">, retirer ce filtre</span><span aria-hidden="true"> ×</span></a>
-{{else}}<a class="filter" href="{{$.Base}}?affiche=1&amp;salle={{.Key}}{{with $.Genre.Key}}&amp;genre={{.}}{{end}}{{if $.Nouveau}}&amp;nouveau=1{{end}}">{{.Name}}</a>
-{{end}}{{end}}</nav>
-{{end}}</div>{{end}}
+{{if .ShowGenres}}{{template "picker" .GenrePicker}}{{end}}
+{{- if .Venues}}{{template "picker" .VenuePicker}}{{end}}
+</div>{{end}}
 {{- /* After the filters, so they stay at the top of a phone screen. */}}
 <p class="hint">Notre liste et les annonces des salles suivies. Réponds à une annonce pour l'ajouter à notre liste.</p>
 {{else if .ShowGenres}}<div class="sub-filters">
-{{template "genreFilter" .}}</div>
+{{template "picker" .GenrePicker}}</div>
 {{end}}
 {{- template "answerStatus"}}
 <div id="concerts">

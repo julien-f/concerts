@@ -47,8 +47,8 @@ func TestCatalogue(t *testing.T) {
 	}
 
 	sections := componentSections(css)
-	if len(sections) != 8 {
-		t.Fatalf("%d component sections, want 8", len(sections))
+	if len(sections) != 9 {
+		t.Fatalf("%d component sections, want 9", len(sections))
 	}
 	classes := map[string]bool{}
 	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(body, -1) {

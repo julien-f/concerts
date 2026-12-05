@@ -24,8 +24,24 @@ type month struct {
 	Cards []card
 }
 
-// venueLink is a followed venue in the « Annoncé par » nav.
+// venueLink is a followed venue in the « Annoncé par » selector.
 type venueLink struct{ Key, Name string }
+
+// picker is a selector (« Genre », « Annoncé par »): a button naming the current choice, opening in the page flow
+// (no JS) a list of links, the first one leaving the filter; beside it while a choice is selected, a link clearing it.
+type picker struct {
+	Label   string // the nav's name and the button's prefix
+	Current string // the button's choice: the selected one's label, else « tous » or « toutes »
+	Choices []pickerChoice
+	Clear   string // the view without this filter while a choice is selected, else ""
+	Open    bool   // shown opened (the catalogue)
+}
+
+type pickerChoice struct {
+	URL, Label string
+	Swatch     string // the family key of a genre's swatch, "" for none
+	Current    bool
+}
 
 // pastShown bounds the past cards rendered by default: a group's history grows without end.
 const pastShown = 30
@@ -63,22 +79,25 @@ func (p *homePage) ShowGenres() bool {
 }
 
 // GenreURL is this view under the family key, or without a genre if "".
-func (p *homePage) GenreURL(key string) string {
+func (p *homePage) GenreURL(key string) string { return p.viewURL(p.Salle, key) }
+
+// viewURL is this view limited to the venue key (under Affiche) and the family key, "" for none.
+func (p *homePage) viewURL(salle, genre string) string {
 	v := url.Values{}
 	switch {
 	case p.Mine:
 		v.Set("mine", "1")
 	case p.Affiche:
 		v.Set("affiche", "1")
-		if p.Salle != "" {
-			v.Set("salle", p.Salle)
+		if salle != "" {
+			v.Set("salle", salle)
 		}
 		if p.Nouveau {
 			v.Set("nouveau", "1")
 		}
 	}
-	if key != "" {
-		v.Set("genre", key)
+	if genre != "" {
+		v.Set("genre", genre)
 	}
 	if p.pastAll && !p.Affiche {
 		v.Set("past", "all")
@@ -87,6 +106,30 @@ func (p *homePage) GenreURL(key string) string {
 		return p.Base
 	}
 	return p.Base + "?" + v.Encode()
+}
+
+// GenrePicker is the « Genre » selector: « Tous », then the view's families with their stubs' swatch.
+func (p *homePage) GenrePicker() picker {
+	k := picker{Label: "Genre", Current: "tous", Choices: []pickerChoice{{URL: p.GenreURL(""), Label: "Tous", Current: p.Genre.Key == ""}}}
+	for _, f := range p.Genres {
+		k.Choices = append(k.Choices, pickerChoice{URL: p.GenreURL(f.Key), Label: f.Label, Swatch: f.Key, Current: f.Key == p.Genre.Key})
+	}
+	if p.Genre.Key != "" {
+		k.Current, k.Clear = p.Genre.Label, p.GenreURL("")
+	}
+	return k
+}
+
+// VenuePicker is the « Annoncé par » selector of « À l'affiche »: « Toutes », then the followed venues.
+func (p *homePage) VenuePicker() picker {
+	k := picker{Label: "Annoncé par", Current: "toutes", Choices: []pickerChoice{{URL: p.viewURL("", p.Genre.Key), Label: "Toutes", Current: p.Salle == ""}}}
+	for _, v := range p.Venues {
+		k.Choices = append(k.Choices, pickerChoice{URL: p.viewURL(v.Key, p.Genre.Key), Label: v.Name, Current: v.Key == p.Salle})
+		if v.Key == p.Salle {
+			k.Current, k.Clear = v.Name, p.viewURL("", p.Genre.Key)
+		}
+	}
+	return k
 }
 
 // visible reports whether a concert is in the list (« Notre liste », « Mes concerts », « Passés »):

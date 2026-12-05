@@ -39,12 +39,11 @@ mockups reuse as they are. Its samples come from the real partials where markup 
 <div class="sub-filters">
 <a class="filter accent" href="#c2">3 nouveaux concerts cette semaine</a>
 <a class="filter accent" href="#c2" aria-current="true">3 nouveaux concerts cette semaine<span class="visually-hidden">, retirer ce filtre</span><span aria-hidden="true"> ×</span></a>
-<nav class="filters" aria-label="Filtres (exemple)"><span>Annoncé par</span>
-<a class="filter" href="#c3" aria-current="true">La Cigale<span class="visually-hidden">, retirer ce filtre</span><span aria-hidden="true"> ×</span></a>
-<a class="filter" href="#c3">Le Trabendo</a>
-</nav>
 </div>
 
+<h3>Sélecteur</h3>
+{{range .Pickers}}<div class="sub-filters">{{template "picker" .}}</div>
+{{end}}
 <h3>Carte et réponses</h3>
 <p class="month">Décembre</p>
 <ol class="concerts" role="list">
@@ -79,6 +78,4 @@ mockups reuse as they are. Its samples come from the real partials where markup 
 <div class="banner"><p>Concert ajouté : Pomme.</p><a class="button secondary" href="#c2">Partager</a></div>
 <h3>Bouton texte</h3>
 <p><button class="link" type="button">Ce n'est pas moi</button> <button class="inline" type="button">Utiliser</button></p>
-<h3>Genre</h3>
-{{template "genreFilter" .Picker}}
 {{end}}

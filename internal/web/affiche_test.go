@@ -83,8 +83,8 @@ func TestAfficheViews(t *testing.T) {
 			"<title>À l'affiche · g · Concerts</title>", `<h2 class="visually-hidden">À l'affiche</h2>`,
 			"Notre liste et les annonces des salles suivies. Réponds à une annonce pour l'ajouter à notre liste.",
 			`href="` + g + `?affiche=1" aria-current="page">À l'affiche</a>`,
-			`<nav class="filters" aria-labelledby="venues-label"><span id="venues-label">Annoncé par</span>`,
-			`<a class="filter" href="` + g + `?affiche=1&amp;salle=salle-b">salle-b</a>`,
+			`<nav class="picker-filter" aria-label="Annoncé par">`,
+			`<li><a href="` + g + `?affiche=1&amp;salle=salle-b">salle-b</a></li>`,
 			`<p id="answer-status" class="visually-hidden" role="status"></p>`,
 			`<h2 class="month">juin 2026</h2>`, `<span class="tag">Complet</span>`, `datetime="2026-07-03T20:00"`,
 			// The list's ticket, with its source and both answers.
@@ -97,7 +97,7 @@ func TestAfficheViews(t *testing.T) {
 			`<article class="card" id="c1">`, `<div class="answer" role="group" aria-label="Ma réponse pour Manuel">`}},
 		{"affiche wins over mine", "?affiche=1&mine=1", "5,1,2,3,4", []string{`aria-current="page">À l'affiche</a>`}},
 		{"one venue", "?affiche=1&salle=salle-b", "4", []string{
-			`<a class="filter" href="` + g + `?affiche=1" aria-current="true">salle-b<span class="visually-hidden">, retirer ce filtre</span>`,
+			`<li><a href="` + g + `?affiche=1&amp;salle=salle-b" aria-current="true">salle-b</a></li>`, `<a class="picker-clear" href="` + g + `?affiche=1">`,
 			`<input type="hidden" name="salle" value="salle-b">`}},
 		{"venue not followed: ignored", "?affiche=1&salle=autre", "5,1,2,3,4", nil},
 	} {
@@ -178,12 +178,12 @@ func TestAfficheNouveau(t *testing.T) {
 			[]string{`Premier A</a> <span class="tag accent">`, `Tardif A</a> <span`, `Premier B</a> <span`}},
 		{"nouveau", "?affiche=1&nouveau=1", "3", []string{tag,
 			`<a class="filter accent" href="` + g + `?affiche=1" aria-current="true">1 nouveau concert cette semaine<span class="visually-hidden">, retirer ce filtre</span>`,
-			`<a class="filter" href="` + g + `?affiche=1&amp;salle=salle-a&amp;nouveau=1">salle-a</a>`}, nil},
+			`<li><a href="` + g + `?affiche=1&amp;nouveau=1&amp;salle=salle-a">salle-a</a></li>`}, nil},
 		{"one venue", "?affiche=1&salle=salle-a", "1,2,3", []string{
 			`<a class="filter accent" href="` + g + `?affiche=1&amp;salle=salle-a&amp;nouveau=1">1 nouveau concert cette semaine</a>`}, nil},
 		{"one venue, nouveau", "?affiche=1&salle=salle-a&nouveau=1", "3", []string{
 			`<a class="filter accent" href="` + g + `?affiche=1&amp;salle=salle-a" aria-current="true">1 nouveau concert cette semaine<span`,
-			`<a class="filter" href="` + g + `?affiche=1&amp;nouveau=1" aria-current="true">salle-a<span`}, nil},
+			`<a class="picker-clear" href="` + g + `?affiche=1&amp;nouveau=1">`}, nil},
 		{"a venue without news: no line", "?affiche=1&salle=salle-b", "4", nil, []string{`class="filter accent"`, `class="tag accent"`}},
 	} {
 		_, body := b.get(t, g+tc.query)

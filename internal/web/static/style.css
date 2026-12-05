@@ -210,8 +210,6 @@ button { cursor: pointer; }
 
 /* Component: .filter */
 /* A pill toggling a filter of the list, filled while on; .accent for « nouveaux », styled like the « Nouveau » tag. */
-.filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.filters > span { color: var(--muted); font-size: var(--text-sm); }
 .filter {
   display: inline-flex; align-items: center; min-height: var(--target); padding: 0 var(--space-3);
   border: 1px solid var(--muted); border-radius: var(--radius-pill); color: var(--ink); font-size: var(--text-sm); text-decoration: none;
@@ -379,6 +377,30 @@ textarea { resize: vertical; }
 .check input { flex: none; width: 1.375rem; height: 1.375rem; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); } /* literal: the checkbox's size */
 .error { color: var(--error); margin: 0; }
 .hint { color: var(--muted); font-size: var(--text-sm); }
+
+/* Component: .picker */
+/* A selector (genre, venue): one button naming the choice, whose list opens in the page flow, pushing the cards down
+   (no JS to close a floating panel); its × beside it while a choice is selected. A long name wraps. */
+.picker-filter { display: flex; align-items: flex-start; gap: var(--space-1); align-self: flex-start; min-width: 0; }
+.picker { min-width: 0; }
+.picker summary {
+  display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--target); min-width: 0; padding: 0 var(--space-3);
+  border: 1px solid var(--muted); border-radius: var(--radius-md); font-size: var(--text-sm); cursor: pointer; list-style: none;
+  overflow-wrap: anywhere;
+}
+.picker summary::-webkit-details-marker { display: none; }
+.picker summary::after { content: "▾"; color: var(--muted); }
+.picker[open] summary::after { content: "▴"; }
+.picker ul { list-style: none; margin: var(--space-1) 0 0; padding: var(--space-1) 0; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper); }
+.picker li a {
+  display: flex; align-items: center; gap: var(--space-2); min-height: var(--target); padding: 0 var(--space-3);
+  color: var(--ink); font-size: var(--text-sm); text-decoration: none;
+}
+.picker a[aria-current] { font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; } /* literal: em, below the text */
+.picker-clear {
+  display: inline-flex; align-items: center; justify-content: center; min-width: var(--target); min-height: var(--target);
+  color: var(--ink); font-size: var(--text-xl); text-decoration: none;
+}
 /* Components end */
 
 /* The concert page's ticket opens on its family's pale tint (paper for « Autres »): date stub and title, then a
@@ -424,30 +446,10 @@ textarea { resize: vertical; }
 .tone-6 { --tone: var(--tone-6); } .tone-7 { --tone: var(--tone-7); }
 .statuses .note { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-sm); }
 
-/* Sub-filters: the « nouveaux » toggle, then the genre selector and the venues. */
+/* Sub-filters: the « nouveaux » toggle, then the genre and venue selectors. */
 .sub-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: var(--space-2) 0; }
-/* The genre selector: one button whose list opens in the page flow, pushing the cards down (no JS to close a
-   floating panel); its × beside it while a family is selected. */
-.genre-filter { display: flex; align-items: flex-start; gap: var(--space-1); align-self: flex-start; }
-.genre-picker summary {
-  display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--target); padding: 0 var(--space-3);
-  border: 1px solid var(--muted); border-radius: var(--radius-md); font-size: var(--text-sm); cursor: pointer; list-style: none;
-}
-.genre-picker summary::-webkit-details-marker { display: none; }
-.genre-picker summary::after { content: "▾"; color: var(--muted); }
-.genre-picker[open] summary::after { content: "▴"; }
-.genre-picker ul { list-style: none; margin: var(--space-1) 0 0; padding: var(--space-1) 0; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper); }
-.genre-picker li a {
-  display: flex; align-items: center; gap: var(--space-2); min-height: var(--target); padding: 0 var(--space-3);
-  color: var(--ink); font-size: var(--text-sm); text-decoration: none;
-}
-.genre-picker a[aria-current] { font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; } /* literal: em, below the text */
 /* The stubs' legend; « Autres » keeps the neutral stub's paper. */
 .swatch { flex: none; width: 1rem; height: 1rem; border: 1px solid var(--muted); border-radius: var(--radius-sm); background: var(--fam-bg, var(--paper)); } /* literal: a stub in miniature */
-.genre-clear {
-  display: inline-flex; align-items: center; justify-content: center; min-width: var(--target); min-height: var(--target);
-  color: var(--ink); font-size: var(--text-xl); text-decoration: none;
-}
 
 .ticket { background: var(--paper); border-radius: var(--radius-lg); padding: 0 var(--space-4) var(--space-2); }
 /* Who goes and my answers, right under « Écouter »; who added and edited it, beside « Modifier ». */
