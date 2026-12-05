@@ -266,6 +266,17 @@ type concertPage struct {
 	Saved    bool  // banner after an edit
 	Reverted bool  // banner after going back to a revision
 	UndoRev  int64 // revision the banner offers to go back to, 0 for none
+	// The Saved banner, when that edit added a missing genre alone: the labels of the families
+	// it falls in, none when it stays in « Autres ».
+	GenreAdded bool
+	Families   []string
+	AddGenre   *genreInput // the form adding a missing genre, nil for none
+}
+
+// genreInput is the concert page's form adding a missing genre.
+type genreInput struct {
+	Max         int
+	Suggestions []string
 }
 
 // concertFacts is what the member page and the public card both show of a concert.
@@ -377,6 +388,24 @@ func (s *server) showConcertPage(w http.ResponseWriter, r *http.Request, gr *gro
 	if id, err := strconv.ParseInt(rev, 10, 64); err == nil && id != 0 && id == c.LastRevID {
 		p.UndoRev = id
 	}
+	if p.Saved && p.UndoRev != 0 {
+		before, err := s.store.Revision(r.Context(), gr.Group.ID, c.ID, p.UndoRev)
+		if err != nil && !errors.Is(err, store.ErrNotFound) { // deleted since c was read: the plain banner
+			s.fail(w, r, err)
+			return
+		}
+		if cs := s.editChanges(before, c); err == nil && before.Genre == "" && len(cs) == 1 && cs[0].Label == "Genre" {
+			p.GenreAdded, p.Notice = true, "Genre ajouté"
+			for _, k := range genreFamilies(c.Genre) {
+				if f, _ := familyOf(k); k != otherFamily {
+					p.Families = append(p.Families, f.Label)
+				}
+			}
+		}
+	}
+	if gr.Me != nil && c.Genre == "" {
+		p.AddGenre = &genreInput{validate.MaxGenreRunes, genreSuggestions}
+	}
 	s.render(w, r, http.StatusOK, "concert", p)
 }
 
@@ -406,6 +435,50 @@ func (s *server) updateConcert(w http.ResponseWriter, r *http.Request, gr *group
 	}
 	rev, err := s.store.UpdateConcert(r.Context(), gr.Group.ID, gr.Me.ID, id, c, s.today())
 	s.done(w, r, gr, err, revisedURL(gr, id, "saved", rev))
+}
+
+// addGenre is the concert page's « Genre » form: it sets a missing genre and nothing else, so a
+// sync since the page was read loses nothing. Already set: back to the page, which shows it,
+// with the banner if this member's newest edit set it (a double tap).
+func (s *server) addGenre(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
+	id, ok := s.pathID(w, r, gr)
+	if !ok || !parseForm(w, r) {
+		return
+	}
+	genre, ok := validate.Text(r.PostForm.Get("genre"), validate.MaxGenreRunes)
+	if !ok {
+		s.errorPage(w, r, gr, http.StatusUnprocessableEntity, "Genre invalide",
+			fmt.Sprintf("Indique un genre (%d caractères au plus).", validate.MaxGenreRunes))
+		return
+	}
+	rev, err := s.store.SetGenre(r.Context(), gr.Group.ID, gr.Me.ID, id, genre)
+	if errors.Is(err, store.ErrHasGenre) {
+		rev, err = s.ownGenreRev(r, gr, id)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if rev == 0 {
+			seeOther(w, r, fmt.Sprintf("%s/concerts/%d", gr.Base, id))
+			return
+		}
+	}
+	s.done(w, r, gr, err, revisedURL(gr, id, "saved", rev))
+}
+
+// ownGenreRev returns the concert's newest revision if it is gr.Me's edit of an empty genre, else 0.
+func (s *server) ownGenreRev(r *http.Request, gr *groupRequest, id int64) (int64, error) {
+	c, err := s.store.Concert(r.Context(), gr.Group.ID, id)
+	if err == nil && c.LastRevID != 0 {
+		var before store.Revision
+		if before, err = s.store.Revision(r.Context(), gr.Group.ID, id, c.LastRevID); err == nil && before.Genre == "" && before.EditedBy == gr.Me.Name {
+			return c.LastRevID, nil
+		}
+	}
+	if errors.Is(err, store.ErrNotFound) { // deleted since: the plain page answers 404
+		err = nil
+	}
+	return 0, err
 }
 
 // knownVenues lists the venues the form offers: those of the group's concerts, most used first,

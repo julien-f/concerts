@@ -43,10 +43,21 @@ func (s *server) showHistory(w http.ResponseWriter, r *http.Request, gr *groupRe
 		at := rev.EditedAt.In(validate.Paris)
 		p.Edits = append(p.Edits, edit{RevID: rev.ID, By: rev.EditedBy,
 			At:      s.frDate(at.Format(time.DateOnly)) + " à " + validate.FrTime(at.Format("15:04")),
-			Changes: s.changes(rev.Concert, after)})
+			Changes: s.editChanges(rev, after)})
 		after = rev.Concert
 	}
 	s.render(w, r, http.StatusOK, "history", p)
+}
+
+// editChanges lists what revision rev's edit changed, after being the values it produced: the
+// genre alone for a genre-only revision, as a sync's later updates of the other fields leave no revision.
+func (s *server) editChanges(rev store.Revision, after store.Concert) []change {
+	if rev.GenreOnly {
+		genre := after.Genre
+		after = rev.Concert
+		after.Genre = genre
+	}
+	return s.changes(rev.Concert, after)
 }
 
 // changes lists the form fields that differ between before and after, labelled as in the form.
@@ -102,6 +113,9 @@ func (s *server) revertConcert(w http.ResponseWriter, r *http.Request, gr *group
 		s.fail(w, r, err)
 		return
 	}
+	if rev.GenreOnly && s.revertGenre(w, r, gr, id, rev) {
+		return
+	}
 	c, errs := validate.Concert(rev.Concert)
 	if len(errs) > 0 {
 		s.errorPage(w, r, gr, http.StatusUnprocessableEntity, "Version plus valide", "Cette version n'est plus valide : modifie le concert à la main.")
@@ -109,4 +123,25 @@ func (s *server) revertConcert(w http.ResponseWriter, r *http.Request, gr *group
 	}
 	newRev, err := s.store.UpdateConcert(r.Context(), gr.Group.ID, gr.Me.ID, id, c, s.today())
 	s.done(w, r, gr, err, revisedURL(gr, id, "reverted", newRev))
+}
+
+// revertGenre goes back before a genre-only revision: its genre alone, as the venue's later
+// updates of the other fields are no member's edit; itself genre only, so it can be undone the
+// same way. It returns false, having answered nothing, if a full revision followed rev: then
+// going back is an ordinary revert.
+func (s *server) revertGenre(w http.ResponseWriter, r *http.Request, gr *groupRequest, id int64, rev store.Revision) bool {
+	genre := rev.Genre
+	if genre != "" {
+		var ok bool
+		if genre, ok = validate.Text(genre, validate.MaxGenreRunes); !ok {
+			s.errorPage(w, r, gr, http.StatusUnprocessableEntity, "Version plus valide", "Cette version n'est plus valide : modifie le concert à la main.")
+			return true
+		}
+	}
+	newRev, err := s.store.RevertGenre(r.Context(), gr.Group.ID, gr.Me.ID, id, rev.ID, genre)
+	if errors.Is(err, store.ErrEditedSince) {
+		return false
+	}
+	s.done(w, r, gr, err, revisedURL(gr, id, "reverted", newRev))
+	return true
 }

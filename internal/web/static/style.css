@@ -138,13 +138,17 @@ textarea { resize: vertical; }
 .source { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; margin: 0; font-size: 0.9rem; overflow-wrap: anywhere; }
 .prefill { margin: 0 0 1.5rem; padding: 0.75rem; border: 1px dashed var(--muted); border-radius: 0.75rem; }
 .prefill label { display: block; margin-bottom: 0.25rem; }
-.prefill .row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.prefill .row input { flex: 1 1 12rem; min-width: 0; }
+.prefill .row, .genre-new .row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.prefill .row input, .genre-new .row input { flex: 1 1 12rem; min-width: 0; }
 .prefill p { margin: 0.5rem 0 0; }
 .prefill .wait { color: var(--muted); }
 .prefill .wait span { display: none; }
 .prefill .wait:not(.htmx-request) { margin: 0; }
 .prefill .wait.htmx-request span { display: inline; }
+/* « Genre » on a concert page without one, where its line would be. */
+.genre-new { margin: 0.75rem 0; }
+.genre-new label { display: block; font-weight: 700; }
+.genre-new .hint { margin: 0 0 0.25rem; }
 
 .banner {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem;

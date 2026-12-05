@@ -6,7 +6,7 @@
 {{if .Affiche}}<p><a class="back" href="{{.Base}}?affiche=1#c{{.ID}}">← À l'affiche</a></p>
 {{- else}}<p><a class="back" href="{{.Base}}{{if .Listed}}#c{{.ID}}{{end}}">← Notre liste</a></p>{{end}}
 {{if or .Saved .Reverted}}<div class="banner" role="status">
-<p>{{if .Saved}}Modifications enregistrées.{{else}}Version rétablie.{{end}}</p>
+<p>{{if .GenreAdded}}Genre ajouté{{with .Families}}, rangé dans {{range $i, $f := .}}{{if $i}} et {{end}}« {{$f}} »{{end}}.{{else}}. Il reste dans « Autres » : aucune famille ne le reconnaît.{{end}}{{else if .Saved}}Modifications enregistrées.{{else}}Version rétablie.{{end}}</p>
 {{if and .UndoRev .Me}}<form method="post" action="{{.Base}}/concerts/{{.ID}}/revisions/{{.UndoRev}}/revert"><button class="button secondary">Annuler</button></form>{{end}}
 </div>{{end}}
 {{if .Me}}{{template "answerStatus"}}{{end}}
@@ -15,7 +15,18 @@
 {{- /* Who goes and my answers right after « Écouter », in the DOM: in a phone's first screen, read in that order. */}}
 {{template "statuses" .Statuses}}
 <div class="facts">
-{{template "concertFacts" .}}</div>
+{{template "concertFacts" .}}
+{{- /* Where the genre line would be, in a phone's first screen; not in concertFacts, which the public card shares. */}}
+{{with .AddGenre}}<form method="post" action="{{$.Base}}/concerts/{{$.ID}}/genre" id="genre-new" class="genre-new">
+<label for="genre">Genre</label>
+<p id="genre-hint" class="hint">Pour le filtre par genre</p>
+<div class="row">
+<input id="genre" name="genre" list="genres" required maxlength="{{.Max}}" autocomplete="off" aria-describedby="genre-hint">
+<button class="button">Ajouter</button>
+</div>
+<datalist id="genres">{{range .Suggestions}}<option value="{{.}}">{{end}}</datalist>
+</form>{{end}}
+</div>
 <div class="side">
 <p class="actions">
 {{with .TicketURL}}<a class="button" href="{{.}}" rel="noopener noreferrer">Billetterie</a>{{end}}
