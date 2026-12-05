@@ -150,9 +150,11 @@ func TestSubscribe(t *testing.T) {
 	if resp, _ := b.post(t, "/g/"+other+"/push", refresh); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("refresh without a row: %d, want 404", resp.StatusCode)
 	}
-	for _, want := range []string{`{"elsewhere":true}`, `{"elsewhere":false}`} {
+	for i, want := range []string{`{"deleted":true,"elsewhere":true}`, `{"deleted":true,"elsewhere":false}`, `{"deleted":false,"elsewhere":false}`} {
+		if i > 0 {
+			g = "/g/" + other
+		}
 		_, body := b.post(t, g+"/push/delete", url.Values{"endpoint": {ep + "a"}})
-		g = "/g/" + other
 		if strings.TrimSpace(body) != want {
 			t.Errorf("delete: %s, want %s", body, want)
 		}

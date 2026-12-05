@@ -159,7 +159,23 @@ const screens = [
         .waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/push") && r.postData()?.includes("refresh=1"), { timeout: 2000 })
         .then(() => true, () => false);
       await p.goto(groupURL);
-      return (await refresh) ? null : "the main screen does not re-post the subscription";
+      if (!(await refresh)) return "the main screen does not re-post the subscription";
+      // « Ce n'est pas moi », then a name: still on without a tap, with that member's kinds; back to Léa after.
+      for (const name of ["Marc", "Léa"]) {
+        await submit(p, "form.me button");
+        const resumed = p
+          .waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/push"), { timeout: 5000 })
+          .catch(() => null);
+        await submit(p, `button:has-text("${name}")`);
+        const r = await resumed;
+        if (!r) return `no subscription posted for ${name}: the phone dropped it`;
+        if (r.status() !== 204 || r.request().postData()?.includes("refresh=1")) return `not resumed for ${name}: ${r.status()}`;
+      }
+      await p.goto(`${groupURL}/news`);
+      await p.waitForSelector("[data-push-off]:visible");
+      if (await p.isChecked('#push input[value="added"]')) return "Léa's kinds were lost on the way";
+      await p.goto(groupURL);
+      return null;
     },
   },
   {

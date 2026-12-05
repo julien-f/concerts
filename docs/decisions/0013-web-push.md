@@ -27,7 +27,7 @@ Dropped:
 - Endpoints are capabilities: logs name their host only.
 - The push service sees when and how big, never the content (RFC 8291). The payload carries the group name, first names, artists and a path (`/c/<token>`, or `/n/<group id>` which the browser's group cookie turns into the group link): never the secret, addresses, prices or ticket links. Names show on a locked screen unless the phone hides notification content.
 - The VAPID private key lives in the database, so in snapshots: a stolen one lets its holder push to the subscriptions in the same snapshot, which its endpoints and keys already allow.
-- A shared phone: « Ce n'est pas moi » first deletes the browser's subscription for the group; a re-picked name moves it to the new member.
+- A shared phone: « Ce n'est pas moi » first deletes the group's row, so nothing more reaches the previous member here; the next name picked gets it back without a tap (2026-12: deleting the browser's subscription too turned notifications off at each wrong pick).
 
 ## Consequences
 

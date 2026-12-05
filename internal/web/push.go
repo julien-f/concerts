@@ -125,19 +125,20 @@ func (s *server) subscribe(w http.ResponseWriter, r *http.Request, gr *groupRequ
 	}
 }
 
-// unsubscribe deletes this group's row for the endpoint and tells push.js whether another
-// group still uses it: only if none may the browser drop its subscription.
+// unsubscribe deletes this group's row for the endpoint and tells push.js whether there was one
+// (« Ce n'est pas moi » then resumes for the next member) and whether another group still uses
+// it: only if none may the browser drop its subscription.
 func (s *server) unsubscribe(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	if !parseForm(w, r) {
 		return
 	}
-	elsewhere, err := s.store.Unsubscribe(r.Context(), gr.Group.ID, r.PostForm.Get("endpoint"))
+	deleted, elsewhere, err := s.store.Unsubscribe(r.Context(), gr.Group.ID, r.PostForm.Get("endpoint"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]bool{"elsewhere": elsewhere})
+	_ = json.NewEncoder(w).Encode(map[string]bool{"deleted": deleted, "elsewhere": elsewhere})
 }
 
 // notSubscribed answers a test for a subscription the group no longer has.

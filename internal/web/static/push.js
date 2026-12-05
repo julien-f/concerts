@@ -6,6 +6,8 @@ const box = document.getElementById("push");
 const logout = document.querySelector("form.me");
 const base = logout && logout.getAttribute("action").replace(/\/logout$/, "");
 const supported = "serviceWorker" in navigator && "PushManager" in window;
+// Set by « Ce n'est pas moi » on a phone getting this group's notifications: the next member picked gets them.
+const resume = "pushResume:" + base;
 
 const messages = {
   denied: "Notifications bloquées : réactive-les dans les réglages du téléphone (iPhone : Réglages → Notifications → Concerts).",
@@ -34,9 +36,24 @@ function post(path, sub, extra = {}) {
 }
 
 // forget deletes this group's row, and the browser's subscription once no other group uses it.
-async function forget(sub) {
+// suspend keeps the browser's subscription where the row existed, for the next member to resume.
+async function forget(sub, suspend = false) {
   const res = await post("/push/delete", sub);
-  if (res.ok && !res.redirected && !(await res.json()).elsewhere) await sub.unsubscribe();
+  if (!res.ok || res.redirected) return;
+  const { deleted, elsewhere } = await res.json();
+  if (suspend && deleted) localStorage.setItem(resume, "1");
+  else if (!elsewhere) await sub.unsubscribe();
+}
+
+// resuming reads and clears the mark « Ce n'est pas moi » left; no storage: no resume.
+function resuming() {
+  try {
+    const r = localStorage.getItem(resume) === "1";
+    localStorage.removeItem(resume);
+    return r;
+  } catch {
+    return false;
+  }
 }
 
 function serverKey() {
@@ -124,10 +141,11 @@ if (box && navigator.standalone === false) {
   first("ios"); // iPhone Safari: push only works in the home-screen app
 } else if (supported) {
   // Re-posted on each member page, settings shown or not: moves this group's row to whoever is now
-  // picked on this phone. Only refreshed: a subscription made for another group, or turned off here, stays off here.
+  // picked on this phone. Only refreshed: a subscription made for another group, or turned off here, stays off here;
+  // unless « Ce n'est pas moi » suspended it here: then it is created again for this member.
   current()
     .then(async (sub) => {
-      const on = sub && (await post("/push", sub, { refresh: "1" })).status === 204;
+      const on = sub && (await post("/push", sub, resuming() ? {} : { refresh: "1" })).status === 204;
       if (!box) return;
       if (on) return show("on");
       first(Notification.permission === "denied" ? "denied" : "off");
@@ -149,12 +167,12 @@ if (box) {
   });
 }
 
-// « Ce n'est pas moi »: the next person on this phone must not get the previous one's notifications.
+// « Ce n'est pas moi »: the previous member's notifications stop here; the next member picked gets them.
 if (supported && logout) {
   logout.addEventListener("submit", (event) => {
     event.preventDefault();
     current()
-      .then((sub) => sub && forget(sub))
+      .then((sub) => sub && forget(sub, true))
       .catch(() => {})
       .finally(() => logout.submit());
   });
