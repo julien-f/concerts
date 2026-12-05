@@ -97,7 +97,7 @@ func TestAfficheViews(t *testing.T) {
 			`<article class="card" id="c1">`, `<div role="group" aria-label="Ma réponse pour Manuel">`}},
 		{"affiche wins over mine", "?affiche=1&mine=1", "5,1,2,3,4", []string{`aria-current="page">À l'affiche</a>`}},
 		{"one venue", "?affiche=1&salle=salle-b", "4", []string{
-			`<a href="` + g + `?affiche=1&amp;salle=salle-b" aria-current="page">salle-b</a>`,
+			`<a href="` + g + `?affiche=1" aria-current="true">salle-b<span class="visually-hidden">, retirer ce filtre</span>`,
 			`<input type="hidden" name="salle" value="salle-b">`}},
 		{"venue not followed: ignored", "?affiche=1&salle=autre", "5,1,2,3,4", nil},
 	} {
@@ -112,7 +112,7 @@ func TestAfficheViews(t *testing.T) {
 			c1, _, _ = strings.Cut(c1, `<article class="card" id="c2">`)
 			assertLacks(t, c1, "annoncé par")
 		}
-		if n := strings.Count(body, `aria-current="page"`); n != 1+strings.Count(tc.query, "salle=salle-") {
+		if n := strings.Count(body, `aria-current="page"`); n != 1 {
 			t.Errorf("%s: %d aria-current", tc.name, n)
 		}
 	}
@@ -183,7 +183,7 @@ func TestAfficheNouveau(t *testing.T) {
 			`<a class="new-count" href="` + g + `?affiche=1&amp;salle=salle-a&amp;nouveau=1">1 nouveau concert cette semaine</a>`}, nil},
 		{"one venue, nouveau", "?affiche=1&salle=salle-a&nouveau=1", "3", []string{
 			`<a class="new-count on" href="` + g + `?affiche=1&amp;salle=salle-a" aria-current="true">1 nouveau concert cette semaine<span`,
-			`<a href="` + g + `?affiche=1&amp;salle=salle-a&amp;nouveau=1" aria-current="page">salle-a</a>`}, nil},
+			`<a href="` + g + `?affiche=1&amp;nouveau=1" aria-current="true">salle-a<span`}, nil},
 		{"a venue without news: no line", "?affiche=1&salle=salle-b", "4", nil, []string{`class="new-count"`, `class="new"`}},
 	} {
 		_, body := b.get(t, g+tc.query)

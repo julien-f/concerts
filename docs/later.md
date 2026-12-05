@@ -60,8 +60,7 @@ Debated 2026-12-04 by four reviewers (product, privacy, engineering, data), two 
 
 When a list gets long to scan: beyond « Mes concerts », the genre filter of every list and the venue filter of « À l'affiche », criteria to settle, e.g. the hall on « Notre liste » (hand-added concerts have no announcing venue), who goes or is interested, and the [kind of event](#other-kinds-of-events) if added. Filters live in the query string, like `mine=1`, `genre` and `salle`. Another answer to the long list than [a window on « À l'affiche »](#a-window-on--à-laffiche-).
 
-- The selected venue of « Annoncé par » toggling off like the selected genre and « Nouveau » (today one leaves it through « À l'affiche », dropping the other filters).
-- Already done: genre by family (`internal/web/genre.go`), on every list.
+- Already done: genre by family (`internal/web/genre.go`), on every list; the selected venue toggling off like the genre.
 
 ## Several groups per person
 

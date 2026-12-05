@@ -37,8 +37,9 @@
 {{end -}}
 {{template "genreFilter" .}}
 {{- with .Venues}}<nav class="filters venues" aria-labelledby="venues-label"><span id="venues-label">Annoncé par</span>
-{{range .}}<a href="{{$.Base}}?affiche=1&amp;salle={{.Key}}{{with $.Genre.Key}}&amp;genre={{.}}{{end}}{{if $.Nouveau}}&amp;nouveau=1{{end}}"{{if eq .Key $.Salle}} aria-current="page"{{end}}>{{.Name}}</a>
-{{end}}</nav>
+{{range .}}{{if eq .Key $.Salle}}<a href="{{$.Base}}?affiche=1{{with $.Genre.Key}}&amp;genre={{.}}{{end}}{{if $.Nouveau}}&amp;nouveau=1{{end}}" aria-current="true">{{.Name}}<span class="visually-hidden">, retirer ce filtre</span><span aria-hidden="true"> ×</span></a>
+{{else}}<a href="{{$.Base}}?affiche=1&amp;salle={{.Key}}{{with $.Genre.Key}}&amp;genre={{.}}{{end}}{{if $.Nouveau}}&amp;nouveau=1{{end}}">{{.Name}}</a>
+{{end}}{{end}}</nav>
 {{end}}</div>{{end}}
 {{- /* After the filters, so they stay at the top of a phone screen. */}}
 <p class="hint">Notre liste et les annonces des salles suivies. Réponds à une annonce pour l'ajouter à notre liste.</p>
