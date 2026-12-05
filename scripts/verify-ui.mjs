@@ -597,7 +597,22 @@ const screens = [
       return (await p.isVisible(`#${card} .note:text-is("Ajouté à la liste du groupe.")`)) ? null : "no visible note on the card";
     },
   },
-  { name: "concert", go: (p) => p.goto(`${groupURL}/concerts/1`) },
+  // The facts: each label beside its value, above it with text at 200 % (the screen loop checks the overflow).
+  {
+    name: "concert",
+    go: (p) => p.goto(`${groupURL}/concerts/1`),
+    check: async (p) => {
+      const above = () =>
+        p.$$eval(".facts-list dt", (dts) => dts.map((dt) => dt.getBoundingClientRect().bottom <= dt.nextElementSibling.getBoundingClientRect().top));
+      const at100 = await above();
+      await p.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+      const at200 = await above();
+      await p.evaluate(() => (document.documentElement.style.fontSize = ""));
+      if (!at100.length) return "no facts list";
+      if (at100.some(Boolean)) return "at 100 % a label sits above its value";
+      return at200.every(Boolean) ? null : "at 200 % a label sits beside its value";
+    },
+  },
   {
     // axe skips the content of a closed <details>.
     name: "about-open",
@@ -797,6 +812,14 @@ const screens = [
       );
       if (!stubs.some((s) => s.narrow)) problems.push("no card in the narrow box");
       if (stubs.some((s) => s.narrow !== s.band)) problems.push("a stub is a band outside the narrow box, or not one inside");
+      const labels = await p.$$eval(".facts-list dt", (dts) =>
+        dts.map((dt) => ({
+          narrow: !!dt.closest(".cat-narrow"),
+          above: dt.getBoundingClientRect().bottom <= dt.nextElementSibling.getBoundingClientRect().top,
+        })),
+      );
+      if (!labels.some((l) => l.narrow)) problems.push("no facts list in the narrow box");
+      if (labels.some((l) => l.narrow !== l.above)) problems.push("a fact's label is above its value outside the narrow box, or beside it inside");
       // Touch targets (the context has touch); the footer links, « Billets » and the card-wide artist link are 24 px
       // targets by design.
       const small = await p.$$eval("button, a, summary", (els) =>
@@ -810,6 +833,18 @@ const screens = [
       await p.screenshot({ path: `${shotsDir}/catalogue-forced.png`, fullPage: true, animations: "disabled" });
       await p.emulateMedia({ forcedColors: "none" });
       return problems.join("; ") || null;
+    },
+  },
+  // A sold-out concert with a ticket link: « Billetterie » secondary, under the line saying why it stays.
+  {
+    name: "concert-soldout",
+    go: async (p) => {
+      await p.goto(groupURL);
+      return submit(p, '.artist a:text-is("Pomme")');
+    },
+    check: async (p) => {
+      if (!(await p.$('.side a.button.secondary:text-is("Billetterie")'))) return "« Billetterie » is not secondary";
+      return (await p.isVisible('.side .hint:has-text("des places reviennent parfois")')) ? null : "no sold-out line";
     },
   },
   // A live concert's public link opened by an outsider (last: it drops the cookies).

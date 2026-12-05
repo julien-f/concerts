@@ -16,7 +16,7 @@
 {{template "statuses" .Statuses}}
 <div class="facts">
 {{template "concertFacts" .}}
-{{- /* Where the genre line would be, in a phone's first screen; not in concertFacts, which the public card shares. */}}
+{{- /* After the facts list, in a phone's first screen; not in concertFacts, which the public card shares. */}}
 {{with .AddGenre}}<form method="post" action="{{$.Base}}/concerts/{{$.ID}}/genre" id="genre-new" class="genre-new">
 <label for="genre">Genre</label>
 <p id="genre-hint" class="hint">Pour le filtre par genre</p>
@@ -28,8 +28,8 @@
 </form>{{end}}
 </div>
 <div class="side">
-<p class="actions">
-{{with .TicketURL}}<a class="button" href="{{.}}" rel="noopener noreferrer">Billetterie</a>{{end}}
+{{template "soldOutHint" .}}<p class="actions">
+{{template "ticketButton" .}}
 {{template "shareButton" .Share}}
 </p>
 <p class="hint">Le lien montre le concert, pas les noms du groupe.</p>

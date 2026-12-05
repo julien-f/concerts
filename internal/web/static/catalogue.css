@@ -10,6 +10,7 @@
 .cat-lines .cat-sample { width: 100%; height: var(--target); background: var(--paper); }
 /* Narrower than 18em: a card's stub becomes a band (style.css). */
 .cat-narrow { max-width: 16em; } /* literal: em, below the band's threshold */
+.cat-facts { max-width: 14em; } /* literal: em, below the facts list's threshold */
 
 .v-bg { background: var(--bg); } .v-paper { background: var(--paper); } .v-ink { background: var(--ink); }
 .v-muted { background: var(--muted); } .v-accent { background: var(--accent); } .v-on-accent { background: var(--on-accent); }

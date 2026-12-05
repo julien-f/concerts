@@ -65,7 +65,7 @@ func TestEditHistory(t *testing.T) {
 
 	// Going back before Tom's edit also undoes the newer ones.
 	_, body = lea.postRedirect(t, revert("1"), nil)
-	assertContains(t, body, "<h1>A</h1>", "<p>V</p>")
+	assertContains(t, body, "<h1>A</h1>", "<dd>V</dd>")
 	assertLacks(t, body, "20\u00a0h\u00a030")
 
 	// Without an identity: history readable, no buttons; going back needs a first name.

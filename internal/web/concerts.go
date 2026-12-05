@@ -285,10 +285,11 @@ type concertFacts struct {
 	URL       string // absolute page URL, for Open Graph
 	Map       string // OpenStreetMap search for the venue, "" without an address
 	Listening []listenLink
+	Past      bool // its date is before today (Paris)
 }
 
 func (s *server) facts(c store.Concert) concertFacts {
-	return concertFacts{Concert: c, URL: s.pageURL(c), Map: mapURL(c), Listening: listenLinks(c)}
+	return concertFacts{Concert: c, URL: s.pageURL(c), Map: mapURL(c), Listening: listenLinks(c), Past: !s.upcoming(c)}
 }
 
 // redirectToConcert redirects to the public link, banner query kept, so the address bar never shows the secret.
@@ -326,7 +327,6 @@ type publicPage struct {
 	*groupRequest // empty: the layout reads its fields
 	concertFacts
 	Going int // members answering « J'y vais », or « J'y étais » once Past
-	Past  bool
 }
 
 // publicConcert is /c/{token}: the full concert page for a member of its group, else the public card.
@@ -351,7 +351,7 @@ func (s *server) publicConcert(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	p := &publicPage{groupRequest: &groupRequest{}, concertFacts: s.facts(c), Past: !s.upcoming(c)}
+	p := &publicPage{groupRequest: &groupRequest{}, concertFacts: s.facts(c)}
 	for _, st := range ss {
 		if st.Status == store.Going {
 			p.Going++
