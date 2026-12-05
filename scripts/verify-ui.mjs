@@ -1,7 +1,8 @@
 // Driven by verify-ui.sh: visits each screen at 390 px, runs each screen's own
 // check, then at 390 and 768 px (phone, narrowest desktop layout) checks for
-// horizontal overflow and runs axe-core in light and dark mode; saves the server
-// HTML for vnu and checks the group page weight.
+// horizontal overflow (also at 390 px with text at 200 %) and runs axe-core in
+// light and dark mode; saves the server HTML for vnu and checks the group page
+// weight.
 import { createRequire } from "node:module";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
@@ -617,6 +618,18 @@ for (const s of screens) {
     }
   }
   await page.setViewportSize({ width: 390, height: 844 });
+  // Text at 200 % (the phone's font size setting) must not widen the page either.
+  const wideAt200 = await page.evaluate(() => {
+    const de = document.documentElement;
+    de.style.fontSize = "200%";
+    const wide = de.scrollWidth > de.clientWidth;
+    de.style.fontSize = "";
+    return wide;
+  });
+  if (wideAt200) {
+    failures++;
+    console.log(`check ${s.name} (390 px, text at 200 %): the page scrolls horizontally`);
+  }
   console.log(`axe ${s.name}: checked 390 and 768 px, light and dark`);
 }
 

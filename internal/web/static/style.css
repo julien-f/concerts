@@ -277,7 +277,8 @@ textarea { resize: vertical; }
 .card .strip:not(:last-child) { margin-bottom: 0; border-radius: 0; } /* a note follows */
 .card .mine { margin: 0; }
 .card .mine [role="group"] { gap: 0.25rem; }
-.card .mine button { flex: none; padding: 0 0.5rem; border-color: transparent; border-radius: 999px; color: var(--muted); }
+/* Shrinkable, breaking even a word: at 200 % text « m'intéresse » alone is wider than the body beside the stub. */
+.card .mine button { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; padding: 0 0.5rem; border-color: transparent; border-radius: 999px; color: var(--muted); }
 .card .mine button[aria-pressed="true"] { color: var(--bg); border-color: var(--ink); }
 .card .rating button { min-width: 2.75rem; padding: 0; }
 .card .rating .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
