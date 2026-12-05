@@ -560,6 +560,21 @@ const screens = [
     },
   },
   {
+    // The demo's Bagarre (demoFetch): the optional fields left empty fold under « Plus de détails », closed.
+    name: "prefilled",
+    go: async (p) => {
+      await p.fill("#url", "https://example.com/belle-electrique/bagarre");
+      await p.click('button:has-text("Pré-remplir")');
+      await p.waitForSelector(".more-fields");
+      return null;
+    },
+    check: async (p) => {
+      if (await p.$eval(".more-fields", (d) => d.open)) return "« Plus de détails » is open";
+      if (await p.$(".more-fields #artist, .more-fields #ticket_url")) return "a prefilled field is folded";
+      return (await p.$(".more-fields #description")) ? null : "the empty description is not folded";
+    },
+  },
+  {
     name: "add-errors",
     go: async (p) => {
       await p.fill("#ticket_url", "ftp://nope");

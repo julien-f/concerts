@@ -21,6 +21,7 @@ type field struct {
 	Autocomplete             string // "off" where browsers would offer the user's own data
 	Max                      int    // maxlength, 0 for none
 	Optional                 bool
+	Fold                     bool // under « Plus de détails »: optional and still empty after a prefill
 	Error                    string
 	Autofocus                bool   // first invalid field, or the artist after a prefill
 	DescribedBy              string // ids of extra descriptions (the prefill outcome, the source's value)
@@ -44,7 +45,47 @@ type concertForm struct {
 	OnAffiche    bool           // Duplicate is an import nobody answered: answering it adds it, not « Ajouter quand même »
 	Listen       []listenInput  // « Liens d'écoute », one per artist of the line-up, under « Artiste »
 	Venues       []string       // offered under « Salle » (knownVenues)
+	Fold         bool           // after a prefill, its empty optional fields under « Plus de détails »; posted back
 }
+
+// fold puts the optional fields still empty under « Plus de détails », bringing « Enregistrer » closer:
+// a value prefilled or typed always shows, and so does a field with an error, which autofocus and the
+// error's link must reach without opening anything.
+func (f *concertForm) fold() {
+	f.Fold = true
+	for i := range f.Fields {
+		fd := &f.Fields[i]
+		fd.Fold = fd.Optional && fd.Value == "" && fd.Error == ""
+	}
+}
+
+// Folded is the fields under « Plus de détails ».
+func (f *concertForm) Folded() []field {
+	var out []field
+	for _, fd := range f.Fields {
+		if fd.Fold {
+			out = append(out, fd)
+		}
+	}
+	return out
+}
+
+// FoldedNames names the folded fields in their summary, so one knows what is inside.
+func (f *concertForm) FoldedNames() string {
+	var names []string
+	for _, fd := range f.Folded() {
+		names = append(names, strings.ToLower(fd.Label))
+	}
+	return strings.Join(names, ", ")
+}
+
+// fieldView is a field with its form, for the "field" template.
+type fieldView struct {
+	field
+	Form *concertForm
+}
+
+func (f *concertForm) View(fd field) fieldView { return fieldView{fd, f} }
 
 // Offers reports whether a field offers the source's value.
 func (f *concertForm) Offers() bool {
@@ -154,6 +195,7 @@ func (s *server) newConcert(w http.ResponseWriter, r *http.Request, gr *groupReq
 		return
 	}
 	c, _, msg, bad := s.prefill(r, gr, u)
+	read := msg == "" // a failure leaves every field to type: none is folded
 	switch {
 	case msg != "":
 	case c.TicketURL != u:
@@ -163,6 +205,9 @@ func (s *server) newConcert(w http.ResponseWriter, r *http.Request, gr *groupReq
 	}
 	f := newConcertForm(gr, c, nil)
 	f.PrefillURL, f.PrefillMsg, f.BadLink = u, msg, bad
+	if read {
+		f.fold()
+	}
 	if !bad {
 		// htmx honours autofocus in swapped content; the outcome is read with the field.
 		for i := range f.Fields {
@@ -400,6 +445,9 @@ func (s *server) renderForm(w http.ResponseWriter, r *http.Request, status int, 
 		return
 	}
 	f.Venues = vs
+	if f.ID == 0 && r.PostForm.Get("fold") == "1" { // a prefilled add form, back with an error or a duplicate
+		f.fold()
+	}
 	s.render(w, r, status, "form", f)
 }
 

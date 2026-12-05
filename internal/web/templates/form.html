@@ -23,6 +23,27 @@ listen_artist), so the pairs survive any re-render; htmx swaps the div when « A
 {{end}}<p class="hint">Sans lien : une recherche YouTube.</p>
 </fieldset>
 {{end}}</div>{{end}}
+{{- /* field is one input of the form, a fieldView. */}}
+{{define "field"}}{{$f := .}}
+<div class="field{{if eq .Type "checkbox"}} check-field{{end}}">
+{{if eq .Type "checkbox"}}<label class="check"><input id="{{.Name}}" name="{{.Name}}" type="checkbox" value="1"{{if .Value}} checked{{end}}{{template "fieldAttrs" .}}>{{.Label}}{{with .Hint}} <span class="hint">({{.}})</span>{{end}}</label>
+{{- else}}<label for="{{.Name}}">{{.Label}}{{if .Optional}} <span class="hint">(facultatif)</span>{{end}}</label>
+{{- /* No line break after <textarea>: the parser drops one, so a value starting with one would lose it. */}}
+{{if eq .Type "textarea"}}<textarea id="{{.Name}}" name="{{.Name}}" rows="6"{{template "fieldAttrs" .}}>{{.Value}}</textarea>
+{{- else}}<input id="{{.Name}}" name="{{.Name}}" type="{{.Type}}" value="{{.Value}}"{{template "fieldAttrs" .}}
+{{- if and (eq .Name "venue") $f.Form.Venues}} list="venues"{{end}}
+{{- if eq .Name "artist"}} data-hx-get="{{$f.Form.Base}}/concerts/listen" data-hx-trigger="change" data-hx-include="#listen-fields"
+ data-hx-target="#listen-fields" data-hx-select="#listen-fields" data-hx-swap="outerHTML"{{end}}>{{end}}{{end}}
+{{- if and (eq .Name "venue") $f.Form.Venues}}<datalist id="venues">{{range $f.Form.Venues}}<option value="{{.}}">{{end}}</datalist>{{end}}
+{{with .Error}}<p id="{{$f.Name}}-error" class="error">{{.}}</p>{{end}}
+{{- if .Offered}}
+<input type="hidden" name="source_{{.Name}}" value="{{.Source}}">
+<p id="{{.Name}}-source" class="source">La billetterie indique : {{.SourceText}}
+<button class="button secondary" name="use" value="{{.Name}}" formaction="{{$f.Form.Base}}/concerts/{{$f.Form.ID}}/refresh" formnovalidate
+ data-hx-post="{{$f.Form.Base}}/concerts/{{$f.Form.ID}}/refresh" data-hx-target="main" data-hx-select="main" data-hx-swap="outerHTML"
+ data-hx-sync="closest form:drop">Utiliser<span class="visually-hidden"> pour {{.Label}}</span></button></p>
+{{- end}}
+</div>{{end}}
 {{define "content"}}
 <p><a class="back" href="{{.Base}}{{with .ID}}/concerts/{{.}}{{end}}">← Annuler</a></p>
 <h1>{{if .ID}}Modifier le concert{{else}}Ajouter un concert{{end}}</h1>
@@ -53,28 +74,19 @@ listen_artist), so the pairs survive any re-render; htmx swaps the div when « A
 <form method="post" action="{{.Base}}/concerts{{with .ID}}/{{.}}{{end}}" class="stack fields">
 {{- /* Enter submits the form's first button: « Enregistrer », not the first « Utiliser ». Safari ignores a display:none one. */}}
 {{if .Offers}}<button class="visually-hidden" tabindex="-1" aria-hidden="true">Enregistrer</button>{{end}}
-{{range .Fields}}{{$f := .}}
-<div class="field{{if eq .Type "checkbox"}} check-field{{end}}">
-{{if eq .Type "checkbox"}}<label class="check"><input id="{{.Name}}" name="{{.Name}}" type="checkbox" value="1"{{if .Value}} checked{{end}}{{template "fieldAttrs" .}}>{{.Label}}{{with .Hint}} <span class="hint">({{.}})</span>{{end}}</label>
-{{- else}}<label for="{{.Name}}">{{.Label}}{{if .Optional}} <span class="hint">(facultatif)</span>{{end}}</label>
-{{- /* No line break after <textarea>: the parser drops one, so a value starting with one would lose it. */}}
-{{if eq .Type "textarea"}}<textarea id="{{.Name}}" name="{{.Name}}" rows="6"{{template "fieldAttrs" .}}>{{.Value}}</textarea>
-{{- else}}<input id="{{.Name}}" name="{{.Name}}" type="{{.Type}}" value="{{.Value}}"{{template "fieldAttrs" .}}
-{{- if and (eq .Name "venue") $.Venues}} list="venues"{{end}}
-{{- if eq .Name "artist"}} data-hx-get="{{$.Base}}/concerts/listen" data-hx-trigger="change" data-hx-include="#listen-fields"
- data-hx-target="#listen-fields" data-hx-select="#listen-fields" data-hx-swap="outerHTML"{{end}}>{{end}}{{end}}
-{{- if and (eq .Name "venue") $.Venues}}<datalist id="venues">{{range $.Venues}}<option value="{{.}}">{{end}}</datalist>{{end}}
-{{with .Error}}<p id="{{$f.Name}}-error" class="error">{{.}}</p>{{end}}
-{{- if .Offered}}
-<input type="hidden" name="source_{{.Name}}" value="{{.Source}}">
-<p id="{{.Name}}-source" class="source">La billetterie indique : {{.SourceText}}
-<button class="button secondary" name="use" value="{{.Name}}" formaction="{{$.Base}}/concerts/{{$.ID}}/refresh" formnovalidate
- data-hx-post="{{$.Base}}/concerts/{{$.ID}}/refresh" data-hx-target="main" data-hx-select="main" data-hx-swap="outerHTML"
- data-hx-sync="closest form:drop">Utiliser<span class="visually-hidden"> pour {{.Label}}</span></button></p>
-{{- end}}
-</div>
+{{range .Fields}}{{if not .Fold}}
+{{template "field" ($.View .)}}
 {{if eq .Name "artist"}}{{template "listenFields" $}}{{end}}
+{{end}}{{end}}
+{{- /* After a prefill, the optional fields still empty and without error (fold), so « Enregistrer » comes closer. */}}
+{{with .Folded}}<details class="more-fields">
+<summary><span>Plus de détails <span class="hint">(facultatif : {{$.FoldedNames}})</span></span></summary>
+<div class="folded">
+{{range .}}{{template "field" ($.View .)}}
+{{end}}</div>
+</details>
 {{end}}
+{{- if .Fold}}<input type="hidden" name="fold" value="1">{{end}}
 <div class="submit">
 {{- /* Saving an import nobody answered would only warn again: answering it is the way. */}}
 {{if not .OnAffiche}}<button class="big">Enregistrer</button>{{end}}

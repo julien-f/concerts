@@ -303,6 +303,7 @@ After « Relire la billetterie », a differing field (edit form):
 
 - The prefill block's label, « Pré-remplir depuis la billetterie (facultatif : colle le lien de la page d'achat) », says what it does, apart from the main form's « Lien de billetterie ».
 - The ticket link field of the main form carries the prefilled URL, so Enter in any field saves instead of prefilling.
+- After a prefill that read the page (add form), the optional fields still empty fold into a closed `<details>`, « Plus de détails (facultatif : adresse, prix, mise en vente, description) » naming them, just before « Enregistrer », which comes closer (1,589 → 1,191 px down at 390 px for the demo's Bagarre). A value prefilled or typed, and a field with an error, stay out of it, so autofocus and the error's link reach them without opening anything. The form posts `fold=1`, so its re-render (errors, the duplicate warning, which stays at the top) folds the same way. Nothing folds after a failed read or on the edit form (every field shown, the conservative choice), and « Liens d'écoute » stay under « Artiste ». A sticky « Enregistrer » bar was rejected: a second fixed bar.
 - Errors: listed above the form and tied to each field (`aria-describedby`, `aria-invalid`); the first invalid field gets `autofocus`; fields come back as typed, rejected characters included.
 - « Utiliser » buttons come before « Enregistrer » in the form, so a visually hidden « Enregistrer » (`tabindex=-1`, `aria-hidden`) opens the form while one is shown: Enter still saves.
 

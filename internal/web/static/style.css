@@ -105,6 +105,8 @@ textarea { resize: vertical; }
 .check { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; cursor: pointer; }
 .check input { flex: none; width: 1.375rem; height: 1.375rem; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
 .error { color: var(--error); margin: 0; }
+/* « Plus de détails »: after a prefill, the optional fields still empty. */
+.folded { display: grid; gap: 0.5rem; margin-top: 0.5rem; }
 /* A duplicate concert: worth a look, nothing to correct. */
 .warning { margin: 0; padding: 0.5rem 0.75rem; border: 1px solid var(--muted); border-left: 4px solid var(--accent); border-radius: 0.5rem; background: var(--paper); }
 .empty { color: var(--muted); }
@@ -163,11 +165,11 @@ textarea { resize: vertical; }
   font: 700 0.8rem/1.2 ui-monospace, monospace; letter-spacing: 0.15em; text-transform: uppercase;
   color: var(--accent); margin: 1.25rem 0 0.6rem;
 }
-.past summary, .about summary { display: flex; align-items: center; min-height: 2.75rem; cursor: pointer; list-style: none; }
+.past summary, .about summary, .more-fields summary { display: flex; align-items: center; min-height: 2.75rem; cursor: pointer; list-style: none; }
 .past .more { display: flex; align-items: center; min-height: 2.75rem; }
-.past summary::before, .about summary::before { content: "▸"; color: var(--accent); margin-right: 0.5rem; }
-.past[open] summary::before, .about[open] summary::before { content: "▾"; }
-.past summary::-webkit-details-marker, .about summary::-webkit-details-marker { display: none; }
+.past summary::before, .about summary::before, .more-fields summary::before { content: "▸"; color: var(--accent); margin-right: 0.5rem; }
+.past[open] summary::before, .about[open] summary::before, .more-fields[open] summary::before { content: "▾"; }
+.past summary::-webkit-details-marker, .about summary::-webkit-details-marker, .more-fields summary::-webkit-details-marker { display: none; }
 /* Lines kept readable at full width; glued words and links must not widen the page. */
 .ticket .about p { max-width: 70ch; margin: 0 0 0.75rem; overflow-wrap: anywhere; }
 .price { white-space: nowrap; }
@@ -380,7 +382,8 @@ textarea { resize: vertical; }
   .ticket .actions { margin: 0 0 0.75rem; }
 
   .fields { grid-template-columns: 1fr 1fr; column-gap: 1.25rem; row-gap: 0.9rem; }
-  .fields > :not(.field), .fields > .field:has(#artist, #ticket_url, #description) { grid-column: 1 / -1; }
+  .fields > :not(.field), :is(.fields, .folded) > .field:has(#artist, #ticket_url, #description) { grid-column: 1 / -1; }
+  .folded { grid-template-columns: 1fr 1fr; column-gap: 1.25rem; row-gap: 0.9rem; }
   .fields > .check-field { align-self: end; } /* level with the Mise en vente input beside it */
   .submit { display: flex; justify-content: flex-end; gap: 0.5rem; }
   .submit .big { width: auto; padding-inline: 2.5rem; }
