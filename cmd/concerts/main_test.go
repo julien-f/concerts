@@ -193,6 +193,15 @@ func TestGroupCommands(t *testing.T) {
 		t.Errorf("list-groups output:\n%s", out.String())
 	}
 
+	out.Reset()
+	var notes bytes.Buffer
+	if err := rotateSecret(ctx, st, &out, &notes, "https://x", id); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(out.String(), "https://x/g/") || !strings.Contains(notes.String(), "recreates it (« Mon agenda » on « Quoi de neuf »)") {
+		t.Errorf("rotate-secret output %q, notes %q", out.String(), notes.String())
+	}
+
 	err = deleteGroup(ctx, st, io.Discard, id, "Les copains")
 	if err == nil || err.Error() != fmt.Sprintf(`group %d is named "Les amis", not "Les copains": nothing deleted`, g.ID) {
 		t.Errorf("wrong name: err = %v", err)

@@ -65,7 +65,7 @@ var commands = []command{
 	{name: "rotate-secret", args: "<group-id>", help: "replace the link (the old one stops working) and print it",
 		section: "groups", needsURL: true,
 		run: func(ctx context.Context, c cli, a []string) error {
-			return rotateSecret(ctx, c.st, c.out, c.baseURL, a[0])
+			return rotateSecret(ctx, c.st, c.out, os.Stderr, c.baseURL, a[0])
 		}},
 	{name: "delete-group", args: `<group-id> "<name>"`, section: "groups",
 		help: "delete the group and everything it holds; <name> as list-groups shows it",
@@ -317,7 +317,8 @@ func parseGroupID(s string) (int64, error) {
 	return id, nil
 }
 
-func rotateSecret(ctx context.Context, st *store.Store, w io.Writer, baseURL, groupID string) error {
+// rotateSecret prints the new link to w and what members must do again to notes.
+func rotateSecret(ctx context.Context, st *store.Store, w, notes io.Writer, baseURL, groupID string) error {
 	id, err := parseGroupID(groupID)
 	if err != nil {
 		return err
@@ -327,7 +328,8 @@ func rotateSecret(ctx context.Context, st *store.Store, w io.Writer, baseURL, gr
 		return fmt.Errorf("group %d: %w", id, err)
 	}
 	_, _ = fmt.Fprintln(w, web.GroupURL(baseURL, secret))
-	fmt.Fprintln(os.Stderr, "The old link no longer works; members pick their name again from the list.")
+	_, _ = fmt.Fprintln(notes, "The old link no longer works; members pick their name again from the list.\n"+
+		"Their calendar feeds stopped too: each recreates it (« Mon agenda » on « Quoi de neuf ») and subscribes again.")
 	return nil
 }
 

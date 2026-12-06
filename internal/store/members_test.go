@@ -294,12 +294,21 @@ func TestGroupsAndRotateSecret(t *testing.T) {
 	ctx := context.Background()
 	s := openTest(t)
 	g := mustGroup(t, s, "g", "old")
-	if _, err := s.CreateMember(ctx, g.ID, "Léa"); err != nil {
+	lea, err := s.CreateMember(ctx, g.ID, "Léa")
+	if err != nil {
 		t.Fatal(err)
+	}
+	other := mustGroup(t, s, "other", "o")
+	zoe := mustMember(t, s, other.ID, "Zoé")
+	feeds := map[int64]string{}
+	for groupID, m := range map[int64]Member{g.ID: lea, other.ID: zoe} {
+		if feeds[m.ID], err = s.SetFeedToken(ctx, groupID, m.ID); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	gs, err := s.Groups(ctx)
-	if err != nil || len(gs) != 1 || gs[0].Members != 1 || gs[0].Name != "g" {
+	if err != nil || len(gs) != 2 || gs[0].Members != 1 || gs[0].Name != "g" {
 		t.Fatalf("Groups = %+v, %v", gs, err)
 	}
 
@@ -311,6 +320,13 @@ func TestGroupsAndRotateSecret(t *testing.T) {
 	}
 	if got, err := s.GroupBySecret(ctx, "new"); err != nil || got.ID != g.ID {
 		t.Fatalf("GroupBySecret(new) = %v, %v", got, err)
+	}
+	// The old link's holder could have read or created any member's feed: they go, another group's stay.
+	if _, _, err := s.FeedByToken(ctx, feeds[lea.ID]); !errors.Is(err, ErrNotFound) {
+		t.Errorf("feed after rotation: err = %v, want ErrNotFound", err)
+	}
+	if _, _, err := s.FeedByToken(ctx, feeds[zoe.ID]); err != nil {
+		t.Errorf("another group's feed after rotation: %v", err)
 	}
 	if err := s.RotateSecret(ctx, 999, "x"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown group: err = %v, want ErrNotFound", err)

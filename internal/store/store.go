@@ -261,13 +261,25 @@ func (s *Store) DeleteGroup(ctx context.Context, groupID int64, name string) (me
 	return members, concerts, tx.Commit()
 }
 
-// RotateSecret replaces the group's secret, which breaks the old link; ErrNotFound if no such group.
+// RotateSecret replaces the group's secret, which breaks the old link, and clears its members' feed
+// tokens: whoever held the old link could read or create any member's feed. ErrNotFound if no such group.
 func (s *Store) RotateSecret(ctx context.Context, groupID int64, secret string) error {
-	res, err := s.db.ExecContext(ctx, "UPDATE groups SET secret_hash = ? WHERE id = ?", hashSecret(secret), groupID)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	return mustAffect(res)
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, "UPDATE groups SET secret_hash = ? WHERE id = ?", hashSecret(secret), groupID)
+	if err != nil {
+		return err
+	}
+	if err := mustAffect(res); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE members SET feed_token = NULL WHERE group_id = ?", groupID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // GroupBySecret returns the group whose secret is secret, or ErrNotFound.
