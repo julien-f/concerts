@@ -383,4 +383,21 @@ func TestFetchResale(t *testing.T) {
 		res.Description == "" || len(requests) != 1 {
 		t.Fatalf("Fetch = %+v, %v, %v, requests %v", res, hopErr, err, requests)
 	}
+	if _, _, err := Fetch(context.Background(), client, "https://reelax-tickets.com/e/n/x", now); !errors.Is(err, ErrResale) || len(requests) != 1 {
+		t.Errorf("Fetch of a Reelax link = %v, requests %v; want ErrResale and none", err, requests)
+	}
+	// A billetterie sending to Reelax once sold out: the redirect is not followed.
+	redirecting := &http.Client{CheckRedirect: checkRedirect, Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != "billetterie.example" {
+			t.Errorf("requested %s", r.URL.Host)
+		}
+		w := httptest.NewRecorder()
+		http.Redirect(w, r, "https://reelax-tickets.com/e/n/x", http.StatusFound)
+		resp := w.Result()
+		resp.Request = r
+		return resp, nil
+	})}
+	if _, _, err := Fetch(context.Background(), redirecting, "https://billetterie.example/x", now); !errors.Is(err, ErrResale) {
+		t.Errorf("Fetch via a redirect = %v, want ErrResale", err)
+	}
 }

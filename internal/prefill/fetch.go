@@ -79,8 +79,11 @@ func checkRedirect(req *http.Request, via []*http.Request) error {
 	if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
 		return fmt.Errorf("redirect to %s scheme", req.URL.Scheme)
 	}
-	if Unreadable(req.URL.String()) { // a short link to Shotgun: not requested either
+	switch u := req.URL.String(); {
+	case Unreadable(u): // a short link to Shotgun: not requested either
 		return ErrUnreadable
+	case Resale(u): // a billetterie sending to its resale once sold out
+		return ErrResale
 	}
 	return nil
 }
@@ -117,6 +120,9 @@ func Unreadable(url string) bool { return onHosts(url, unreadableHosts) }
 // no event data there, so their links are kept as ticket links but never read, as Unreadable ones.
 var resaleHosts = []string{"reelax-tickets.com"}
 
+// ErrResale is Fetch's error for a link to a resale host, pasted or redirected to.
+var ErrResale = errors.New("resale host never read: nothing about the concert there")
+
 // Resale reports whether url is an http(s) link to a resale host or its subdomains.
 func Resale(url string) bool { return onHosts(url, resaleHosts) }
 
@@ -138,12 +144,15 @@ const readTimeout = 10 * time.Second
 // Fetch reads a ticketing page with client and parses it. When the page is a venue's that names
 // its ticketing page (Result.TicketURL), it reads that one instead: one hop, on the host the site
 // rule pinned, kept only if it gives a date; else hopErr says why, and res is the first page's,
-// without TicketURL. An Unreadable link is never requested: pasted, err wraps ErrUnreadable;
+// without TicketURL. An Unreadable link is never requested: pasted, err wraps ErrUnreadable (ErrResale for a Resale one);
 // named by the page, it stays TicketURL without a hop, as a Resale one does. Errors are for logs and name the host
 // only: the URL may hold tokens, or even a group secret pasted by mistake.
 func Fetch(ctx context.Context, client *http.Client, url string, now time.Time) (res Result, hopErr, err error) {
-	if Unreadable(url) {
+	switch {
+	case Unreadable(url):
 		return Result{}, nil, hostOnly(url, ErrUnreadable)
+	case Resale(url):
+		return Result{}, nil, hostOnly(url, ErrResale)
 	}
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()

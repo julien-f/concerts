@@ -87,8 +87,11 @@ func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.C
 	if hopErr != nil { // host only, as err, see prefill.Fetch
 		s.log.InfoContext(r.Context(), "prefill hop failed", "err", hopErr)
 	}
-	if errors.Is(err, prefill.ErrUnreadable) { // redirected there
+	switch { // redirected there
+	case errors.Is(err, prefill.ErrUnreadable):
 		return c, false, unreadablePaste, false
+	case errors.Is(err, prefill.ErrResale):
+		return c, false, resaleLink, false
 	}
 	if err != nil {
 		s.log.InfoContext(r.Context(), "prefill failed", "err", err)
