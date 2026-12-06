@@ -1,17 +1,37 @@
 package web
 
 import (
+	"fmt"
+	"hash/fnv"
 	"slices"
 	"strings"
 	"unicode"
+
+	"concerts/internal/store"
 )
 
 // family is a group of genres offered as a filter of the lists. Genres are free text in
-// each venue's vocabulary, so a family matches keywords: whole words, or word sequences, of the
-// genre lowered and stripped of accents.
+// each venue's vocabulary, so a compiled family matches keywords: whole words, or word sequences,
+// of the genre lowered and stripped of accents. A dynamic family is a member's genre token that
+// no compiled family matches (« Randonnée »): a new kind of outing gets its filter with no release.
 type family struct {
 	Key, Label string
+	Dynamic    bool
 	keywords   []string
+}
+
+// kindTones is the number of fam-kN classes a dynamic family's colour is picked from (style.css).
+const kindTones = 4
+
+// Class is the family's stub and swatch class: compiled families have their own, a dynamic one
+// one of the kind tones, picked by its key so it is the same on every view.
+func (f family) Class() string {
+	if !f.Dynamic {
+		return "fam-" + f.Key
+	}
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(f.Key))
+	return fmt.Sprintf("fam-k%d", h.Sum32()%kindTones)
 }
 
 // otherFamily takes concerts without a genre or whose genre matches no family, so every card
@@ -19,22 +39,22 @@ type family struct {
 const otherFamily = "autres"
 
 var families = foldKeywords([]family{
-	{"rock", "Rock & métal", []string{"rock", "punk", "metal", "metalcore", "hardcore", "alternative",
+	{"rock", "Rock & métal", false, []string{"rock", "punk", "metal", "metalcore", "hardcore", "alternative",
 		"psychedelique", "grunge"}},
-	{"pop", "Pop & chanson", []string{"pop", "synthpop", "electropop", "chanson", "chansons", "variete"}},
-	{"electro", "Électro", []string{"electro", "electronic", "electronique", "electroniques", "techno", "tekno",
+	{"pop", "Pop & chanson", false, []string{"pop", "synthpop", "electropop", "chanson", "chansons", "variete"}},
+	{"electro", "Électro", false, []string{"electro", "electronic", "electronique", "electroniques", "techno", "tekno",
 		"house", "trance", "psytrance", "psytechno", "club", "dj", "drum", "bass", "breakbeat", "downtempo",
 		"ambiant", "ambient", "hitech", "darkpsy", "full on", "eurodance", "dance", "dubstep", "electroacoustique"}},
-	{"rap", "Rap & RnB", []string{"rap", "hip hop", "trap", "r&b", "rnb"}},
-	{"jazz", "Jazz & monde", []string{"jazz", "soul", "funk", "blues", "reggae", "dub", "dancehall", "shatta",
+	{"rap", "Rap & RnB", false, []string{"rap", "hip hop", "trap", "r&b", "rnb"}},
+	{"jazz", "Jazz & monde", false, []string{"jazz", "soul", "funk", "blues", "reggae", "dub", "dancehall", "shatta",
 		"du monde", "latin", "latino", "cumbia", "afro", "afrobeat", "afrobeats", "maghreb", "rai", "reggaeton",
 		"fanfare", "gospel"}},
 	// Not « symphonique »: « Métal symphonique » is rock.
-	{"classique", "Classique", []string{"classique", "baroque", "opera", "lyrique", "orchestre",
+	{"classique", "Classique", false, []string{"classique", "baroque", "opera", "lyrique", "orchestre",
 		"musique de chambre", "oratorio", "requiem", "choeur", "choeurs", "chorale", "chorales", "sacre", "sacres", "sacree", "sacrees"}},
-	{"scene", "Théâtre & spectacles", []string{"theatre", "danse", "humour", "cabaret", "cine concert",
-		"recit concert", "conte", "spectacle", "spectacles", "seule en scene", "seul en scene"}},
-	{otherFamily, "Autres", nil},
+	{"scene", "Théâtre & spectacles", false, []string{"theatre", "danse", "humour", "cabaret", "cine concert",
+		"recit concert", "conte", "spectacle", "spectacles", "scene"}},
+	{otherFamily, "Autres", false, nil},
 })
 
 // genreSuggestions are offered when a member adds a missing genre: each falls in a family, so the
@@ -68,9 +88,11 @@ func genreWords(s string) string {
 	return " " + strings.Join(w, " ") + " "
 }
 
-// genreFamilies returns the keys of the families genre belongs to, in table order: otherFamily
-// alone when it has none.
-func genreFamilies(genre string) []string {
+// genreFamilies returns the families of a genre, in table order: otherFamily alone when it has
+// none. A member's genre (member: added by hand) none of whose tokens matches a compiled family
+// gets a dynamic family per token instead, labelled with the token as spelled here: see
+// groupKinds for the group's label. Imports never do: their odd tokens (« Musique ») are noise.
+func genreFamilies(genre string, member bool) []family {
 	var words []string
 	for tok := range strings.SplitSeq(genre, ",") {
 		// Per token: « Pop, Rock » is not « pop rock ».
@@ -78,16 +100,86 @@ func genreFamilies(genre string) []string {
 			words = append(words, w)
 		}
 	}
-	var keys []string
+	var fs []family
 	for _, f := range families {
 		if matches(words, f.keywords) {
-			keys = append(keys, f.Key)
+			fs = append(fs, f)
 		}
 	}
-	if len(keys) == 0 {
-		return []string{otherFamily}
+	if len(fs) == 0 && member {
+		for tok := range strings.SplitSeq(genre, ",") {
+			k := kindKey(tok)
+			if k != "" && k != otherFamily && !slices.ContainsFunc(fs, func(f family) bool { return f.Key == k }) {
+				fs = append(fs, family{Key: k, Label: strings.TrimSpace(tok), Dynamic: true})
+			}
+		}
 	}
-	return keys
+	if len(fs) == 0 {
+		other, _ := familyOf(otherFamily)
+		return []family{other}
+	}
+	return fs
+}
+
+// kindKey is a dynamic family's key: tok's genreWords joined with « - », what unaccent leaves
+// outside [a-z0-9] dropped (« Piñata » is piata); "" when nothing is left.
+func kindKey(tok string) string {
+	var ws []string
+	for w := range strings.FieldsSeq(genreWords(tok)) {
+		if w = strings.Map(func(r rune) rune {
+			if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+				return r
+			}
+			return -1
+		}, w); w != "" {
+			ws = append(ws, w)
+		}
+	}
+	return strings.Join(ws, "-")
+}
+
+// validKey reports whether key may name a family in a URL or a form: any kindKey of a genre within
+// validate.MaxGenreRunes (60 « œ » give 120 characters), so withGenre needs no escaping.
+func validKey(key string) bool {
+	return len(key) >= 1 && len(key) <= 120 && strings.Trim(key, "abcdefghijklmnopqrstuvwxyz0123456789-") == ""
+}
+
+// kinds are a group's dynamic families by key.
+type kinds map[string]family
+
+// groupKinds returns the dynamic families of the group's live concerts cs, each labelled as on
+// the oldest concert (lowest id) with its key, so the label is the same on every view and order.
+func groupKinds(cs []store.Concert) kinds {
+	ks, ids := kinds{}, map[string]int64{}
+	for _, c := range cs {
+		for _, f := range genreFamilies(c.Genre, c.Source == "") {
+			if id, ok := ids[f.Key]; f.Dynamic && (!ok || c.ID < id) {
+				ks[f.Key], ids[f.Key] = f, c.ID
+			}
+		}
+	}
+	return ks
+}
+
+// family is the group's family named key: a compiled one or one of ks, false for none.
+func (ks kinds) family(key string) (family, bool) {
+	if f, ok := familyOf(key); ok {
+		return f, true
+	}
+	f, ok := ks[key]
+	return f, ok
+}
+
+// sorted lists ks by label, lowered and unaccented, as the « Genre » picker shows them.
+func (ks kinds) sorted() []family {
+	var fs []family
+	for _, f := range ks {
+		fs = append(fs, f)
+	}
+	slices.SortFunc(fs, func(a, b family) int {
+		return strings.Compare(unaccent.Replace(strings.ToLower(a.Label))+"\x00"+a.Key, unaccent.Replace(strings.ToLower(b.Label))+"\x00"+b.Key)
+	})
+	return fs
 }
 
 // foldKeywords turns fs' keywords into genreWords once, so they compare with a genre's as is.
@@ -112,19 +204,23 @@ func matches(words, keywords []string) bool {
 	return false
 }
 
-// familyClass is the class of a card's stub and a concert page's head: "fam-<key>" for genre's
-// family, "" for « Autres ». Under the genre filter selected, the selected family when genre has
-// it, so a stub never contradicts the filter; else the family of the genre's first token, in the
-// genre's own order, that has one: « Musiques du monde, Chanson festive » is jazz, not pop.
-func familyClass(genre, selected string) string {
-	fams := genreFamilies(genre)
-	if selected != otherFamily && slices.Contains(fams, selected) {
-		return "fam-" + selected
+// familyClass is the class of a card's stub and a concert page's head (family.Class), "" for
+// « Autres ». Under the genre filter selected, the selected family when c's genre has it, so a stub
+// never contradicts the filter; else the family of the genre's first token, in the genre's own
+// order, that has a compiled one: « Musiques du monde, Chanson festive » is jazz, not pop; else
+// its first dynamic family.
+func familyClass(c store.Concert, selected string) string {
+	fams := genreFamilies(c.Genre, c.Source == "")
+	if i := slices.IndexFunc(fams, func(f family) bool { return f.Key == selected }); i >= 0 && selected != otherFamily {
+		return fams[i].Class()
 	}
-	for tok := range strings.SplitSeq(genre, ",") {
-		if f := genreFamilies(tok)[0]; f != otherFamily {
-			return "fam-" + f
+	for tok := range strings.SplitSeq(c.Genre, ",") {
+		if f := genreFamilies(tok, false)[0]; f.Key != otherFamily {
+			return f.Class()
 		}
+	}
+	if fams[0].Dynamic {
+		return fams[0].Class()
 	}
 	return ""
 }

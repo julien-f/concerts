@@ -186,7 +186,9 @@ func TestAddGenreBanner(t *testing.T) {
 	for genre, want := range map[string]string{
 		"Jazz":     "Genre ajouté, rangé dans « Jazz &amp; monde ».",
 		"Pop rock": "Genre ajouté, rangé dans « Rock &amp; métal » et « Pop &amp; chanson ».",
-		"Tremplin": "Genre ajouté. Il reste dans « Autres » : aucune famille ne le reconnaît.",
+		// A member's concert: a new kind of outing makes its own family.
+		"Randonnée": "Genre ajouté, rangé dans « Randonnée ».",
+		"???":       "Genre ajouté. Il reste dans « Autres » : aucune famille ne le reconnaît.",
 	} {
 		t.Run(genre, func(t *testing.T) {
 			t.Parallel()

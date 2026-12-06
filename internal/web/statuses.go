@@ -449,10 +449,11 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 	}
 }
 
-// postedGenre is the genre filter a card's form posted, if a known family and back is a list.
+// postedGenre is the genre filter a card's form posted, if a well-formed family key and back is a
+// list: the list ignores a key the group has no family for.
 func postedGenre(r *http.Request, back string) string {
-	if f, ok := familyOf(r.PostForm.Get("genre")); ok && back != "concert" {
-		return f.Key
+	if g := r.PostForm.Get("genre"); validKey(g) && back != "concert" {
+		return g
 	}
 	return ""
 }

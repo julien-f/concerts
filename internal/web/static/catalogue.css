@@ -24,6 +24,10 @@
 .v-fam-electro-tint { background: var(--fam-electro-tint); } .v-fam-rap-tint { background: var(--fam-rap-tint); }
 .v-fam-jazz-tint { background: var(--fam-jazz-tint); } .v-fam-classique-tint { background: var(--fam-classique-tint); }
 .v-fam-scene-tint { background: var(--fam-scene-tint); }
+.v-fam-k0-bg { background: var(--fam-k0-bg); } .v-fam-k0-tint { background: var(--fam-k0-tint); }
+.v-fam-k1-bg { background: var(--fam-k1-bg); } .v-fam-k1-tint { background: var(--fam-k1-tint); }
+.v-fam-k2-bg { background: var(--fam-k2-bg); } .v-fam-k2-tint { background: var(--fam-k2-tint); }
+.v-fam-k3-bg { background: var(--fam-k3-bg); } .v-fam-k3-tint { background: var(--fam-k3-tint); }
 .v-tone-0 { background: var(--tone-0); } .v-tone-1 { background: var(--tone-1); } .v-tone-2 { background: var(--tone-2); }
 .v-tone-3 { background: var(--tone-3); } .v-tone-4 { background: var(--tone-4); } .v-tone-5 { background: var(--tone-5); }
 .v-tone-6 { background: var(--tone-6); } .v-tone-7 { background: var(--tone-7); } .v-on-tone { background: var(--on-tone); }

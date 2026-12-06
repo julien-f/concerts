@@ -414,8 +414,13 @@ func (s *server) showConcertPage(w http.ResponseWriter, r *http.Request, gr *gro
 		}
 		if cs := s.editChanges(before, c); err == nil && before.Genre == "" && len(cs) == 1 && cs[0].Label == "Genre" {
 			p.GenreAdded, p.Notice = true, "Genre ajouté"
-			for _, k := range genreFamilies(c.Genre) {
-				if f, _ := familyOf(k); k != otherFamily {
+			ks, err := s.kinds(r.Context(), gr.Group.ID)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			for _, f := range genreFamilies(c.Genre, c.Source == "") {
+				if f, _ = ks.family(f.Key); f.Key != otherFamily {
 					p.Families = append(p.Families, f.Label)
 				}
 			}
@@ -497,6 +502,15 @@ func (s *server) ownGenreRev(r *http.Request, gr *groupRequest, id int64) (int64
 		err = nil
 	}
 	return 0, err
+}
+
+// kinds returns the group's dynamic families (groupKinds).
+func (s *server) kinds(ctx context.Context, groupID int64) (kinds, error) {
+	cs, err := s.store.Concerts(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	return groupKinds(cs), nil
 }
 
 // knownVenues lists the venues the form offers: those of the group's concerts, most used first,

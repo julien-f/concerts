@@ -18,7 +18,7 @@
 {{- /* ticketHead opens a concert page's ticket (member or public): date stub and title on the
 genre family's tint, then one « Écouter » pill per artist. The stub is drawn for the eyes; screen
 readers get the full date. */}}
-{{define "ticketHead"}}<header class="head{{with familyClass .Genre ""}} {{.}}{{end}}">
+{{define "ticketHead"}}<header class="head{{with familyClass .Concert ""}} {{.}}{{end}}">
 {{with ticketDate .Concert}}<p class="date"><time datetime="{{datetime $.Concert}}">{{template "stubLabel" .}}<span class="visually-hidden">{{when $.Concert}}</span></time></p>{{end}}
 <h1>{{.Artist}}</h1>
 </header>
@@ -80,7 +80,7 @@ before the first answer so screen readers announce the change. */}}
 <button class="picker" type="button" popovertarget="{{.ID}}">{{.Label}} : {{.Current}}</button>
 <div class="picker-list" id="{{.ID}}"{{if not .Open}} popover{{end}}>
 <ul role="list">
-{{range .Choices}}<li><a href="{{.URL}}"{{if .Current}} aria-current="true"{{end}}>{{with .Swatch}}<span class="swatch fam-{{.}}" aria-hidden="true"></span>{{end}}{{.Label}}</a></li>
+{{range .Choices}}<li><a href="{{.URL}}"{{if .Current}} aria-current="true"{{end}}>{{with .Swatch}}<span class="swatch {{.}}" aria-hidden="true"></span>{{end}}{{.Label}}</a></li>
 {{end}}</ul>
 {{- if not .Open}}
 <button class="picker-close" type="button" popovertarget="{{.ID}}" popovertargetaction="hide"><span class="visually-hidden">Fermer</span></button>{{end}}
@@ -92,7 +92,7 @@ before the first answer so screen readers announce the change. */}}
 
 {{- /* card is a homePage card: the ticket of one concert in a list, « À l'affiche » included. */}}
 {{define "card"}}<li><article class="card{{if .Added}} added{{end}}" id="c{{.ID}}">
-{{with stub .Date}}<div class="stub{{with familyClass $.Genre $.Statuses.Genre}} {{.}}{{end}}" aria-hidden="true">{{template "stubLabel" .}}</div>{{end}}
+{{with stub .Date}}<div class="stub{{with familyClass $.Concert $.Statuses.Genre}} {{.}}{{end}}" aria-hidden="true">{{template "stubLabel" .}}</div>{{end}}
 <div class="body">
 <h3 class="artist"><a href="/c/{{.Token}}">{{.Artist}}</a>{{if .New}} <span class="tag accent">Nouveau</span>{{end}}{{if .Added}} <span class="tag accent">Ajouté</span>{{end}}</h3>
 {{- /* The stub shows the date: here it is for screen readers only. */}}
