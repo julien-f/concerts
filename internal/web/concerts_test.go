@@ -21,7 +21,7 @@ func TestConcertLifecycle(t *testing.T) {
 	g := "/g/" + secret
 
 	_, body := b.postRedirect(t, g+"/concerts", concertValues("Fontaines D.C.", "2026-06-13", "20:30", "Zénith Paris", "https://tickets.example/f?a=1&b=2", "2026-06-05"))
-	assertContains(t, body, "<!doctype html>", "<title>Concert ajouté – ", "Concert ajouté\u202f: Fontaines D.C.",
+	assertContains(t, body, "<!doctype html>", "<title>Sortie ajoutée – ", "Sortie ajoutée\u202f: Fontaines D.C.",
 		// The stub shows the date: the meta line keeps it for screen readers only.
 		`<time datetime="2026-06-13T20:30"><span class="visually-hidden">sam. 13 juin · </span>20`+"\u00a0h\u00a0"+`30</time> · Zénith Paris`,
 		// The share text holds the absolute concert link, %20-encoded.
@@ -33,7 +33,7 @@ func TestConcertLifecycle(t *testing.T) {
 	assertLacks(t, body, "share.js", "Partager")
 
 	_, body = b.follow(t, g+"/concerts/1")
-	assertContains(t, body, "<h1>Fontaines D.C.</h1>", "ajouté par Léa", "sam. 13 juin · 20\u00a0h\u00a030", `href="https://tickets.example/f?a=1&amp;b=2"`, "<dt>Mise en vente</dt>\n<dd><time datetime=\"2026-06-05\">ven. 5 juin</time></dd>", "Modifier",
+	assertContains(t, body, "<h1>Fontaines D.C.</h1>", "ajoutée par Léa", "sam. 13 juin · 20\u00a0h\u00a030", `href="https://tickets.example/f?a=1&amp;b=2"`, "<dt>Mise en vente</dt>\n<dd><time datetime=\"2026-06-05\">ven. 5 juin</time></dd>", "Modifier",
 		`<header class="head">`, // no genre: « Autres », the neutral head
 		// The stub, drawn for the eyes; the year only when it is not this one.
 		"<span class=\"stub-label\" aria-hidden=\"true\"><span>sam.</span><b>13</b><span>juin</span><span class=\"hour\">20\u00a0h\u00a030</span></span>",
@@ -42,30 +42,31 @@ func TestConcertLifecycle(t *testing.T) {
 		"data-share-text=\"Fontaines D.C., sam. 13 juin · 20\u00a0h\u00a030, Zénith Paris\" data-share-url=\"http://example.test"+ts.concertURL(t, secret, 1)+`">`,
 		`<script src="/static/share.`)
 	// Reading order: « Écouter », who goes and my answers, the facts; who added it beside « Modifier ».
-	assertOrder(t, body, `<p class="listen">`, `<div class="statuses">`, `id="c1-going"`, `<div class="facts">`, "Billetterie</a>", "</article>", "ajouté par Léa", ">Modifier<")
+	assertOrder(t, body, `<p class="listen">`, `<div class="statuses">`, `id="c1-going"`, `<div class="facts">`, "Billetterie</a>", "</article>", "ajoutée par Léa", ">Modifier<")
 
 	// The edit form, and its re-rendering after an invalid edit, post back to this concert.
 	_, body = b.get(t, g+"/concerts/1/edit")
-	assertContains(t, body, "<title>Modifier le concert", `action="`+g+`/concerts/1"`, `value="Fontaines D.C."`, `value="20:30"`,
+	assertContains(t, body, "<title>Modifier la sortie", `action="`+g+`/concerts/1"`, `value="Fontaines D.C."`, `value="20:30"`,
 		`value="https://tickets.example/f?a=1&amp;b=2"`, `value="2026-06-05"`)
 	resp, body := b.post(t, g+"/concerts/1", concertValues(" ", "2026-06-13", "20:30", "Zénith Paris", "", ""))
 	if resp.StatusCode != http.StatusUnprocessableEntity {
 		t.Fatalf("invalid edit: status = %d, want 422", resp.StatusCode)
 	}
-	assertContains(t, body, "<title>Erreur – Modifier le concert", `action="`+g+`/concerts/1"`, `value="2026-06-13"`, `value="Zénith Paris"`,
-		`id="artist" name="artist" type="text" value="" required maxlength="100" aria-invalid="true" aria-describedby="artist-error" autofocus`)
+	assertContains(t, body, "<title>Erreur – Modifier la sortie", `action="`+g+`/concerts/1"`, `value="2026-06-13"`, `value="Zénith Paris"`,
+		`id="artist" name="artist" type="text" value="" required maxlength="100" placeholder="Artiste, pièce, film, rando…" aria-invalid="true" aria-describedby="artist-error" autofocus`,
+		`<p id="artist-error" class="error">Indique ce que c&#39;est (100 caractères au plus).</p>`)
 
 	_, body = b.postRedirect(t, g+"/concerts/1", concertValues("Fontaines D.C.", "2027-01-09", "9:05", "Olympia", "", ""))
-	assertContains(t, body, "<title>Concert modifié – ", "Modifications enregistrées", "<h1>Fontaines D.C.</h1>",
+	assertContains(t, body, "<title>Sortie modifiée – ", "Modifications enregistrées", "<h1>Fontaines D.C.</h1>",
 		"sam. 9 janv. 2027 · 9\u00a0h\u00a005", `datetime="2027-01-09T09:05"`, "Olympia",
 		"<span>janv.</span><span>2027</span><span class=\"hour\">9\u00a0h\u00a005</span>",
-		`/concerts/1/delete"><button class="button secondary">Supprimer le concert</button>`)
+		`/concerts/1/delete"><button class="button secondary">Supprimer la sortie</button>`)
 	if strings.Contains(body, "Billetterie") || strings.Contains(body, "Mise en vente") {
 		t.Errorf("cleared optional fields still shown:\n%s", body)
 	}
 
 	_, body = b.postRedirect(t, g+"/concerts/1/delete", nil)
-	assertContains(t, body, "Concert supprimé pour tout le groupe\u202f: Fontaines D.C.", `/concerts/1/restore"><button class="button secondary">Annuler la suppression</button>`, "Aucun concert")
+	assertContains(t, body, "Sortie supprimée pour tout le groupe\u202f: Fontaines D.C.", `/concerts/1/restore"><button class="button secondary">Annuler la suppression</button>`, "Aucune sortie")
 	if resp, _ := b.get(t, g+"/concerts/1"); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("deleted concert page: status = %d, want 404", resp.StatusCode)
 	}
@@ -74,7 +75,7 @@ func TestConcertLifecycle(t *testing.T) {
 	}
 
 	_, body = b.postRedirect(t, g+"/concerts/1/restore", nil)
-	assertContains(t, body, "<title>Concert rétabli – ", "Concert rétabli\u202f: Fontaines D.C.", `id="c1"`)
+	assertContains(t, body, "<title>Sortie rétablie – ", "Sortie rétablie\u202f: Fontaines D.C.", `id="c1"`)
 	// The banner follows the state: once restored, « Annuler » is gone.
 	if _, body = b.get(t, g+"?deleted=1"); strings.Contains(body, "restore") {
 		t.Errorf("restored concert still offers « Annuler »")
@@ -254,7 +255,7 @@ func TestConcertGenre(t *testing.T) {
 	}{
 		{"card", g, []string{`<span class="price">· 29 €</span></p>` + "\n" + `<p class="meta genre">Jazz, Chanson</p>`}},
 		{"affiche card, before « annoncé par »", g + "?affiche=1",
-			[]string{"Salle A</p>\n<p class=\"meta genre\">Électro, DJ set</p>\n<p class=\"meta announced\">annoncé par"}},
+			[]string{"Salle A</p>\n<p class=\"meta genre\">Électro, DJ set</p>\n<p class=\"meta announced\">annoncée par"}},
 		{"page", g + "/concerts/1", []string{"<dd>29 €</dd>\n<dt>Genre</dt>\n<dd>Jazz, Chanson</dd>"}},
 		{"form", g + "/concerts/1/edit", []string{`id="genre" name="genre" type="text" value="Jazz, Chanson" maxlength="60" list="genres">`}},
 	}
@@ -323,7 +324,7 @@ func TestConcertValidation(t *testing.T) {
 				`aria-describedby="`+tt.field+`-error" autofocus`)
 		})
 	}
-	if _, body := b.get(t, "/g/"+secret); !strings.Contains(body, "Aucun concert") {
+	if _, body := b.get(t, "/g/"+secret); !strings.Contains(body, "Aucune sortie") {
 		t.Errorf("an invalid form created a concert")
 	}
 }
@@ -370,9 +371,9 @@ func TestDuplicateConcert(t *testing.T) {
 		t.Fatalf("status = %d, want 422", resp.StatusCode)
 	}
 	assertContains(t, body, "<title>Déjà dans la liste – ", `<p id="duplicate" class="warning">`,
-		"Fontaines D.C., sam. 13 juin · 20 h 30, est déjà dans la liste (Zénith Paris, ajouté par Léa).",
-		`ajouté par Léa).
-<a href="`+g+`/concerts/1" aria-describedby="duplicate" autofocus>Voir ce concert</a>`,
+		"Fontaines D.C., sam. 13 juin · 20 h 30, est déjà dans la liste (Zénith Paris, ajoutée par Léa).",
+		`ajoutée par Léa).
+<a href="`+g+`/concerts/1" aria-describedby="duplicate" autofocus>Voir cette sortie</a>`,
 		`name="anyway" value="1" aria-describedby="duplicate">Ajouter quand même</button>`,
 		// Every posted field is kept.
 		`value="FONTAINES d.c."`, `value="21:00"`, `value="Zénith"`, `value="1 rue X"`, `value="https://t.example/f"`, `value="2026-06-05"`)
@@ -390,6 +391,7 @@ func TestDuplicateConcert(t *testing.T) {
 	if resp.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, `id="venue-error"`) || strings.Contains(body, `id="duplicate"`) {
 		t.Errorf("« Ajouter quand même » with an invalid field: status %d, want 422 with the field error only", resp.StatusCode)
 	}
+	assertContains(t, body, `<p id="venue-error" class="error">Indique où c&#39;est (100 caractères au plus).</p>`)
 
 	marc.postRedirect(t, g+"/concerts", concertValues("Fontaines D.C.", "2026-06-14", "", "Zénith Paris", "", ""))
 
@@ -399,7 +401,7 @@ func TestDuplicateConcert(t *testing.T) {
 
 	dup.Set("anyway", "1")
 	_, body = marc.postRedirect(t, g+"/concerts", dup)
-	assertContains(t, body, "Concert ajouté : FONTAINES d.c.")
+	assertContains(t, body, "Sortie ajoutée : FONTAINES d.c.")
 }
 
 func TestConcertAccess(t *testing.T) {
@@ -511,21 +513,21 @@ func TestOpenGraph(t *testing.T) {
 		want []string
 	}{
 		{"concert link", func() (*http.Response, string) { return previewer.get(t, c) }, []string{
-			`<meta property="og:site_name" content="Concerts">`,
+			`<meta property="og:site_name" content="Sorties">`,
 			`<link rel="canonical" href="http://example.test` + c + `">`,
 			`<meta property="og:title" content="Les &#34;Rita&#34; &lt;Mitsouko&gt;">`,
 			"<meta property=\"og:description\" content=\"sam. 13 juin · 20\u00a0h\u00a030 · Zénith\">",
 			`<meta property="og:url" content="http://example.test` + c + `">`,
 		}},
 		{"group link", func() (*http.Response, string) { return previewer.get(t, g) }, []string{
-			`<meta property="og:site_name" content="Concerts · g">`,
+			`<meta property="og:site_name" content="Sorties · g">`,
 			`<meta property="og:title" content="g">`,
-			"<meta property=\"og:description\" content=\"Qui va à quel concert\u202f? Ouvre le lien et choisis ton nom.\">",
+			"<meta property=\"og:description\" content=\"Qui va à quelle sortie\u202f? Ouvre le lien et choisis ton nom.\">",
 			`<meta property="og:url" content="http://example.test` + g + `">`,
 		}},
 		{"picker after an error", func() (*http.Response, string) {
 			return previewer.post(t, g+"/me", url.Values{"name": {""}})
-		}, []string{`<meta property="og:site_name" content="Concerts · g">`, `<meta property="og:title" content="g">`}},
+		}, []string{`<meta property="og:site_name" content="Sorties · g">`, `<meta property="og:title" content="g">`}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			_, body := tt.get()
@@ -557,7 +559,7 @@ func TestUpcomingLimit(t *testing.T) {
 		if resp.StatusCode != http.StatusUnprocessableEntity {
 			t.Fatalf("%s at the limit: status = %d, want 422", name, resp.StatusCode)
 		}
-		assertContains(t, body, "<h1>Groupe complet</h1>", "Le groupe a atteint 500 concerts à venir : supprimes-en d&#39;abord.",
+		assertContains(t, body, "<h1>Groupe complet</h1>", "Le groupe a atteint 500 sorties à venir : supprimes-en d&#39;abord.",
 			`<a class="button block" href="`+g+`">Revenir à notre liste</a>`)
 	}
 	if resp, _ := b.post(t, g+"/concerts", concertValues("Past", "2026-05-30", "", "V", "", "")); resp.StatusCode != http.StatusSeeOther {

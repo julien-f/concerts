@@ -16,7 +16,7 @@ type card struct {
 	Statuses statusBlock
 	New      bool // under « À l'affiche », see store.NewImports
 	Upcoming bool // not past: the card links to the ticketing site
-	Added    bool // the concert ?added= names: outlined and tagged « Ajouté »
+	Added    bool // the concert ?added= names: outlined and tagged « Ajoutée »
 }
 
 type month struct {
@@ -49,7 +49,7 @@ const pastShown = 30
 
 type homePage struct {
 	*groupRequest
-	Mine      bool        // « Mes concerts »: only concerts I answered
+	Mine      bool        // « Mes sorties »: only concerts I answered
 	Affiche   bool        // « À l'affiche »: every upcoming concert, imports answered or not
 	Salle     string      // under Affiche, the venue key the cards are limited to, or ""
 	Nouveau   bool        // under Affiche, ?nouveau=1: the « Nouveau » cards only
@@ -63,10 +63,10 @@ type homePage struct {
 	PastMore  int64          // first past concert not rendered (link to all of them), 0 if none
 	PastOpen  bool           // ?past=all, or a banner targets a past concert: all of them, section open
 	pastAll   bool           // ?past=all itself, kept by the genre links
-	Added     *store.Concert // banner « Concert ajouté » with « Partager »
+	Added     *store.Concert // banner « Sortie ajoutée » with « Partager »
 	Share     shareLink
-	Restored  *store.Concert // banner « Concert rétabli »
-	Deleted   *store.Concert // banner « Concert supprimé » with « Annuler la suppression »
+	Restored  *store.Concert // banner « Sortie rétablie »
+	Deleted   *store.Concert // banner « Sortie supprimée » with « Annuler la suppression »
 	Others    []otherGroup   // « Autres groupes » under the group name
 
 	// AfficheLink: see afficheLink.
@@ -279,10 +279,10 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		return nil
 	}
 	if p.Added = find("added"); p.Added != nil {
-		p.Share, p.Notice = s.shareLink(*p.Added), "Concert ajouté"
+		p.Share, p.Notice = s.shareLink(*p.Added), "Sortie ajoutée"
 	}
 	if p.Restored = find("restored"); p.Restored != nil {
-		p.Notice = "Concert rétabli"
+		p.Notice = "Sortie rétablie"
 	}
 	p.pastAll = q.Get("past") == "all"
 	p.PastOpen = p.pastAll
@@ -305,7 +305,7 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		c, err := s.store.Concert(r.Context(), gr.Group.ID, id)
 		switch {
 		case err == nil && c.Deleted:
-			p.Deleted, p.Notice = &c, "Concert supprimé"
+			p.Deleted, p.Notice = &c, "Sortie supprimée"
 		case err != nil && !errors.Is(err, store.ErrNotFound):
 			s.fail(w, r, err)
 			return

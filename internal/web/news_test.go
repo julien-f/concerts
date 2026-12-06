@@ -93,7 +93,7 @@ func TestNews(t *testing.T) {
 	assertContains(t, body, "<h1>Quoi de neuf</h1>", `<link rel="manifest" href="`+g+`/manifest.webmanifest">`,
 		`<section id="push" class="push panel" hidden`,
 		// Off, the button says what it turns on, described by what one then receives.
-		`<p id="push-what" data-push-what hidden>Reçois une notification quand un concert rejoint notre liste,`,
+		`<p id="push-what" data-push-what hidden>Reçois une notification quand une sortie rejoint notre liste,`,
 		`aria-describedby="push-what" hidden>Activer les notifications</button>`)
 	if got, want := strings.Join(newsBlocks(soon), " | "), "Demain | Dans sept jours"; got != want {
 		t.Errorf("Bientôt = %q, want %q", got, want)
@@ -109,9 +109,9 @@ func TestNews(t *testing.T) {
 	assertContains(t, body, `<p id="answer-status" class="visually-hidden" role="status"></p>`)
 	// A block per concert, by its newest event, ending with that event's day; its adder's answer goes unsaid.
 	if got, want := strings.Join(newsBlocks(week), " | "), strings.Join([]string{
-		"Récent: ajouté par Tom · aujourd&#39;hui",
+		"Récent: ajoutée par Tom · aujourd&#39;hui",
 		"Vieux: Tom a répondu · hier",
-		"Pomme: ajouté par Tom · mar. 2 juin",
+		"Pomme: ajoutée par Tom · mar. 2 juin",
 	}, " | "); got != want {
 		t.Errorf("Cette semaine = %q, want %q", got, want)
 	}
@@ -216,7 +216,7 @@ func TestNewsWhy(t *testing.T) {
 	_, body := lea.get(t, g+"/news")
 	_, week, _ := strings.Cut(body, "Cette semaine</h2>")
 	if got, want := strings.Join(newsBlocks(week), " | "), strings.Join([]string{
-		"Ajouté: ajouté par Tom · Nina a répondu · Inès a des places en trop · aujourd&#39;hui",
+		"Ajouté: ajoutée par Tom · Nina a répondu · Inès a des places en trop · aujourd&#39;hui",
 		"Répondu: Inès, Nina ont répondu · aujourd&#39;hui",
 	}, " | "); got != want {
 		t.Errorf("Cette semaine = %q, want %q", got, want)

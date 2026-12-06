@@ -37,7 +37,7 @@ func TestEditHistory(t *testing.T) {
 	assertLacks(t, body, "modifié", "/history")
 	_, body = lea.follow(t, c1+"/history")
 	// Never edited: the creation alone.
-	assertContains(t, body, "<title>Historique · A · g</title>", "<h1>Historique\u202f: A</h1>", `<h2 class="by" id="created">Léa a ajouté le concert · lun. 1 juin à 22`+"\u00a0"+`h</h2>`)
+	assertContains(t, body, "<title>Historique · A · g</title>", "<h1>Historique\u202f: A</h1>", `<h2 class="by" id="created">Léa a ajouté la sortie · lun. 1 juin à 22`+"\u00a0"+`h</h2>`)
 	assertLacks(t, body, `class="diff"`)
 
 	// An edit records who changed what; the banner offers to undo it.
@@ -46,14 +46,14 @@ func TestEditHistory(t *testing.T) {
 		t.Fatalf("after an edit: Location = %q, want ?saved=1", got)
 	}
 	_, body = tom.follow(t, c1+"?saved=1")
-	assertContains(t, body, "Modifications enregistrées.", `action="`+revert("1")+`"><button class="button secondary">Annuler</button>`, "modifié par Tom · ", `href="`+c1+`/history"`)
+	assertContains(t, body, "Modifications enregistrées.", `action="`+revert("1")+`"><button class="button secondary">Annuler</button>`, "modifiée par Tom · ", `href="`+c1+`/history"`)
 	_, body = tom.follow(t, c1+"/history")
 	// A block per edit: the editor's disc (hidden), name and date, then each change, the revert described by the heading.
 	assertContains(t, body, `<h2 class="by" id="rev1"><span class="disc tone-1" aria-hidden="true">T</span>Tom · lun. 1 juin à 22`+"\u00a0"+`h</h2>`,
-		diffLine("Heure", "", "20\u00a0h\u00a030"), diffLine("Salle", "V", "W"),
+		diffLine("Heure", "", "20\u00a0h\u00a030"), diffLine("Où", "V", "W"),
 		`action="`+revert("1")+`"><button class="link" aria-describedby="rev1">Revenir avant cette modification</button>`,
-		`<h2 class="by" id="created">Léa a ajouté le concert · `)
-	assertLacks(t, body, `"label">Artiste<`)
+		`<h2 class="by" id="created">Léa a ajouté la sortie · `)
+	assertLacks(t, body, `"label">Quoi<`)
 
 	// An unchanged form records nothing and offers no undo.
 	resp, _ = tom.post(t, c1, concertValues("A", "2026-07-01", "20:30", "W", "", ""))
@@ -80,7 +80,7 @@ func TestEditHistory(t *testing.T) {
 		t.Fatalf("after undo: Location = %q, want ?reverted=3", got)
 	}
 	_, body = lea.follow(t, c1+"?reverted=3")
-	assertContains(t, body, "<title>Version rétablie – ", "Version rétablie.", "<h1>A</h1>", `action="`+revert("3")+`"`, "modifié par Léa")
+	assertContains(t, body, "<title>Version rétablie – ", "Version rétablie.", "<h1>A</h1>", `action="`+revert("3")+`"`, "modifiée par Léa")
 
 	// Going back before Tom's edit also undoes the newer ones.
 	_, body = lea.postRedirect(t, revert("1"), nil)
@@ -88,7 +88,7 @@ func TestEditHistory(t *testing.T) {
 	assertLacks(t, body, "20\u00a0h\u00a030")
 	// Emptied: « (vide) » after, unstruck; several changes in one block; the creation stays the last block.
 	_, body = lea.follow(t, c1+"/history")
-	assertContains(t, body, diffLine("Heure", "20\u00a0h\u00a030", ""), diffLine("Salle", "W", "V"), diffLine("Artiste", "B", "A"))
+	assertContains(t, body, diffLine("Heure", "20\u00a0h\u00a030", ""), diffLine("Où", "W", "V"), diffLine("Quoi", "B", "A"))
 	if i, j := strings.Index(body, `id="rev1"`), strings.Index(body, `id="created"`); i < 0 || j < i {
 		t.Errorf("the creation is not after the edits")
 	}
@@ -143,19 +143,19 @@ func TestHistoryCreation(t *testing.T) {
 	if n := strings.Count(body, `<section class="panel"`); n != 20+1 {
 		t.Errorf("%d blocks, want 20 revisions and the creation", n)
 	}
-	if got := created("1"); got != "Tom a ajouté le concert"+at {
+	if got := created("1"); got != "Tom a ajouté la sortie"+at {
 		t.Errorf("added by Tom: %q", got)
 	}
 
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Importé", Date: "2026-07-02", Venue: "Salle A"}) // 2
-	if got := created("2"); got != "Annoncé par salle-a"+at {
+	if got := created("2"); got != "Annoncée par salle-a"+at {
 		t.Errorf("an import: %q", got)
 	}
 
 	if err := ts.store.DeleteMember(t.Context(), 1, "Tom"); err != nil {
 		t.Fatal(err)
 	}
-	if got := created("1"); got != "Ancien membre a ajouté le concert"+at {
+	if got := created("1"); got != "Ancien membre a ajouté la sortie"+at {
 		t.Errorf("added by a deleted member: %q", got)
 	}
 }

@@ -1,6 +1,6 @@
 {{- /* An errorPage: inside a group, its header and a way back; else the site's name only. */}}
-{{define "title"}}{{.Title}} · {{or .Group.Name "Concerts"}}{{end}}
-{{define "brand"}}{{if .Base}}<a class="brand" href="{{.Base}}">{{.Group.Name}}</a>{{else}}<span class="brand">Concerts</span>{{end}}{{end}}
+{{define "title"}}{{.Title}} · {{or .Group.Name "Sorties"}}{{end}}
+{{define "brand"}}{{if .Base}}<a class="brand" href="{{.Base}}">{{.Group.Name}}</a>{{else}}<span class="brand">Sorties</span>{{end}}{{end}}
 {{define "content"}}
 <h1>{{.Title}}</h1>
 <p>{{.Text}}</p>

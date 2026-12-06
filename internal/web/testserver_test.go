@@ -165,6 +165,9 @@ func (b *browser) do(t *testing.T, req *http.Request) (*http.Response, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
+		checkWording(t, req.URL.Path, string(body))
+	}
 	return resp, string(body)
 }
 

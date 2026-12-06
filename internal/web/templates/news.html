@@ -1,4 +1,4 @@
-{{define "title"}}Quoi de neuf · {{.Group.Name}} · Concerts{{end}}
+{{define "title"}}Quoi de neuf · {{.Group.Name}} · Sorties{{end}}
 {{define "meta"}}<link rel="manifest" href="{{.Base}}/manifest.webmanifest">
 <script src="{{static "share.js"}}" defer></script>
 {{end}}
@@ -25,7 +25,7 @@
 <h2 id="push-title">Notifications sur cet appareil</h2>
 <p role="status"></p>
 {{- /* Off only: what turning them on brings, the kinds a new member starts with (CreateMember). */}}
-<p id="push-what" data-push-what hidden>Reçois une notification quand un concert rejoint notre liste, avant tes concerts, et quand quelqu'un a des places en trop pour un concert qui t'intéresse. Tu choisis ensuite quoi recevoir.</p>
+<p id="push-what" data-push-what hidden>Reçois une notification quand une sortie rejoint notre liste, avant tes sorties, et quand quelqu'un a des places en trop pour une sortie qui t'intéresse. Tu choisis ensuite quoi recevoir.</p>
 <button type="button" class="button secondary" data-push-on aria-describedby="push-what" hidden>Activer les notifications</button>
 <form method="post" action="{{.Base}}/push/kinds" data-hx-post="{{.Base}}/push/kinds" data-hx-trigger="change" data-hx-swap="none" data-push-kinds hidden>
 <fieldset><legend>Me prévenir pour</legend>
@@ -46,10 +46,10 @@
 {{with .Google}}<a class="button with-icon" href="{{.}}" rel="noopener noreferrer" aria-describedby="agenda-google">Ajouter à Google Agenda<svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
 {{end}}<a class="button secondary" href="{{.Webcal}}">iPhone, Mac</a>
 </p>
-{{if .Google}}<p id="agenda-google" class="hint">Sur téléphone, ouvre ce lien dans le navigateur ou sur un ordinateur, puis dans l'appli Agenda active la synchronisation de « Concerts · {{$.Group.Name}} ». Mise à jour jusqu'à une fois par jour.</p>
+{{if .Google}}<p id="agenda-google" class="hint">Sur téléphone, ouvre ce lien dans le navigateur ou sur un ordinateur, puis dans l'appli Agenda active la synchronisation de « Sorties · {{$.Group.Name}} ». Mise à jour jusqu'à une fois par jour.</p>
 {{end}}<div class="field">
 <label for="agenda-url">Adresse de l'agenda</label>
-<p id="agenda-url-hint" class="hint">Autres agendas (Outlook.com : Ajouter un calendrier › S'abonner à partir du web) : colle cette adresse. Garde-la pour toi : elle montre tes concerts.</p>
+<p id="agenda-url-hint" class="hint">Autres agendas (Outlook.com : Ajouter un calendrier › S'abonner à partir du web) : colle cette adresse. Garde-la pour toi : elle montre tes sorties.</p>
 <input id="agenda-url" value="{{.URL}}" readonly aria-describedby="agenda-url-hint">
 </div>
 {{- /* Revealed by share.js where the clipboard can be written; the field stays for a copy by hand. */}}
@@ -59,7 +59,7 @@
 <p id="agenda-rotate" class="hint">L'ancienne adresse ne marchera plus : supprime l'ancien agenda et abonne-toi de nouveau.</p>
 <button class="button secondary" aria-describedby="agenda-rotate">Nouvelle adresse</button>
 </form>
-{{else}}<p id="agenda-what">Les concerts où tu vas, et ceux qui t'intéressent marqués « Peut-être », dans ton agenda, mis à jour tout seuls.</p>
-<form method="post" action="{{.Base}}/agenda"><button class="button" aria-describedby="agenda-what">Mettre mes concerts dans mon agenda</button></form>
+{{else}}<p id="agenda-what">Les sorties où tu vas, et celles qui t'intéressent marquées « Peut-être », dans ton agenda, mis à jour tout seuls.</p>
+<form method="post" action="{{.Base}}/agenda"><button class="button" aria-describedby="agenda-what">Mettre mes sorties dans mon agenda</button></form>
 {{end}}</section>
 {{end}}

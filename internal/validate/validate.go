@@ -41,7 +41,7 @@ func Concert(c store.Concert) (store.Concert, map[string]string) {
 	errs := map[string]string{}
 	var ok bool
 	if c.Artist, ok = Text(c.Artist, MaxTextRunes); !ok {
-		errs["artist"] = fmt.Sprintf("Indique l'artiste (%d caractères au plus).", MaxTextRunes)
+		errs["artist"] = fmt.Sprintf("Indique ce que c'est (%d caractères au plus).", MaxTextRunes)
 	}
 	c.Listen = cleanListen(c.Artist, c.Listen, errs)
 	if !Date(c.Date) {
@@ -56,7 +56,7 @@ func Concert(c store.Concert) (store.Concert, map[string]string) {
 		}
 	}
 	if c.Venue, ok = Text(c.Venue, MaxTextRunes); !ok {
-		errs["venue"] = fmt.Sprintf("Indique la salle (%d caractères au plus).", MaxTextRunes)
+		errs["venue"] = fmt.Sprintf("Indique où c'est (%d caractères au plus).", MaxTextRunes)
 	}
 	if strings.TrimSpace(c.Address) == "" {
 		c.Address = ""

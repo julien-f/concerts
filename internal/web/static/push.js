@@ -10,7 +10,7 @@ const supported = "serviceWorker" in navigator && "PushManager" in window;
 const resume = "pushResume:" + base;
 
 const messages = {
-  denied: "Notifications bloquées : réactive-les dans les réglages de l'appareil ou du navigateur (iPhone : Réglages → Notifications → Concerts).",
+  denied: "Notifications bloquées : réactive-les dans les réglages de l'appareil ou du navigateur (iPhone : Réglages → Notifications → Sorties).",
   // The menu differs between iOS versions (share button in the toolbar, or under « ⋯ »): both are named.
   ios: "Sur iPhone, les notifications passent par l'appli de l'écran d'accueil : touche le bouton Partager (ou « ⋯ » puis Partager), puis « Sur l'écran d'accueil ». Ouvre ensuite l'appli depuis sa nouvelle icône et touche ton nom.",
   failed: "Impossible d'activer les notifications ici.",
@@ -80,7 +80,7 @@ function enable() {
       // Shows at once what they look like, and that this phone displays them.
       const group = document.querySelector(".brand");
       await reg
-        .showNotification(group ? group.textContent.trim() : "Concerts", {
+        .showNotification(group ? group.textContent.trim() : "Sorties", {
           body: "Notifications activées sur cet appareil.",
           lang: "fr",
           icon: box.dataset.icon,

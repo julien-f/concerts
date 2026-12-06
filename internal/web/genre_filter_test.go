@@ -95,7 +95,7 @@ func TestGenreFilter(t *testing.T) {
 			`<li><a href="` + g + `" aria-current="true">Tous</a></li>`,
 			`<a href="` + g + `?genre=rock"><span class="swatch fam-rock" aria-hidden="true"></span>Rock &amp; métal</a>`}, []string{`class="picker-clear"`}},
 		{"list, past only", "?genre=jazz", "2", "Rock & métal|Jazz & monde*", []string{
-			"Aucun concert à venir dans «\u202fJazz &amp; monde\u202f».", `<h2 class="month">Passés (1)</h2>`,
+			"Aucune sortie à venir dans «\u202fJazz &amp; monde\u202f».", `<h2 class="month">Passées (1)</h2>`,
 			`<a class="picker-clear" href="` + g + `"><span aria-hidden="true">×</span><span class="visually-hidden">Jazz &amp; monde, retirer ce filtre</span></a>`},
 			[]string{`<li><a href="` + g + `" aria-current="true">Tous</a>`}},
 		{"list, upcoming only", "?genre=rock", "1", "Rock & métal*|Jazz & monde", nil, []string{"Passés"}},
@@ -111,7 +111,7 @@ func TestGenreFilter(t *testing.T) {
 			`<a class="picker-clear" href="` + g + `?affiche=1">`, `<a href="` + g + `?affiche=1&amp;genre=rock" aria-current="true">`}, []string{`class="filter accent`}},
 		{"affiche, no genre", "?affiche=1&genre=autres", "4", strings.Replace(all, "Autres", "Autres*", 1), nil, nil},
 		{"affiche, new count within the genre", "?affiche=1&genre=rap", "6", strings.Replace(all, "Rap & RnB", "Rap & RnB*", 1), []string{
-			`<a class="filter accent" href="` + g + `?affiche=1&amp;genre=rap&amp;nouveau=1">1 nouveau concert cette semaine</a>`}, nil},
+			`<a class="filter accent" href="` + g + `?affiche=1&amp;genre=rap&amp;nouveau=1">1 nouvelle sortie cette semaine</a>`}, nil},
 		{"nouveau: one family, no filter", "?affiche=1&nouveau=1", "6", "", nil, []string{`aria-label="Genre"`}},
 		{"nouveau, empty genre", "?affiche=1&nouveau=1&genre=jazz", "", "Rap & RnB|Jazz & monde*", []string{
 			"Rien de nouveau cette semaine dans «\u202fJazz &amp; monde\u202f».",
@@ -120,7 +120,7 @@ func TestGenreFilter(t *testing.T) {
 			`<a href="` + g + `?affiche=1&amp;genre=pop&amp;salle=salle-a"><span class="swatch fam-pop" aria-hidden="true"></span>Pop &amp; chanson</a>`,
 			`<a class="picker-clear" href="` + g + `?affiche=1&amp;salle=salle-a">`,
 			`<a class="tab" href="` + g + `?affiche=1" aria-current="page">À l'affiche</a>`, // the main filters drop the genre
-			`<a class="tab" href="` + g + `?mine=1">Mes concerts</a>`}, nil},
+			`<a class="tab" href="` + g + `?mine=1">Mes sorties</a>`}, nil},
 		{"venue, empty genre", "?affiche=1&salle=salle-b&genre=electro", "", "Électro*|Jazz & monde", []string{
 			"Rien à l'affiche pour salle-b dans «\u202fÉlectro\u202f»."}, nil},
 	} {
@@ -211,7 +211,7 @@ func TestGenreFilterPastMore(t *testing.T) {
 	v.Set("genre", "Jazz")
 	b.postRedirect(t, g+"/concerts", v)
 	_, body := b.get(t, g+"?genre=rock")
-	assertContains(t, body, `?past=all&amp;genre=rock#c2">Afficher les 32 concerts passés</a>`)
+	assertContains(t, body, `?past=all&amp;genre=rock#c2">Afficher les 32 sorties passées</a>`)
 	_, body = b.get(t, g+"?genre=rock&past=all")
 	if got := strings.Count(body, `<article class="card"`); got != pastShown+2 {
 		t.Errorf("%d cards, want %d", got, pastShown+2)
@@ -350,7 +350,7 @@ func TestGenreFilterKinds(t *testing.T) {
 		}
 	}
 
-	// An answer keeps the kind, htmx or not; clearing the only hike of « Mes concerts » keeps it selected.
+	// An answer keeps the kind, htmx or not; clearing the only hike of « Mes sorties » keeps it selected.
 	body := htmxPost(t, b, g+"/concerts/3/status", url.Values{"status": {"interested"}, "back": {"list"}, "genre": {"randonnee"}})
 	assertContains(t, body, `<input type="hidden" name="genre" value="randonnee">`)
 	resp, _ := b.post(t, g+"/concerts/1/status", url.Values{"status": {""}, "back": {"mine"}, "genre": {"randonnee"}})

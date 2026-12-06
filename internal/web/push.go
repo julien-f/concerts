@@ -22,11 +22,11 @@ var serviceWorkerJS string
 
 // kindLabels name push.Kinds in the settings.
 var kindLabels = map[string]string{
-	push.KindAdded:     "Concerts ajoutés à notre liste",
+	push.KindAdded:     "Sorties ajoutées à notre liste",
 	push.KindAnswers:   "Toutes les réponses du groupe",
-	push.KindAffiche:   "Nouveaux concerts à l'affiche des salles suivies",
-	push.KindReminders: "Rappels avant mes concerts (la veille, ou 7 jours avant si ça m'intéresse)",
-	push.KindTickets:   "Places en trop pour un concert qui m'intéresse",
+	push.KindAffiche:   "Nouvelles sorties à l'affiche des salles suivies",
+	push.KindReminders: "Rappels avant mes sorties (la veille, ou 7 jours avant si ça m'intéresse)",
+	push.KindTickets:   "Places en trop pour une sortie qui m'intéresse",
 	push.KindNight:     "Aussi la nuit (22\xc2\xa0h – 8\xc2\xa0h)",
 }
 
@@ -70,7 +70,7 @@ func (s *server) manifest(w http.ResponseWriter, _ *http.Request, gr *groupReque
 		"id":               "/g/" + strconv.FormatInt(gr.Group.ID, 10),
 		"start_url":        gr.Base,
 		"scope":            "/",
-		"name":             "Concerts · " + gr.Group.Name,
+		"name":             "Sorties · " + gr.Group.Name,
 		"short_name":       gr.Group.Name,
 		"lang":             "fr",
 		"display":          "standalone",

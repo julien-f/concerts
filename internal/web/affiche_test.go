@@ -58,7 +58,7 @@ func TestListAnnounced(t *testing.T) {
 	_, c1, _ := strings.Cut(body, `<article class="card" id="c1">`)
 	c1, c2, _ := strings.Cut(c1, `<article class="card" id="c2">`)
 	assertLacks(t, c1, "annoncé par")
-	assertContains(t, c2, `<p class="meta announced">annoncé par salle-a</p>`)
+	assertContains(t, c2, `<p class="meta announced">annoncée par salle-a</p>`)
 }
 
 func TestAfficheViews(t *testing.T) {
@@ -80,7 +80,7 @@ func TestAfficheViews(t *testing.T) {
 		{"all", "", "1", []string{`href="` + g + `" aria-current="page">Notre liste</a>`, `href="` + g + `?affiche=1">À l'affiche</a>`}},
 		{"mine", "?mine=1", "", nil},
 		{"affiche", "?affiche=1", "5,1,2,3,4", []string{
-			"<title>À l'affiche · g · Concerts</title>", `<h2 class="visually-hidden">À l'affiche</h2>`,
+			"<title>À l'affiche · g · Sorties</title>", `<h2 class="visually-hidden">À l'affiche</h2>`,
 			"Notre liste et les annonces des salles suivies. Réponds à une annonce pour l'ajouter à notre liste.",
 			`href="` + g + `?affiche=1" aria-current="page">À l'affiche</a>`,
 			`<nav class="picker-filter" aria-label="Annoncé par">`,
@@ -88,7 +88,7 @@ func TestAfficheViews(t *testing.T) {
 			`<p id="answer-status" class="visually-hidden" role="status"></p>`,
 			`<h2 class="month">juin 2026</h2>`, `<span class="tag">Complet</span>`, `datetime="2026-07-03T20:00"`,
 			// The list's ticket, with its source and both answers.
-			`<article class="card" id="c2">`, `<p class="meta announced">annoncé par salle-a</p>`,
+			`<article class="card" id="c2">`, `<p class="meta announced">annoncée par salle-a</p>`,
 			`<div class="answer" role="group" aria-label="Ma réponse pour Importé A">`,
 			`id="c2-interested" name="status" value="interested" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-interested"/></svg>Ça m&#39;intéresse<span class="visually-hidden"> pour Importé A</span></button>`,
 			`id="c2-going" name="status" value="going" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-going"/></svg>J&#39;y vais<span class="visually-hidden"> pour Importé A</span></button>`,
@@ -174,15 +174,15 @@ func TestAfficheNouveau(t *testing.T) {
 		want, lack         []string
 	}{
 		{"affiche", "?affiche=1", "1,2,3,4", []string{tag,
-			`<a class="filter accent" href="` + g + `?affiche=1&amp;nouveau=1">1 nouveau concert cette semaine</a>`},
+			`<a class="filter accent" href="` + g + `?affiche=1&amp;nouveau=1">1 nouvelle sortie cette semaine</a>`},
 			[]string{`Premier A</a> <span class="tag accent">`, `Tardif A</a> <span`, `Premier B</a> <span`}},
 		{"nouveau", "?affiche=1&nouveau=1", "3", []string{tag,
-			`<a class="filter accent" href="` + g + `?affiche=1" aria-current="true">1 nouveau concert cette semaine<span class="visually-hidden">, retirer ce filtre</span>`,
+			`<a class="filter accent" href="` + g + `?affiche=1" aria-current="true">1 nouvelle sortie cette semaine<span class="visually-hidden">, retirer ce filtre</span>`,
 			`<li><a href="` + g + `?affiche=1&amp;nouveau=1&amp;salle=salle-a">salle-a</a></li>`}, nil},
 		{"one venue", "?affiche=1&salle=salle-a", "1,2,3", []string{
-			`<a class="filter accent" href="` + g + `?affiche=1&amp;salle=salle-a&amp;nouveau=1">1 nouveau concert cette semaine</a>`}, nil},
+			`<a class="filter accent" href="` + g + `?affiche=1&amp;salle=salle-a&amp;nouveau=1">1 nouvelle sortie cette semaine</a>`}, nil},
 		{"one venue, nouveau", "?affiche=1&salle=salle-a&nouveau=1", "3", []string{
-			`<a class="filter accent" href="` + g + `?affiche=1&amp;salle=salle-a" aria-current="true">1 nouveau concert cette semaine<span`,
+			`<a class="filter accent" href="` + g + `?affiche=1&amp;salle=salle-a" aria-current="true">1 nouvelle sortie cette semaine<span`,
 			`<a class="picker-clear" href="` + g + `?affiche=1&amp;nouveau=1">`}, nil},
 		{"a venue without news: no line", "?affiche=1&salle=salle-b", "4", nil, []string{`class="filter accent"`, `class="tag accent"`}},
 	} {
@@ -211,7 +211,7 @@ func TestAfficheNouveau(t *testing.T) {
 	assertLacks(t, body, `class="tag accent"`, `class="filter accent"`)
 	_, body = b.get(t, g+"?affiche=1&nouveau=1")
 	assertContains(t, body, "Rien de nouveau cette semaine.",
-		`<a class="filter accent" href="`+g+`?affiche=1" aria-current="true">0 nouveaux concerts cette semaine<span`)
+		`<a class="filter accent" href="`+g+`?affiche=1" aria-current="true">0 nouvelles sorties cette semaine<span`)
 }
 
 // TestAfficheSalle: the venue filter names only a followed venue, never what the URL says.
@@ -409,14 +409,14 @@ func TestImportConcertPage(t *testing.T) {
 	b, secret := afficheGroup(t, ts)
 	g := "/g/" + secret
 	_, body := b.follow(t, g+"/concerts/2")
-	assertContains(t, body, `<a class="back" href="`+g+`?affiche=1#c2">← À l'affiche</a>`, `<p class="meta">annoncé par salle-a</p>`)
+	assertContains(t, body, `<a class="back" href="`+g+`?affiche=1#c2">← À l'affiche</a>`, `<p class="meta">annoncée par salle-a</p>`)
 	assertLacks(t, body, "ajouté par", "Notre liste")
 
 	b.postRedirect(t, g+"/concerts/2/status", url.Values{"status": {"going"}, "back": {"concert"}})
 	_, body = b.follow(t, g+"/concerts/2")
-	assertContains(t, body, `href="`+g+`#c2">← Notre liste</a>`, "annoncé par salle-a")
+	assertContains(t, body, `href="`+g+`#c2">← Notre liste</a>`, "annoncée par salle-a")
 	_, body = b.follow(t, g+"/concerts/1")
-	assertContains(t, body, "ajouté par Léa")
+	assertContains(t, body, "ajoutée par Léa")
 	assertLacks(t, body, "annoncé par")
 
 	// A past import nobody answered has no card to go back to.
@@ -453,8 +453,8 @@ func TestDuplicateOfImport(t *testing.T) {
 		t.Fatalf("status = %d, want 422", resp.StatusCode)
 	}
 	assertContains(t, body, "<title>Déjà à l&#39;affiche – ",
-		`<p id="duplicate" class="warning">Importé A, jeu. 2 juil., est à l'affiche (annoncé par salle-a) : réponds-y et il rejoindra notre liste, pas besoin de l'ajouter.`,
-		`<a href="`+g+`/concerts/2" aria-describedby="duplicate" autofocus>Voir ce concert</a>`)
+		`<p id="duplicate" class="warning">Importé A, jeu. 2 juil., est à l'affiche (annoncée par salle-a) : réponds-y et cette sortie rejoindra notre liste, pas besoin de l'ajouter.`,
+		`<a href="`+g+`/concerts/2" aria-describedby="duplicate" autofocus>Voir cette sortie</a>`)
 	// Saving would only warn again.
 	assertLacks(t, body, "Ajouter quand même", ">Enregistrer<")
 
@@ -480,17 +480,17 @@ func TestRestoreImport(t *testing.T) {
 		t.Fatalf("Location = %q", loc)
 	}
 	_, body := b.get(t, g+"?affiche=1&restored=2")
-	assertContains(t, body, "Concert rétabli\u202f: Importé A.", `id="c2"`)
+	assertContains(t, body, "Sortie rétablie\u202f: Importé A.", `id="c2"`)
 
 	// Banners show only with their card: not in a view that lacks it.
 	for _, q := range []string{"?restored=2", "?added=2", "?affiche=1&salle=salle-b&restored=2"} {
 		_, body := b.get(t, g+q)
-		assertLacks(t, body, "Concert rétabli", "Concert ajouté")
+		assertLacks(t, body, "Sortie rétablie", "Sortie ajoutée")
 	}
 	_, body = b.get(t, g+"?mine=1&added=1")
-	assertLacks(t, body, "Concert ajouté")
+	assertLacks(t, body, "Sortie ajoutée")
 	_, body = b.get(t, fmt.Sprintf("%s?added=%d", g, 1))
-	assertContains(t, body, "Concert ajouté\u202f: Manuel.")
+	assertContains(t, body, "Sortie ajoutée\u202f: Manuel.")
 
 	// A past import nobody answered shows nowhere: no banner nor anchor to aim at.
 	ts.clock.Advance(2 * 24 * time.Hour)

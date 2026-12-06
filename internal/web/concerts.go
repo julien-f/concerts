@@ -18,6 +18,7 @@ import (
 type field struct {
 	Name, Label, Type, Value string
 	Hint                     string // after the label, in parentheses
+	Placeholder              string // an example inside the empty input
 	Autocomplete             string // "off" where browsers would offer the user's own data
 	Max                      int    // maxlength, 0 for none
 	Optional                 bool
@@ -44,7 +45,7 @@ type concertForm struct {
 	Duplicate    *store.Concert // live concert with the same artist and date (add form only)
 	OnAffiche    bool           // Duplicate is an import nobody answered: answering it adds it, not « Ajouter quand même »
 	Listen       []listenInput  // « Liens d'écoute », one per artist of the line-up, under « Artiste »
-	Venues       []string       // offered under « Salle » (knownVenues)
+	Venues       []string       // offered under « Où » (knownVenues)
 	Genres       []string       // offered under « Genre » (genreChoices)
 	Fold         bool           // add form unless a read failed: its empty optional fields under « Plus de détails »; posted back
 }
@@ -96,10 +97,10 @@ func (f *concertForm) Offers() bool {
 
 func newConcertForm(gr *groupRequest, c store.Concert, errs map[string]string) *concertForm {
 	f := &concertForm{groupRequest: gr, ID: c.ID, FormError: errs[""], Fields: []field{
-		{Name: "artist", Label: "Artiste", Type: "text", Value: c.Artist, Max: validate.MaxTextRunes},
+		{Name: "artist", Label: "Quoi", Type: "text", Value: c.Artist, Max: validate.MaxTextRunes, Placeholder: "Artiste, pièce, film, rando…"},
 		{Name: "date", Label: "Date", Type: "date", Value: c.Date},
 		{Name: "time", Label: "Heure", Type: "time", Value: c.Time, Optional: true},
-		{Name: "venue", Label: "Salle", Type: "text", Value: c.Venue, Max: validate.MaxTextRunes},
+		{Name: "venue", Label: "Où", Type: "text", Value: c.Venue, Max: validate.MaxTextRunes},
 		{Name: "address", Label: "Adresse", Type: "text", Value: c.Address, Max: validate.MaxTextRunes, Optional: true, Autocomplete: "off"},
 		{Name: "ticket_url", Label: "Lien de billetterie", Type: "url", Value: c.TicketURL, Max: validate.MaxURLBytes, Optional: true},
 		{Name: "price", Label: "Prix", Type: "text", Value: c.Price, Max: validate.MaxPriceRunes, Optional: true},
@@ -181,7 +182,7 @@ func (s *server) done(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 		s.notFound(w, r, gr)
 	case errors.Is(err, store.ErrLimit):
 		s.errorPage(w, r, gr, http.StatusUnprocessableEntity, "Groupe complet",
-			fmt.Sprintf("Le groupe a atteint %d concerts à venir : supprimes-en d'abord.", store.MaxConcerts))
+			fmt.Sprintf("Le groupe a atteint %d sorties à venir : supprimes-en d'abord.", store.MaxConcerts))
 	case err != nil:
 		s.fail(w, r, err)
 	default:
@@ -321,7 +322,7 @@ func (s *server) byToken(w http.ResponseWriter, r *http.Request) (groupID int64,
 	}
 	if errors.Is(err, store.ErrNotFound) || (err == nil && c.Deleted) {
 		s.render(w, r, http.StatusNotFound, "notfound", &errorPage{groupRequest: &groupRequest{Notice: "Erreur"},
-			Title: "Concert introuvable", Text: "Il a été supprimé ou ce lien est incomplet.",
+			Title: "Sortie introuvable", Text: "Elle a été supprimée ou ce lien est incomplet.",
 			Hint: "Pour revoir notre liste, ouvre le lien du groupe dans WhatsApp."})
 		return 0, c, false
 	}
@@ -399,7 +400,7 @@ func (s *server) showConcertPage(w http.ResponseWriter, r *http.Request, gr *gro
 	var rev string
 	switch {
 	case q.Has("saved"):
-		p.Saved, p.Notice, rev = true, "Concert modifié", q.Get("saved")
+		p.Saved, p.Notice, rev = true, "Sortie modifiée", q.Get("saved")
 	case q.Has("reverted"):
 		p.Reverted, p.Notice, rev = true, "Version rétablie", q.Get("reverted")
 	}
@@ -548,7 +549,7 @@ func (s *server) knownVenue(w http.ResponseWriter, r *http.Request, gr *groupReq
 	return true
 }
 
-// renderForm renders the concert form, the group's venues offered under « Salle » and its genres under « Genre ».
+// renderForm renders the concert form, the group's venues offered under « Où » and its genres under « Genre ».
 func (s *server) renderForm(w http.ResponseWriter, r *http.Request, status int, f *concertForm) {
 	vs, err := s.knownVenues(r.Context(), f.Group.ID)
 	if err != nil {

@@ -38,6 +38,22 @@ func TestICSGolden(t *testing.T) {
 	}
 }
 
+// TestICSWording: an event's SUMMARY and DESCRIPTION, plain or « Peut-être », never say « concert »:
+// the group shares outings of every kind.
+func TestICSWording(t *testing.T) {
+	t.Parallel()
+	c := store.Concert{ID: 3, Artist: "Rando du Vercors", Date: "2027-03-12", Venue: "Villard", TicketURL: "https://example.com"}
+	for _, prefix := range []string{"", maybePrefix} {
+		for _, l := range vevent(7, c, stamp, prefix, prefix != "") {
+			if strings.HasPrefix(l, "SUMMARY:") || strings.HasPrefix(l, "DESCRIPTION:") {
+				if concertWord.MatchString(l) {
+					t.Errorf("%q says concert", l)
+				}
+			}
+		}
+	}
+}
+
 func TestICSSummerTime(t *testing.T) {
 	t.Parallel()
 	got := ics(1, store.Concert{ID: 1, Artist: "A", Date: "2027-07-04", Time: "21:00", Venue: "V"}, stamp)
@@ -190,8 +206,8 @@ func TestConcertAgendaLinks(t *testing.T) {
 	ts.clock.Advance(3 * 24 * time.Hour) // concert 2 is past: its links stay
 
 	google := `href="https://calendar.google.com/calendar/render?action=TEMPLATE&amp;dates=`
-	hint := "<p class=\"hint\">Tes concerts «\u202fJ'y vais\u202f» et «\u202fÇa m'intéresse\u202f» sont déjà dans ton agenda abonné.</p>"
-	feedLink := `<a href="` + g + `/news#agenda">Tous mes concerts dans mon agenda</a>`
+	hint := "<p class=\"hint\">Tes sorties «\u202fJ'y vais\u202f» et «\u202fÇa m'intéresse\u202f» sont déjà dans ton agenda abonné.</p>"
+	feedLink := `<a href="` + g + `/news#agenda">Toutes mes sorties dans mon agenda</a>`
 	for _, tc := range []struct {
 		name string
 		b    *browser

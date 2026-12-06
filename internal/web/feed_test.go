@@ -125,7 +125,7 @@ func TestAgendaFeed(t *testing.T) {
 			t.Errorf("%s = %q, want %q", k, got, want)
 		}
 	}
-	assertOrder(t, body, "X-WR-CALNAME:Concerts · g\r\n", "SUMMARY:Zaz\r\n", "SUMMARY:Peut-être · Pomme\r\n", "TRANSP:TRANSPARENT\r\n")
+	assertOrder(t, body, "X-WR-CALNAME:Sorties · g\r\n", "SUMMARY:Zaz\r\n", "SUMMARY:Peut-être · Pomme\r\n", "TRANSP:TRANSPARENT\r\n")
 	// Nothing opens the group or names its members.
 	assertLacks(t, body, secret, "/g/", "Tom", "Léa")
 
@@ -199,8 +199,8 @@ func TestAgendaSection(t *testing.T) {
 	_, body := lea.get(t, g+"/news")
 	_, section, _ := strings.Cut(body, `<section class="panel" aria-labelledby="agenda">`)
 	assertContains(t, section, `<h2 id="agenda" tabindex="-1">Mon agenda</h2>`,
-		`<p id="agenda-what">Les concerts où tu vas, et ceux qui t'intéressent marqués`,
-		`<form method="post" action="`+g+`/agenda"><button class="button" aria-describedby="agenda-what">Mettre mes concerts dans mon agenda</button></form>`)
+		`<p id="agenda-what">Les sorties où tu vas, et celles qui t'intéressent marquées`,
+		`<form method="post" action="`+g+`/agenda"><button class="button" aria-describedby="agenda-what">Mettre mes sorties dans mon agenda</button></form>`)
 	assertLacks(t, section, "/agenda/", "Nouvelle adresse")
 
 	// Without a chosen name, requireMe's answer: back to the picker.
@@ -219,7 +219,7 @@ func TestAgendaSection(t *testing.T) {
 	_, section, _ = strings.Cut(body, `aria-labelledby="agenda">`)
 	assertLacks(t, body, "Nouvelle adresse créée")
 	assertContains(t, section, `href="https://www.google.com/calendar/render?cid=webcal%3A%2F%2Fconcerts.example%2Fagenda%2F`+token+`%2Fconcerts.ics"`,
-		`Ajouter à Google Agenda`, "synchronisation de «", "Concerts · Potes",
+		`Ajouter à Google Agenda`, "synchronisation de «", "Sorties · Potes",
 		`<a class="button secondary" href="webcal://concerts.example/agenda/`+token+`/concerts.ics">iPhone, Mac</a>`,
 		`<input id="agenda-url" value="`+feed+`" readonly aria-describedby="agenda-url-hint">`,
 		`data-copy="agenda-url" hidden>Copier l'adresse</button>`, `<span id="agenda-url-status" role="status"></span>`,

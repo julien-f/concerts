@@ -1,6 +1,6 @@
 {{- /* /catalogue (demo only): style.css's named values, then each component section in each state, then patterns
 mockups reuse as they are. Its samples come from the real partials where markup repeats. */}}
-{{define "title"}}Catalogue · Concerts{{end}}
+{{define "title"}}Catalogue · Sorties{{end}}
 {{define "meta"}}<link rel="stylesheet" href="{{static "catalogue.css"}}">
 {{end}}
 {{define "content"}}
@@ -11,7 +11,7 @@ mockups reuse as they are. Its samples come from the real partials where markup 
 <h2>Valeurs nommées</h2>
 {{range .Values}}{{$kind := .Kind}}<h3>{{.Title}}</h3>
 <ul class="cat-values cat-{{.Kind}}s" role="list">
-{{range .Names}}<li><span class="cat-sample v-{{.}}" aria-hidden="true">{{if eq $kind "text"}}Concert{{end}}</span><code>--{{.}}</code></li>
+{{range .Names}}<li><span class="cat-sample v-{{.}}" aria-hidden="true">{{if eq $kind "text"}}Sortie{{end}}</span><code>--{{.}}</code></li>
 {{end}}</ul>
 {{end}}
 
@@ -31,14 +31,14 @@ mockups reuse as they are. Its samples come from the real partials where markup 
 <h3>Onglet</h3>
 <nav class="tabs" aria-label="Onglets (exemple)">
 <a class="tab" href="#c1" aria-current="page">Notre liste</a>
-<a class="tab" href="#c2">Mes concerts</a>
+<a class="tab" href="#c2">Mes sorties</a>
 <a class="tab" href="#c3">À l'affiche</a>
 </nav>
 
 <h3>Filtre</h3>
 <div class="sub-filters">
-<a class="filter accent" href="#c2">3 nouveaux concerts cette semaine</a>
-<a class="filter accent" href="#c2" aria-current="true">3 nouveaux concerts cette semaine<span class="visually-hidden">, retirer ce filtre</span><span aria-hidden="true"> ×</span></a>
+<a class="filter accent" href="#c2">3 nouvelles sorties cette semaine</a>
+<a class="filter accent" href="#c2" aria-current="true">3 nouvelles sorties cette semaine<span class="visually-hidden">, retirer ce filtre</span><span aria-hidden="true"> ×</span></a>
 </div>
 
 <h3>Sélecteur</h3>
@@ -51,7 +51,7 @@ mockups reuse as they are. Its samples come from the real partials where markup 
 <p>Étroite (texte agrandi) : la souche devient un bandeau.</p>
 <div class="cat-narrow"><ol class="concerts" role="list">{{template "card" .Band}}</ol></div>
 <details class="past" open>
-<summary>Afficher les concerts passés</summary>
+<summary>Afficher les sorties passées</summary>
 <ol class="concerts" role="list">{{template "card" .Past}}</ol>
 </details>
 
@@ -65,7 +65,7 @@ mockups reuse as they are. Its samples come from the real partials where markup 
 
 <h3>Champ</h3>
 <div class="stack">
-<div class="field"><label for="cat-artist">Artiste</label><input id="cat-artist" value="Pomme"></div>
+<div class="field"><label for="cat-artist">Quoi</label><input id="cat-artist" value="Pomme"></div>
 <div class="field"><label for="cat-date">Date</label><p id="cat-date-hint" class="hint">jj/mm/aaaa</p>
 <input id="cat-date" value="32/13" aria-invalid="true" aria-describedby="cat-date-hint cat-date-error">
 <p id="cat-date-error" class="error">Cette date n'existe pas.</p></div>
@@ -74,7 +74,7 @@ mockups reuse as they are. Its samples come from the real partials where markup 
 </div>
 
 {{- /* Last of the components: its head is an h1, and the h2 that follows keeps the heading order. */}}
-<h3>Ticket de la page d'un concert</h3>
+<h3>Ticket de la page d'une sortie</h3>
 <article class="ticket">
 {{template "ticketHead" .Ticket}}
 {{template "statuses" .Ticket.Statuses}}
@@ -86,7 +86,7 @@ mockups reuse as they are. Its samples come from the real partials where markup 
 
 <h2>Motifs</h2>
 <h3>Bandeau</h3>
-<div class="banner"><p>Concert ajouté : Pomme.</p><a class="button secondary" href="#c2">Partager</a></div>
+<div class="banner"><p>Sortie ajoutée : Pomme.</p><a class="button secondary" href="#c2">Partager</a></div>
 <h3>Bouton texte</h3>
 <p><button class="link" type="button">Ce n'est pas moi</button> <button class="inline" type="button">Utiliser</button></p>
 {{end}}

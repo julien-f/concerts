@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -110,6 +111,8 @@ func paris(t *testing.T, s string) time.Time {
 
 func (e *notifyEnv) at(s string) { e.now = paris(e.t, s) }
 
+var concertWord = regexp.MustCompile(`(?i)\bconcerts?\b`)
+
 // run runs Notify and returns the bodies Léa received (and their URLs, after « → »).
 func (e *notifyEnv) run() []string {
 	e.t.Helper()
@@ -122,6 +125,10 @@ func (e *notifyEnv) run() []string {
 	for _, p := range e.received {
 		if p.Title != "Potes" {
 			e.t.Errorf("payload %+v", p)
+		}
+		// Members share outings of every kind: no notification says « concert ».
+		if concertWord.MatchString(p.Body) {
+			e.t.Errorf("payload body %q says concert", p.Body)
 		}
 		got = append(got, p.Body+" → "+p.URL)
 	}
@@ -205,7 +212,7 @@ func TestNotifyAdded(t *testing.T) {
 		e.concert(e.tom, artist, "2027-04-08")
 	}
 	e.at("2027-03-01 10:00")
-	want(t, "more than named", e.run(), "4 concerts ajoutés → /n/1?news")
+	want(t, "more than named", e.run(), "4 sorties ajoutées → /n/1?news")
 }
 
 // An import enters « Notre liste » with its first answer: KindAdded tells it when another member gave it.

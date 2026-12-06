@@ -1,13 +1,13 @@
-{{define "title"}}{{if .ID}}Modifier le concert{{else}}Ajouter un concert{{end}} · {{.Group.Name}}{{end}}
+{{define "title"}}{{if .ID}}Modifier la sortie{{else}}Ajouter une sortie{{end}} · {{.Group.Name}}{{end}}
 {{- /* fieldAttrs are the attributes an input and a textarea share. */}}
 {{define "fieldAttrs"}}
-{{- if not .Optional}} required{{end}}{{with .Max}} maxlength="{{.}}"{{end}}{{with .Autocomplete}} autocomplete="{{.}}"{{end}}
+{{- if not .Optional}} required{{end}}{{with .Max}} maxlength="{{.}}"{{end}}{{with .Placeholder}} placeholder="{{.}}"{{end}}{{with .Autocomplete}} autocomplete="{{.}}"{{end}}
 {{- if .Error}} aria-invalid="true"{{end}}
 {{- if or .Error .DescribedBy}} aria-describedby="{{if .Error}}{{.Name}}-error{{if .DescribedBy}} {{end}}{{end}}{{.DescribedBy}}"{{end}}
 {{- if .Autofocus}} autofocus{{end}}
 {{- end}}
 {{- /* listenFields: one link per artist of the line-up, each beside its name (a hidden
-listen_artist), so the pairs survive any re-render; htmx swaps the div when « Artiste » changes. */}}
+listen_artist), so the pairs survive any re-render; htmx swaps the div when « Quoi » changes. */}}
 {{define "listenFields"}}<div id="listen-fields">
 {{- with .Listen}}
 <fieldset class="listen-fields">
@@ -47,13 +47,13 @@ listen_artist), so the pairs survive any re-render; htmx swaps the div when « A
 </div>{{end}}
 {{define "content"}}
 <p><a class="back" href="{{.Base}}{{with .ID}}/concerts/{{.}}{{end}}">← Annuler</a></p>
-<h1>{{if .ID}}Modifier le concert{{else}}Ajouter un concert{{end}}</h1>
+<h1>{{if .ID}}Modifier la sortie{{else}}Ajouter une sortie{{end}}</h1>
 {{with .FormError}}<p class="error">{{.}}</p>
 {{- else with .Duplicate}}<p id="duplicate" class="warning">
-{{- if $.OnAffiche}}{{.Artist}}, {{when .}}, est à l'affiche (annoncé par {{venue .Source}}) : réponds-y et il rejoindra notre liste, pas besoin de l'ajouter.
-{{- else}}{{.Artist}}, {{when .}}, est déjà dans la liste ({{.Venue}}{{with .AddedBy}}, ajouté par {{.}}{{end}}).{{end}}
+{{- if $.OnAffiche}}{{.Artist}}, {{when .}}, est à l'affiche (annoncée par {{venue .Source}}) : réponds-y et cette sortie rejoindra notre liste, pas besoin de l'ajouter.
+{{- else}}{{.Artist}}, {{when .}}, est déjà dans la liste ({{.Venue}}{{with .AddedBy}}, ajoutée par {{.}}{{end}}).{{end}}
 {{/* Focus on the link, not on « Ajouter quand même »: a stray Enter must not add the duplicate. */ -}}
-<a href="{{$.Base}}/concerts/{{.ID}}" aria-describedby="duplicate" autofocus>Voir ce concert</a></p>
+<a href="{{$.Base}}/concerts/{{.ID}}" aria-describedby="duplicate" autofocus>Voir cette sortie</a></p>
 {{- else}}{{if .Notice}}<p class="error">Corrige les champs signalés.</p>{{end}}{{end}}
 {{with .Summary}}<p id="refresh-summary" class="prefill-msg">{{.}}</p>{{end}}
 {{if not .ID}}

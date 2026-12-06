@@ -1,10 +1,10 @@
-{{define "title"}}{{.Artist}} · Concerts{{end}}
+{{define "title"}}{{.Artist}} · Sorties{{end}}
 {{- /* Anyone holding the link sees this: nothing about the group but a count. */}}
 {{define "meta"}}{{template "ogCommon" .}}{{template "concertMeta" .}}{{end}}
-{{define "brand"}}<span class="brand">Concerts</span>{{end}}
+{{define "brand"}}<span class="brand">Sorties</span>{{end}}
 {{define "content"}}
 {{- /* An outsider lands here from a message: say why, without naming anyone. */}}
-<p class="hint">Un ami t'a envoyé ce concert.</p>
+<p class="hint">Un ami t'a envoyé cette sortie.</p>
 <article class="ticket">
 {{template "ticketHead" .}}
 <div class="facts">

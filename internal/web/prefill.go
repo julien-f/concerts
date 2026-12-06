@@ -58,7 +58,7 @@ func (l *fetchLimiter) acquire(group int64, now time.Time) (release func(), ok b
 // Shotgun is never read (prefill.Unreadable): pasted, the member can try the venue's page;
 // on « Relire la billetterie » there is no link to paste.
 const (
-	unreadablePaste   = "Shotgun ne laisse pas lire ses pages : essaie la page du concert sur le site de la salle, ou remplis à la main."
+	unreadablePaste   = "Shotgun ne laisse pas lire ses pages : essaie la page de la sortie sur le site de la salle, ou remplis à la main."
 	unreadableRefresh = "Shotgun ne laisse pas lire ses pages : complète à la main."
 	// A resale link (Reelax, once sold out) is never read either: nothing about the concert there.
 	resaleLink = "Reelax ne laisse rien lire : complète à la main."

@@ -36,7 +36,7 @@ func TestManifest(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &m); err != nil {
 		t.Fatal(err)
 	}
-	if m.ID != "/g/1" || m.StartURL != "/g/"+secret || m.Scope != "/" || m.ShortName != "g" || m.Name != "Concerts · g" ||
+	if m.ID != "/g/1" || m.StartURL != "/g/"+secret || m.Scope != "/" || m.ShortName != "g" || m.Name != "Sorties · g" ||
 		m.Lang != "fr" || m.Display != "standalone" || len(m.Icons) != 3 || m.Icons[2].Purpose != "maskable" {
 		t.Fatalf("manifest %+v", m)
 	}
@@ -216,7 +216,7 @@ func TestPushKinds(t *testing.T) {
 	g := "/g/" + secret
 	_, body := b.get(t, g+"/news")
 	assertContains(t, body, `<section id="push" class="push panel" hidden`,
-		`value="added" checked> Concerts ajoutés à notre liste</label>`, `value="answers">`, `value="reminders" checked>`, `value="night"> Aussi la nuit (22`+"\xc2\xa0"+`h`)
+		`value="added" checked> Sorties ajoutées à notre liste</label>`, `value="answers">`, `value="reminders" checked>`, `value="night"> Aussi la nuit (22`+"\xc2\xa0"+`h`)
 	assertLacks(t, body, `value="affiche"`) // the group follows no venue
 
 	// Without JS, the save returns to « Quoi de neuf », where the form is.

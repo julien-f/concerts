@@ -259,7 +259,7 @@ func (m *message) payload(group string) Payload {
 	}
 	switch n := len(m.added); {
 	case n > maxNamed:
-		news = append(news, strconv.Itoa(n)+" concerts ajoutés")
+		news = append(news, strconv.Itoa(n)+" sorties ajoutées")
 	case n > 0:
 		// A member's concerts added by hand share one line, where the first stood; a first answer
 		// to an import is worded as an answer.

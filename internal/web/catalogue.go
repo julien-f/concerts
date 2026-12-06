@@ -82,7 +82,7 @@ func (s *server) catalogue(w http.ResponseWriter, r *http.Request) {
 	pop := concert(2, "Pomme", "Chanson", 12, 16)
 	pop.SoldOut, pop.TicketURL = true, "https://example.com/billets"
 	electro := concert(3, "Yuksek", "Électro", 12, 17)
-	other := concert(4, "Concert sans genre", "", 12, 18)
+	other := concert(4, "Sortie sans genre", "", 12, 18)
 	cards := []card{
 		newCard(rock, true, answers(1, going, going, going, interested)),
 		newCard(pop, true, answers(2, interested, going, going, going, going, going, going, going)),
@@ -125,9 +125,9 @@ func (s *server) catalogue(w http.ResponseWriter, r *http.Request) {
 	tempest := concert(11, "Kae Tempest", "", 12, 23)
 	tempest.SoldOut = true
 	p.Week = s.newsBlock(event(tempest))
-	p.Week.Why = "ajouté par Tom · Nina, Inès ont répondu · hier"
+	p.Week.Why = "ajoutée par Tom · Nina, Inès ont répondu · hier"
 	p.Week.Lines = statusLines(roster, answers(11, going, interested, [3]string{}, [3]string{}, going, [3]string{}, [3]string{store.Going, "", store.Spare2}), gr.Me.ID, true)
-	p.Diff = []change{{"Salle", "La Cigale", "Le Trianon"}, {"Heure", "", "20\u00a0h\u00a030"}, {"Prix", "39,90 €", ""}}
+	p.Diff = []change{{"Où", "La Cigale", "Le Trianon"}, {"Heure", "", "20\u00a0h\u00a030"}, {"Prix", "39,90 €", ""}}
 	// Labels unique per page (axe landmark-unique): the venue sample shows the open and selected states.
 	longName := venueLink{"long", "Le Théâtre municipal de la Ville de Paris, grande salle"}
 	venue := (&homePage{groupRequest: gr, Affiche: true, Venues: []venueLink{{"cigale", "La Cigale"}, longName}, Salle: longName.Key}).VenuePicker()

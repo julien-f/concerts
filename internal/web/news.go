@@ -141,7 +141,7 @@ func why(events []store.PushEvent) []string {
 	})
 	var out []string
 	if len(added) > 0 {
-		out = append(out, "ajouté par "+added[0])
+		out = append(out, "ajoutée par "+added[0])
 	}
 	plural := func(names []string, one, many string) {
 		switch len(names) {

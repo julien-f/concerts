@@ -26,11 +26,11 @@ func TestConcertFacts(t *testing.T) {
 	b, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
 	const (
-		salle  = "Salle: L&#39;Olympia"
-		addr   = "Salle: L&#39;Olympia 28 bd des Capucines, Paris Voir sur la carte OpenStreetMap"
+		salle  = "Où: L&#39;Olympia"
+		addr   = "Où: L&#39;Olympia 28 bd des Capucines, Paris Voir sur la carte OpenStreetMap"
 		agenda = "Agenda: Ajouter à Google Agenda Agenda de l'iPhone, Outlook…"
 		// The member's page only: the public card knows no member.
-		mine = " Tous mes concerts dans mon agenda"
+		mine = " Toutes mes sorties dans mon agenda"
 	)
 	long := strings.Repeat("Boulevarddescapucines", 4) + " 75009 Paris"
 	for i, tc := range []struct {
@@ -48,7 +48,7 @@ func TestConcertFacts(t *testing.T) {
 		{"no genre", "", "29 €", "", "2026-06-05", false, salle + " | Prix: 29 € | Mise en vente: ven. 5 juin | " + agenda},
 		{"no on-sale date", "", "29 €", "Jazz", "", false, salle + " | Prix: 29 € | Genre: Jazz | " + agenda},
 		{"venue alone", "", "", "", "", false, salle + " | " + agenda},
-		{"long address", long, "", "", "", false, "Salle: L&#39;Olympia " + long + " Voir sur la carte OpenStreetMap | " + agenda},
+		{"long address", long, "", "", "", false, "Où: L&#39;Olympia " + long + " Voir sur la carte OpenStreetMap | " + agenda},
 	} {
 		v := concertValues(fmt.Sprint("Zaz ", i), "2026-06-13", "", "L'Olympia", "", tc.onSale)
 		v.Set("address", tc.address)
