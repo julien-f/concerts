@@ -45,10 +45,11 @@ var Venues = []Venue{
 		Key: "belle-electrique", Name: "La Belle Électrique",
 		// robots.txt: Crawl-delay: 10, the billetterie's too (/agenda/ allowed, checked 2026-12-04).
 		// Prices and ticket links are on the event pages only, descriptions on the billetterie: the
-		// 8 listing pages take 80 s, the timeout leaves about 10 event pages a run.
+		// 8 listing pages take 80 s, the timeout leaves about 10 event pages a run. A sold-out
+		// event page links Reelax, the resale, instead: kept as the ticket link, never read.
 		Listings: []string{"https://www.la-belle-electrique.com/fr/programmation"},
 		Format:   "text/html", Site: []string{"www.la-belle-electrique.com", "billetterie.la-belle-electrique.com"},
-		Ticketing: []string{"la-belle-electrique.com"},
+		Ticketing: []string{"la-belle-electrique.com", "reelax-tickets.com"},
 		Delay:     10 * time.Second, MaxPages: 8, Details: true, timeout: 3 * time.Minute, parse: belle,
 	},
 	{

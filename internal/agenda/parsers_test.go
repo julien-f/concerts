@@ -426,8 +426,8 @@ func TestVenues(t *testing.T) {
 		}
 		res := prefill.Parse(bytes.NewReader(body), v.Site[0], time.Date(2026, 11, 18, 9, 0, 0, 0, validate.Paris))
 		u := mustURL(t, cmp.Or(res.TicketURL, v.Listings[0]))
-		// An Unreadable link is kept, not read: one of its Ticketing domains then.
-		if !v.site(u) && (!prefill.Unreadable(res.TicketURL) || !v.ticketing(u)) {
+		// A KeptUnread link is kept, not read: one of its Ticketing domains then.
+		if !v.site(u) && (!prefill.KeptUnread(res.TicketURL) || !v.ticketing(u)) {
 			t.Errorf("venue %q: ticketing host of %s off its site", v.Key, res.TicketURL)
 		}
 	}

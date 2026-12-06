@@ -441,6 +441,47 @@ func TestSyncShotgunLink(t *testing.T) {
 	}
 }
 
+// TestSyncResaleLink: a sold-out event page's Reelax link, allowed by the real venue's Ticketing,
+// is kept as the ticket link without a request, with the page's description; a page for another
+// date gives neither.
+func TestSyncResaleLink(t *testing.T) {
+	t.Parallel()
+	page, err := os.ReadFile("../prefill/testdata/belle-electrique-sold-out.html") // 09.12.26 / 20h
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := newSyncEnv(t, map[string]string{
+		"/l":   "a|Les Hiboux + Nova Test|2026-12-09|20:00|/e/a\nb|Les Hiboux|2026-12-10|20:00|/e/b\n",
+		"/e/a": string(page),
+		"/e/b": string(page), // another date's page
+	})
+	g := env.group("g", "belle-electrique")
+	v := syncVenue("belle-electrique", "/l", true, false)
+	i := slices.IndexFunc(Venues, func(v Venue) bool { return v.Key == "belle-electrique" })
+	v.Site, v.Ticketing = Venues[i].Site, Venues[i].Ticketing
+	v.Listings = []string{"https://www.la-belle-electrique.com/l"}
+	const reelax = "https://reelax-tickets.com/e/n/les-hiboux-la-belle-electrique"
+	if logs, err := env.sync([]Venue{v}); err != nil || env.site.hosts["reelax-tickets.com"] != 0 || env.site.events != 2 {
+		t.Fatalf("Sync = %v, Reelax requests %d, event pages %d\n%s", err, env.site.hosts["reelax-tickets.com"], env.site.events, logs)
+	}
+	cs, err := env.st.Concerts(context.Background(), g)
+	if err != nil || len(cs) != 2 {
+		t.Fatalf("%d concerts, %v", len(cs), err)
+	}
+	for _, c := range cs {
+		want := [2]bool{true, true} // the Reelax link, a description
+		if c.Artist == "Les Hiboux" {
+			want = [2]bool{false, false}
+		}
+		if got := [2]bool{c.TicketURL == reelax, c.Description != ""}; got != want {
+			t.Errorf("%s: ticket %q, description %q", c.Artist, c.TicketURL, c.Description)
+		}
+	}
+	if d, err := env.st.EventDetail(context.Background(), "belle-electrique", "a"); err != nil || d.TicketURL != reelax {
+		t.Errorf("stored detail = %+v, %v", d, err)
+	}
+}
+
 // TestSyncListen: an event page's listening links go to the artists they name, once read; a
 // page for another date gives none.
 func TestSyncListen(t *testing.T) {

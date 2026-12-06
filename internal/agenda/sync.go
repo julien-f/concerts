@@ -216,8 +216,8 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 		}
 		var cut error   // why the hop was cut short: both pages are read again next run
 		var dead string // the ticketing link of a failed hop: the event page is the link, as in prefill.Fetch
-		// Else the merge would lend another date's time, price…; an Unreadable link is kept unread, as prefill.Fetch does.
-		if res.TicketURL != "" && res.Date == l.date && !prefill.Unreadable(res.TicketURL) {
+		// Else the merge would lend another date's time, price…; a KeptUnread link is kept unread, as prefill.Fetch does.
+		if res.TicketURL != "" && res.Date == l.date && !prefill.KeptUnread(res.TicketURL) {
 			var hopped prefill.Result
 			hopped, cut, err = f.hop(ctx, v, res, now, budget)
 			switch {

@@ -372,3 +372,15 @@ func TestFetchUnreadable(t *testing.T) {
 		t.Fatalf("Fetch = %+v, %v, %v, requests %v", res, hopErr, err, requests)
 	}
 }
+
+// TestFetchResale: a sold-out venue page naming Reelax gives its own result with that link, no hop.
+func TestFetchResale(t *testing.T) {
+	t.Parallel()
+	requests := map[string]int{}
+	client := countingClient(map[string]string{"www.la-belle-electrique.com": fixture(t, "belle-electrique-sold-out.html")}, requests)
+	res, hopErr, err := Fetch(context.Background(), client, "https://www.la-belle-electrique.com/fr/agenda/les-hiboux", now)
+	if err != nil || hopErr != nil || res.TicketURL != "https://reelax-tickets.com/e/n/les-hiboux-la-belle-electrique" ||
+		res.Description == "" || len(requests) != 1 {
+		t.Fatalf("Fetch = %+v, %v, %v, requests %v", res, hopErr, err, requests)
+	}
+}
