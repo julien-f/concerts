@@ -57,7 +57,7 @@ Nouveau téléphone ou navigateur : rouvre le lien et touche ton nom.
 Lien partagé par erreur, nom à corriger ou à retirer : écris à <opérateur>.
 ```
 
-After `rotate-secret`, replace the first line with: `Nouveau lien, l'ancien ne marche plus : <lien> (rechoisis ton nom). iPhone avec l'appli sur l'écran d'accueil : supprime-la et rajoute-la depuis ce lien.`
+After `rotate-secret`, replace the first line with: `Nouveau lien, l'ancien ne marche plus : <lien> (rechoisis ton nom). iPhone avec l'appli sur l'écran d'accueil : supprime-la et rajoute-la depuis ce lien. Concerts dans ton agenda : supprime l'ancien agenda, puis « Quoi de neuf » → « Mon agenda » → « Mettre mes concerts dans mon agenda ».` (the rotation clears every member's calendar feed, [ADR 0015](decisions/0015-calendar-feed.md)).
 
 To members who joined before notifications (slice 22):
 
@@ -169,7 +169,7 @@ scripts/backup-pull /media/usb/gigs  # another folder
 
 - It takes a snapshot on the server, checks it there (`integrity_check`, a concerts database), downloads it gzip-compressed and proves it identical by its SHA-256, so the raw database never lands on the laptop; then it deletes the server's copy, even when interrupted, and names a `backups/pull-*` it could not delete.
 - The default `backups/` (git-ignored) is created mode 700, and refused if group or others can read it. `git clean -fdx` and `git stash -a` in the main checkout delete or move it.
-- The copy holds names, answers, the VAPID private key and the push subscriptions: whoever has it can read the groups and send notifications to members' phones (the key cannot be rotated yet: [later.md](later.md#vapid-key-rotation)). It holds no working group link (only their hashes). Keep it on an encrypted disk, out of synced or cloud folders and of the laptop's own backups, and delete it once no longer needed. The default folder thus needs the main checkout on an encrypted disk, kept out of synced folders and laptop backup tools; editors, indexers and agents read it too.
+- The copy holds names, answers, the VAPID private key and the push subscriptions: whoever has it can read the groups and send notifications to members' phones (the key cannot be rotated yet: [later.md](later.md#vapid-key-rotation)). It holds no working group link (only their hashes), but it does hold working calendar feed addresses, which keep showing each member's future answers until `rotate-secret` clears them ([ADR 0015](decisions/0015-calendar-feed.md)). Keep it on an encrypted disk, out of synced or cloud folders and of the laptop's own backups, and delete it once no longer needed. The default folder thus needs the main checkout on an encrypted disk, kept out of synced folders and laptop backup tools; editors, indexers and agents read it too.
 - Linux only as is (`sha256sum`, GNU `stat`).
 
 ## Leaked link
@@ -183,7 +183,8 @@ scripts/admin rotate-secret <id>  # prints the new link; the old one returns 404
 - Review every concert, ticket links included: the intruder may have added or edited them under any name, an existing one too, and nothing tells such a change from the real person's. Fix or delete them in the app.
 - Then remove a name nobody in the group claims (`scripts/admin list-members <id>` shows each name's join date, last visit and activity): `scripts/admin delete-member <id> "<name>"`. Its answers go with it, whoever used it is sent back to the picker, and its concerts lose « ajouté par », so review those first.
 - Restoring a backup or `make rollback` brings the old secret back: run `rotate-secret` again afterwards.
-- A lost database copy (see [A copy off the server](#a-copy-off-the-server)) holds no working link, but its names and answers are disclosed, and its VAPID key lets its holder notify members' phones, with no rotation yet.
+- A lost database copy (see [A copy off the server](#a-copy-off-the-server)) holds no working group link, but its names and answers are disclosed, its VAPID key lets its holder notify members' phones, with no rotation yet, and its calendar feed addresses keep showing members' future answers: run `rotate-secret` on every group, which clears the feeds.
+- `rotate-secret` clears the group's calendar feeds, which the old link let its holder read or create: members recreate theirs (the message above).
 - Concert links (`/c/…`) survive the rotation and keep showing their public card; deleting a concert is the only way to cut its link.
 - Once, after first deploying the public concert link ([ADR 0009](decisions/0009-public-concert-link.md)): rotate every group, since concert links posted before it carry the secret.
 

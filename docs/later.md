@@ -67,6 +67,7 @@ When a list gets long to scan: beyond « Mes concerts », the genre filter of ev
 Wanted: answering once for a concert present in several groups, the answer shared with all of them. Friends, colleagues: each link gives an independent member, possibly under another name, and no group sees anything of another. Beyond switching between them ([design.md, slice 13](design.md#slices)):
 - Shared answers: venue imports give one row per group, so this needs a person linking members, against [ADR 0002](decisions/0002-secret-link-identity.md), and a cross-group match of concerts (the import's same-bill rule works within one group); a wrong propagation would show colleagues a concert one goes to with friends.
 - A « Tous mes concerts » view across one's groups, as a personal agenda: read-only, since answering needs a group. Its length meets the same limit as « À l'affiche ».
+- The calendar feed ([ADR 0015](decisions/0015-calendar-feed.md)) is per member of one group: with a person linking members, its token moves to the person (one feed across groups), a migration, and a re-subscription if the URL changes.
 - Concerts shared between groups: one row seen by every group instead of one per group, so an import or an edit is done once. Each group keeps its own answers; the shared fields (date, links, price) then change for all groups at once, so who may edit them needs deciding.
 - My other groups see which concerts I go to: the same person link as shared answers, plus a per-member choice of which groups may see it, off by default (it breaks « no group sees anything of another »).
 
@@ -111,7 +112,7 @@ When a real festival floods « Notre liste » (10–40 cards at once). Brainstor
 
 ## A public API
 
-When another service is to be built on this one (a calendar feed, a bot, another front end): a documented, stable and versioned API (JSON, error format, pagination) rather than scraping the HTML. Settle first what it exposes and how it authenticates: the group secret ([ADR 0002](decisions/0002-secret-link-identity.md)) would give full access to the group, so a read-only token per group may be the start.
+When another service is to be built on this one (a bot, another front end): a documented, stable and versioned API (JSON, error format, pagination) rather than scraping the HTML. Settle first what it exposes and how it authenticates: the group secret ([ADR 0002](decisions/0002-secret-link-identity.md)) would give full access to the group, so a read-only token per group may be the start.
 
 ## Time zones
 
