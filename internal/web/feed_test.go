@@ -208,17 +208,17 @@ func TestAgendaSection(t *testing.T) {
 		t.Errorf("without a name: Location = %q", resp.Header.Get("Location"))
 	}
 
+	// The first address replaces none: no « Nouvelle adresse créée. ».
 	resp, _ := lea.post(t, g+"/agenda", nil)
-	if got := location(t, resp); got != g+"/news?agenda=new#agenda" {
-		t.Errorf("Location = %q", got)
+	if got := location(t, resp); got != g+"/news#agenda" {
+		t.Errorf("first address: Location = %q", got)
 	}
 	token := ts.memberFeed(t, secret, "Léa")
 	feed := "https://concerts.example/agenda/" + token + "/concerts.ics"
-	_, body = lea.get(t, g+"/news?agenda=new")
+	_, body = lea.get(t, g+"/news")
 	_, section, _ = strings.Cut(body, `aria-labelledby="agenda">`)
-	assertContains(t, body, "<title>Nouvelle adresse créée – ")
-	assertContains(t, section, `<div class="banner" role="status"><p>Nouvelle adresse créée.</p></div>`,
-		`href="https://www.google.com/calendar/render?cid=webcal%3A%2F%2Fconcerts.example%2Fagenda%2F`+token+`%2Fconcerts.ics"`,
+	assertLacks(t, body, "Nouvelle adresse créée")
+	assertContains(t, section, `href="https://www.google.com/calendar/render?cid=webcal%3A%2F%2Fconcerts.example%2Fagenda%2F`+token+`%2Fconcerts.ics"`,
 		`Ajouter à Google Agenda`, "synchronisation de «", "Concerts · Potes",
 		`<a class="button secondary" href="webcal://concerts.example/agenda/`+token+`/concerts.ics">iPhone, Mac</a>`,
 		`<input id="agenda-url" value="`+feed+`" readonly aria-describedby="agenda-url-hint">`,
@@ -226,16 +226,22 @@ func TestAgendaSection(t *testing.T) {
 		"L'ancienne adresse ne marchera plus", "supprime l'ancien agenda et abonne-toi de nouveau.",
 		`aria-describedby="agenda-rotate">Nouvelle adresse</button>`)
 	assertContains(t, body, `<script src="/static/share.`)
-	// The banner only right after the redirect.
-	_, body = lea.get(t, g+"/news")
-	assertLacks(t, body, "Nouvelle adresse créée")
-	assertContains(t, body, feed)
 
 	tom.post(t, g+"/agenda", nil)
 	tomFeed := feedPath(ts.memberFeed(t, secret, "Tom"))
 
-	// « Nouvelle adresse »: the old one stops, the new one works, others' feeds are untouched.
-	lea.post(t, g+"/agenda", nil)
+	// « Nouvelle adresse »: its banner, only right after the redirect; the old one stops, the new one works,
+	// others' feeds are untouched.
+	resp, _ = lea.post(t, g+"/agenda", nil)
+	if got := location(t, resp); got != g+"/news?agenda=new#agenda" {
+		t.Errorf("new address: Location = %q", got)
+	}
+	_, body = lea.get(t, g+"/news?agenda=new")
+	_, section, _ = strings.Cut(body, `aria-labelledby="agenda">`)
+	assertContains(t, body, "<title>Nouvelle adresse créée – ")
+	assertContains(t, section, `<div class="banner" role="status"><p>Nouvelle adresse créée.</p></div>`)
+	_, body = lea.get(t, g+"/news")
+	assertLacks(t, body, "Nouvelle adresse créée")
 	rotated := ts.memberFeed(t, secret, "Léa")
 	if rotated == token || rotated == "" {
 		t.Fatalf("rotated token %q, was %q", rotated, token)

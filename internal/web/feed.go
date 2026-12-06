@@ -93,5 +93,9 @@ func (s *server) agendaLinks(token string) *agendaLinks {
 func (s *server) newFeed(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	// The secret, not the group's id: a rotation since inGroup leaves no feed behind (ErrNotFound, then 404).
 	_, err := s.store.SetFeedToken(r.Context(), r.PathValue("secret"), gr.Me.ID)
-	s.done(w, r, gr, err, gr.Base+"/news?agenda=new#agenda")
+	target := gr.Base + "/news#agenda"
+	if gr.Me.FeedToken != "" { // « Nouvelle adresse créée. » only when an address was replaced
+		target = gr.Base + "/news?agenda=new#agenda"
+	}
+	s.done(w, r, gr, err, target)
 }

@@ -276,6 +276,7 @@ const screens = [
       if (r.status() !== 200 || !r.headers()["content-type"]?.startsWith("text/calendar")) return `feed: HTTP ${r.status()} ${r.headers()["content-type"]}`;
       if (!(await r.text()).includes("BEGIN:VEVENT")) return "the feed holds no concert";
       if (!(await focusOn(p, "agenda"))) return "the focus is not on « Mon agenda » after creating it";
+      if (await p.isVisible("[aria-labelledby=agenda] .banner")) return "« Nouvelle adresse créée. » after the first address";
       await submit(p, 'button:has-text("Nouvelle adresse")');
       if ((await feed()) === first) return "« Nouvelle adresse » kept the address";
       if (!(await p.isVisible('[aria-labelledby=agenda] .banner:has-text("Nouvelle adresse créée.")'))) return "no « Nouvelle adresse créée. »";
