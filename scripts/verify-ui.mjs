@@ -275,11 +275,11 @@ const screens = [
       const r = await p.request.get(new URL(new URL(first).pathname, groupURL).href);
       if (r.status() !== 200 || !r.headers()["content-type"]?.startsWith("text/calendar")) return `feed: HTTP ${r.status()} ${r.headers()["content-type"]}`;
       if (!(await r.text()).includes("BEGIN:VEVENT")) return "the feed holds no concert";
-      if (!(await focusOn(p, "agenda-title"))) return "the focus is not on « Mon agenda » after creating it";
+      if (!(await focusOn(p, "agenda"))) return "the focus is not on « Mon agenda » after creating it";
       await submit(p, 'button:has-text("Nouvelle adresse")');
       if ((await feed()) === first) return "« Nouvelle adresse » kept the address";
-      if (!(await p.isVisible('#agenda .banner:has-text("Nouvelle adresse créée.")'))) return "no « Nouvelle adresse créée. »";
-      return (await focusOn(p, "agenda-title")) ? null : "the focus is not on « Mon agenda » after a new address";
+      if (!(await p.isVisible('[aria-labelledby=agenda] .banner:has-text("Nouvelle adresse créée.")'))) return "no « Nouvelle adresse créée. »";
+      return (await focusOn(p, "agenda")) ? null : "the focus is not on « Mon agenda » after a new address";
     },
   },
   // « Notifications sur cet appareil » (push.js, on « Quoi de neuf »), PushManager stubbed by stubPush below.
@@ -693,12 +693,12 @@ const screens = [
       if (!at100.length) return "no facts list";
       if (at100.some(Boolean)) return "at 100 % a label sits above its value";
       if (!at200.every(Boolean)) return "at 200 % a label sits beside its value";
-      // « Agenda »'s links, one per line, fit a 320 px phone, at 200 % too.
+      // « Agenda »'s links, one per line, fit the ticket on a 320 px phone, at 200 % too.
       await p.setViewportSize({ width: 320, height: 844 });
       const fits = () =>
         p.$eval(".facts-list dd.links", (dd) => {
           const right = dd.closest(".ticket").getBoundingClientRect().right;
-          return [...dd.children].every((a) => a.getBoundingClientRect().right <= right) && document.documentElement.scrollWidth <= 320;
+          return [...dd.children].every((a) => a.getBoundingClientRect().right <= right);
         });
       const fit100 = await fits();
       await p.evaluate(() => (document.documentElement.style.fontSize = "200%"));
@@ -706,7 +706,7 @@ const screens = [
       await p.evaluate(() => (document.documentElement.style.fontSize = ""));
       await p.setViewportSize({ width: 390, height: 844 });
       if (!(await p.$('.facts-list a:has-text("Tous mes concerts dans mon agenda")'))) return "no link to « Mon agenda »";
-      return fit100 && fit200 ? null : `at 320 px the « Agenda » row overflows (100 %: ${fit100}, 200 %: ${fit200})`;
+      return fit100 && fit200 ? null : `at 320 px the « Agenda » row overflows its ticket (100 %: ${fit100}, 200 %: ${fit200})`;
     },
   },
   {

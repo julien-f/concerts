@@ -37,9 +37,10 @@
 <button type="button" class="link" data-push-off hidden>Désactiver</button>
 </section>
 {{- /* « Mon agenda »: my concerts in my own calendar, through a feed only I hold the address of (ADR 0015). The
-     heading takes the focus once a new address is made, which the banner then announces. */}}
-<section id="agenda" class="panel" aria-labelledby="agenda-title">
-<h2 id="agenda-title" tabindex="-1"{{if .AgendaNew}} autofocus{{end}}>Mon agenda</h2>
+     heading is #agenda, where a new address and the concert pages lead: focusable, the browser focuses it there
+     (autofocus does not apply under a fragment). */}}
+<section class="panel" aria-labelledby="agenda">
+<h2 id="agenda" tabindex="-1">Mon agenda</h2>
 {{with .Agenda}}{{if $.AgendaNew}}<div class="banner" role="status"><p>Nouvelle adresse créée.</p></div>
 {{end}}<p class="actions">
 {{with .Google}}<a class="button with-icon" href="{{.}}" rel="noopener noreferrer" aria-describedby="agenda-google">Ajouter à Google Agenda<svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>

@@ -197,8 +197,8 @@ func TestAgendaSection(t *testing.T) {
 
 	// Off: what it brings, then one button.
 	_, body := lea.get(t, g+"/news")
-	_, section, _ := strings.Cut(body, `<section id="agenda" class="panel" aria-labelledby="agenda-title">`)
-	assertContains(t, section, `<h2 id="agenda-title" tabindex="-1">Mon agenda</h2>`,
+	_, section, _ := strings.Cut(body, `<section class="panel" aria-labelledby="agenda">`)
+	assertContains(t, section, `<h2 id="agenda" tabindex="-1">Mon agenda</h2>`,
 		`<p id="agenda-what">Les concerts où tu vas, et ceux qui t'intéressent marqués`,
 		`<form method="post" action="`+g+`/agenda"><button class="button" aria-describedby="agenda-what">Mettre mes concerts dans mon agenda</button></form>`)
 	assertLacks(t, section, "/agenda/", "Nouvelle adresse")
@@ -215,10 +215,9 @@ func TestAgendaSection(t *testing.T) {
 	token := ts.memberFeed(t, secret, "Léa")
 	feed := "https://concerts.example/agenda/" + token + "/concerts.ics"
 	_, body = lea.get(t, g+"/news?agenda=new")
-	_, section, _ = strings.Cut(body, `<section id="agenda"`)
+	_, section, _ = strings.Cut(body, `aria-labelledby="agenda">`)
 	assertContains(t, body, "<title>Nouvelle adresse créée – ")
-	assertContains(t, section, `<h2 id="agenda-title" tabindex="-1" autofocus>Mon agenda</h2>`,
-		`<div class="banner" role="status"><p>Nouvelle adresse créée.</p></div>`,
+	assertContains(t, section, `<div class="banner" role="status"><p>Nouvelle adresse créée.</p></div>`,
 		`href="https://www.google.com/calendar/render?cid=webcal%3A%2F%2Fconcerts.example%2Fagenda%2F`+token+`%2Fconcerts.ics"`,
 		`Ajouter à Google Agenda`, "synchronisation de «", "Concerts · Potes",
 		`<a class="button secondary" href="webcal://concerts.example/agenda/`+token+`/concerts.ics">iPhone, Mac</a>`,
@@ -227,9 +226,9 @@ func TestAgendaSection(t *testing.T) {
 		"L'ancienne adresse ne marchera plus", "supprime l'ancien agenda et abonne-toi de nouveau.",
 		`aria-describedby="agenda-rotate">Nouvelle adresse</button>`)
 	assertContains(t, body, `<script src="/static/share.`)
-	// The banner and the focus only right after the redirect.
+	// The banner only right after the redirect.
 	_, body = lea.get(t, g+"/news")
-	assertLacks(t, body, "Nouvelle adresse créée", "autofocus")
+	assertLacks(t, body, "Nouvelle adresse créée")
 	assertContains(t, body, feed)
 
 	tom.post(t, g+"/agenda", nil)
