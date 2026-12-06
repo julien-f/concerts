@@ -130,6 +130,7 @@ func TestConcertAddress(t *testing.T) {
 	}
 }
 
+// Flaky: 1 failure seen (2026-12-06, pre-commit), "http: CloseIdleConnections called"; unverified suspect: browsers share http.DefaultTransport, which every httptest.Server.Close closes.
 func TestConcertListenLink(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
