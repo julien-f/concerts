@@ -276,17 +276,34 @@ func TestGenreChoices(t *testing.T) {
 		lea.postRedirect(t, g+"/concerts", v)
 	}
 	lea.postRedirect(t, g+"/concerts/6/delete", nil)
-	for _, path := range []string{"/concerts/new", "/concerts/1/edit", "/concerts/1"} {
-		_, body := lea.follow(t, g+path)
+	// 7, an import: its genre never makes a kind, so it is offered none.
+	ts.importInto(t, secret, "src", store.Concert{Artist: "Imp", Date: "2026-07-20", Venue: "V"})
+	genres := func(body string) []string {
 		list := regexp.MustCompile(`(?s)<datalist id="genres">.*?</datalist>`).FindString(body)
 		var got []string
 		for _, m := range regexp.MustCompile(`<option value="([^"]*)">`).FindAllStringSubmatch(list, -1) {
 			got = append(got, m[1])
 		}
+		return got
+	}
+	for _, path := range []string{"/concerts/new", "/concerts/1/edit", "/concerts/1", "/concerts/7/edit", "/concerts/7"} {
+		_, body := lea.follow(t, g+path)
 		want := slices.Concat(genreSuggestions, []string{"Randonnée"})
-		if !slices.Equal(got, want) {
+		if strings.HasPrefix(path, "/concerts/7") {
+			want = genreSuggestions
+		}
+		if got := genres(body); !slices.Equal(got, want) {
 			t.Errorf("%s: genres %q, want %q", path, got, want)
 		}
+	}
+	// The import's edit form back with an error, and after « Relire la billetterie ».
+	bad := concertValues("Imp", "", "", "V", "", "")
+	if _, body := lea.post(t, g+"/concerts/7", bad); !slices.Equal(genres(body), genreSuggestions) {
+		t.Errorf("import's edit with an error: genres %q", genres(body))
+	}
+	bad.Set("ticket_url", "javascript:alert(1)")
+	if _, body := lea.post(t, g+"/concerts/7/refresh", bad); !slices.Equal(genres(body), genreSuggestions) {
+		t.Errorf("import's refresh: genres %q", genres(body))
 	}
 	_, body := lea.follow(t, g+"/concerts/new")
 	assertContains(t, body, `list="genres"`)

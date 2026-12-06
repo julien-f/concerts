@@ -46,7 +46,8 @@ type concertForm struct {
 	OnAffiche    bool           // Duplicate is an import nobody answered: answering it adds it, not « Ajouter quand même »
 	Listen       []listenInput  // « Liens d'écoute », one per artist of the line-up, under « Artiste »
 	Venues       []string       // offered under « Où » (knownVenues)
-	Genres       []string       // offered under « Genre » (genreChoices)
+	Genres       []string       // offered under « Genre » (genreChoices, or genreSuggestions for an import)
+	imported     bool           // an import: its genre never makes a kind of outing
 	Fold         bool           // add form unless a read failed: its empty optional fields under « Plus de détails »; posted back
 }
 
@@ -108,7 +109,7 @@ func newConcertForm(gr *groupRequest, c store.Concert, errs map[string]string) *
 		{Name: "sold_out", Label: "Complet", Hint: "plus de billets en vente", Type: "checkbox", Value: checked(c.SoldOut), Optional: true},
 		{Name: "on_sale_date", Label: "Mise en vente", Type: "date", Value: c.OnSaleDate, Optional: true},
 		{Name: "description", Label: "Description", Type: "textarea", Value: c.Description, Max: validate.MaxDescriptionRunes, Optional: true},
-	}, Listen: listenInputs(c, errs)}
+	}, Listen: listenInputs(c, errs), imported: c.Source != ""}
 	focused := false
 	focus := func(err string, autofocus *bool) {
 		if err != "" && !focused {
@@ -429,12 +430,16 @@ func (s *server) showConcertPage(w http.ResponseWriter, r *http.Request, gr *gro
 		}
 	}
 	if gr.Me != nil && c.Genre == "" {
-		ks, err := s.kinds(r.Context(), gr.Group.ID)
-		if err != nil {
-			s.fail(w, r, err)
-			return
+		gs := genreSuggestions
+		if c.Source == "" { // an import's genre never makes a kind: « Il reste dans « Autres » »
+			ks, err := s.kinds(r.Context(), gr.Group.ID)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			gs = genreChoices(ks)
 		}
-		p.AddGenre = &genreInput{validate.MaxGenreRunes, genreChoices(ks)}
+		p.AddGenre = &genreInput{validate.MaxGenreRunes, gs}
 	}
 	s.render(w, r, http.StatusOK, "concert", p)
 }
@@ -453,10 +458,11 @@ func (s *server) updateConcert(w http.ResponseWriter, r *http.Request, gr *group
 	c, errs := parseConcert(r.PostForm)
 	if len(errs) > 0 {
 		// The store answers a valid edit of a deleted concert with ErrNotFound; an invalid one gets the same 404.
-		if _, ok := s.concert(w, r, gr); !ok {
+		saved, ok := s.concert(w, r, gr)
+		if !ok {
 			return
 		}
-		c.ID = id
+		c.ID, c.Source = id, saved.Source // the source for the form only: never posted
 		s.renderForm(w, r, http.StatusUnprocessableEntity, newConcertForm(gr, c, errs))
 		return
 	}
@@ -556,12 +562,15 @@ func (s *server) renderForm(w http.ResponseWriter, r *http.Request, status int, 
 		s.fail(w, r, err)
 		return
 	}
-	ks, err := s.kinds(r.Context(), f.Group.ID)
-	if err != nil {
-		s.fail(w, r, err)
-		return
+	f.Venues, f.Genres = vs, genreSuggestions
+	if !f.imported { // an import's genre never makes a kind
+		ks, err := s.kinds(r.Context(), f.Group.ID)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		f.Genres = genreChoices(ks)
 	}
-	f.Venues, f.Genres = vs, genreChoices(ks)
 	if f.ID == 0 && r.PostForm.Get("fold") == "1" { // an add form back with an error or a duplicate
 		f.fold()
 	}
@@ -589,7 +598,7 @@ func (s *server) refreshConcert(w http.ResponseWriter, r *http.Request, gr *grou
 		return
 	}
 	c, errs := parseConcert(r.PostForm)
-	c.ID = saved.ID
+	c.ID, c.Source = saved.ID, saved.Source // the source for the form only: nothing is saved here
 	if use := r.PostForm.Get("use"); use != "" {
 		f := newConcertForm(gr, c, nil)
 		src := map[string]string{}
