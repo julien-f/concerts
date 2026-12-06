@@ -318,6 +318,7 @@ func TestGenreChoices(t *testing.T) {
 	if _, body := lea.post(t, g+"/concerts/7/refresh", bad); !slices.Equal(genres(body), genreSuggestions) {
 		t.Errorf("import's refresh: genres %q", genres(body))
 	}
+	// The browser's own history would hide the group's list.
 	_, body := lea.follow(t, g+"/concerts/new")
-	assertContains(t, body, `list="genres"`)
+	assertContains(t, body, `id="genre" name="genre" type="text" value="" maxlength="60" autocomplete="off" list="genres"`)
 }

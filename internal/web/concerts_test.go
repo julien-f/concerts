@@ -241,7 +241,7 @@ func TestConcertGenre(t *testing.T) {
 
 	_, body := b.get(t, g+"/concerts/new")
 	assertContains(t, body, `<label for="genre">Genre <span class="hint">(facultatif)</span></label>`+"\n"+
-		`<input id="genre" name="genre" type="text" value="" maxlength="60" list="genres">`)
+		`<input id="genre" name="genre" type="text" value="" maxlength="60" autocomplete="off" list="genres">`)
 	form := concertValues("Zaz", "2026-06-13", "", "L'Olympia", "", "")
 	form.Set("price", "29 €")
 	form.Set("genre", "  Jazz,   Chanson ")
@@ -257,7 +257,7 @@ func TestConcertGenre(t *testing.T) {
 		{"affiche card, before « annoncé par »", g + "?affiche=1",
 			[]string{"Salle A</p>\n<p class=\"meta genre\">Électro, DJ set</p>\n<p class=\"meta announced\">annoncée par"}},
 		{"page", g + "/concerts/1", []string{"<dd>29 €</dd>\n<dt>Genre</dt>\n<dd>Jazz, Chanson</dd>"}},
-		{"form", g + "/concerts/1/edit", []string{`id="genre" name="genre" type="text" value="Jazz, Chanson" maxlength="60" list="genres">`}},
+		{"form", g + "/concerts/1/edit", []string{`id="genre" name="genre" type="text" value="Jazz, Chanson" maxlength="60" autocomplete="off" list="genres">`}},
 	}
 	for _, tc := range tests {
 		_, body := b.follow(t, tc.path)
