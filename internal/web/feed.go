@@ -2,8 +2,11 @@ package web
 
 import (
 	"errors"
+	"html/template"
 	"net/http"
+	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"concerts/internal/store"
@@ -64,4 +67,30 @@ func (s *server) agendaFeed(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.Header().Set("Content-Disposition", `inline; filename="concerts.ics"`)
 	_, _ = w.Write([]byte(feed(g.Name, g.ID, cs, s.now()))) //nolint:gosec // G705: text/calendar with nosniff, never HTML
+}
+
+// agendaLinks are the ways « Mon agenda » offers to subscribe to a feed.
+type agendaLinks struct {
+	URL    string       // the feed, to paste into any calendar
+	Webcal template.URL // the same as webcal://, which Apple's calendars subscribe to
+	// Google subscribes to it, by an undocumented form (Simon Willison's TIL « Providing a subscribe in
+	// Google Calendar link for an ics feed »), for https feeds only: "" for an http base URL.
+	Google string
+}
+
+func (s *server) agendaLinks(token string) *agendaLinks {
+	feed := s.abs("/agenda/" + token + "/concerts.ics")
+	scheme, rest, _ := strings.Cut(feed, "://")
+	// Our base URL and a hex token: html/template would otherwise refuse the webcal scheme.
+	a := &agendaLinks{URL: feed, Webcal: template.URL("webcal://" + rest)} //nolint:gosec // G203: see above
+	if scheme == "https" {
+		a.Google = "https://www.google.com/calendar/render?cid=" + url.QueryEscape(string(a.Webcal))
+	}
+	return a
+}
+
+// newFeed creates my calendar feed, or replaces its address (« Nouvelle adresse »): the old one then answers 404.
+func (s *server) newFeed(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
+	_, err := s.store.SetFeedToken(r.Context(), gr.Group.ID, gr.Me.ID)
+	s.done(w, r, gr, err, gr.Base+"/news?agenda=new#agenda")
 }

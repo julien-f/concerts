@@ -182,6 +182,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	mux.HandleFunc("POST /g/{secret}/push/test", s.inGroup(requireMe(s.testPush)))
 	mux.HandleFunc("GET /g/{secret}", s.inGroup(s.home))
 	mux.HandleFunc("GET /g/{secret}/news", s.inGroup(requireMe(s.news)))
+	mux.HandleFunc("POST /g/{secret}/agenda", s.inGroup(requireMe(s.newFeed)))
 	mux.HandleFunc("POST /g/{secret}/me", s.inGroup(s.join))
 	mux.HandleFunc("POST /g/{secret}/logout", s.inGroup(s.logout))
 	mux.HandleFunc("GET /g/{secret}/concerts/new", s.inGroup(requireMe(s.newConcert)))

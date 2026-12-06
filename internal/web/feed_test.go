@@ -43,8 +43,8 @@ func TestFeedGolden(t *testing.T) {
 	}
 }
 
-// feedToken creates name's feed in the group of secret and returns its path.
-func (ts *testServer) feedToken(t *testing.T, secret, name string) string {
+// memberIDs are the group of secret and its member name.
+func (ts *testServer) memberIDs(t *testing.T, secret, name string) (groupID, memberID int64) {
 	t.Helper()
 	ctx := context.Background()
 	g, err := ts.store.GroupBySecret(ctx, secret)
@@ -57,15 +57,33 @@ func (ts *testServer) feedToken(t *testing.T, secret, name string) string {
 	}
 	for _, m := range ms {
 		if m.Name == name {
-			token, err := ts.store.SetFeedToken(ctx, g.ID, m.ID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			return token
+			return g.ID, m.ID
 		}
 	}
 	t.Fatalf("no member %q", name)
-	return ""
+	return 0, 0
+}
+
+// feedToken creates name's feed in the group of secret and returns its token.
+func (ts *testServer) feedToken(t *testing.T, secret, name string) string {
+	t.Helper()
+	g, m := ts.memberIDs(t, secret, name)
+	token, err := ts.store.SetFeedToken(context.Background(), g, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return token
+}
+
+// memberFeed is name's feed token in the group of secret, "" if none.
+func (ts *testServer) memberFeed(t *testing.T, secret, name string) string {
+	t.Helper()
+	g, id := ts.memberIDs(t, secret, name)
+	m, err := ts.store.Member(context.Background(), g, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m.FeedToken
 }
 
 func feedPath(token string) string { return "/agenda/" + token + "/concerts.ics" }
@@ -150,4 +168,93 @@ func TestAgendaFeedStoreFailure(t *testing.T) {
 	logs := ts.logs.String()
 	assertContains(t, logs, "internal error", `route="GET /agenda/{token}/concerts.ics"`)
 	assertLacks(t, logs, token)
+}
+
+// joinInsecure is join for a test server whose base URL is https: its jar would never send the
+// Secure cookie back to the plain http test server.
+func (b *browser) joinInsecure(t *testing.T, secret, name string) {
+	t.Helper()
+	resp, _ := b.post(t, "/g/"+secret+"/me", url.Values{"name": {name}})
+	u, err := url.Parse(b.ts.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs := resp.Cookies()
+	for _, c := range cs {
+		c.Secure = false
+	}
+	b.client.Jar.SetCookies(u, cs)
+}
+
+func TestAgendaSection(t *testing.T) {
+	t.Parallel()
+	ts := newTestServerWith(t, Config{BaseURL: "https://concerts.example"})
+	secret := ts.newGroup(t, "Potes")
+	g := "/g/" + secret
+	lea, tom := ts.browser(t), ts.browser(t)
+	lea.joinInsecure(t, secret, "Léa")
+	tom.joinInsecure(t, secret, "Tom")
+
+	// Off: what it brings, then one button.
+	_, body := lea.get(t, g+"/news")
+	_, section, _ := strings.Cut(body, `<section id="agenda" class="panel" aria-labelledby="agenda-title">`)
+	assertContains(t, section, `<h2 id="agenda-title" tabindex="-1">Mon agenda</h2>`,
+		`<p id="agenda-what">Les concerts où tu vas, et ceux qui t'intéressent marqués`,
+		`<form method="post" action="`+g+`/agenda"><button class="button" aria-describedby="agenda-what">Mettre mes concerts dans mon agenda</button></form>`)
+	assertLacks(t, section, "/agenda/", "Nouvelle adresse")
+
+	// Without a chosen name, requireMe's answer: back to the picker.
+	if resp, _ := ts.browser(t).post(t, g+"/agenda", nil); location(t, resp) != g {
+		t.Errorf("without a name: Location = %q", resp.Header.Get("Location"))
+	}
+
+	resp, _ := lea.post(t, g+"/agenda", nil)
+	if got := location(t, resp); got != g+"/news?agenda=new#agenda" {
+		t.Errorf("Location = %q", got)
+	}
+	token := ts.memberFeed(t, secret, "Léa")
+	feed := "https://concerts.example/agenda/" + token + "/concerts.ics"
+	_, body = lea.get(t, g+"/news?agenda=new")
+	_, section, _ = strings.Cut(body, `<section id="agenda"`)
+	assertContains(t, body, "<title>Nouvelle adresse créée – ")
+	assertContains(t, section, `<h2 id="agenda-title" tabindex="-1" autofocus>Mon agenda</h2>`,
+		`<div class="banner" role="status"><p>Nouvelle adresse créée.</p></div>`,
+		`href="https://www.google.com/calendar/render?cid=webcal%3A%2F%2Fconcerts.example%2Fagenda%2F`+token+`%2Fconcerts.ics"`,
+		`Ajouter à Google Agenda`, "synchronisation de «", "Concerts · Potes",
+		`<a class="button secondary" href="webcal://concerts.example/agenda/`+token+`/concerts.ics">iPhone, Mac</a>`,
+		`<input id="agenda-url" value="`+feed+`" readonly aria-describedby="agenda-url-hint">`,
+		`data-copy="agenda-url" hidden>Copier l'adresse</button>`, `<span id="agenda-url-status" role="status"></span>`,
+		"L'ancienne adresse ne marchera plus", "supprime l'ancien agenda et abonne-toi de nouveau.",
+		`aria-describedby="agenda-rotate">Nouvelle adresse</button>`)
+	assertContains(t, body, `<script src="/static/share.`)
+	// The banner and the focus only right after the redirect.
+	_, body = lea.get(t, g+"/news")
+	assertLacks(t, body, "Nouvelle adresse créée", "autofocus")
+	assertContains(t, body, feed)
+
+	tom.post(t, g+"/agenda", nil)
+	tomFeed := feedPath(ts.memberFeed(t, secret, "Tom"))
+
+	// « Nouvelle adresse »: the old one stops, the new one works, others' feeds are untouched.
+	lea.post(t, g+"/agenda", nil)
+	rotated := ts.memberFeed(t, secret, "Léa")
+	if rotated == token || rotated == "" {
+		t.Fatalf("rotated token %q, was %q", rotated, token)
+	}
+	for path, want := range map[string]int{feedPath(token): http.StatusNotFound, feedPath(rotated): http.StatusOK, tomFeed: http.StatusOK} {
+		if resp, _ := ts.get(t, path); resp.StatusCode != want {
+			t.Errorf("GET %s: status = %d, want %d", path, resp.StatusCode, want)
+		}
+	}
+}
+
+// TestAgendaSectionHTTP: Google subscribes to https feeds only.
+func TestAgendaSectionHTTP(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	b, secret := ts.member(t, "Léa")
+	_, body := b.postRedirect(t, "/g/"+secret+"/agenda", nil)
+	token := ts.memberFeed(t, secret, "Léa")
+	assertContains(t, body, `href="webcal://example.test/agenda/`+token+`/concerts.ics"`, `value="http://example.test/agenda/`+token+`/concerts.ics"`)
+	assertLacks(t, body, "google.com", "Google Agenda", "synchronisation")
 }

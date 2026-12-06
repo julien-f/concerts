@@ -259,6 +259,29 @@ const screens = [
       return marcDot ? null : "no dot for the next member on this phone";
     },
   },
+  // « Mon agenda » on « Quoi de neuf »: off on the news screen (the demo seeds no feed), on here; the feed answers,
+  // and « Nouvelle adresse » replaces it, the focus on the section's heading.
+  {
+    name: "agenda",
+    go: async (p) => {
+      await p.goto(`${groupURL}/news`);
+      return submit(p, 'button:has-text("Mettre mes concerts dans mon agenda")');
+    },
+    check: async (p) => {
+      const feed = () => p.inputValue("#agenda-url");
+      const first = await feed();
+      if (!first.endsWith("/concerts.ics")) return `the address « ${first} » does not end in /concerts.ics`;
+      // Fetched from this server, whatever host the demo's base URL names.
+      const r = await p.request.get(new URL(new URL(first).pathname, groupURL).href);
+      if (r.status() !== 200 || !r.headers()["content-type"]?.startsWith("text/calendar")) return `feed: HTTP ${r.status()} ${r.headers()["content-type"]}`;
+      if (!(await r.text()).includes("BEGIN:VEVENT")) return "the feed holds no concert";
+      if (!(await focusOn(p, "agenda-title"))) return "the focus is not on « Mon agenda » after creating it";
+      await submit(p, 'button:has-text("Nouvelle adresse")');
+      if ((await feed()) === first) return "« Nouvelle adresse » kept the address";
+      if (!(await p.isVisible('#agenda .banner:has-text("Nouvelle adresse créée.")'))) return "no « Nouvelle adresse créée. »";
+      return (await focusOn(p, "agenda-title")) ? null : "the focus is not on « Mon agenda » after a new address";
+    },
+  },
   // « Notifications sur cet appareil » (push.js, on « Quoi de neuf »), PushManager stubbed by stubPush below.
   {
     name: "push-off",
