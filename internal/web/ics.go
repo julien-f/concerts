@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -110,7 +111,18 @@ func ics(groupID int64, c store.Concert, stamp time.Time) string {
 	return icsJoin(slices.Concat(icsHead, vevent(groupID, c, stamp, "", false), []string{"END:VCALENDAR"}))
 }
 
-// agenda serves one concert as an .ics download, for « Ajouter à mon agenda »; public, like the card.
+// googleAgenda is Google Agenda's form adding c, filled as the .ics is: Google receives what the
+// event holds, never a group link.
+func googleAgenda(c store.Concert) string {
+	start, end, _ := eventTimes(c)
+	v := url.Values{"action": {"TEMPLATE"}, "text": {c.Artist}, "dates": {start + "/" + end}, "location": {eventLocation(c)}}
+	if d := eventDetails(c); d != "" {
+		v.Set("details", d)
+	}
+	return "https://calendar.google.com/calendar/render?" + v.Encode()
+}
+
+// agenda serves one concert as an .ics download, for « Agenda de l'iPhone, Outlook… »; public, like the card.
 func (s *server) agenda(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	groupID, c, ok := s.byToken(w, r)

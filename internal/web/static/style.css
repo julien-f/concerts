@@ -418,6 +418,8 @@ textarea { resize: vertical; }
 .facts-list dd p { margin: 0; }
 /* The map and agenda links: 44 px targets. */
 .facts-list dd > a { display: inline-flex; align-items: center; min-height: var(--target); }
+/* Several links (« Agenda »): one per line. */
+.facts-list dd.links { display: grid; justify-items: start; }
 @container (width < 15em) {
   .facts-list { grid-template-columns: 1fr; row-gap: 0; }
   .facts-list dd { margin-bottom: var(--space-2); }

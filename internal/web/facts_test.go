@@ -12,7 +12,7 @@ import (
 func factRows(body string) string {
 	dl := regexp.MustCompile(`(?s)<dl class="facts-list">.*?</dl>`).FindString(body)
 	var rows []string
-	for _, m := range regexp.MustCompile(`(?s)<dt>([^<]*)</dt>\s*<dd>(.*?)</dd>`).FindAllStringSubmatch(dl, -1) {
+	for _, m := range regexp.MustCompile(`(?s)<dt>([^<]*)</dt>\s*<dd[^>]*>(.*?)</dd>`).FindAllStringSubmatch(dl, -1) {
 		text := regexp.MustCompile(`<[^>]*>`).ReplaceAllString(m[2], " ")
 		rows = append(rows, m[1]+": "+strings.Join(strings.Fields(text), " "))
 	}
@@ -28,7 +28,9 @@ func TestConcertFacts(t *testing.T) {
 	const (
 		salle  = "Salle: L&#39;Olympia"
 		addr   = "Salle: L&#39;Olympia 28 bd des Capucines, Paris Voir sur la carte OpenStreetMap"
-		agenda = "Agenda: Ajouter à mon agenda"
+		agenda = "Agenda: Ajouter à Google Agenda Agenda de l'iPhone, Outlook…"
+		// The member's page only: the public card knows no member.
+		mine = " Tous mes concerts dans mon agenda"
 	)
 	long := strings.Repeat("Boulevarddescapucines", 4) + " 75009 Paris"
 	for i, tc := range []struct {
@@ -57,8 +59,8 @@ func TestConcertFacts(t *testing.T) {
 		}
 		b.postRedirect(t, g+"/concerts", v)
 		_, body := b.follow(t, fmt.Sprint(g, "/concerts/", i+1))
-		if got := factRows(body); got != tc.want {
-			t.Errorf("%s: page rows %q, want %q", tc.name, got, tc.want)
+		if got := factRows(body); got != tc.want+mine {
+			t.Errorf("%s: page rows %q, want %q", tc.name, got, tc.want+mine)
 		}
 		// The address sits under the venue, in the muted meta style.
 		if tc.address != "" {

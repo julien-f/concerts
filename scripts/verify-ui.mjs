@@ -692,7 +692,21 @@ const screens = [
       await p.evaluate(() => (document.documentElement.style.fontSize = ""));
       if (!at100.length) return "no facts list";
       if (at100.some(Boolean)) return "at 100 % a label sits above its value";
-      return at200.every(Boolean) ? null : "at 200 % a label sits beside its value";
+      if (!at200.every(Boolean)) return "at 200 % a label sits beside its value";
+      // « Agenda »'s links, one per line, fit a 320 px phone, at 200 % too.
+      await p.setViewportSize({ width: 320, height: 844 });
+      const fits = () =>
+        p.$eval(".facts-list dd.links", (dd) => {
+          const right = dd.closest(".ticket").getBoundingClientRect().right;
+          return [...dd.children].every((a) => a.getBoundingClientRect().right <= right) && document.documentElement.scrollWidth <= 320;
+        });
+      const fit100 = await fits();
+      await p.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+      const fit200 = await fits();
+      await p.evaluate(() => (document.documentElement.style.fontSize = ""));
+      await p.setViewportSize({ width: 390, height: 844 });
+      if (!(await p.$('.facts-list a:has-text("Tous mes concerts dans mon agenda")'))) return "no link to « Mon agenda »";
+      return fit100 && fit200 ? null : `at 320 px the « Agenda » row overflows (100 %: ${fit100}, 200 %: ${fit200})`;
     },
   },
   {

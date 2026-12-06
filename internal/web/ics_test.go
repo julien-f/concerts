@@ -2,7 +2,9 @@ package web
 
 import (
 	"net/http"
+	"net/url"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -99,7 +101,7 @@ func TestAgendaRoute(t *testing.T) {
 
 	c := ts.concertURL(t, secret, 1)
 	_, page := b.follow(t, g+"/concerts/1")
-	assertContains(t, page, `href="`+c+`/agenda.ics"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Ajouter à mon agenda`)
+	assertContains(t, page, `href="`+c+`/agenda.ics"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Agenda de l'iPhone, Outlook…`)
 
 	// Public, like the card: it shows nothing more.
 	resp, body := ts.browser(t).get(t, c+"/agenda.ics")
@@ -124,5 +126,102 @@ func TestAgendaRoute(t *testing.T) {
 		if resp, _ := b.get(t, path); resp.StatusCode != http.StatusNotFound {
 			t.Errorf("GET %s: status = %d, want 404", path, resp.StatusCode)
 		}
+	}
+}
+
+// TestGoogleAgenda: Google's form gets the times the .ics writes, so the two agree.
+func TestGoogleAgenda(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		c    store.Concert
+		want url.Values
+	}{
+		// timed.ics's concert: DTSTART:20270312T193000Z, DTEND:20270312T223000Z.
+		{"winter", store.Concert{Artist: "Zaz", Date: "2027-03-12", Time: "20:30", Venue: "L’Olympia", Address: "28 bd des Capucines; Paris",
+			TicketURL: "https://tickets.example/zaz?a=1&b=2"},
+			url.Values{"action": {"TEMPLATE"}, "text": {"Zaz"}, "dates": {"20270312T193000Z/20270312T223000Z"},
+				"location": {"L’Olympia, 28 bd des Capucines; Paris"}, "details": {"Billets : https://tickets.example/zaz?a=1&b=2"}}},
+		// allday.ics's: DTSTART;VALUE=DATE:20271231, DTEND;VALUE=DATE:20280101; no ticket link, no details.
+		{"all day", store.Concert{Artist: "Les Négresses Vertes 🎸", Date: "2027-12-31", Venue: "Plein air"},
+			url.Values{"action": {"TEMPLATE"}, "text": {"Les Négresses Vertes 🎸"}, "dates": {"20271231/20280101"}, "location": {"Plein air"}}},
+		// As TestICSSummerTime: UTC+2.
+		{"summer", store.Concert{Artist: "A & B", Date: "2027-07-04", Time: "21:00", Venue: "V"},
+			url.Values{"action": {"TEMPLATE"}, "text": {"A & B"}, "dates": {"20270704T190000Z/20270704T220000Z"}, "location": {"V"}}},
+		// 00:30 in Paris is the day before in UTC.
+		{"near midnight", store.Concert{Artist: "Nuit", Date: "2027-01-02", Time: "00:30", Venue: "V"},
+			url.Values{"action": {"TEMPLATE"}, "text": {"Nuit"}, "dates": {"20270101T233000Z/20270102T023000Z"}, "location": {"V"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			u, err := url.Parse(googleAgenda(tc.c))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := u.Scheme + "://" + u.Host + u.Path; got != "https://calendar.google.com/calendar/render" {
+				t.Errorf("URL = %s", got)
+			}
+			if got := u.Query(); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("query = %v, want %v", got, tc.want)
+			}
+			// The same times as the .ics.
+			start, end, _ := strings.Cut(u.Query().Get("dates"), "/")
+			ics := ics(1, tc.c, stamp)
+			if !strings.Contains(ics, ":"+start+"\r\n") || !strings.Contains(ics, ":"+end+"\r\n") {
+				t.Errorf("dates %s/%s differ from the .ics:\n%s", start, end, ics)
+			}
+		})
+	}
+}
+
+// TestConcertAgendaLinks: the member page and the public card offer Google's form and the .ics; the member page
+// also the feed, and « Déjà dans ton agenda abonné » instead of Google's form once the feed has the concert.
+func TestConcertAgendaLinks(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	tom := ts.browser(t)
+	tom.join(t, secret, "Tom")
+	lea.postRedirect(t, g+"/concerts", concertValues("Zaz", "2026-07-01", "20:30", "Olympia", "", ""))
+	lea.postRedirect(t, g+"/concerts", concertValues("Passé", "2026-06-02", "", "V", "", ""))
+	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"interested"}, "back": {"list"}})
+	ts.feedToken(t, secret, "Léa")
+	ts.clock.Advance(3 * 24 * time.Hour) // concert 2 is past: its links stay
+
+	google := `href="https://calendar.google.com/calendar/render?action=TEMPLATE&amp;dates=`
+	feedLink := `<a href="` + g + `/news#agenda">Tous mes concerts dans mon agenda</a>`
+	for _, tc := range []struct {
+		name string
+		b    *browser
+		id   int64
+		want []string
+		lack []string
+	}{
+		{"answered, with a feed", lea, 1, []string{"<p>Déjà dans ton agenda abonné</p>", feedLink, "/agenda.ics"}, []string{google}},
+		{"not answered, with a feed", lea, 2, []string{google, feedLink, "/agenda.ics"}, []string{"Déjà dans"}},
+		{"another member, without a feed", tom, 1, []string{google, feedLink}, []string{"Déjà dans"}},
+		{"public card", ts.browser(t), 1, []string{google, "/agenda.ics", "<svg class=\"icon\" aria-hidden=\"true\"><use href=\"#i-external\"/></svg></a>"},
+			[]string{"Déjà dans", "/news#agenda", "Tous mes concerts"}},
+		{"public card, past", ts.browser(t), 2, []string{google, "/agenda.ics"}, []string{"Tous mes concerts"}},
+	} {
+		_, body := tc.b.get(t, ts.concertURL(t, secret, tc.id))
+		_, row, _ := strings.Cut(body, "<dt>Agenda</dt>")
+		row, _, _ = strings.Cut(row, "</dd>")
+		for _, w := range tc.want {
+			if !strings.Contains(row, w) {
+				t.Errorf("%s: the Agenda row lacks %q:\n%s", tc.name, w, row)
+			}
+		}
+		for _, w := range tc.lack {
+			if strings.Contains(row, w) {
+				t.Errorf("%s: the Agenda row has %q:\n%s", tc.name, w, row)
+			}
+		}
+	}
+	// Tom answered concert 1 too: still Google's form, he has no feed.
+	tom.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"list"}})
+	if _, body := tom.get(t, ts.concertURL(t, secret, 1)); !strings.Contains(body, google) {
+		t.Errorf("Tom, without a feed, lost Google's form")
 	}
 }
