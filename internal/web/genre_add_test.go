@@ -1,8 +1,11 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -256,4 +259,35 @@ func TestAddGenreForm(t *testing.T) {
 	_, body = lea.postRedirect(t, g+"/concerts/1", form)
 	assertContains(t, body, "Modifications enregistrées.")
 	assertLacks(t, body, "Genre ajouté", "genre-new")
+}
+
+// TestGenreChoices: the add and edit forms and the concert page's « Genre » offer the suggestions,
+// then the group's new kinds of outings, each once, a deleted concert's left out.
+func TestGenreChoices(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	// 1 without genre, then 2 Randonnée, 3 randonnée, 4 Théâtre, 5 Rock and Pique-nique, 6 Zumba (deleted).
+	lea.postRedirect(t, g+"/concerts", validConcert())
+	for i, genre := range []string{"Randonnée", "randonnée", "Théâtre", "Rock, Pique-nique", "Zumba"} {
+		v := concertValues(fmt.Sprint("Sortie ", i), fmt.Sprintf("2026-07-%02d", 2+i), "", "V", "", "")
+		v.Set("genre", genre)
+		lea.postRedirect(t, g+"/concerts", v)
+	}
+	lea.postRedirect(t, g+"/concerts/6/delete", nil)
+	for _, path := range []string{"/concerts/new", "/concerts/1/edit", "/concerts/1"} {
+		_, body := lea.follow(t, g+path)
+		list := regexp.MustCompile(`(?s)<datalist id="genres">.*?</datalist>`).FindString(body)
+		var got []string
+		for _, m := range regexp.MustCompile(`<option value="([^"]*)">`).FindAllStringSubmatch(list, -1) {
+			got = append(got, m[1])
+		}
+		want := slices.Concat(genreSuggestions, []string{"Randonnée"})
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: genres %q, want %q", path, got, want)
+		}
+	}
+	_, body := lea.follow(t, g+"/concerts/new")
+	assertContains(t, body, `list="genres"`)
 }

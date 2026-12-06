@@ -31,10 +31,11 @@ listen_artist), so the pairs survive any re-render; htmx swaps the div when « A
 {{- /* No line break after <textarea>: the parser drops one, so a value starting with one would lose it. */}}
 {{if eq .Type "textarea"}}<textarea id="{{.Name}}" name="{{.Name}}" rows="6"{{template "fieldAttrs" .}}>{{.Value}}</textarea>
 {{- else}}<input id="{{.Name}}" name="{{.Name}}" type="{{.Type}}" value="{{.Value}}"{{template "fieldAttrs" .}}
-{{- if and (eq .Name "venue") $f.Form.Venues}} list="venues"{{end}}
+{{- if and (eq .Name "venue") $f.Form.Venues}} list="venues"{{end}}{{if eq .Name "genre"}} list="genres"{{end}}
 {{- if eq .Name "artist"}} data-hx-get="{{$f.Form.Base}}/concerts/listen" data-hx-trigger="change" data-hx-include="#listen-fields"
  data-hx-target="#listen-fields" data-hx-select="#listen-fields" data-hx-swap="outerHTML"{{end}}>{{end}}{{end}}
 {{- if and (eq .Name "venue") $f.Form.Venues}}<datalist id="venues">{{range $f.Form.Venues}}<option value="{{.}}">{{end}}</datalist>{{end}}
+{{- if eq .Name "genre"}}<datalist id="genres">{{range $f.Form.Genres}}<option value="{{.}}">{{end}}</datalist>{{end}}
 {{with .Error}}<p id="{{$f.Name}}-error" class="error">{{.}}</p>{{end}}
 {{- if .Offered}}
 <input type="hidden" name="source_{{.Name}}" value="{{.Source}}">

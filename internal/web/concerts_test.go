@@ -92,8 +92,8 @@ func TestConcertKnownVenue(t *testing.T) {
 	b, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
 
-	if _, body := b.get(t, g+"/concerts/new"); strings.Contains(body, "datalist") {
-		t.Errorf("empty datalist rendered")
+	if _, body := b.get(t, g+"/concerts/new"); strings.Contains(body, `<datalist id="venues">`) {
+		t.Errorf("empty venue datalist rendered")
 	}
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "A", Date: "2026-06-10", Venue: "La Belle Électrique"},
 		store.Concert{Artist: "B", Date: "2026-06-11", Venue: "La Belle Électrique"},
@@ -240,7 +240,7 @@ func TestConcertGenre(t *testing.T) {
 
 	_, body := b.get(t, g+"/concerts/new")
 	assertContains(t, body, `<label for="genre">Genre <span class="hint">(facultatif)</span></label>`+"\n"+
-		`<input id="genre" name="genre" type="text" value="" maxlength="60">`)
+		`<input id="genre" name="genre" type="text" value="" maxlength="60" list="genres">`)
 	form := concertValues("Zaz", "2026-06-13", "", "L'Olympia", "", "")
 	form.Set("price", "29 €")
 	form.Set("genre", "  Jazz,   Chanson ")
@@ -256,7 +256,7 @@ func TestConcertGenre(t *testing.T) {
 		{"affiche card, before « annoncé par »", g + "?affiche=1",
 			[]string{"Salle A</p>\n<p class=\"meta genre\">Électro, DJ set</p>\n<p class=\"meta announced\">annoncé par"}},
 		{"page", g + "/concerts/1", []string{"<dd>29 €</dd>\n<dt>Genre</dt>\n<dd>Jazz, Chanson</dd>"}},
-		{"form", g + "/concerts/1/edit", []string{`id="genre" name="genre" type="text" value="Jazz, Chanson" maxlength="60">`}},
+		{"form", g + "/concerts/1/edit", []string{`id="genre" name="genre" type="text" value="Jazz, Chanson" maxlength="60" list="genres">`}},
 	}
 	for _, tc := range tests {
 		_, body := b.follow(t, tc.path)

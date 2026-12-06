@@ -45,6 +45,7 @@ type concertForm struct {
 	OnAffiche    bool           // Duplicate is an import nobody answered: answering it adds it, not « Ajouter quand même »
 	Listen       []listenInput  // « Liens d'écoute », one per artist of the line-up, under « Artiste »
 	Venues       []string       // offered under « Salle » (knownVenues)
+	Genres       []string       // offered under « Genre » (genreChoices)
 	Fold         bool           // add form unless a read failed: its empty optional fields under « Plus de détails »; posted back
 }
 
@@ -427,7 +428,12 @@ func (s *server) showConcertPage(w http.ResponseWriter, r *http.Request, gr *gro
 		}
 	}
 	if gr.Me != nil && c.Genre == "" {
-		p.AddGenre = &genreInput{validate.MaxGenreRunes, genreSuggestions}
+		ks, err := s.kinds(r.Context(), gr.Group.ID)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		p.AddGenre = &genreInput{validate.MaxGenreRunes, genreChoices(ks)}
 	}
 	s.render(w, r, http.StatusOK, "concert", p)
 }
@@ -542,14 +548,19 @@ func (s *server) knownVenue(w http.ResponseWriter, r *http.Request, gr *groupReq
 	return true
 }
 
-// renderForm renders the concert form, the group's venues offered under « Salle ».
+// renderForm renders the concert form, the group's venues offered under « Salle » and its genres under « Genre ».
 func (s *server) renderForm(w http.ResponseWriter, r *http.Request, status int, f *concertForm) {
 	vs, err := s.knownVenues(r.Context(), f.Group.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	f.Venues = vs
+	ks, err := s.kinds(r.Context(), f.Group.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	f.Venues, f.Genres = vs, genreChoices(ks)
 	if f.ID == 0 && r.PostForm.Get("fold") == "1" { // an add form back with an error or a duplicate
 		f.fold()
 	}

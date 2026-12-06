@@ -62,6 +62,21 @@ var families = foldKeywords([]family{
 var genreSuggestions = []string{"Rock", "Métal", "Pop", "Chanson", "Électro", "Rap", "Jazz", "Musiques du monde",
 	"Classique", "Opéra", "Théâtre", "Danse", "Humour"}
 
+// genreChoices are the genres the forms offer: genreSuggestions, then the group's kinds (ks) by
+// label, each once by key.
+func genreChoices(ks kinds) []string {
+	gs, seen := slices.Clone(genreSuggestions), map[string]bool{}
+	for _, g := range genreSuggestions {
+		seen[kindKey(g)] = true
+	}
+	for _, f := range ks.sorted() {
+		if !seen[f.Key] {
+			gs = append(gs, f.Label)
+		}
+	}
+	return gs
+}
+
 // familyOf is the family of key, if any.
 func familyOf(key string) (family, bool) {
 	i := slices.IndexFunc(families, func(f family) bool { return f.Key == key })
