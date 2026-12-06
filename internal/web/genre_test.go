@@ -94,6 +94,10 @@ func TestMemberGenreFamilies(t *testing.T) {
 		{strings.Repeat("œ", 60), strings.Repeat("oe", 60), strings.Repeat("œ", 60)},
 		{"", "autres", "Autres"},
 		{"Rock", "rock", "Rock & métal"},
+		// A token whose key is a compiled family's is that family, not a second entry of the same key.
+		{"Jazzñ", "jazz", "Jazz & monde"},
+		{"Rocků", "rock", "Rock & métal"},
+		{"Jazzñ, Randonnée", "jazz", "Jazz & monde"},
 	} {
 		fs := genreFamilies(tc.genre, true)
 		var labels []string

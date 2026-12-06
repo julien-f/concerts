@@ -108,16 +108,18 @@ func genreWords(s string) string {
 // gets a dynamic family per token instead, labelled with the token as spelled here: see
 // groupKinds for the group's label. Imports never do: their odd tokens (« Musique ») are noise.
 func genreFamilies(genre string, member bool) []family {
-	var words []string
+	var words, keys []string
 	for tok := range strings.SplitSeq(genre, ",") {
 		// Per token: « Pop, Rock » is not « pop rock ».
 		if w := genreWords(tok); w != "" {
 			words = append(words, w)
 		}
+		keys = append(keys, kindKey(tok))
 	}
 	var fs []family
 	for _, f := range families {
-		if matches(words, f.keywords) {
+		// A token keyed as a compiled family (« Jazzñ » is jazz) is that family, not a dynamic twin.
+		if matches(words, f.keywords) || f.Key != otherFamily && slices.Contains(keys, f.Key) {
 			fs = append(fs, f)
 		}
 	}
