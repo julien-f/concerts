@@ -265,7 +265,7 @@ const screens = [
     name: "agenda",
     go: async (p) => {
       await p.goto(`${groupURL}/news`);
-      return submit(p, 'button:has-text("Mettre mes concerts dans mon agenda")');
+      return submit(p, 'button:has-text("Mettre mes sorties dans mon agenda")');
     },
     check: async (p) => {
       const feed = () => p.inputValue("#agenda-url");
@@ -525,14 +525,14 @@ const screens = [
       const cards = await p.$$eval(".card", (cs) =>
         cs.map((c) => ({
           answers: c.querySelectorAll(".answer button").length,
-          source: c.querySelector(".announced")?.textContent.startsWith("annoncé par ") ?? false,
+          source: c.querySelector(".announced")?.textContent.startsWith("annoncée par ") ?? false,
           lines: c.querySelectorAll(".who").length,
         })),
       );
       if (!cards.length) return "no ticket";
       if (cards.some((c) => c.answers !== 2)) return "a ticket lacks one of its two answers";
       if (!cards.some((c) => !c.source)) return "no member's concert among the announced ones";
-      if (!cards.some((c) => c.source)) return "no ticket with « annoncé par »";
+      if (!cards.some((c) => c.source)) return "no ticket with « annoncée par »";
       if (!cards.some((c) => c.lines)) return "no answered import with its status lines";
       if ((await p.$$(".card .artist .tag.accent")).length !== 1) return "not one « Nouveau » tag";
       if (!(await p.$(".card .genre"))) return "no genre line";
@@ -654,9 +654,9 @@ const screens = [
     check: async (p) => {
       if (!(await p.textContent("#duplicate")).includes("est à l'affiche")) return "not the « À l'affiche » warning";
       if (await p.$('button:has-text("Ajouter quand même")')) return "« Ajouter quand même » is offered";
-      return (await p.evaluate(() => document.activeElement?.textContent)) === "Voir ce concert"
+      return (await p.evaluate(() => document.activeElement?.textContent)) === "Voir cette sortie"
         ? null
-        : "focus is not on « Voir ce concert »";
+        : "focus is not on « Voir cette sortie »";
     },
   },
   {
@@ -675,9 +675,9 @@ const screens = [
       if (!(await focusOn(p, `${card}-going`))) return "focus left « J'y vais » after the swap";
       const artist = await p.textContent(`#${card} .artist a`);
       const said = await p.textContent("#answer-status[role=status]");
-      if (said !== `${artist} : J'y vais. Ajouté à la liste du groupe.`) return `status region says « ${said} »`;
+      if (said !== `${artist} : J'y vais. Ajoutée à la liste du groupe.`) return `status region says « ${said} »`;
       // Shown on the card too, for the eyes.
-      return (await p.isVisible(`#${card} .note:text-is("Ajouté à la liste du groupe.")`)) ? null : "no visible note on the card";
+      return (await p.isVisible(`#${card} .note:text-is("Ajoutée à la liste du groupe.")`)) ? null : "no visible note on the card";
     },
   },
   // The facts: each label beside its value, above it with text at 200 % (the screen loop checks the overflow).
@@ -706,7 +706,7 @@ const screens = [
       const fit200 = await fits();
       await p.evaluate(() => (document.documentElement.style.fontSize = ""));
       await p.setViewportSize({ width: 390, height: 844 });
-      if (!(await p.$('.facts-list a:has-text("Tous mes concerts dans mon agenda")'))) return "no link to « Mon agenda »";
+      if (!(await p.$('.facts-list a:has-text("Toutes mes sorties dans mon agenda")'))) return "no link to « Mon agenda »";
       return fit100 && fit200 ? null : `at 320 px the « Agenda » row overflows its ticket (100 %: ${fit100}, 200 %: ${fit200})`;
     },
   },
@@ -749,7 +749,7 @@ const screens = [
       );
       if (!described) return "a revert is not described by its own block's heading";
       const last = await p.$eval("main .panel:last-of-type h2", (h) => h.textContent);
-      return last.includes("a ajouté le concert") ? null : `the last block is not the creation: ${last}`;
+      return last.includes("a ajouté la sortie") ? null : `the last block is not the creation: ${last}`;
     },
   },
   { name: "saved", go: (p) => p.goto(`${groupURL}/concerts/1?saved=2`) },
@@ -899,15 +899,15 @@ const screens = [
       return Promise.all([p.waitForNavigation(), p.press("#venue", "Enter")]).then(([r]) => r);
     },
     check: async (p) =>
-      (await p.evaluate(() => document.activeElement?.textContent)) === "Voir ce concert"
+      (await p.evaluate(() => document.activeElement?.textContent)) === "Voir cette sortie"
         ? null
-        : "focus is not on « Voir ce concert »",
+        : "focus is not on « Voir cette sortie »",
   },
   {
     name: "deleted",
     go: async (p) => {
       await p.goto(`${groupURL}/concerts/1`);
-      return submit(p, 'button:has-text("Supprimer le concert")');
+      return submit(p, 'button:has-text("Supprimer la sortie")');
     },
   },
   // The concert deleted above, as reached from a shared link: 404 page.
@@ -1181,7 +1181,7 @@ for (const s of screens) {
     }
     return (await reg.getNotifications()).map((n) => n.title);
   });
-  if (titles.join() !== "Concerts,Potes") {
+  if (titles.join() !== "Potes,Sorties") {
     failures++;
     console.log(`push: notifications shown ${JSON.stringify(titles)}, want Potes and the fallback`);
   }
@@ -1258,7 +1258,7 @@ for (const [name, url] of [["group page", groupURL], ["past=all", `${groupURL}?p
   });
   await weightPage.goto(url, { waitUntil: "networkidle" });
   await Promise.all(pending);
-  if (!(await weightPage.content()).includes("Ajouter un concert")) {
+  if (!(await weightPage.content()).includes("Ajouter une sortie")) {
     console.log(`page weight (${name}): not the group's list`);
     failures++;
   }

@@ -291,9 +291,9 @@ func (m *message) payload(group string) Payload {
 	switch m.affiche {
 	case 0:
 	case 1:
-		news = append(news, "1 nouveau à l'affiche")
+		news = append(news, "1 nouvelle à l'affiche")
 	default:
-		news = append(news, strconv.Itoa(m.affiche)+" nouveaux à l'affiche")
+		news = append(news, strconv.Itoa(m.affiche)+" nouvelles à l'affiche")
 	}
 	body := strings.Join(news, ", ")
 	if n := len(m.tickets) + len(m.added) + len(m.answers) + m.affiche; len(news) > 1 {

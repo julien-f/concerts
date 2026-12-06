@@ -438,7 +438,7 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 			b.Salle = r.PostForm.Get("salle")
 			notes = append(notes, listMove(c, ss, status, visible(c, before)))
 		case leaving && !visible(c, ss) && s.upcoming(c):
-			notes = append(notes, "Retiré de la liste du groupe, toujours à l'affiche.")
+			notes = append(notes, "Retirée de la liste du groupe, toujours à l'affiche.")
 		}
 		if status == store.Interested && s.upcoming(c) && spareCount(answerOf(before, gr.Me.ID).Ticket) > 0 {
 			notes = append(notes, "Places en trop retirées.")
@@ -500,13 +500,13 @@ func answerText(artist, status string) string {
 func listMove(c store.Concert, ss []store.Status, status string, listed bool) string {
 	switch {
 	case status != "" && !listed:
-		return "Ajouté à la liste du groupe."
+		return "Ajoutée à la liste du groupe."
 	case status != "":
 		return ""
 	case visible(c, ss):
 		return "Toujours dans la liste du groupe."
 	case listed:
-		return "Retiré de la liste du groupe."
+		return "Retirée de la liste du groupe."
 	}
 	return "" // a clear from a stale tab: nothing left the list
 }

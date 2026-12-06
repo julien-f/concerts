@@ -243,11 +243,11 @@ func TestNewsAffiche(t *testing.T) {
 	ts.clock.Advance(24 * time.Hour)
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Neuf", Date: "2026-07-02", Venue: "Salle A"})
 	_, body = b.get(t, g+"/news")
-	assertContains(t, body, line("1 nouveau à l'affiche cette semaine"))
+	assertContains(t, body, line("1 nouvelle à l'affiche cette semaine"))
 	assertLacks(t, body, "Rien de neuf")
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Neuf 2", Date: "2026-07-03", Venue: "Salle A"})
 	_, body = b.get(t, g+"/news")
-	assertContains(t, body, line("2 nouveaux à l'affiche cette semaine"))
+	assertContains(t, body, line("2 nouvelles à l'affiche cette semaine"))
 }
 
 func TestNewsIdentity(t *testing.T) {

@@ -295,13 +295,13 @@ func TestAfficheToggle(t *testing.T) {
 	}{
 		{"interested", "2", "interested", b, []string{`id="c2-interested" name="status" value="" aria-pressed="true"`,
 			`id="c2-going" name="status" value="going" aria-pressed="false"`,
-			said("Importé A\u202f: Ça m&#39;intéresse. Ajouté à la liste du groupe."), note("Ajouté à la liste du groupe.")}},
+			said("Importé A\u202f: Ça m&#39;intéresse. Ajoutée à la liste du groupe."), note("Ajoutée à la liste du groupe.")}},
 		// Exclusive: « J'y vais » replaces « Ça m'intéresse ».
 		{"going", "2", "going", b, []string{`id="c2-interested" name="status" value="interested" aria-pressed="false"`,
 			`id="c2-going" name="status" value="" aria-pressed="true"`,
 			said("Importé A\u202f: J&#39;y vais.")}},
 		{"remove", "2", "", b, []string{`id="c2-going" name="status" value="going" aria-pressed="false"`,
-			said("Importé A\u202f: réponse retirée. Retiré de la liste du groupe."), note("Retiré de la liste du groupe.")}},
+			said("Importé A\u202f: réponse retirée. Retirée de la liste du groupe."), note("Retirée de la liste du groupe.")}},
 		// Again, from a stale tab: nothing left the list.
 		{"remove again", "2", "", b, []string{said("Importé A\u202f: réponse retirée.")}},
 		// Another member's answer keeps it in the list.
@@ -396,8 +396,8 @@ func TestClearLastAnswerHTMX(t *testing.T) {
 		_, body := b.do(t, req)
 		return body
 	}
-	assertContains(t, unanswer("2"), `<p class="note">Retiré de la liste du groupe, toujours à l&#39;affiche.</p>`,
-		`<p id="answer-status" data-hx-swap-oob="innerHTML">Importé A`+"\u202f"+`: réponse retirée. Retiré de la liste du groupe, toujours à l&#39;affiche.</p>`)
+	assertContains(t, unanswer("2"), `<p class="note">Retirée de la liste du groupe, toujours à l&#39;affiche.</p>`,
+		`<p id="answer-status" data-hx-swap-oob="innerHTML">Importé A`+"\u202f"+`: réponse retirée. Retirée de la liste du groupe, toujours à l&#39;affiche.</p>`)
 	body := unanswer("1")
 	assertLacks(t, body, "Retiré", `class="note"`)
 	assertContains(t, body, `<p id="answer-status" data-hx-swap-oob="innerHTML">Manuel`+"\u202f"+`: réponse retirée.</p>`)
