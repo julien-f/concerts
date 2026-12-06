@@ -154,7 +154,8 @@ func TestFetchHop(t *testing.T) {
 	t.Parallel()
 	venue, ticket := fixture(t, "belle-electrique-site.html"), fixture(t, "belle-electrique.html")
 	const agenda = "https://billetterie.la-belle-electrique.com/agenda/747-Les-Hiboux?session=747"
-	venueOnly := Result{Artist: "Les Hiboux + Nova Test", Date: "2026-11-28", Time: "20:00", Price: "27–32 €"}
+	venueOnly := Result{Artist: "Les Hiboux + Nova Test", Date: "2026-11-28", Time: "20:00", Price: "27–32 €",
+		Description: "Les Hiboux\nUne musique hybride."}
 	tests := []struct {
 		name    string
 		serve   func(w http.ResponseWriter, r *http.Request) // the billetterie
