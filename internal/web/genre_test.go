@@ -114,6 +114,14 @@ func TestMemberGenreFamilies(t *testing.T) {
 			t.Errorf("genreFamilies(%q) labels %q, want %q", tc.genre, got, tc.labels)
 		}
 	}
+	// Decomposed (NFD, as some keyboards send it): the combining accent splits no word.
+	acute := string(rune(0x301))
+	if got := familyKeys(genreFamilies("E"+acute+"lectro", true)); got != "electro" {
+		t.Errorf("NFD « Électro »: %q, want electro", got)
+	}
+	if got := familyKeys(genreFamilies("Randonne"+acute+"e", true)); got != "randonnee" {
+		t.Errorf("NFD « Randonnée »: %q, want randonnee", got)
+	}
 	// An import's odd token stays « Autres ».
 	if got := familyKeys(genreFamilies("Musique", false)); got != "autres" {
 		t.Errorf("import « Musique »: %q, want autres", got)

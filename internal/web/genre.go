@@ -93,7 +93,14 @@ var unaccent = strings.NewReplacer(
 
 // genreWords is s lowered, unaccented and split on anything but letters and digits, as " w1 w2 ":
 // the same for genres and keywords, so « R&B », « Rap/Hip-hop » and « Rock'n'roll » match.
+// Combining marks are dropped first: a decomposed « É » (NFD) is « e », not a word break.
 func genreWords(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) {
+			return -1
+		}
+		return r
+	}, s)
 	w := strings.FieldsFunc(unaccent.Replace(strings.ToLower(s)), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	})
