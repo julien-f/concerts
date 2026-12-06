@@ -170,7 +170,8 @@ func (e *ConflictError) Error() string {
 var ErrSameMember = errors.New("the same member")
 
 // MergeMembers moves the group's member called name (case-insensitively) into the one called into:
-// their answers, the concerts and edits they made, their push devices; then deletes them. Their
+// their answers, the concerts and edits they made, their push devices, their calendar feed if into has
+// none; then deletes them. Their
 // answer to a concert into also answered is dropped when identical or the concert is deleted; any
 // other such concert makes it a *ConflictError, changing nothing. ErrLimit if into would hold more
 // than MaxSubscriptions devices; ErrNotFound naming the missing name.
@@ -255,6 +256,18 @@ func (s *Store) MergeMembers(ctx context.Context, groupID int64, name, into stri
 			}
 			*x.n = int(n)
 		}
+	}
+	// The kept member's feed stays; without one, they take the merged one's, whose calendars keep updating.
+	// Cleared from the merged member first: the token is unique.
+	var token sql.NullString
+	if err := tx.QueryRowContext(ctx, "SELECT feed_token FROM members WHERE id = ?", from).Scan(&token); err != nil {
+		return Merged{}, err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE members SET feed_token = NULL WHERE id = ?", from); err != nil {
+		return Merged{}, err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE members SET feed_token = ? WHERE id = ? AND feed_token IS NULL", token, to); err != nil {
+		return Merged{}, err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM members WHERE id = ?", from); err != nil {
 		return Merged{}, err
