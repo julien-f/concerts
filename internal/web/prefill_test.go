@@ -40,7 +40,10 @@ func ticketSite(t *testing.T) (srv *httptest.Server, hits *atomic.Int64) {
 			http.Error(w, "Just a moment...", http.StatusForbidden)
 		case "/hostile":
 			_, _ = w.Write([]byte(`<script type="application/ld+json">{"@type":"MusicEvent","name":"` +
-				strings.Repeat("x", 101) + `","startDate":"2026-07-01T20:00","location":{"name":"Salle` + "\u200b" + `","address":"` + strings.Repeat("x", 101) + `"},"genre":"` + strings.Repeat("x", 61) + `"}</script>`))
+				strings.Repeat("x", 101) + `","startDate":"2026-07-01T20:00","location":{"name":"Salle` + "\u200b" + `","address":"` + strings.Repeat("x", 101) + `"},"genre":"Rock ` + strings.Repeat("x", 56) + `"}</script>`))
+		case "/genre": // a token no family matches, one that does
+			_, _ = w.Write([]byte(`<script type="application/ld+json">{"@type":"MusicEvent","name":"G","startDate":"2027-01-01T20:00",
+"genre":"Musique, Jazz"}</script>`))
 		case "/listen": // the artist's link, and the site's own channel in the footer
 			_, _ = w.Write([]byte(`<script type="application/ld+json">{"@type":"MusicEvent","name":"Kneecap","startDate":"2027-02-01T20:00"}</script>
 <a href="https://www.youtube.com/@ticketsite">YouTube</a> <a href="https://soundcloud.com/kneecap">Kneecap</a>`))
@@ -161,10 +164,12 @@ func TestPrefill(t *testing.T) {
 		// Too long: cut as the sync cuts it; an invisible character: stripped by prefill, the rest kept.
 		{"hostile values cut", site.URL + "/hostile", []string{`id="artist" name="artist" type="text" value="` + strings.Repeat("x", 99) + `…"`,
 			`id="venue" name="venue" type="text" value="Salle"`, `id="address" name="address" type="text" value="` + strings.Repeat("x", 99) + `…"`,
-			`value="2026-07-01"`, `id="genre" name="genre" type="text" value="` + strings.Repeat("x", 59) + `…"`}},
+			`value="2026-07-01"`, `id="genre" name="genre" type="text" value="Rock ` + strings.Repeat("x", 54) + `…"`}},
+		// « Musique » would make a kind of outing once saved: only what a family matches is kept.
+		{"genre: tokens no family matches dropped", site.URL + "/genre", []string{`id="genre" name="genre" type="text" value="Jazz"`}},
 		{"on-sale date after the concert dropped", site.URL + "/late-sale", []string{`value="2027-01-01"`,
 			`id="on_sale_date" name="on_sale_date" type="date" value=""`}},
-		{"Shotgun link: never read", shotgunEvent, []string{"Shotgun ne laisse pas lire ses pages\u202f: essaie la page du concert sur le site de la salle, ou remplis \u00e0 la main.",
+		{"Shotgun link: never read", shotgunEvent, []string{"Shotgun ne laisse pas lire ses pages\u202f: essaie la page de la sortie sur le site de la salle, ou remplis \u00e0 la main.",
 			`id="ticket_url" name="ticket_url" type="url" value="` + shotgunEvent + `"`}},
 		{"L'Amp\u00e9rage page: its Shotgun link, unread, and the price", amperageEvent, []string{"Lien de billetterie trouv\u00e9 sur la page de la salle.",
 			`value="2026-12-18"`, "id=\"price\" name=\"price\" type=\"text\" value=\"5\u201310 \u20ac\" maxlength=\"30\"",
@@ -231,8 +236,8 @@ func TestRefreshConcert(t *testing.T) {
 				`id="date" name="date" type="date" value="2027-01-24" required aria-describedby="prefill-msg" autofocus`,
 				`value="12, esplanade Exemple, 38000 Grenoble"`}, []string{"refresh-summary", "La billetterie indique"}},
 			{"filled values differing: offered under the field", full, []string{
-				`<p id="refresh-summary" class="prefill-msg">5 champs diffèrent : Artiste, Date, Heure, Salle, Adresse. Rien n&#39;est enregistré avant « Enregistrer ».</p>`,
-				`id="artist" name="artist" type="text" value="Mine" required maxlength="100" aria-describedby="refresh-summary artist-source" autofocus`,
+				`<p id="refresh-summary" class="prefill-msg">5 champs diffèrent : Quoi, Date, Heure, Où, Adresse. Rien n&#39;est enregistré avant « Enregistrer ».</p>`,
+				`id="artist" name="artist" type="text" value="Mine" required maxlength="100" placeholder="Artiste, pièce, film, rando…" aria-describedby="refresh-summary artist-source" autofocus`,
 				`id="venue" name="venue" type="text" value="V" required maxlength="100" aria-describedby="venue-source" list="venues">`,
 				`<input type="hidden" name="source_artist" value="Nova Test">`,
 				`<p id="artist-source" class="source">La billetterie indique : Nova Test`,
@@ -243,11 +248,11 @@ func TestRefreshConcert(t *testing.T) {
 				`<button class="visually-hidden" tabindex="-1" aria-hidden="true">Enregistrer</button>`},
 				[]string{"sold_out-source", "on_sale_date-source", "Complété"}},
 			{"filled and differing", concertValues("Mine", "", "", "Arène Exemple", zenith, ""), []string{
-				"Complété depuis la billetterie : Date, Heure, Adresse. 1 champ diffère : Artiste. Rien n&#39;est"}, nil},
+				"Complété depuis la billetterie : Date, Heure, Adresse. 1 champ diffère : Quoi. Rien n&#39;est"}, nil},
 			{"use one", use, []string{
-				`<p id="refresh-summary" class="prefill-msg">Date : valeur de la billetterie reprise. 1 champ diffère : Artiste.`,
+				`<p id="refresh-summary" class="prefill-msg">Date : valeur de la billetterie reprise. 1 champ diffère : Quoi.`,
 				`id="date" name="date" type="date" value="2027-01-24" required aria-describedby="refresh-summary" autofocus>`,
-				`id="artist" name="artist" type="text" value="Mine" required maxlength="100" aria-describedby="artist-source"`,
+				`id="artist" name="artist" type="text" value="Mine" required maxlength="100" placeholder="Artiste, pièce, film, rando…" aria-describedby="artist-source"`,
 				`<input type="hidden" name="source_artist" value="Nova Test">`},
 				[]string{"date-source", "Impossible"}},
 			{"price and description filled", concertValues("Mine", "2027-01-25", "21:00", "V", site.URL+"/belle-electrique.html", ""), []string{
@@ -345,7 +350,7 @@ func TestRefreshConcert(t *testing.T) {
 	_, body = b.post(t, g+"/concerts/2/refresh", concertValues("Mine", "2027-01-25", "", "V", shotgunEvent, ""))
 	assertContains(t, body, "Shotgun ne laisse pas lire ses pages : complète à la main.")
 	_, body = b.get(t, g+"/concerts/new?url="+url.QueryEscape(shotgunEvent))
-	assertContains(t, body, "Shotgun ne laisse pas lire ses pages : essaie la page du concert")
+	assertContains(t, body, "Shotgun ne laisse pas lire ses pages : essaie la page de la sortie")
 	if _, body := b.get(t, g+"/concerts/new"); strings.Contains(body, "Relire") {
 		t.Errorf("« Relire la billetterie » on the add form")
 	}

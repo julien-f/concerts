@@ -1,6 +1,6 @@
 {{define "title"}}Historique · {{.Artist}} · {{.Group.Name}}{{end}}
 {{define "content"}}
-<p><a class="back" href="/c/{{.Token}}">← Retour au concert</a></p>
+<p><a class="back" href="/c/{{.Token}}">← Retour à la sortie</a></p>
 <h1>Historique : {{.Artist}}</h1>
 {{- /* One block per edit, newest first, then the creation; the revert button is described by its block's heading.
      No landmarks: two edits in one minute by one member would share a name. */}}
@@ -12,6 +12,6 @@
 </section>
 {{end}}
 <section class="panel">
-<h2 class="by" id="created">{{if .Source}}Annoncé par {{venue .Source}}{{else}}{{or .AddedBy "Ancien membre"}} a ajouté le concert{{end}} · {{.Created}}</h2>
+<h2 class="by" id="created">{{if .Source}}Annoncée par {{venue .Source}}{{else}}{{or .AddedBy "Ancien membre"}} a ajouté la sortie{{end}} · {{.Created}}</h2>
 </section>
 {{end}}

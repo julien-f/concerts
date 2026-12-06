@@ -2,8 +2,8 @@ BEGIN:VCALENDAR
 VERSION:2.0
 PRODID:-//concerts//FR
 METHOD:PUBLISH
-NAME:Concerts · Les potes\, du jeudi\; à\\b
-X-WR-CALNAME:Concerts · Les potes\, du jeudi\; à\\b
+NAME:Sorties · Les potes\, du jeudi\; à\\b
+X-WR-CALNAME:Sorties · Les potes\, du jeudi\; à\\b
 REFRESH-INTERVAL;VALUE=DURATION:PT6H
 X-PUBLISHED-TTL:PT6H
 BEGIN:VTIMEZONE

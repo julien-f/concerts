@@ -16,7 +16,7 @@ type card struct {
 	Statuses statusBlock
 	New      bool // under « À l'affiche », see store.NewImports
 	Upcoming bool // not past: the card links to the ticketing site
-	Added    bool // the concert ?added= names: outlined and tagged « Ajouté »
+	Added    bool // the concert ?added= names: outlined and tagged « Ajoutée »
 }
 
 type month struct {
@@ -40,7 +40,7 @@ type picker struct {
 
 type pickerChoice struct {
 	URL, Label string
-	Swatch     string // the family key of a genre's swatch, "" for none
+	Swatch     string // the class of a genre's swatch (family.Class), "" for none
 	Current    bool
 }
 
@@ -49,13 +49,13 @@ const pastShown = 30
 
 type homePage struct {
 	*groupRequest
-	Mine      bool        // « Mes concerts »: only concerts I answered
+	Mine      bool        // « Mes sorties »: only concerts I answered
 	Affiche   bool        // « À l'affiche »: every upcoming concert, imports answered or not
 	Salle     string      // under Affiche, the venue key the cards are limited to, or ""
 	Nouveau   bool        // under Affiche, ?nouveau=1: the « Nouveau » cards only
 	NewCount  int         // under Affiche, the « Nouveau » cards of the view, Nouveau or not
 	Genre     family      // the family the cards are limited to; Key "" if none
-	Genres    []family    // the « Genre » filter: families of the view, ignoring Genre, plus Genre
+	Genres    []family    // the « Genre » filter: families of the view, ignoring Genre, plus Genre; compiled, dynamic, « Autres »
 	Venues    []venueLink // followed venues, the « Annoncé par » filter
 	Months    []month     // upcoming, chronological
 	Past      []card      // newest first, in a collapsed section; the pastShown newest unless PastOpen
@@ -63,10 +63,10 @@ type homePage struct {
 	PastMore  int64          // first past concert not rendered (link to all of them), 0 if none
 	PastOpen  bool           // ?past=all, or a banner targets a past concert: all of them, section open
 	pastAll   bool           // ?past=all itself, kept by the genre links
-	Added     *store.Concert // banner « Concert ajouté » with « Partager »
+	Added     *store.Concert // banner « Sortie ajoutée » with « Partager »
 	Share     shareLink
-	Restored  *store.Concert // banner « Concert rétabli »
-	Deleted   *store.Concert // banner « Concert supprimé » with « Annuler la suppression »
+	Restored  *store.Concert // banner « Sortie rétablie »
+	Deleted   *store.Concert // banner « Sortie supprimée » with « Annuler la suppression »
 	Others    []otherGroup   // « Autres groupes » under the group name
 
 	// AfficheLink: see afficheLink.
@@ -110,7 +110,7 @@ func (p *homePage) viewURL(salle, genre string) string {
 func (p *homePage) GenrePicker() picker {
 	k := picker{ID: "pick-genre", Label: "Genre", Current: "tous", Choices: []pickerChoice{{URL: p.viewURL(p.Salle, ""), Label: "Tous", Current: p.Genre.Key == ""}}}
 	for _, f := range p.Genres {
-		k.Choices = append(k.Choices, pickerChoice{URL: p.viewURL(p.Salle, f.Key), Label: f.Label, Swatch: f.Key, Current: f.Key == p.Genre.Key})
+		k.Choices = append(k.Choices, pickerChoice{URL: p.viewURL(p.Salle, f.Key), Label: f.Label, Swatch: f.Class(), Current: f.Key == p.Genre.Key})
 	}
 	if p.Genre.Key != "" {
 		k.Current, k.Clear = p.Genre.Label, p.viewURL(p.Salle, "")
@@ -130,7 +130,14 @@ func (p *homePage) VenuePicker() picker {
 	return k
 }
 
-// visible reports whether a concert is in the list (« Notre liste », « Mes concerts », « Passés »):
+// viewFamilies lists the « Genre » picker's families that keep holds: the compiled ones in table
+// order, then the group's dynamic ones (ks) by label, then « Autres ».
+func viewFamilies(ks kinds, keep func(family) bool) []family {
+	fs := slices.Concat(families[:len(families)-1], ks.sorted(), families[len(families)-1:])
+	return slices.DeleteFunc(fs, func(f family) bool { return !keep(f) })
+}
+
+// visible reports whether a concert is in the list (« Notre liste », « Mes sorties », « Passées »):
 // added by a member, or imported from a venue and answered by someone.
 func visible(c store.Concert, statuses []store.Status) bool {
 	return c.Source == "" || len(statuses) > 0
@@ -184,7 +191,8 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	if salle := q.Get("salle"); p.Affiche && slices.Contains(followed, salle) {
 		p.Salle = salle
 	}
-	p.Genre, _ = familyOf(q.Get("genre"))
+	ks := groupKinds(cs)
+	p.Genre, _ = ks.family(q.Get("genre"))
 	present := map[string]bool{} // families of the view, before the genre filter
 	for _, v := range followed {
 		p.Venues = append(p.Venues, venueLink{v, s.venue(v)})
@@ -212,13 +220,13 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		}
 		// The chips follow the other filters, « Nouveau » included, but not the genre itself;
 		// NewCount follows the genre.
-		fams := genreFamilies(c.Genre)
+		fams := genreFamilies(c.Genre, c.Source == "")
 		if !p.Nouveau || isNew(c) {
 			for _, f := range fams {
-				present[f] = true
+				present[f.Key] = true
 			}
 		}
-		if p.Genre.Key != "" && !slices.Contains(fams, p.Genre.Key) {
+		if p.Genre.Key != "" && !slices.ContainsFunc(fams, func(f family) bool { return f.Key == p.Genre.Key }) {
 			continue
 		}
 		switch {
@@ -234,11 +242,8 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		}
 		upcoming = append(upcoming, c)
 	}
-	for _, f := range families {
-		if present[f.Key] || f.Key == p.Genre.Key {
-			p.Genres = append(p.Genres, f)
-		}
-	}
+	p.Genres = viewFamilies(ks, func(f family) bool { return present[f.Key] || f.Key == p.Genre.Key })
+
 	added, _ := strconv.ParseInt(q.Get("added"), 10, 64)
 	lastMonth := ""
 	for _, c := range upcoming {
@@ -274,10 +279,10 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		return nil
 	}
 	if p.Added = find("added"); p.Added != nil {
-		p.Share, p.Notice = s.shareLink(*p.Added), "Concert ajouté"
+		p.Share, p.Notice = s.shareLink(*p.Added), "Sortie ajoutée"
 	}
 	if p.Restored = find("restored"); p.Restored != nil {
-		p.Notice = "Concert rétabli"
+		p.Notice = "Sortie rétablie"
 	}
 	p.pastAll = q.Get("past") == "all"
 	p.PastOpen = p.pastAll
@@ -300,7 +305,7 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		c, err := s.store.Concert(r.Context(), gr.Group.ID, id)
 		switch {
 		case err == nil && c.Deleted:
-			p.Deleted, p.Notice = &c, "Concert supprimé"
+			p.Deleted, p.Notice = &c, "Sortie supprimée"
 		case err != nil && !errors.Is(err, store.ErrNotFound):
 			s.fail(w, r, err)
 			return

@@ -18,6 +18,7 @@ import (
 type field struct {
 	Name, Label, Type, Value string
 	Hint                     string // after the label, in parentheses
+	Placeholder              string // an example inside the empty input
 	Autocomplete             string // "off" where browsers would offer the user's own data
 	Max                      int    // maxlength, 0 for none
 	Optional                 bool
@@ -43,8 +44,10 @@ type concertForm struct {
 	Summary      string         // above the form, once « Relire la billetterie » offered values
 	Duplicate    *store.Concert // live concert with the same artist and date (add form only)
 	OnAffiche    bool           // Duplicate is an import nobody answered: answering it adds it, not « Ajouter quand même »
-	Listen       []listenInput  // « Liens d'écoute », one per artist of the line-up, under « Artiste »
-	Venues       []string       // offered under « Salle » (knownVenues)
+	Listen       []listenInput  // « Liens d'écoute », one per artist of the line-up, under « Quoi »
+	Venues       []string       // offered under « Où » (knownVenues)
+	Genres       []string       // offered under « Genre » (genreChoices, or genreSuggestions for an import)
+	imported     bool           // an import: its genre never makes a kind of outing
 	Fold         bool           // add form unless a read failed: its empty optional fields under « Plus de détails »; posted back
 }
 
@@ -95,18 +98,18 @@ func (f *concertForm) Offers() bool {
 
 func newConcertForm(gr *groupRequest, c store.Concert, errs map[string]string) *concertForm {
 	f := &concertForm{groupRequest: gr, ID: c.ID, FormError: errs[""], Fields: []field{
-		{Name: "artist", Label: "Artiste", Type: "text", Value: c.Artist, Max: validate.MaxTextRunes},
+		{Name: "artist", Label: "Quoi", Type: "text", Value: c.Artist, Max: validate.MaxTextRunes, Placeholder: "Artiste, pièce, film, rando…"},
 		{Name: "date", Label: "Date", Type: "date", Value: c.Date},
 		{Name: "time", Label: "Heure", Type: "time", Value: c.Time, Optional: true},
-		{Name: "venue", Label: "Salle", Type: "text", Value: c.Venue, Max: validate.MaxTextRunes},
+		{Name: "venue", Label: "Où", Type: "text", Value: c.Venue, Max: validate.MaxTextRunes},
 		{Name: "address", Label: "Adresse", Type: "text", Value: c.Address, Max: validate.MaxTextRunes, Optional: true, Autocomplete: "off"},
 		{Name: "ticket_url", Label: "Lien de billetterie", Type: "url", Value: c.TicketURL, Max: validate.MaxURLBytes, Optional: true},
 		{Name: "price", Label: "Prix", Type: "text", Value: c.Price, Max: validate.MaxPriceRunes, Optional: true},
-		{Name: "genre", Label: "Genre", Type: "text", Value: c.Genre, Max: validate.MaxGenreRunes, Optional: true},
+		{Name: "genre", Label: "Genre", Type: "text", Value: c.Genre, Max: validate.MaxGenreRunes, Optional: true, Autocomplete: "off"},
 		{Name: "sold_out", Label: "Complet", Hint: "plus de billets en vente", Type: "checkbox", Value: checked(c.SoldOut), Optional: true},
 		{Name: "on_sale_date", Label: "Mise en vente", Type: "date", Value: c.OnSaleDate, Optional: true},
 		{Name: "description", Label: "Description", Type: "textarea", Value: c.Description, Max: validate.MaxDescriptionRunes, Optional: true},
-	}, Listen: listenInputs(c, errs)}
+	}, Listen: listenInputs(c, errs), imported: c.Source != ""}
 	focused := false
 	focus := func(err string, autofocus *bool) {
 		if err != "" && !focused {
@@ -180,7 +183,7 @@ func (s *server) done(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 		s.notFound(w, r, gr)
 	case errors.Is(err, store.ErrLimit):
 		s.errorPage(w, r, gr, http.StatusUnprocessableEntity, "Groupe complet",
-			fmt.Sprintf("Le groupe a atteint %d concerts à venir : supprimes-en d'abord.", store.MaxConcerts))
+			fmt.Sprintf("Le groupe a atteint %d sorties à venir : supprimes-en d'abord.", store.MaxConcerts))
 	case err != nil:
 		s.fail(w, r, err)
 	default:
@@ -320,7 +323,7 @@ func (s *server) byToken(w http.ResponseWriter, r *http.Request) (groupID int64,
 	}
 	if errors.Is(err, store.ErrNotFound) || (err == nil && c.Deleted) {
 		s.render(w, r, http.StatusNotFound, "notfound", &errorPage{groupRequest: &groupRequest{Notice: "Erreur"},
-			Title: "Concert introuvable", Text: "Il a été supprimé ou ce lien est incomplet.",
+			Title: "Sortie introuvable", Text: "Elle a été supprimée ou ce lien est incomplet.",
 			Hint: "Pour revoir notre liste, ouvre le lien du groupe dans WhatsApp."})
 		return 0, c, false
 	}
@@ -398,7 +401,7 @@ func (s *server) showConcertPage(w http.ResponseWriter, r *http.Request, gr *gro
 	var rev string
 	switch {
 	case q.Has("saved"):
-		p.Saved, p.Notice, rev = true, "Concert modifié", q.Get("saved")
+		p.Saved, p.Notice, rev = true, "Sortie modifiée", q.Get("saved")
 	case q.Has("reverted"):
 		p.Reverted, p.Notice, rev = true, "Version rétablie", q.Get("reverted")
 	}
@@ -414,15 +417,25 @@ func (s *server) showConcertPage(w http.ResponseWriter, r *http.Request, gr *gro
 		}
 		if cs := s.editChanges(before, c); err == nil && before.Genre == "" && len(cs) == 1 && cs[0].Label == "Genre" {
 			p.GenreAdded, p.Notice = true, "Genre ajouté"
-			for _, k := range genreFamilies(c.Genre) {
-				if f, _ := familyOf(k); k != otherFamily {
-					p.Families = append(p.Families, f.Label)
-				}
+			ks, err := s.kinds(r.Context(), gr.Group.ID)
+			if err != nil {
+				s.fail(w, r, err)
+				return
 			}
+			p.Families = ks.labels(c)
 		}
 	}
 	if gr.Me != nil && c.Genre == "" {
-		p.AddGenre = &genreInput{validate.MaxGenreRunes, genreSuggestions}
+		gs := genreSuggestions
+		if c.Source == "" { // an import's genre never makes a kind: « Il reste dans « Autres » »
+			ks, err := s.kinds(r.Context(), gr.Group.ID)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			gs = genreChoices(ks)
+		}
+		p.AddGenre = &genreInput{validate.MaxGenreRunes, gs}
 	}
 	s.render(w, r, http.StatusOK, "concert", p)
 }
@@ -441,10 +454,11 @@ func (s *server) updateConcert(w http.ResponseWriter, r *http.Request, gr *group
 	c, errs := parseConcert(r.PostForm)
 	if len(errs) > 0 {
 		// The store answers a valid edit of a deleted concert with ErrNotFound; an invalid one gets the same 404.
-		if _, ok := s.concert(w, r, gr); !ok {
+		saved, ok := s.concert(w, r, gr)
+		if !ok {
 			return
 		}
-		c.ID = id
+		c.ID, c.Source = id, saved.Source // the source for the form only: never posted
 		s.renderForm(w, r, http.StatusUnprocessableEntity, newConcertForm(gr, c, errs))
 		return
 	}
@@ -499,6 +513,15 @@ func (s *server) ownGenreRev(r *http.Request, gr *groupRequest, id int64) (int64
 	return 0, err
 }
 
+// kinds returns the group's dynamic families (groupKinds).
+func (s *server) kinds(ctx context.Context, groupID int64) (kinds, error) {
+	cs, err := s.store.Concerts(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	return groupKinds(cs), nil
+}
+
 // knownVenues lists the venues the form offers: those of the group's concerts, most used first,
 // one spelling each, the most used (validate.KnownVenue). Not the followed sources' names: some
 // are promoters whose events are elsewhere (Retour de Scène).
@@ -528,14 +551,22 @@ func (s *server) knownVenue(w http.ResponseWriter, r *http.Request, gr *groupReq
 	return true
 }
 
-// renderForm renders the concert form, the group's venues offered under « Salle ».
+// renderForm renders the concert form, the group's venues offered under « Où » and its genres under « Genre ».
 func (s *server) renderForm(w http.ResponseWriter, r *http.Request, status int, f *concertForm) {
 	vs, err := s.knownVenues(r.Context(), f.Group.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	f.Venues = vs
+	f.Venues, f.Genres = vs, genreSuggestions
+	if !f.imported { // an import's genre never makes a kind
+		ks, err := s.kinds(r.Context(), f.Group.ID)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		f.Genres = genreChoices(ks)
+	}
 	if f.ID == 0 && r.PostForm.Get("fold") == "1" { // an add form back with an error or a duplicate
 		f.fold()
 	}
@@ -563,7 +594,7 @@ func (s *server) refreshConcert(w http.ResponseWriter, r *http.Request, gr *grou
 		return
 	}
 	c, errs := parseConcert(r.PostForm)
-	c.ID = saved.ID
+	c.ID, c.Source = saved.ID, saved.Source // the source for the form only: nothing is saved here
 	if use := r.PostForm.Get("use"); use != "" {
 		f := newConcertForm(gr, c, nil)
 		src := map[string]string{}
@@ -642,7 +673,7 @@ func (s *server) refreshConcert(w http.ResponseWriter, r *http.Request, gr *grou
 		f.PrefillMsg, f.RefreshFocus = "Rien de nouveau sur la billetterie.", true
 	default:
 		f.PrefillMsg = "Complété depuis la billetterie : " + strings.Join(filled, ", ") + ". Vérifie puis enregistre."
-		if firstLink >= 0 && (len(filled) == 1 || firstFilled > 0) { // the links come right after « Artiste »
+		if firstLink >= 0 && (len(filled) == 1 || firstFilled > 0) { // the links come right after « Quoi »
 			f.Listen[firstLink].Autofocus, f.Listen[firstLink].DescribedBy = true, "prefill-msg"
 		} else {
 			f.Fields[firstFilled].Autofocus, f.Fields[firstFilled].DescribedBy = true, "prefill-msg"

@@ -27,7 +27,7 @@ var parisTimezone = []string{
 }
 
 // feedName is the calendar's name in the member's agenda.
-func feedName(groupName string) string { return "Concerts · " + groupName }
+func feedName(groupName string) string { return "Sorties · " + groupName }
 
 // feed is a member's calendar: the concerts they go to, and those that interest them marked « Peut-être »
 // and free time. No SEQUENCE or LAST-MODIFIED: answers have no timestamp, and a stale one could freeze a

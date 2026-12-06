@@ -82,7 +82,7 @@ func (s *server) changes(before, after store.Concert) []change {
 		if b[i].Value != a[i].Value {
 			cs = append(cs, change{b[i].Label, s.changeText(b[i].Name, b[i].Value), s.changeText(a[i].Name, a[i].Value)})
 		}
-		if b[i].Name == "artist" && before.Listen != after.Listen { // as in the form, under « Artiste »
+		if b[i].Name == "artist" && before.Listen != after.Listen { // as in the form, under « Quoi »
 			cs = append(cs, change{"Liens d'écoute", listenText(before.Listen), listenText(after.Listen)})
 		}
 	}
@@ -138,7 +138,7 @@ func (s *server) revertConcert(w http.ResponseWriter, r *http.Request, gr *group
 	}
 	c, errs := validate.Concert(rev.Concert)
 	if len(errs) > 0 {
-		s.errorPage(w, r, gr, http.StatusUnprocessableEntity, "Version plus valide", "Cette version n'est plus valide : modifie le concert à la main.")
+		s.errorPage(w, r, gr, http.StatusUnprocessableEntity, "Version plus valide", "Cette version n'est plus valide : modifie la sortie à la main.")
 		return
 	}
 	newRev, err := s.store.UpdateConcert(r.Context(), gr.Group.ID, gr.Me.ID, id, c, s.today())
@@ -154,7 +154,7 @@ func (s *server) revertGenre(w http.ResponseWriter, r *http.Request, gr *groupRe
 	if genre != "" {
 		var ok bool
 		if genre, ok = validate.Text(genre, validate.MaxGenreRunes); !ok {
-			s.errorPage(w, r, gr, http.StatusUnprocessableEntity, "Version plus valide", "Cette version n'est plus valide : modifie le concert à la main.")
+			s.errorPage(w, r, gr, http.StatusUnprocessableEntity, "Version plus valide", "Cette version n'est plus valide : modifie la sortie à la main.")
 			return true
 		}
 	}

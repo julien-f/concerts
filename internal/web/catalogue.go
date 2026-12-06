@@ -19,7 +19,8 @@ type valueGroup struct {
 var catalogueValues = []valueGroup{
 	{"Couleurs", "colour", []string{"bg", "paper", "ink", "muted", "accent", "on-accent", "line", "error", "strip", "pressed-bg", "pressed-fg"}},
 	{"Familles", "colour", []string{"fam-rock-bg", "fam-pop-bg", "fam-electro-bg", "fam-rap-bg", "fam-jazz-bg", "fam-classique-bg", "fam-scene-bg", "fam-fg",
-		"fam-rock-tint", "fam-pop-tint", "fam-electro-tint", "fam-rap-tint", "fam-jazz-tint", "fam-classique-tint", "fam-scene-tint"}},
+		"fam-rock-tint", "fam-pop-tint", "fam-electro-tint", "fam-rap-tint", "fam-jazz-tint", "fam-classique-tint", "fam-scene-tint",
+		"fam-k0-bg", "fam-k1-bg", "fam-k2-bg", "fam-k3-bg", "fam-k0-tint", "fam-k1-tint", "fam-k2-tint", "fam-k3-tint"}},
 	{"Tons", "colour", []string{"tone-0", "tone-1", "tone-2", "tone-3", "tone-4", "tone-5", "tone-6", "tone-7", "on-tone"}},
 	{"Espacements", "bar", []string{"space-1", "space-2", "space-3", "space-4", "space-5", "space-6"}},
 	{"Texte", "text", []string{"text-xs", "text-sm", "text-md", "text-lg", "text-xl", "text-2xl", "font-mono", "tracking", "tracking-wide"}},
@@ -81,7 +82,7 @@ func (s *server) catalogue(w http.ResponseWriter, r *http.Request) {
 	pop := concert(2, "Pomme", "Chanson", 12, 16)
 	pop.SoldOut, pop.TicketURL = true, "https://example.com/billets"
 	electro := concert(3, "Yuksek", "Électro", 12, 17)
-	other := concert(4, "Concert sans genre", "", 12, 18)
+	other := concert(4, "Sortie sans genre", "", 12, 18)
 	cards := []card{
 		newCard(rock, true, answers(1, going, going, going, interested)),
 		newCard(pop, true, answers(2, interested, going, going, going, going, going, going, going)),
@@ -124,13 +125,20 @@ func (s *server) catalogue(w http.ResponseWriter, r *http.Request) {
 	tempest := concert(11, "Kae Tempest", "", 12, 23)
 	tempest.SoldOut = true
 	p.Week = s.newsBlock(event(tempest))
-	p.Week.Why = "ajouté par Tom · Nina, Inès ont répondu · hier"
+	p.Week.Why = "ajoutée par Tom · Nina, Inès ont répondu · hier"
 	p.Week.Lines = statusLines(roster, answers(11, going, interested, [3]string{}, [3]string{}, going, [3]string{}, [3]string{store.Going, "", store.Spare2}), gr.Me.ID, true)
-	p.Diff = []change{{"Salle", "La Cigale", "Le Trianon"}, {"Heure", "", "20\u00a0h\u00a030"}, {"Prix", "39,90 €", ""}}
+	p.Diff = []change{{"Où", "La Cigale", "Le Trianon"}, {"Heure", "", "20\u00a0h\u00a030"}, {"Prix", "39,90 €", ""}}
 	// Labels unique per page (axe landmark-unique): the venue sample shows the open and selected states.
 	longName := venueLink{"long", "Le Théâtre municipal de la Ville de Paris, grande salle"}
 	venue := (&homePage{groupRequest: gr, Affiche: true, Venues: []venueLink{{"cigale", "La Cigale"}, longName}, Salle: longName.Key}).VenuePicker()
 	venue.Open = true
-	p.Pickers = []picker{(&homePage{groupRequest: gr, Genres: families}).GenrePicker(), venue}
+	// Members' new kinds of outings, one per kind tone (family.Class).
+	ks := kinds{}
+	for _, g := range []string{"Randonnée", "Pique-nique", "Cinéma", "Visite"} {
+		f := genreFamilies(g, true)[0]
+		ks[f.Key] = f
+	}
+	genres := viewFamilies(ks, func(family) bool { return true })
+	p.Pickers = []picker{(&homePage{groupRequest: gr, Genres: genres}).GenrePicker(), venue}
 	s.render(w, r, http.StatusOK, "catalogue", p)
 }

@@ -18,7 +18,7 @@
 {{- /* ticketHead opens a concert page's ticket (member or public): date stub and title on the
 genre family's tint, then one « Écouter » pill per artist. The stub is drawn for the eyes; screen
 readers get the full date. */}}
-{{define "ticketHead"}}<header class="head{{with familyClass .Genre ""}} {{.}}{{end}}">
+{{define "ticketHead"}}<header class="head{{with familyClass .Concert ""}} {{.}}{{end}}">
 {{with ticketDate .Concert}}<p class="date"><time datetime="{{datetime $.Concert}}">{{template "stubLabel" .}}<span class="visually-hidden">{{when $.Concert}}</span></time></p>{{end}}
 <h1>{{.Artist}}</h1>
 </header>
@@ -80,7 +80,7 @@ before the first answer so screen readers announce the change. */}}
 <button class="picker" type="button" popovertarget="{{.ID}}">{{.Label}} : {{.Current}}</button>
 <div class="picker-list" id="{{.ID}}"{{if not .Open}} popover{{end}}>
 <ul role="list">
-{{range .Choices}}<li><a href="{{.URL}}"{{if .Current}} aria-current="true"{{end}}>{{with .Swatch}}<span class="swatch fam-{{.}}" aria-hidden="true"></span>{{end}}{{.Label}}</a></li>
+{{range .Choices}}<li><a href="{{.URL}}"{{if .Current}} aria-current="true"{{end}}>{{with .Swatch}}<span class="swatch {{.}}" aria-hidden="true"></span>{{end}}{{.Label}}</a></li>
 {{end}}</ul>
 {{- if not .Open}}
 <button class="picker-close" type="button" popovertarget="{{.ID}}" popovertargetaction="hide"><span class="visually-hidden">Fermer</span></button>{{end}}
@@ -92,16 +92,16 @@ before the first answer so screen readers announce the change. */}}
 
 {{- /* card is a homePage card: the ticket of one concert in a list, « À l'affiche » included. */}}
 {{define "card"}}<li><article class="card{{if .Added}} added{{end}}" id="c{{.ID}}">
-{{with stub .Date}}<div class="stub{{with familyClass $.Genre $.Statuses.Genre}} {{.}}{{end}}" aria-hidden="true">{{template "stubLabel" .}}</div>{{end}}
+{{with stub .Date}}<div class="stub{{with familyClass $.Concert $.Statuses.Genre}} {{.}}{{end}}" aria-hidden="true">{{template "stubLabel" .}}</div>{{end}}
 <div class="body">
-<h3 class="artist"><a href="/c/{{.Token}}">{{.Artist}}</a>{{if .New}} <span class="tag accent">Nouveau</span>{{end}}{{if .Added}} <span class="tag accent">Ajouté</span>{{end}}</h3>
+<h3 class="artist"><a href="/c/{{.Token}}">{{.Artist}}</a>{{if .New}} <span class="tag accent">Nouvelle</span>{{end}}{{if .Added}} <span class="tag accent">Ajoutée</span>{{end}}</h3>
 {{- /* The stub shows the date: here it is for screen readers only. */}}
 <p class="meta"><time datetime="{{datetime .Concert}}"><span class="visually-hidden">{{frdate .Date}} · </span>{{with .Time}}{{frtime .}}{{end}}</time>{{if .Time}} · {{end}}{{.Venue}}{{with .Price}} <span class="price">· {{.}}</span>{{end}}{{if .SoldOut}} <span class="tag">Complet</span>{{end}}
 {{- /* Beside the price: the ticketing site in one tap, while it still matters. */}}
 {{- if .Upcoming}}{{with .TicketURL}} <a class="tickets" href="{{.}}" rel="noopener noreferrer">Billets<span class="visually-hidden"> pour {{$.Artist}}</span><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>{{end}}{{end}}</p>
 {{with .Genre}}<p class="meta genre">{{.}}</p>
 {{end -}}
-{{with .Source}}<p class="meta announced">annoncé par {{venue .}}</p>
+{{with .Source}}<p class="meta announced">annoncée par {{venue .}}</p>
 {{end -}}
 {{template "statuses" .Statuses}}
 </div>
@@ -111,7 +111,7 @@ before the first answer so screen readers announce the change. */}}
 {{- /* Link preview tags of the pages a previewer reaches: the picker and concert pages
 (it never has the identity cookie). Same image everywhere: og:title already names the page. */}}
 {{define "ogCommon"}}<meta property="og:type" content="website">
-<meta property="og:site_name" content="Concerts{{with .Group.Name}} · {{.}}{{end}}">
+<meta property="og:site_name" content="Sorties{{with .Group.Name}} · {{.}}{{end}}">
 <meta property="og:image" content="{{abs (static "og.png")}}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -120,7 +120,7 @@ before the first answer so screen readers announce the change. */}}
 <meta name="twitter:card" content="summary_large_image">
 {{end}}
 
-{{- /* shareButton is « Partager », on the concert page and the « Concert ajouté » banner; the page loads share.js. */}}
+{{- /* shareButton is « Partager », on the concert page and the « Sortie ajoutée » banner; the page loads share.js. */}}
 {{define "shareButton"}}<a class="button secondary" href="{{.WhatsApp}}" rel="noreferrer" data-share-text="{{.Text}}" data-share-url="{{.URL}}"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>Partager</a>{{end}}
 
 {{- /* stubLabel is a stub's date, drawn for the eyes, on the card and the concert page's head. */}}
@@ -135,7 +135,7 @@ before the first answer so screen readers announce the change. */}}
 {{end}}
 {{- /* A row per fact with a value, labelled; the address under the venue, with its map link. */}}
 {{define "concertFacts"}}<dl class="facts-list">
-{{with .Venue}}<dt>Salle</dt>
+{{with .Venue}}<dt>Où</dt>
 <dd>{{.}}{{with $.Map}}
 <p class="meta">{{$.Address}}</p>
 <a href="{{.}}" rel="noopener noreferrer">Voir sur la carte<span class="visually-hidden"> OpenStreetMap</span></a>{{end}}</dd>
@@ -153,8 +153,8 @@ before the first answer so screen readers announce the change. */}}
 <dt>Agenda</dt>
 <dd class="links"><a class="with-icon" href="{{googleAgenda .Concert}}" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Ajouter à Google Agenda<svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
 <a class="with-icon" href="/c/{{.Token}}/agenda.ics"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Agenda de l'iPhone, Outlook…</a>
-{{with .MyAgenda}}<a href="{{.}}">Tous mes concerts dans mon agenda</a>
-{{end}}{{if .HasFeed}}<p class="hint">Tes concerts « J'y vais » et « Ça m'intéresse » sont déjà dans ton agenda abonné.</p>
+{{with .MyAgenda}}<a href="{{.}}">Toutes mes sorties dans mon agenda</a>
+{{end}}{{if .HasFeed}}<p class="hint">Tes sorties « J'y vais » et « Ça m'intéresse » sont déjà dans ton agenda abonné.</p>
 {{end}}</dd>
 </dl>
 {{end}}

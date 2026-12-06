@@ -22,12 +22,12 @@ func TestPublicCard(t *testing.T) {
 	outsider := ts.browser(t)
 
 	_, body := outsider.get(t, c)
-	assertContains(t, body, "<title>Zaz · Concerts</title>", `<span class="brand">Concerts</span>`, "<h1>Zaz</h1>",
+	assertContains(t, body, "<title>Zaz · Sorties</title>", `<span class="brand">Sorties</span>`, "<h1>Zaz</h1>",
 		`<span class="stub-label" aria-hidden="true"><span>mer.</span><b>1</b><span>juil.</span><span class="hour">20`+"\u00a0h\u00a0"+`30</span></span>`,
 		"20 €", ">Écouter <span class=\"platform\">",
 		"Olympia", "<dt>Mise en vente</dt>", `href="https://tickets.example/z"`, `href="`+c+`/agenda.ics"`,
-		"Tu fais partie du groupe ?", "Un ami t'a envoyé ce concert.")
-	assertLacks(t, body, "Léa", "/g/", secret, "/logout", " y va", "Concerts · g", "noms du groupe")
+		"Tu fais partie du groupe ?", "Un ami t'a envoyé cette sortie.")
+	assertLacks(t, body, "Léa", "/g/", secret, "/logout", " y va", "Sorties · g", "noms du groupe")
 
 	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
 	_, body = outsider.get(t, c)
@@ -88,14 +88,14 @@ func TestPublicLinkForMembers(t *testing.T) {
 			}
 			req.Header.Set("Cookie", "g1="+cookie)
 			_, body := b.do(t, req)
-			assertContains(t, body, `<span class="brand">Concerts</span>`)
+			assertContains(t, body, `<span class="brand">Sorties</span>`)
 		})
 	}
 	if err := ts.store.RotateSecret(context.Background(), 1, NewSecret()); err != nil {
 		t.Fatal(err)
 	}
 	_, body = lea.get(t, c)
-	assertContains(t, body, `<span class="brand">Concerts</span>`)
+	assertContains(t, body, `<span class="brand">Sorties</span>`)
 	assertLacks(t, body, secret)
 }
 
@@ -114,7 +114,7 @@ func TestAnswerWithoutGroupCookie(t *testing.T) {
 	}
 	old.client.Jar.SetCookies(u, []*http.Cookie{{Name: memberCookie, Value: "1", Path: g, HttpOnly: true, SameSite: http.SameSiteLaxMode}}) //nolint:gosec // G124: the test server is plain http
 	_, body := old.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"concert"}})
-	assertContains(t, body, "ce n'est pas moi", "Le lien montre le concert, pas les noms du groupe.", "Y va : toi")
+	assertContains(t, body, "ce n'est pas moi", "Le lien montre la sortie, pas les noms du groupe.", "Y va : toi")
 }
 
 // TestPublicLinkNotFound: unknown and deleted tokens answer alike, cookie or not.
@@ -129,7 +129,7 @@ func TestPublicLinkNotFound(t *testing.T) {
 
 	_, want := ts.get(t, "/c/unknown")
 	// Its own line points to the group's link, the way back without the cookie.
-	assertContains(t, want, `<html lang="fr">`, "<h1>Concert introuvable</h1>", "<p>Il a été supprimé ou ce lien est incomplet.</p>\n<p>Pour revoir notre liste, ouvre le lien du groupe dans WhatsApp.</p>")
+	assertContains(t, want, `<html lang="fr">`, "<h1>Sortie introuvable</h1>", "<p>Elle a été supprimée ou ce lien est incomplet.</p>\n<p>Pour revoir notre liste, ouvre le lien du groupe dans WhatsApp.</p>")
 	assertLacks(t, want, "Revenir à notre liste")
 	assertLacks(t, want, "/g/")
 	for name, get := range map[string]func() (*http.Response, string){

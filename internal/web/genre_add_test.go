@@ -1,8 +1,11 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -186,7 +189,9 @@ func TestAddGenreBanner(t *testing.T) {
 	for genre, want := range map[string]string{
 		"Jazz":     "Genre ajouté, rangé dans « Jazz &amp; monde ».",
 		"Pop rock": "Genre ajouté, rangé dans « Rock &amp; métal » et « Pop &amp; chanson ».",
-		"Tremplin": "Genre ajouté. Il reste dans « Autres » : aucune famille ne le reconnaît.",
+		// A member's concert: a new kind of outing makes its own family.
+		"Randonnée": "Genre ajouté, rangé dans « Randonnée ».",
+		"???":       "Genre ajouté. Il reste dans « Autres » : aucune famille ne le reconnaît.",
 	} {
 		t.Run(genre, func(t *testing.T) {
 			t.Parallel()
@@ -199,6 +204,19 @@ func TestAddGenreBanner(t *testing.T) {
 			assertLacks(t, body, "Modifications enregistrées.", `id="genre-new"`)
 		})
 	}
+	// An older « randonnée »: the banner names the kind as the group labels it.
+	t.Run("group label", func(t *testing.T) {
+		t.Parallel()
+		ts := newTestServer(t)
+		lea, secret := ts.member(t, "Léa")
+		g := "/g/" + secret
+		older := concertValues("Rando", "2026-07-01", "", "V", "", "")
+		older.Set("genre", "randonnée")
+		lea.postRedirect(t, g+"/concerts", older)
+		lea.postRedirect(t, g+"/concerts", validConcert())
+		_, body := lea.postRedirect(t, g+"/concerts/2/genre", url.Values{"genre": {"Randonnée"}})
+		assertContains(t, body, "Genre ajouté, rangé dans « randonnée ».")
+	})
 }
 
 // TestEditGenreBanner: « Modifier » changing only an import's genre gets the « Genre ajouté »
@@ -254,4 +272,53 @@ func TestAddGenreForm(t *testing.T) {
 	_, body = lea.postRedirect(t, g+"/concerts/1", form)
 	assertContains(t, body, "Modifications enregistrées.")
 	assertLacks(t, body, "Genre ajouté", "genre-new")
+}
+
+// TestGenreChoices: the add and edit forms and the concert page's « Genre » offer the suggestions,
+// then the group's new kinds of outings, each once, a deleted concert's left out.
+func TestGenreChoices(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	// 1 without genre, then 2 Randonnée, 3 randonnée, 4 Théâtre, 5 Rock and Pique-nique, 6 Zumba (deleted).
+	lea.postRedirect(t, g+"/concerts", validConcert())
+	for i, genre := range []string{"Randonnée", "randonnée", "Théâtre", "Rock, Pique-nique", "Zumba"} {
+		v := concertValues(fmt.Sprint("Sortie ", i), fmt.Sprintf("2026-07-%02d", 2+i), "", "V", "", "")
+		v.Set("genre", genre)
+		lea.postRedirect(t, g+"/concerts", v)
+	}
+	lea.postRedirect(t, g+"/concerts/6/delete", nil)
+	// 7, an import: its genre never makes a kind, so it is offered none.
+	ts.importInto(t, secret, "src", store.Concert{Artist: "Imp", Date: "2026-07-20", Venue: "V"})
+	genres := func(body string) []string {
+		list := regexp.MustCompile(`(?s)<datalist id="genres">.*?</datalist>`).FindString(body)
+		var got []string
+		for _, m := range regexp.MustCompile(`<option value="([^"]*)">`).FindAllStringSubmatch(list, -1) {
+			got = append(got, m[1])
+		}
+		return got
+	}
+	for _, path := range []string{"/concerts/new", "/concerts/1/edit", "/concerts/1", "/concerts/7/edit", "/concerts/7"} {
+		_, body := lea.follow(t, g+path)
+		want := slices.Concat(genreSuggestions, []string{"Randonnée"})
+		if strings.HasPrefix(path, "/concerts/7") {
+			want = genreSuggestions
+		}
+		if got := genres(body); !slices.Equal(got, want) {
+			t.Errorf("%s: genres %q, want %q", path, got, want)
+		}
+	}
+	// The import's edit form back with an error, and after « Relire la billetterie ».
+	bad := concertValues("Imp", "", "", "V", "", "")
+	if _, body := lea.post(t, g+"/concerts/7", bad); !slices.Equal(genres(body), genreSuggestions) {
+		t.Errorf("import's edit with an error: genres %q", genres(body))
+	}
+	bad.Set("ticket_url", "javascript:alert(1)")
+	if _, body := lea.post(t, g+"/concerts/7/refresh", bad); !slices.Equal(genres(body), genreSuggestions) {
+		t.Errorf("import's refresh: genres %q", genres(body))
+	}
+	// The browser's own history would hide the group's list.
+	_, body := lea.follow(t, g+"/concerts/new")
+	assertContains(t, body, `id="genre" name="genre" type="text" value="" maxlength="60" autocomplete="off" list="genres"`)
 }

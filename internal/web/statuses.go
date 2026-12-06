@@ -40,10 +40,10 @@ var spareLabels = []answer{
 }
 
 // notRateable answers a rating of a concert not past or not answered « J'y vais ».
-const notRateable = "Pour noter un concert passé, il faut avoir répondu «\u202fJ'y vais\u202f»."
+const notRateable = "Pour noter une sortie passée, il faut avoir répondu «\u202fJ'y vais\u202f»."
 
 // noTicket answers spare places on a concert not upcoming or not answered « J'y vais ».
-const noTicket = "Pour proposer des places sur un concert à venir, réponds «\u202fJ'y vais\u202f»."
+const noTicket = "Pour proposer des places sur une sortie à venir, réponds «\u202fJ'y vais\u202f»."
 
 // wentLabel replaces going's labels on a past concert: an interest no longer matters, being there does.
 var wentLabel = answer{Value: store.Going, Button: "J'y étais", One: "Y était", Many: "Y étaient"}
@@ -438,7 +438,7 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 			b.Salle = r.PostForm.Get("salle")
 			notes = append(notes, listMove(c, ss, status, visible(c, before)))
 		case leaving && !visible(c, ss) && s.upcoming(c):
-			notes = append(notes, "Retiré de la liste du groupe, toujours à l'affiche.")
+			notes = append(notes, "Retirée de la liste du groupe, toujours à l'affiche.")
 		}
 		if status == store.Interested && s.upcoming(c) && spareCount(answerOf(before, gr.Me.ID).Ticket) > 0 {
 			notes = append(notes, "Places en trop retirées.")
@@ -449,10 +449,11 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 	}
 }
 
-// postedGenre is the genre filter a card's form posted, if a known family and back is a list.
+// postedGenre is the genre filter a card's form posted, if a well-formed family key and back is a
+// list: the list ignores a key the group has no family for.
 func postedGenre(r *http.Request, back string) string {
-	if f, ok := familyOf(r.PostForm.Get("genre")); ok && back != "concert" {
-		return f.Key
+	if g := r.PostForm.Get("genre"); validKey(g) && back != "concert" {
+		return g
 	}
 	return ""
 }
@@ -499,13 +500,13 @@ func answerText(artist, status string) string {
 func listMove(c store.Concert, ss []store.Status, status string, listed bool) string {
 	switch {
 	case status != "" && !listed:
-		return "Ajouté à la liste du groupe."
+		return "Ajoutée à la liste du groupe."
 	case status != "":
 		return ""
 	case visible(c, ss):
 		return "Toujours dans la liste du groupe."
 	case listed:
-		return "Retiré de la liste du groupe."
+		return "Retirée de la liste du groupe."
 	}
 	return "" // a clear from a stale tab: nothing left the list
 }

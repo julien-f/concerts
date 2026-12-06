@@ -101,7 +101,7 @@ func TestJoinWithoutJS(t *testing.T) {
 	secret := ts.newGroup(t, "g")
 
 	body := ts.browser(t).join(t, secret, "Léa")
-	for _, s := range []string{"<!doctype html>", "Léa", "ce n'est pas moi", "Aucun concert"} {
+	for _, s := range []string{"<!doctype html>", "Léa", "ce n'est pas moi", "Aucune sortie"} {
 		if !strings.Contains(body, s) {
 			t.Errorf("page after joining lacks %q", s)
 		}

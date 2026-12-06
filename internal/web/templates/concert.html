@@ -32,19 +32,19 @@
 {{template "ticketButton" .}}
 {{template "shareButton" .Share}}
 </p>
-<p class="hint">Le lien montre le concert, pas les noms du groupe.</p>
+<p class="hint">Le lien montre la sortie, pas les noms du groupe.</p>
 </div>
 {{template "about" .Description}}
 </article>
 {{- /* Who added and edited it, beside « Modifier » and the history. */}}
 <div class="credits">
-{{with .Source}}<p class="meta">annoncé par {{venue .}}</p>{{else with .AddedBy}}<p class="meta">ajouté par {{.}}</p>{{end}}
-{{if .LastRevID}}<p class="meta">modifié{{with .EditedBy}} par {{.}}{{end}} · <a href="{{.Base}}/concerts/{{.ID}}/history">Voir l'historique</a></p>{{end}}
+{{with .Source}}<p class="meta">annoncée par {{venue .}}</p>{{else with .AddedBy}}<p class="meta">ajoutée par {{.}}</p>{{end}}
+{{if .LastRevID}}<p class="meta">modifiée{{with .EditedBy}} par {{.}}{{end}} · <a href="{{.Base}}/concerts/{{.ID}}/history">Voir l'historique</a></p>{{end}}
 </div>
 {{if .Me}}
 <div class="actions">
 <a class="button secondary" href="{{.Base}}/concerts/{{.ID}}/edit">Modifier</a>
-<form method="post" action="{{.Base}}/concerts/{{.ID}}/delete"><button class="button secondary">Supprimer le concert</button></form>
+<form method="post" action="{{.Base}}/concerts/{{.ID}}/delete"><button class="button secondary">Supprimer la sortie</button></form>
 </div>
 {{else}}
 <p><a class="button" href="{{.Base}}?next=/concerts/{{.ID}}">Choisis ton nom pour répondre</a></p>

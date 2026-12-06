@@ -53,7 +53,7 @@ func pickerNav(body, label string) string {
 // genreChips lists the genre selector's families, the selected one starred, « Tous » left out; "" without the selector.
 func genreChips(body string) string {
 	var chips []string
-	for _, m := range regexp.MustCompile(`<a href="[^"]*"( aria-current="true")?><span class="swatch fam-[a-z]+" aria-hidden="true"></span>([^<]*)`).FindAllStringSubmatch(pickerNav(body, "Genre"), -1) {
+	for _, m := range regexp.MustCompile(`<a href="[^"]*"( aria-current="true")?><span class="swatch fam-[a-z0-9-]+" aria-hidden="true"></span>([^<]*)`).FindAllStringSubmatch(pickerNav(body, "Genre"), -1) {
 		chips = append(chips, strings.ReplaceAll(m[2], "&amp;", "&")+map[bool]string{true: "*"}[m[1] != ""])
 	}
 	return strings.Join(chips, "|")
@@ -66,6 +66,19 @@ func pickerSummary(body, label string) string {
 		return ""
 	}
 	return strings.ReplaceAll(m[1], "&amp;", "&")
+}
+
+// chipsSummary is the « Genre » button text expected beside chips (genreChips): the starred family, else « tous »; "" without chips.
+func chipsSummary(chips string) string {
+	if chips == "" {
+		return ""
+	}
+	for c := range strings.SplitSeq(chips, "|") {
+		if l, ok := strings.CutSuffix(c, "*"); ok {
+			return "Genre\u202f: " + l
+		}
+	}
+	return "Genre\u202f: tous"
 }
 
 func TestGenreFilter(t *testing.T) {
@@ -82,7 +95,7 @@ func TestGenreFilter(t *testing.T) {
 			`<li><a href="` + g + `" aria-current="true">Tous</a></li>`,
 			`<a href="` + g + `?genre=rock"><span class="swatch fam-rock" aria-hidden="true"></span>Rock &amp; métal</a>`}, []string{`class="picker-clear"`}},
 		{"list, past only", "?genre=jazz", "2", "Rock & métal|Jazz & monde*", []string{
-			"Aucun concert à venir dans «\u202fJazz &amp; monde\u202f».", `<h2 class="month">Passés (1)</h2>`,
+			"Aucune sortie à venir dans «\u202fJazz &amp; monde\u202f».", `<h2 class="month">Passées (1)</h2>`,
 			`<a class="picker-clear" href="` + g + `"><span aria-hidden="true">×</span><span class="visually-hidden">Jazz &amp; monde, retirer ce filtre</span></a>`},
 			[]string{`<li><a href="` + g + `" aria-current="true">Tous</a>`}},
 		{"list, upcoming only", "?genre=rock", "1", "Rock & métal*|Jazz & monde", nil, []string{"Passés"}},
@@ -98,7 +111,7 @@ func TestGenreFilter(t *testing.T) {
 			`<a class="picker-clear" href="` + g + `?affiche=1">`, `<a href="` + g + `?affiche=1&amp;genre=rock" aria-current="true">`}, []string{`class="filter accent`}},
 		{"affiche, no genre", "?affiche=1&genre=autres", "4", strings.Replace(all, "Autres", "Autres*", 1), nil, nil},
 		{"affiche, new count within the genre", "?affiche=1&genre=rap", "6", strings.Replace(all, "Rap & RnB", "Rap & RnB*", 1), []string{
-			`<a class="filter accent" href="` + g + `?affiche=1&amp;genre=rap&amp;nouveau=1">1 nouveau concert cette semaine</a>`}, nil},
+			`<a class="filter accent" href="` + g + `?affiche=1&amp;genre=rap&amp;nouveau=1">1 nouvelle sortie cette semaine</a>`}, nil},
 		{"nouveau: one family, no filter", "?affiche=1&nouveau=1", "6", "", nil, []string{`aria-label="Genre"`}},
 		{"nouveau, empty genre", "?affiche=1&nouveau=1&genre=jazz", "", "Rap & RnB|Jazz & monde*", []string{
 			"Rien de nouveau cette semaine dans «\u202fJazz &amp; monde\u202f».",
@@ -107,7 +120,7 @@ func TestGenreFilter(t *testing.T) {
 			`<a href="` + g + `?affiche=1&amp;genre=pop&amp;salle=salle-a"><span class="swatch fam-pop" aria-hidden="true"></span>Pop &amp; chanson</a>`,
 			`<a class="picker-clear" href="` + g + `?affiche=1&amp;salle=salle-a">`,
 			`<a class="tab" href="` + g + `?affiche=1" aria-current="page">À l'affiche</a>`, // the main filters drop the genre
-			`<a class="tab" href="` + g + `?mine=1">Mes concerts</a>`}, nil},
+			`<a class="tab" href="` + g + `?mine=1">Mes sorties</a>`}, nil},
 		{"venue, empty genre", "?affiche=1&salle=salle-b&genre=electro", "", "Électro*|Jazz & monde", []string{
 			"Rien à l'affiche pour salle-b dans «\u202fÉlectro\u202f»."}, nil},
 	} {
@@ -119,14 +132,7 @@ func TestGenreFilter(t *testing.T) {
 			t.Errorf("%s: chips %q, want %q", tc.name, got, tc.chips)
 		}
 		// The button names the selected family, kept when no card is left under it.
-		want := ""
-		if tc.chips != "" {
-			want = "Genre\u202f: tous"
-			if f, ok := familyOf(regexp.MustCompile(`genre=(\w+)`).FindStringSubmatch(tc.query + " genre=x")[1]); ok {
-				want = "Genre\u202f: " + f.Label
-			}
-		}
-		if got := pickerSummary(body, "Genre"); got != want {
+		if got, want := pickerSummary(body, "Genre"), chipsSummary(tc.chips); got != want {
 			t.Errorf("%s: summary %q, want %q", tc.name, got, want)
 		}
 		assertContains(t, body, tc.want...)
@@ -205,7 +211,7 @@ func TestGenreFilterPastMore(t *testing.T) {
 	v.Set("genre", "Jazz")
 	b.postRedirect(t, g+"/concerts", v)
 	_, body := b.get(t, g+"?genre=rock")
-	assertContains(t, body, `?past=all&amp;genre=rock#c2">Afficher les 32 concerts passés</a>`)
+	assertContains(t, body, `?past=all&amp;genre=rock#c2">Afficher les 32 sorties passées</a>`)
 	_, body = b.get(t, g+"?genre=rock&past=all")
 	if got := strings.Count(body, `<article class="card"`); got != pastShown+2 {
 		t.Errorf("%d cards, want %d", got, pastShown+2)
@@ -260,7 +266,7 @@ func TestGenreFilterWithoutVenue(t *testing.T) {
 	}
 }
 
-// TestGenreFilterAnswers: a no-JS answer or rating returns to the view under its genre, a known one only.
+// TestGenreFilterAnswers: a no-JS answer or rating returns to the view under its genre, a well-formed key only.
 func TestGenreFilterAnswers(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
@@ -276,7 +282,12 @@ func TestGenreFilterAnswers(t *testing.T) {
 		{"affiche, venue", "5/status", "status", "interested", "affiche", "salle-a", "rock", g + "?affiche=1&salle=salle-a&genre=rock#c5"},
 		{"affiche, genre", "7/status", "status", "interested", "affiche", "", "jazz", g + "?affiche=1&genre=jazz#c7"},
 		{"affiche, no genre", "3/status", "status", "interested", "affiche", "", "", g + "?affiche=1#c3"},
-		{"unknown genre", "4/status", "status", "interested", "affiche", "", "inconnu", g + "?affiche=1#c4"},
+		{"malformed genre", "4/status", "status", "interested", "affiche", "", "Inconnu!", g + "?affiche=1#c4"},
+		// Any well-formed key round-trips: the list ignores one the group has no family for.
+		{"unknown genre", "4/status", "status", "interested", "affiche", "", "inconnu", g + "?affiche=1&genre=inconnu#c4"},
+		// 60 « œ », the longest genre, give a 120-character key; one more is not a key.
+		{"120-character key", "4/status", "status", "interested", "affiche", "", strings.Repeat("oe", 60), g + "?affiche=1&genre=" + strings.Repeat("oe", 60) + "#c4"},
+		{"121-character key", "4/status", "status", "interested", "affiche", "", strings.Repeat("oe", 60) + "x", g + "?affiche=1#c4"},
 		// Its only answer cleared, the import leaves the list: followed to « À l'affiche », under the genre.
 		{"leaving the list", "5/status", "status", "", "list", "", "rock", g + "?affiche=1&genre=rock#c5"},
 		{"rating, list", "2/rating", "rating", "liked", "list", "", "jazz", g + "?past=all&genre=jazz#c2"},
@@ -292,5 +303,83 @@ func TestGenreFilterAnswers(t *testing.T) {
 	for _, tc := range [][3]string{{"1/status", "status", "going"}, {"2/rating", "rating", "liked"}} {
 		body := htmxPost(t, b, g+"/concerts/"+tc[0], url.Values{tc[1]: {tc[2]}, "back": {"list"}, "genre": {"rock"}})
 		assertContains(t, body, `<input type="hidden" name="genre" value="rock">`)
+	}
+}
+
+// TestGenreFilterKinds: a member's genre that no family matches makes its own filter, labelled
+// as on the group's oldest concert with that key, gone with its last concert.
+func TestGenreFilterKinds(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	b, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	// 1 « randonnée » (older), 2 Jazz, 3 « Randonnée » (earlier date), 4 Rock, mixed with a hike.
+	for _, c := range [][3]string{{"Rando 1", "2026-07-10", "randonnée"}, {"Jazzman", "2026-07-02", "Jazz"},
+		{"Rando 2", "2026-07-01", "Randonnée"}, {"Rocker", "2026-07-03", "Rock, Randonnée"}} {
+		v := concertValues(c[0], c[1], "", "V", "", "")
+		v.Set("genre", c[2])
+		b.postRedirect(t, g+"/concerts", v)
+	}
+	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Musique A", Date: "2026-07-04", Venue: "Salle A", Genre: "Musique"})
+	b.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
+	b.postRedirect(t, g+"/concerts/2/status", url.Values{"status": {"going"}})
+	kind := regexp.MustCompile(`<a href="` + regexp.QuoteMeta(g) + `\?genre=randonnee"><span class="swatch (fam-k[0-3])" aria-hidden="true"></span>randonnée</a>`)
+	for _, tc := range []struct{ name, query, cards, chips string }{
+		{"list", "", "3,2,4,1", "Rock & métal|Jazz & monde|randonnée"},
+		{"the kind", "?genre=randonnee", "3,1", "Rock & métal|Jazz & monde|randonnée*"},
+		{"mine", "?mine=1", "2,1", "Jazz & monde|randonnée"},
+		{"mine, the kind", "?mine=1&genre=randonnee", "1", "Jazz & monde|randonnée*"},
+		// Imports make no chip: « Musique » stays « Autres ».
+		{"affiche", "?affiche=1&genre=autres", "5", "Rock & métal|Jazz & monde|randonnée|Autres*"},
+	} {
+		_, body := b.get(t, g+tc.query)
+		if got := cardIDs(body); got != tc.cards {
+			t.Errorf("%s: cards %q, want %q", tc.name, got, tc.cards)
+		}
+		if got := genreChips(body); got != tc.chips {
+			t.Errorf("%s: chips %q, want %q", tc.name, got, tc.chips)
+		}
+		if got, want := pickerSummary(body, "Genre"), chipsSummary(tc.chips); got != want {
+			t.Errorf("%s: summary %q, want %q", tc.name, got, want)
+		}
+		if tc.query == "" {
+			m := kind.FindStringSubmatch(body)
+			if m == nil {
+				t.Fatalf("%s: no chip for the kind in:\n%s", tc.name, pickerNav(body, "Genre"))
+			}
+			// The hikes' stubs share the chip's tone; the mixed one stays rock.
+			assertContains(t, body, `<article class="card" id="c3">`+"\n"+`<div class="stub `+m[1]+`"`,
+				`<article class="card" id="c4">`+"\n"+`<div class="stub fam-rock"`)
+		}
+	}
+
+	// An answer keeps the kind, htmx or not; clearing the only hike of « Mes sorties » keeps it selected.
+	body := htmxPost(t, b, g+"/concerts/3/status", url.Values{"status": {"interested"}, "back": {"list"}, "genre": {"randonnee"}})
+	assertContains(t, body, `<input type="hidden" name="genre" value="randonnee">`)
+	resp, _ := b.post(t, g+"/concerts/1/status", url.Values{"status": {""}, "back": {"mine"}, "genre": {"randonnee"}})
+	if got, want := location(t, resp), g+"?mine=1&genre=randonnee#c1"; got != want {
+		t.Fatalf("Location = %q, want %q", got, want)
+	}
+	_, body = b.get(t, g+"?mine=1&genre=randonnee")
+	if got, want := genreChips(body), "Jazz & monde|randonnée*"; got != want {
+		t.Errorf("mine after the clear: chips %q, want %q", got, want)
+	}
+	if got := pickerSummary(body, "Genre"); got != "Genre\u202f: randonnée" {
+		t.Errorf("mine after the clear: summary %q", got)
+	}
+
+	// Gone with its last concert (the mixed one never made it): the key is then ignored.
+	for _, id := range []string{"1", "3"} {
+		b.postRedirect(t, g+"/concerts/"+id+"/delete", nil)
+	}
+	_, body = b.get(t, g+"?genre=randonnee")
+	if got, want := genreChips(body), "Rock & métal|Jazz & monde"; got != want {
+		t.Errorf("after the deletes: chips %q, want %q", got, want)
+	}
+	if got, want := cardIDs(body), "2,4"; got != want {
+		t.Errorf("after the deletes: cards %q, want %q", got, want)
+	}
+	if got := pickerSummary(body, "Genre"); got != "Genre\u202f: tous" {
+		t.Errorf("after the deletes: summary %q", got)
 	}
 }

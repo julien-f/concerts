@@ -351,7 +351,7 @@ func (s *server) notFound(w http.ResponseWriter, r *http.Request, gr *groupReque
 	case gr == nil:
 		s.errorPage(w, r, nil, http.StatusNotFound, "Page introuvable", notFoundText)
 	default:
-		s.errorPage(w, r, gr, http.StatusNotFound, "Concert introuvable", "Ce concert a été supprimé ou n'existe pas.")
+		s.errorPage(w, r, gr, http.StatusNotFound, "Sortie introuvable", "Cette sortie a été supprimée ou n'existe pas.")
 	}
 }
 

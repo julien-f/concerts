@@ -188,7 +188,7 @@ func TestDatabaseDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	const text = "Erreur interne, réessaie plus tard."
-	page := []string{"<title>Erreur – Ça n&#39;a pas marché · Concerts</title>", `<span class="brand">Concerts</span>`,
+	page := []string{"<title>Erreur – Ça n&#39;a pas marché · Sorties</title>", `<span class="brand">Sorties</span>`,
 		"<h1>Ça n&#39;a pas marché</h1>", "<p>Une erreur de notre côté\u202f: réessaie dans un moment.</p>"}
 	for _, tt := range []struct {
 		name, method, path string

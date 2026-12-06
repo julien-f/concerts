@@ -20,8 +20,8 @@ func TestConcertNotFoundPage(t *testing.T) {
 	other, otherSecret := ts.member(t, "Zoé")
 	other.postRedirect(t, "/g/"+otherSecret+"/concerts", validConcert()) // concert 2, another group
 
-	page := []string{"<title>Erreur – Concert introuvable · g</title>", "<h1>Concert introuvable</h1>",
-		"<p>Ce concert a été supprimé ou n&#39;existe pas.</p>\n" + `<p><a class="button block" href="` + g + `">Revenir à notre liste</a></p>`}
+	page := []string{"<title>Erreur – Sortie introuvable · g</title>", "<h1>Sortie introuvable</h1>",
+		"<p>Cette sortie a été supprimée ou n&#39;existe pas.</p>\n" + `<p><a class="button block" href="` + g + `">Revenir à notre liste</a></p>`}
 	check := func(t *testing.T, resp *http.Response, body string) {
 		t.Helper()
 		if resp.StatusCode != http.StatusNotFound {
@@ -100,7 +100,7 @@ func TestPageNotFound(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
 	_, want := ts.get(t, "/pas-une-page")
-	assertContains(t, want, `<html lang="fr">`, "<title>Erreur – Page introuvable · Concerts</title>", `<span class="brand">Concerts</span>`,
+	assertContains(t, want, `<html lang="fr">`, "<title>Erreur – Page introuvable · Sorties</title>", `<span class="brand">Sorties</span>`,
 		"<h1>Page introuvable</h1>", html.EscapeString(notFoundText))
 	assertLacks(t, want, "/g/", "Revenir à notre liste", "Pour revoir notre liste")
 	for _, path := range []string{"/", "/g/unknown", "/g/unknown/news", "/static/unknown.css"} {

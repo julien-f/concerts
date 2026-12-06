@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -110,6 +111,12 @@ func paris(t *testing.T, s string) time.Time {
 
 func (e *notifyEnv) at(s string) { e.now = paris(e.t, s) }
 
+// As the pages' check (internal/web/wording_test.go): no « concert », no masculine leftover.
+var (
+	concertWord      = regexp.MustCompile(`(?i)\bconcerts?\b`)
+	masculineWording = regexp.MustCompile(`\bPassés\b|\b(ajouté|annoncé|modifié) par\b`)
+)
+
 // run runs Notify and returns the bodies Léa received (and their URLs, after « → »).
 func (e *notifyEnv) run() []string {
 	e.t.Helper()
@@ -122,6 +129,10 @@ func (e *notifyEnv) run() []string {
 	for _, p := range e.received {
 		if p.Title != "Potes" {
 			e.t.Errorf("payload %+v", p)
+		}
+		// Members share outings of every kind: no notification says « concert ».
+		if concertWord.MatchString(p.Body) || masculineWording.MatchString(p.Body) {
+			e.t.Errorf("payload body %q says concert, or a masculine leftover", p.Body)
 		}
 		got = append(got, p.Body+" → "+p.URL)
 	}
@@ -205,7 +216,7 @@ func TestNotifyAdded(t *testing.T) {
 		e.concert(e.tom, artist, "2027-04-08")
 	}
 	e.at("2027-03-01 10:00")
-	want(t, "more than named", e.run(), "4 concerts ajoutés → /n/1?news")
+	want(t, "more than named", e.run(), "4 sorties ajoutées → /n/1?news")
 }
 
 // An import enters « Notre liste » with its first answer: KindAdded tells it when another member gave it.
@@ -366,11 +377,11 @@ func TestNotifyAffiche(t *testing.T) {
 	e.at("2027-03-03 09:00")
 	imports("4")
 	e.at("2027-03-03 09:15")
-	want(t, "one new", e.run(), "1 nouveau à l'affiche → /n/1?affiche=1&nouveau=1")
+	want(t, "one new", e.run(), "1 nouvelle sortie à l'affiche → /n/1?affiche=1&nouveau=1")
 	e.at("2027-03-04 09:00")
 	imports("5", "6")
 	e.at("2027-03-04 09:15")
-	want(t, "two new", e.run(), "2 nouveaux à l'affiche → /n/1?affiche=1&nouveau=1")
+	want(t, "two new", e.run(), "2 nouvelles sorties à l'affiche → /n/1?affiche=1&nouveau=1")
 }
 
 func TestNotifyReminders(t *testing.T) {
@@ -563,7 +574,7 @@ func TestNotifyTicketsMerged(t *testing.T) {
 	imports("2")
 	spare(air, "2027-03-03")
 	e.at("2027-03-03 09:15")
-	want(t, "with new imports", e.run(), "2 nouveautés : Tom a une place en trop pour Air, 1 nouveau à l'affiche → /n/1?news")
+	want(t, "with new imports", e.run(), "2 nouveautés : Tom a une place en trop pour Air, 1 nouvelle sortie à l'affiche → /n/1?news")
 }
 
 // A reminder and spare places on one concert open its card.

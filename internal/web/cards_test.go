@@ -66,12 +66,12 @@ func TestListEmptyMessages(t *testing.T) {
 	b, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
 	_, body := b.get(t, g)
-	assertContains(t, body, "Aucun concert pour l'instant. Ajoute le premier\u202f!")
+	assertContains(t, body, "Aucune sortie pour l'instant. Ajoute la première\u202f!")
 	b.postRedirect(t, g+"/concerts", concertValues("Passé", "2026-05-01", "", "V", "", ""))
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Ancien", Date: "2026-05-02", Venue: "Salle A"})
 	for _, tc := range []struct{ query, want string }{
-		{"", "Aucun concert à venir. Ajoute le prochain\u202f!"},
-		{"?mine=1", "Touche « J'y vais » ou « Ça m'intéresse » sur un concert : il apparaîtra ici."},
+		{"", "Aucune sortie à venir. Ajoute la prochaine\u202f!"},
+		{"?mine=1", "Touche « J'y vais » ou « Ça m'intéresse » sur une sortie : elle apparaîtra ici."},
 		{"?affiche=1", "Rien à l'affiche pour l'instant."},
 		{"?affiche=1&nouveau=1", "Rien de nouveau cette semaine."},
 		{"?affiche=1&salle=salle-a", "Rien à l'affiche pour salle-a."},
@@ -80,7 +80,7 @@ func TestListEmptyMessages(t *testing.T) {
 		assertContains(t, body, `<p class="empty">`+tc.want+`</p>`)
 		switch tc.query {
 		case "":
-			assertContains(t, body, "Passés (1)")
+			assertContains(t, body, "Passées (1)")
 		case "?mine=1": // the past is filtered too
 		default:
 			assertLacks(t, body, "Passés")
@@ -88,7 +88,7 @@ func TestListEmptyMessages(t *testing.T) {
 	}
 	b.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
 	_, body = b.get(t, g+"?mine=1")
-	assertContains(t, body, `<p class="empty">Aucun concert à venir parmi les tiens.</p>`)
+	assertContains(t, body, `<p class="empty">Aucune sortie à venir parmi les tiennes.</p>`)
 }
 
 // With every venue unfollowed, a new import kept by an edit still gets its « nouveaux » chip,
@@ -113,7 +113,7 @@ func TestAfficheNouveauWithoutVenues(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, body := b.get(t, g+"?affiche=1")
-	assertContains(t, body, `<a class="filter accent" href="`+g+`?affiche=1&amp;nouveau=1">1 nouveau concert cette semaine</a>`)
+	assertContains(t, body, `<a class="filter accent" href="`+g+`?affiche=1&amp;nouveau=1">1 nouvelle sortie cette semaine</a>`)
 	assertLacks(t, body, "Annoncé par")
 }
 

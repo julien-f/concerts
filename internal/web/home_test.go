@@ -35,7 +35,7 @@ func TestHomeMonthsAndPast(t *testing.T) {
 	}
 
 	_, body := b.get(t, g)
-	if got := strings.Join(headings(body), " | "); got != "juin 2026 | juillet 2026 | Passés (2)" {
+	if got := strings.Join(headings(body), " | "); got != "juin 2026 | juillet 2026 | Passées (2)" {
 		t.Fatalf("headings = %q", got)
 	}
 	order := regexp.MustCompile(`id="c(\d+)"`).FindAllStringSubmatch(body, -1)
@@ -53,7 +53,7 @@ func TestHomeMonthsAndPast(t *testing.T) {
 	assertContains(t, body, `<time datetime="2026-07-03"><span class="visually-hidden">ven. 3 juil. · </span></time>V</p>`)
 	// A past concert offers « J'y étais » only.
 	went := `id="c3-going" name="status" value="going" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-going"/></svg>J&#39;y étais<span class="visually-hidden"> pour Hier</span></button>`
-	past := body[strings.Index(body, "Passés (2)"):]
+	past := body[strings.Index(body, "Passées (2)"):]
 	assertContains(t, past, went)
 	assertLacks(t, past, `id="c3-interested"`, "J&#39;y vais")
 	_, page := b.follow(t, g+"/concerts/3")
@@ -62,7 +62,7 @@ func TestHomeMonthsAndPast(t *testing.T) {
 
 	// Past midnight in Paris (still June 1st in UTC), today's concert becomes past.
 	ts.clock.Advance(150 * time.Minute) // 22:30 UTC, 00:30 in Paris (UTC+2)
-	if _, body = b.get(t, g); !strings.Contains(body, "Passés (3)") {
+	if _, body = b.get(t, g); !strings.Contains(body, "Passées (3)") {
 		t.Errorf("at 22:30 UTC (00:30 in Paris) the concert of June 1st is not past:\n%s", body)
 	}
 	assertContains(t, body, `id="c2-going" name="status" value="going" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-going"/></svg>J&#39;y étais<span class="visually-hidden"> pour Aujourd&#39;hui</span></button>`)
@@ -80,7 +80,7 @@ func TestHomeMineFilter(t *testing.T) {
 	g := "/g/" + secret
 
 	_, body := b.get(t, g+"?mine=1")
-	assertContains(t, body, `href="`+g+`?mine=1" aria-current="page"`, "Touche « J'y vais » ou « Ça m'intéresse » sur un concert : il apparaîtra ici.")
+	assertContains(t, body, `href="`+g+`?mine=1" aria-current="page"`, "Touche « J'y vais » ou « Ça m'intéresse » sur une sortie : elle apparaîtra ici.")
 
 	b.postRedirect(t, g+"/concerts", concertValues("Mien", "2026-07-01", "", "V", "", ""))
 	b.postRedirect(t, g+"/concerts", concertValues("Autre", "2026-07-02", "", "V", "", ""))
@@ -91,7 +91,7 @@ func TestHomeMineFilter(t *testing.T) {
 	// Only a past concert answered: the filter says nothing upcoming is mine, and lists it.
 	b.postRedirect(t, g+"/concerts/3/status", url.Values{"status": {"going"}}) // past: no button, but accepted
 	_, body = b.get(t, g+"?mine=1")
-	assertContains(t, body, "Aucun concert à venir parmi les tiens.", "Passés (1)")
+	assertContains(t, body, "Aucune sortie à venir parmi les tiennes.", "Passées (1)")
 	b.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"interested"}})
 
 	resp, _ := b.post(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"mine"}})
@@ -99,7 +99,7 @@ func TestHomeMineFilter(t *testing.T) {
 		t.Errorf("back=mine: Location = %q", loc)
 	}
 	_, body = b.get(t, g+"?mine=1")
-	assertContains(t, body, ">Mien</a>", "Passés (1)", `name="back" value="mine"`)
+	assertContains(t, body, ">Mien</a>", "Passées (1)", `name="back" value="mine"`)
 	if strings.Contains(body, ">Autre</a>") {
 		t.Errorf("the filter shows a concert I did not answer")
 	}
@@ -125,12 +125,12 @@ func TestHomePastShown(t *testing.T) {
 		want       []string
 		link       bool
 	}{
-		{"30 newest", g, 30, []string{"Passés (32)", `<details class="past">`,
-			`<a class="more" href="` + g + `?past=all#c31">Afficher les 32 concerts passés</a>`}, true},
-		{"all", g + "?past=all", 32, []string{"Passés (32)", `<details class="past" open>`, `id="c32"`}, false},
-		{"filtered", g + "?mine=1", 30, []string{"Passés (31)",
-			`<a class="more" href="` + g + `?past=all&amp;mine=1#c32">Afficher les 31 concerts passés</a>`}, true},
-		{"banner on a hidden card", g + "?added=32", 32, []string{"Concert ajouté", `<details class="past" open>`, `id="c32"`}, false},
+		{"30 newest", g, 30, []string{"Passées (32)", `<details class="past">`,
+			`<a class="more" href="` + g + `?past=all#c31">Afficher les 32 sorties passées</a>`}, true},
+		{"all", g + "?past=all", 32, []string{"Passées (32)", `<details class="past" open>`, `id="c32"`}, false},
+		{"filtered", g + "?mine=1", 30, []string{"Passées (31)",
+			`<a class="more" href="` + g + `?past=all&amp;mine=1#c32">Afficher les 31 sorties passées</a>`}, true},
+		{"banner on a hidden card", g + "?added=32", 32, []string{"Sortie ajoutée", `<details class="past" open>`, `id="c32"`}, false},
 	} {
 		_, body := b.get(t, tc.path)
 		if n := len(cards.FindAllString(body, -1)); n != tc.cards {
@@ -144,12 +144,12 @@ func TestHomePastShown(t *testing.T) {
 
 	b.postRedirect(t, g+"/concerts/32/delete", nil)
 	_, body := b.postRedirect(t, g+"/concerts/32/restore", nil)
-	assertContains(t, body, "Concert rétabli", `<details class="past" open>`, `id="c32"`)
+	assertContains(t, body, "Sortie rétablie", `<details class="past" open>`, `id="c32"`)
 
 	// Exactly pastShown past concerts: no link.
 	b.postRedirect(t, g+"/concerts/2/status", url.Values{"status": {""}})
-	if _, body = b.get(t, g+"?mine=1"); strings.Contains(body, `class="more"`) || !strings.Contains(body, "Passés (30)") {
-		t.Errorf("30 past concerts: want no link to all, Passés (30):\n%s", body)
+	if _, body = b.get(t, g+"?mine=1"); strings.Contains(body, `class="more"`) || !strings.Contains(body, "Passées (30)") {
+		t.Errorf("30 past concerts: want no link to all, Passées (30):\n%s", body)
 	}
 }
 
@@ -167,7 +167,7 @@ func TestAddedCard(t *testing.T) {
 		t.Fatalf("Location = %q, want the new card", loc)
 	}
 	_, body := b.get(t, g+"?added=2")
-	assertContains(t, body, "Concert ajouté", `<article class="card added" id="c2">`, `<span class="tag accent">Ajouté</span>`,
+	assertContains(t, body, "Sortie ajoutée", `<article class="card added" id="c2">`, `<span class="tag accent">Ajoutée</span>`,
 		`<article class="card" id="c1">`)
 	_, body = b.get(t, g)
 	assertLacks(t, body, "card added", "Ajouté<")
@@ -181,7 +181,7 @@ func TestSkipLink(t *testing.T) {
 	g := "/g/" + secret
 	for _, q := range []string{"", "?mine=1", "?affiche=1"} {
 		_, body := b.get(t, g+q)
-		skip := strings.Index(body, `<a class="skip" href="#concerts">Aller aux concerts</a>`)
+		skip := strings.Index(body, `<a class="skip" href="#concerts">Aller aux sorties</a>`)
 		if skip < 0 || skip > strings.Index(body, `<header class="top">`) {
 			t.Errorf("%q: no skip link before the header", q)
 		}
@@ -200,6 +200,6 @@ func TestStaleBanners(t *testing.T) {
 	b.postRedirect(t, g+"/concerts/1/delete", nil)
 	for _, q := range []string{"?added=1", "?restored=1", "?added=99"} {
 		_, body := b.get(t, g+q)
-		assertLacks(t, body, "Concert ajouté", "Concert rétabli")
+		assertLacks(t, body, "Sortie ajoutée", "Sortie rétablie")
 	}
 }

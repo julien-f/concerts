@@ -175,7 +175,7 @@ func TestStatusPast(t *testing.T) {
 	ts.clock.Advance(31 * 24 * time.Hour)
 
 	_, body := marc.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"list"}})
-	assertContains(t, body, "Passés (1)", "Y était\u202f: toi", "Intéresse\u202f: Léa",
+	assertContains(t, body, "Passées (1)", "Y était\u202f: toi", "Intéresse\u202f: Léa",
 		`id="c1-going" name="status" value="" aria-pressed="true"`)
 
 	req := lea.postRequest(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"concert"}})
