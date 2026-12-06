@@ -334,6 +334,14 @@ func TestParseSiteRules(t *testing.T) {
 		{"rule of another host not applied", "www.retourdescene.net",
 			func(t *testing.T) string { return fixture(t, "lilyade.html") },
 			Result{Artist: "Les Hiboux + Nova Test"}},
+		{"La Belle Électrique: a related event « COMPLET » says nothing of this one", "www.la-belle-electrique.com",
+			func(*testing.T) string {
+				return `<h1>Ada</h1><p class="date-xl">05.12.26 / 20h</p><h2>Nos autres concerts</h2><h3>COMPLET • Pomme</h3>`
+			},
+			Result{Date: "2026-12-05", Time: "20:00"}},
+		{"La Belle Électrique: « COMPLET » with a no-break space", "www.la-belle-electrique.com",
+			func(*testing.T) string { return `<h1>COMPLET&nbsp;• Ada</h1><p class="date-xl">05.12.26 / 20h</p>` },
+			Result{Date: "2026-12-05", Time: "20:00", SoldOut: new(true)}},
 		{"JSON-LD sold out without a date: kept beside the rule's date", "www.la-belle-electrique.com",
 			func(*testing.T) string {
 				return `<script type="application/ld+json">{"@type":"MusicEvent","name":"Ld","offers":{"availability":"https://schema.org/SoldOut"}}</script>` +

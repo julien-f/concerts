@@ -209,9 +209,6 @@ var belleDate = regexp.MustCompile(`^(?:Du )?(\d\d\.\d\d\.\d\d) / (.+)$`)
 func belleElectrique(p page) Result {
 	res := Result{TicketURL: cmp.Or(ticketLink(p), reelaxLink(p))}
 	texts := p.texts
-	if slices.ContainsFunc(texts, func(t text) bool { return t.heading && soldOutTitle.MatchString(t.s) }) {
-		res.SoldOut = new(true)
-	}
 	var m []string
 	i := slices.IndexFunc(texts, func(t text) bool {
 		f := strings.Fields(t.class)
@@ -229,6 +226,10 @@ func belleElectrique(p page) Result {
 		return res
 	}
 	res.Date, res.Time = d.Format(time.DateOnly), FrenchTime(m[2])
+	// The event's own title, before its date: related events' titles after it say « COMPLET » too.
+	if slices.ContainsFunc(texts[:i], func(t text) bool { return t.heading && soldOutTitle.MatchString(t.s) }) {
+		res.SoldOut = new(true)
+	}
 	for _, t := range texts[i+1:] {
 		if t.heading || strings.EqualFold(t.s, "Billetterie") {
 			break
@@ -242,7 +243,7 @@ func belleElectrique(p page) Result {
 }
 
 // soldOutTitle is La Belle Électrique's title of a sold-out event: « COMPLET • Pomme ».
-var soldOutTitle = regexp.MustCompile(`(?i)^complet [•·] `)
+var soldOutTitle = regexp.MustCompile(`(?i)^complet[ \x{a0}\x{202f}]*[•·]`)
 
 // belleAbout reads the artist blocks (heading, paragraphs) from the first heading after
 // « Billetterie » (not the organiser's line before it) to « Où ? », without photo credits or
