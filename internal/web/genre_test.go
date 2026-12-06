@@ -128,6 +128,28 @@ func TestMemberGenreFamilies(t *testing.T) {
 	}
 }
 
+// TestValidKey: a family key in a URL or a form is [a-z0-9-]{1,120}.
+func TestValidKey(t *testing.T) {
+	t.Parallel()
+	for key, want := range map[string]bool{
+		"":                               false,
+		"rock":                           true,
+		"bal-folk":                       true,
+		"k2":                             true,
+		strings.Repeat("a", 120):         true,
+		strings.Repeat("a", 121):         false,
+		"Rock":                           false,
+		"bal folk":                       false,
+		"randonnée":                      false,
+		"rock&genre=jazz":                false,
+		kindKey(strings.Repeat("œ", 60)): true,
+	} {
+		if got := validKey(key); got != want {
+			t.Errorf("validKey(%q) = %v, want %v", key, got, want)
+		}
+	}
+}
+
 // TestFamilyKeys: every compiled family's key matches its own keywords, so a member typing it gets
 // that family, not a dynamic one of the same key; « Autres » excepted.
 func TestFamilyKeys(t *testing.T) {

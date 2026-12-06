@@ -285,6 +285,9 @@ func TestGenreFilterAnswers(t *testing.T) {
 		{"malformed genre", "4/status", "status", "interested", "affiche", "", "Inconnu!", g + "?affiche=1#c4"},
 		// Any well-formed key round-trips: the list ignores one the group has no family for.
 		{"unknown genre", "4/status", "status", "interested", "affiche", "", "inconnu", g + "?affiche=1&genre=inconnu#c4"},
+		// 60 « œ », the longest genre, give a 120-character key; one more is not a key.
+		{"120-character key", "4/status", "status", "interested", "affiche", "", strings.Repeat("oe", 60), g + "?affiche=1&genre=" + strings.Repeat("oe", 60) + "#c4"},
+		{"121-character key", "4/status", "status", "interested", "affiche", "", strings.Repeat("oe", 60) + "x", g + "?affiche=1#c4"},
 		// Its only answer cleared, the import leaves the list: followed to « À l'affiche », under the genre.
 		{"leaving the list", "5/status", "status", "", "list", "", "rock", g + "?affiche=1&genre=rock#c5"},
 		{"rating, list", "2/rating", "rating", "liked", "list", "", "jazz", g + "?past=all&genre=jazz#c2"},

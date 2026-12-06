@@ -111,7 +111,11 @@ func paris(t *testing.T, s string) time.Time {
 
 func (e *notifyEnv) at(s string) { e.now = paris(e.t, s) }
 
-var concertWord = regexp.MustCompile(`(?i)\bconcerts?\b`)
+// As the pages' check (internal/web/wording_test.go): no « concert », no masculine leftover.
+var (
+	concertWord      = regexp.MustCompile(`(?i)\bconcerts?\b`)
+	masculineWording = regexp.MustCompile(`\bPassés\b|\b(ajouté|annoncé|modifié) par\b`)
+)
 
 // run runs Notify and returns the bodies Léa received (and their URLs, after « → »).
 func (e *notifyEnv) run() []string {
@@ -127,8 +131,8 @@ func (e *notifyEnv) run() []string {
 			e.t.Errorf("payload %+v", p)
 		}
 		// Members share outings of every kind: no notification says « concert ».
-		if concertWord.MatchString(p.Body) {
-			e.t.Errorf("payload body %q says concert", p.Body)
+		if concertWord.MatchString(p.Body) || masculineWording.MatchString(p.Body) {
+			e.t.Errorf("payload body %q says concert, or a masculine leftover", p.Body)
 		}
 		got = append(got, p.Body+" → "+p.URL)
 	}
