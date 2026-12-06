@@ -66,7 +66,7 @@ Debated 2026-12-04 by four reviewers (product, privacy, engineering, data), two 
 
 ## Filters on the lists
 
-When a list gets long to scan: beyond « Mes concerts », the genre filter of every list and the venue filter of « À l'affiche », criteria to settle, e.g. the hall on « Notre liste » (hand-added concerts have no announcing venue), who goes or is interested, and the [kind of event](#other-kinds-of-events) if added. Filters live in the query string, like `mine=1`, `genre` and `salle`. Another answer to the long list than [a window on « À l'affiche »](#a-window-on--à-laffiche-).
+When a list gets long to scan: beyond « Mes sorties », the genre filter of every list (kinds of outings included) and the venue filter of « À l'affiche », criteria to settle, e.g. the hall on « Notre liste » (hand-added concerts have no announcing venue), who goes or is interested. Filters live in the query string, like `mine=1`, `genre` and `salle`. Another answer to the long list than [a window on « À l'affiche »](#a-window-on--à-laffiche-).
 
 - Already done: genre by family (`internal/web/genre.go`), on every list, one selector since slice 29; the selected venue toggling off.
 
@@ -105,12 +105,12 @@ Asked 2026-12-04: name the guests who aren't in the group, « Je viens avec Amar
 
 ## Other kinds of events
 
-When the group wants to share plays, exhibitions or festivals: the schema, wording (« concert », « Artiste ») and venue parsers assume concerts; a `kind` column and neutral labels would be the start, the kind then a [filter](#filters-on-the-lists).
-
-Brainstorm of 2026-12-05, the first of these ideas worth doing (then [several groups](#several-groups-per-person), then [event groups](#event-groups-festivals-series): the wording sweep covers every template once, before event groups add UI):
-- Recommended: the kind as genre families (« Théâtre & spectacles » exists in `internal/web/genre.go`; add e.g. « Expos », « Festivals ») rather than a second filter meaning the same; neutral labels where the kind doesn't matter (wording to test with members, e.g. « Ajouter une sortie »); « Écouter » hidden without music.
-- The cost is the wording: « concert » 53 times in 10 templates, plus strings in `internal/web/*.go`, `ics.go`, `internal/push/notify.go`; « Artiste » needs another label. Table and identifiers keep « concert ». If a column is needed: `kind TEXT NOT NULL DEFAULT 'concert'`, also in `concert_revisions` if editable; venue parsers keep the default.
-- Privacy: a private kind (a dinner at someone's home) would put its address on the public card, the `.ics` and the map link: no public card, or no address on it.
+Done in slice 38 ([design](design.md#slices)): a member's genre makes its own filter, the wording says « sortie », the app is « Sorties ». Left:
+- Privacy: a private outing (a dinner at someone's home) puts its address on the public card, the `.ics` and the map link: no public card, or no address on it.
+- A per-group table of kinds members manage: rejected unless the kinds' chips get noisy.
+- Typo duplicates (« Randonée » beside « Randonnée ») make two chips; the form's suggestions only reduce them.
+- Imports' odd tokens (« Musique », « Arts visuels ») stay « Autres »; a venue announcing other kinds would need keywords or its own rule.
+- The picker's label « Genre » over kinds (« Randonnée » is no genre): to test with members.
 
 ## Event groups (festivals, series)
 

@@ -536,9 +536,10 @@ const screens = [
       if (!cards.some((c) => c.lines)) return "no answered import with its status lines";
       if ((await p.$$(".card .artist .tag.accent")).length !== 1) return "not one « Nouveau » tag";
       if (!(await p.$(".card .genre"))) return "no genre line";
-      // One card per genre family, so axe and the colour check below see every stub fill.
+      // One card per genre family, so axe and the colour check below see every stub fill. Not per kind tone (fam-kN),
+      // picked by a hash of a member's genre: the colour check reads those from the stylesheet.
       const fams = await p.$$eval(".card .stub", (ss) => ss.flatMap((s) => [...s.classList].filter((c) => c.startsWith("fam-"))));
-      for (const f of (await cssNames(p)).families) {
+      for (const f of (await cssNames(p)).families.filter((f) => !/^k\d+$/.test(f))) {
         if (!fams.includes(`fam-${f}`)) return `no card in fam-${f}`;
       }
       // « Ajouter » sits after the filters here, never fixed over the answer strips.
@@ -629,6 +630,21 @@ const screens = [
       return (await p.$(".card")) ? null : "no ticket under the genre";
     },
   })),
+  // A member's new kind of outing makes its own family: « Randonnée » picked on « Notre liste », its card in a kind tone.
+  {
+    name: "list-kind",
+    go: async (p) => {
+      await p.goto(groupURL);
+      await p.click(`${genre} .picker`);
+      return submit(p, `${genre} li a:text-is("Randonnée")`);
+    },
+    check: async (p) => {
+      if (!(await p.textContent(`${genre} .picker`)).endsWith("Randonnée")) return "the button does not name « Randonnée »";
+      if (!(await p.$(`${genre} a[aria-current="true"] .swatch[class*="fam-k"]`))) return "the chip has no kind tone";
+      const stubs = await p.$$eval(".card .stub", (ss) => ss.map((s) => [...s.classList].some((c) => /^fam-k\d+$/.test(c))));
+      return stubs.length === 1 && stubs[0] ? null : `want one card in a kind tone, got ${JSON.stringify(stubs)}`;
+    },
+  },
   {
     name: "import-concert",
     go: async (p) => {

@@ -57,7 +57,7 @@ Nouveau téléphone ou navigateur : rouvre le lien et touche ton nom.
 Lien partagé par erreur, nom à corriger ou à retirer : écris à <opérateur>.
 ```
 
-After `rotate-secret`, replace the first line with: `Nouveau lien, l'ancien ne marche plus : <lien> (rechoisis ton nom). iPhone avec l'appli sur l'écran d'accueil : supprime-la et rajoute-la depuis ce lien. Concerts dans ton agenda : supprime l'ancien agenda, puis « Quoi de neuf » → « Mon agenda » → « Mettre mes concerts dans mon agenda ».` (the rotation clears every member's calendar feed, [ADR 0015](decisions/0015-calendar-feed.md)).
+After `rotate-secret`, replace the first line with: `Nouveau lien, l'ancien ne marche plus : <lien> (rechoisis ton nom). iPhone avec l'appli sur l'écran d'accueil : supprime-la et rajoute-la depuis ce lien. Sorties dans ton agenda : supprime l'ancien agenda, puis « Quoi de neuf » → « Mon agenda » → « Mettre mes sorties dans mon agenda ».` (the rotation clears every member's calendar feed, [ADR 0015](decisions/0015-calendar-feed.md)).
 
 To members who joined before notifications (slice 22):
 

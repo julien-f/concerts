@@ -133,6 +133,19 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 	if err := st.SetStatus(ctx, g.ID, soon, lea, store.Interested); err != nil {
 		return err
 	}
+	// Other kinds of outings, added by hand: each genre makes its own « Genre » filter (verify-ui picks « Randonnée »).
+	for _, c := range []store.Concert{
+		{Artist: "Tour du Moucherotte", Date: day(16), Time: "09:00", Venue: "Col de l'Arc", Genre: "Randonnée"},
+		{Artist: "Bal folk de la Bobine", Date: day(23), Time: "20:30", Venue: "La Bobine", Price: "8 €", Genre: "Bal folk"},
+	} {
+		id, err := st.CreateConcert(ctx, g.ID, sam, c, day(0))
+		if err != nil {
+			return err
+		}
+		if err := st.SetStatus(ctx, g.ID, id, marc, store.Going); err != nil {
+			return err
+		}
+	}
 	// Léa's colleagues, printed second (scripts use the first link): « Autres groupes ».
 	other, err := newGroup(ctx, st, os.Stdout, baseURL, "Les collègues")
 	if err != nil {
