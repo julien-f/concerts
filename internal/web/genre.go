@@ -21,7 +21,7 @@ const otherFamily = "autres"
 var families = foldKeywords([]family{
 	{"rock", "Rock & métal", []string{"rock", "punk", "metal", "metalcore", "hardcore", "alternative",
 		"psychedelique", "grunge"}},
-	{"pop", "Pop & chanson", []string{"pop", "synthpop", "electropop", "chanson", "chansons", "folk", "variete"}},
+	{"pop", "Pop & chanson", []string{"pop", "synthpop", "electropop", "chanson", "chansons", "variete"}},
 	{"electro", "Électro", []string{"electro", "electronic", "electronique", "electroniques", "techno", "tekno",
 		"house", "trance", "psytrance", "psytechno", "club", "dj", "drum", "bass", "breakbeat", "downtempo",
 		"ambiant", "ambient", "hitech", "darkpsy", "full on", "eurodance", "dance", "dubstep", "electroacoustique"}},

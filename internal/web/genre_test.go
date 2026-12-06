@@ -14,7 +14,7 @@ func TestGenreFamilies(t *testing.T) {
 		"Rap": "rap", "Club": "electro", "Soul": "jazz", "Musique": "autres", "Techno": "electro",
 		"Chanson française": "pop", "Punk": "rock", "Jazz": "jazz", "Hip-hop": "rap", "Funk": "jazz",
 		"Soirées Electro": "electro", "Reggae": "jazz", "Musiques du monde": "jazz", "Danse": "scene",
-		"DJ sets": "electro", "Trance": "electro", "Tekno": "electro", "House": "electro", "Folk": "pop",
+		"DJ sets": "electro", "Trance": "electro", "Tekno": "electro", "House": "electro", "Folk": "autres",
 		"Cabaret": "scene", "Shatta": "jazz", "R&b": "rap", "Musique électronique": "electro",
 		"Musique du monde": "jazz", "Metal": "rock", "Latin": "jazz", "Humour": "scene", "Hitech": "electro",
 		"Hardcore": "rock", "Full-on": "electro", "Drum & Bass": "electro", "Cumbia": "jazz",
@@ -59,6 +59,7 @@ func TestGenreFamilies(t *testing.T) {
 		"Chorale":             "classique",
 		"Musique sacrée":      "classique",
 		"Gospel":              "jazz",
+		"Folk, Rock":          "rock", // production's « Folk, … » imports keep a family
 	} {
 		if got := genreFamilies(genre); !slices.Equal(got, strings.Fields(want)) {
 			t.Errorf("genreFamilies(%q) = %q, want %q", genre, got, want)
