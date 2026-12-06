@@ -201,6 +201,8 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	mux.HandleFunc("POST /g/{secret}/concerts/{id}/revisions/{rev}/revert", s.inGroup(requireMe(s.revertConcert)))
 	mux.HandleFunc("GET /c/{token}", s.publicConcert)
 	mux.HandleFunc("GET /c/{token}/agenda.ics", s.agenda)
+	// The mux matches no suffix inside a segment: the file name is a segment of its own.
+	mux.HandleFunc("GET /agenda/{token}/concerts.ics", s.agendaFeed)
 	if cfg.Catalogue {
 		mux.HandleFunc("GET /catalogue", s.catalogue)
 		// The 500 page, for verify-ui.

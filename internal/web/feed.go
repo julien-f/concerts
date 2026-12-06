@@ -1,0 +1,67 @@
+package web
+
+import (
+	"errors"
+	"net/http"
+	"slices"
+	"time"
+
+	"concerts/internal/store"
+)
+
+// maybePrefix starts the title of a « Ça m'intéresse » concert in the feed.
+const maybePrefix = "Peut-être · "
+
+// parisTimezone makes an empty feed valid iCalendar, which needs one component (RFC 5545 §3.6); events
+// are in UTC and do not refer to it.
+var parisTimezone = []string{
+	"BEGIN:VTIMEZONE", "TZID:Europe/Paris",
+	"BEGIN:DAYLIGHT", "TZOFFSETFROM:+0100", "TZOFFSETTO:+0200", "TZNAME:CEST",
+	"DTSTART:19700329T020000", "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU", "END:DAYLIGHT",
+	"BEGIN:STANDARD", "TZOFFSETFROM:+0200", "TZOFFSETTO:+0100", "TZNAME:CET",
+	"DTSTART:19701025T030000", "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU", "END:STANDARD",
+	"END:VTIMEZONE",
+}
+
+// feedName is the calendar's name in the member's agenda.
+func feedName(groupName string) string { return "Concerts · " + groupName }
+
+// feed is a member's calendar: the concerts they go to, and those that interest them marked « Peut-être »
+// and free time. No SEQUENCE or LAST-MODIFIED: answers have no timestamp, and a stale one could freeze a
+// changed answer in calendars (ADR 0015).
+func feed(groupName string, groupID int64, cs []store.FeedConcert, stamp time.Time) string {
+	name := icsEscape.Replace(feedName(groupName))
+	lines := slices.Concat(icsHead, []string{"METHOD:PUBLISH", "NAME:" + name, "X-WR-CALNAME:" + name,
+		// Honoured by Apple and Outlook desktop; Google and outlook.com poll on their own.
+		"REFRESH-INTERVAL;VALUE=DURATION:PT6H", "X-PUBLISHED-TTL:PT6H"}, parisTimezone)
+	for _, c := range cs {
+		if c.Status == store.Interested {
+			lines = append(lines, vevent(groupID, c.Concert, stamp, maybePrefix, true)...)
+		} else {
+			lines = append(lines, vevent(groupID, c.Concert, stamp, "", false)...)
+		}
+	}
+	return icsJoin(append(lines, "END:VCALENDAR"))
+}
+
+// agendaFeed serves a member's calendar feed, which their calendar provider fetches: the token opens
+// nothing else, and an unknown one gets the 404 of any unknown path.
+func (s *server) agendaFeed(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	g, memberID, err := s.store.FeedByToken(r.Context(), r.PathValue("token"))
+	if errors.Is(err, store.ErrNotFound) {
+		s.notFound(w, r, nil)
+		return
+	}
+	var cs []store.FeedConcert
+	if err == nil {
+		cs, err = s.store.FeedConcerts(r.Context(), g.ID, memberID)
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
+	w.Header().Set("Content-Disposition", `inline; filename="concerts.ics"`)
+	_, _ = w.Write([]byte(feed(g.Name, g.ID, cs, s.now()))) //nolint:gosec // G705: text/calendar with nosniff, never HTML
+}
