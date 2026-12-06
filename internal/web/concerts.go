@@ -44,7 +44,7 @@ type concertForm struct {
 	Summary      string         // above the form, once « Relire la billetterie » offered values
 	Duplicate    *store.Concert // live concert with the same artist and date (add form only)
 	OnAffiche    bool           // Duplicate is an import nobody answered: answering it adds it, not « Ajouter quand même »
-	Listen       []listenInput  // « Liens d'écoute », one per artist of the line-up, under « Artiste »
+	Listen       []listenInput  // « Liens d'écoute », one per artist of the line-up, under « Quoi »
 	Venues       []string       // offered under « Où » (knownVenues)
 	Genres       []string       // offered under « Genre » (genreChoices, or genreSuggestions for an import)
 	imported     bool           // an import: its genre never makes a kind of outing
@@ -673,7 +673,7 @@ func (s *server) refreshConcert(w http.ResponseWriter, r *http.Request, gr *grou
 		f.PrefillMsg, f.RefreshFocus = "Rien de nouveau sur la billetterie.", true
 	default:
 		f.PrefillMsg = "Complété depuis la billetterie : " + strings.Join(filled, ", ") + ". Vérifie puis enregistre."
-		if firstLink >= 0 && (len(filled) == 1 || firstFilled > 0) { // the links come right after « Artiste »
+		if firstLink >= 0 && (len(filled) == 1 || firstFilled > 0) { // the links come right after « Quoi »
 			f.Listen[firstLink].Autofocus, f.Listen[firstLink].DescribedBy = true, "prefill-msg"
 		} else {
 			f.Fields[firstFilled].Autofocus, f.Fields[firstFilled].DescribedBy = true, "prefill-msg"

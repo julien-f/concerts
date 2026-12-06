@@ -137,7 +137,7 @@ func viewFamilies(ks kinds, keep func(family) bool) []family {
 	return slices.DeleteFunc(fs, func(f family) bool { return !keep(f) })
 }
 
-// visible reports whether a concert is in the list (« Notre liste », « Mes concerts », « Passés »):
+// visible reports whether a concert is in the list (« Notre liste », « Mes sorties », « Passées »):
 // added by a member, or imported from a venue and answered by someone.
 func visible(c store.Concert, statuses []store.Status) bool {
 	return c.Source == "" || len(statuses) > 0

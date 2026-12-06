@@ -100,7 +100,7 @@ func listenText(listen string) string {
 }
 
 // listenFields is the add and edit form as it would be with ?artist=, whose « Liens d'écoute »
-// htmx swaps in when « Artiste » changes: one input per artist, the links typed kept by name.
+// htmx swaps in when « Quoi » changes: one input per artist, the links typed kept by name.
 func (s *server) listenFields(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	q := r.URL.Query()
 	// Whitespace collapsed as formListen does, so links are found by name.
