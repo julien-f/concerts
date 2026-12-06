@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -40,39 +41,73 @@ func icsFold(line string) string {
 	return b.String()
 }
 
-// ics is a one-event calendar for c. It holds no link to the group: the secret
-// must not reach a calendar provider. Times are UTC, so no VTIMEZONE is needed.
-func ics(groupID int64, c store.Concert, stamp time.Time) string {
+// eventTimes are c's start and end as DTSTART and DTEND write them, and as Google's « dates » takes them: UTC
+// with Z for a timed concert, else an all-day event (allDay) whose end is the next day, exclusive.
+func eventTimes(c store.Concert) (start, end string, allDay bool) {
+	if t, err := time.ParseInLocation(time.DateOnly+" 15:04", c.Date+" "+c.Time, validate.Paris); err == nil {
+		return t.UTC().Format(icsUTC), t.Add(concertLength).UTC().Format(icsUTC), false
+	}
+	day, _ := time.Parse(time.DateOnly, c.Date)
+	return day.Format("20060102"), day.AddDate(0, 0, 1).Format("20060102"), true
+}
+
+// vevent is c's VEVENT, unfolded. It holds no link to the group: the secret must not reach a calendar
+// provider. Times are UTC, so it needs no VTIMEZONE. summaryPrefix starts the SUMMARY; transparent
+// marks the event as free time.
+func vevent(groupID int64, c store.Concert, stamp time.Time, summaryPrefix string, transparent bool) []string {
 	lines := []string{
-		"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//concerts//FR", "BEGIN:VEVENT",
+		"BEGIN:VEVENT",
 		// Stable, so importing twice does not duplicate; no host, per RFC 7986 §5.3.
 		fmt.Sprintf("UID:concert-%d-%d", groupID, c.ID),
 		"DTSTAMP:" + stamp.UTC().Format(icsUTC),
 	}
-	if start, err := time.ParseInLocation(time.DateOnly+" 15:04", c.Date+" "+c.Time, validate.Paris); err == nil {
-		lines = append(lines,
-			"DTSTART:"+start.UTC().Format(icsUTC),
-			"DTEND:"+start.Add(concertLength).UTC().Format(icsUTC))
+	start, end, allDay := eventTimes(c)
+	if allDay {
+		lines = append(lines, "DTSTART;VALUE=DATE:"+start, "DTEND;VALUE=DATE:"+end)
 	} else {
-		day, _ := time.Parse(time.DateOnly, c.Date)
-		lines = append(lines,
-			"DTSTART;VALUE=DATE:"+day.Format("20060102"),
-			"DTEND;VALUE=DATE:"+day.AddDate(0, 0, 1).Format("20060102")) // exclusive end
+		lines = append(lines, "DTSTART:"+start, "DTEND:"+end)
 	}
-	location := c.Venue
-	if c.Address != "" {
-		location += ", " + c.Address
-	}
-	lines = append(lines, "SUMMARY:"+icsEscape.Replace(c.Artist), "LOCATION:"+icsEscape.Replace(location))
+	lines = append(lines, "SUMMARY:"+icsEscape.Replace(summaryPrefix+c.Artist), "LOCATION:"+icsEscape.Replace(eventLocation(c)))
 	if c.TicketURL != "" {
-		lines = append(lines, "DESCRIPTION:"+icsEscape.Replace("Billets : "+c.TicketURL))
+		lines = append(lines, "DESCRIPTION:"+icsEscape.Replace(eventDetails(c)))
 	}
-	lines = append(lines, "END:VEVENT", "END:VCALENDAR")
+	if transparent {
+		lines = append(lines, "TRANSP:TRANSPARENT")
+	}
+	return append(lines, "END:VEVENT")
+}
+
+// eventLocation is the venue, then its address if any.
+func eventLocation(c store.Concert) string {
+	if c.Address == "" {
+		return c.Venue
+	}
+	return c.Venue + ", " + c.Address
+}
+
+// eventDetails is the event's description: its ticket link, "" without one.
+func eventDetails(c store.Concert) string {
+	if c.TicketURL == "" {
+		return ""
+	}
+	return "Billets : " + c.TicketURL
+}
+
+// icsHead starts every calendar.
+var icsHead = []string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//concerts//FR"}
+
+// icsJoin is lines as a calendar file: each folded and CRLF-terminated.
+func icsJoin(lines []string) string {
 	var b strings.Builder
 	for _, l := range lines {
 		b.WriteString(icsFold(l))
 	}
 	return b.String()
+}
+
+// ics is a one-event calendar for c.
+func ics(groupID int64, c store.Concert, stamp time.Time) string {
+	return icsJoin(slices.Concat(icsHead, vevent(groupID, c, stamp, "", false), []string{"END:VCALENDAR"}))
 }
 
 // agenda serves one concert as an .ics download, for « Ajouter à mon agenda »; public, like the card.
