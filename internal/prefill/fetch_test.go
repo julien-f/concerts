@@ -311,6 +311,7 @@ func TestUnreadable(t *testing.T) {
 		"https://SHOTGUN.LIVE./events/x": true, "https://shotgun.live:443/events/x": true,
 		"https://shotgun.live.example/events/x": false, "https://evil-shotgun.live/": false, "https://example.com/shotgun.live": false,
 		"ftp://shotgun.live/": false, "//shotgun.live/events/x": false, "": false,
+		"https://www.helloasso.com/associations/x/evenements/y": true,
 	} {
 		if got := Unreadable(u); got != want {
 			t.Errorf("Unreadable(%q) = %v, want %v", u, got, want)
@@ -369,6 +370,20 @@ func TestFetchUnreadable(t *testing.T) {
 	res, hopErr, err := Fetch(context.Background(), client, "https://www.amperage.fr/evenements/nova-test-8/", now)
 	if err != nil || hopErr != nil || res.TicketURL != "https://shotgun.live/events/nova-test-8" || res.Price != "5–10 €" ||
 		requests["shotgun.live"] != 0 || requests["www.amperage.fr"] != 1 {
+		t.Fatalf("Fetch = %+v, %v, %v, requests %v", res, hopErr, err, requests)
+	}
+}
+
+// TestFetchNoHop: a page naming a billetterie off hopHosts (AgendaTrad, which anyone publishes
+// on) gives its own result with that link: no request to it.
+func TestFetchNoHop(t *testing.T) {
+	t.Parallel()
+	requests := map[string]int{}
+	client := countingClient(map[string]string{"agendatrad.org": fixture(t, "agendatrad.html"),
+		"billetterie.example": fixture(t, "olympia.html")}, requests)
+	res, hopErr, err := Fetch(context.Background(), client, "https://agendatrad.org/e_2026-12/bal-exemple.x1", now)
+	if err != nil || hopErr != nil || res.TicketURL != "https://billetterie.example/bal-exemple-ri1.html" || res.Venue != "Salle Exemple" ||
+		requests["billetterie.example"] != 0 || requests["agendatrad.org"] != 1 {
 		t.Fatalf("Fetch = %+v, %v, %v, requests %v", res, hopErr, err, requests)
 	}
 }

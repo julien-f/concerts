@@ -148,7 +148,7 @@ func TestPrefill(t *testing.T) {
 		// 70 sentences of 30 runes: cut after the 66th, so with « … » it stays within 2,000 runes.
 		{"long description cut at a sentence end", site.URL + "/long", []string{
 			`maxlength="2000">` + strings.Repeat("Une phrase de vingt-neuf car. ", 65) + "Une phrase de vingt-neuf car.…</textarea>"}},
-		{"venue page: its billetterie read and linked", belleVenue, []string{"Lien de billetterie trouvé sur la page de la salle.",
+		{"venue page: its billetterie read and linked", belleVenue, []string{"Lien de billetterie trouvé sur cette page.",
 			`value="2027-04-23"`, `id="ticket_url" name="ticket_url" type="url" value="` + belleAgenda + `"`}},
 		{"venue page, billetterie gone: the pasted link kept", belleVenue + "-gone", []string{"Vérifie les champs pré-remplis",
 			`value="Les Hiboux &#43; Nova Test"`, `id="ticket_url" name="ticket_url" type="url" value="` + belleVenue + `-gone"`}},
@@ -169,9 +169,9 @@ func TestPrefill(t *testing.T) {
 		{"genre: tokens no family matches dropped", site.URL + "/genre", []string{`id="genre" name="genre" type="text" value="Jazz"`}},
 		{"on-sale date after the concert dropped", site.URL + "/late-sale", []string{`value="2027-01-01"`,
 			`id="on_sale_date" name="on_sale_date" type="date" value=""`}},
-		{"Shotgun link: never read", shotgunEvent, []string{"Shotgun ne laisse pas lire ses pages\u202f: essaie la page de la sortie sur le site de la salle, ou remplis \u00e0 la main.",
+		{"Shotgun link: never read", shotgunEvent, []string{"Cette billetterie ne laisse pas lire ses pages\u202f: essaie la page de la sortie sur le site de la salle, ou remplis \u00e0 la main.",
 			`id="ticket_url" name="ticket_url" type="url" value="` + shotgunEvent + `"`}},
-		{"L'Amp\u00e9rage page: its Shotgun link, unread, and the price", amperageEvent, []string{"Lien de billetterie trouv\u00e9 sur la page de la salle.",
+		{"L'Amp\u00e9rage page: its Shotgun link, unread, and the price", amperageEvent, []string{"Lien de billetterie trouv\u00e9 sur cette page.",
 			`value="2026-12-18"`, "id=\"price\" name=\"price\" type=\"text\" value=\"5\u201310 \u20ac\" maxlength=\"30\"",
 			`id="ticket_url" name="ticket_url" type="url" value="https://shotgun.live/events/nova-test-8"`}},
 		{"not a web link", "javascript:alert(1)", []string{"Lien invalide\u202f: il doit",
@@ -299,7 +299,7 @@ func TestRefreshConcert(t *testing.T) {
 				`id="sold_out" name="sold_out" type="checkbox" value="1" aria-describedby="refresh-summary" autofocus>`}, nil},
 			// Never requested (belleSites fails the test if it is); focus stays on the button, the link as typed.
 			{"Shotgun link", concertValues("Mine", "2027-01-25", "", "V", shotgunEvent, ""), []string{
-				"Shotgun ne laisse pas lire ses pages : complète à la main.", `aria-describedby="prefill-msg" autofocus>Relire la billetterie`,
+				"Cette billetterie ne laisse pas lire ses pages : complète à la main.", `aria-describedby="prefill-msg" autofocus>Relire la billetterie`,
 				`id="ticket_url" name="ticket_url" type="url" value="` + shotgunEvent + `"`}, nil},
 			// A sold-out venue page: Reelax as the link, unread, its description, « Complet » offered.
 			{"sold-out venue page: Reelax", concertValues("Les Hiboux + Nova Test", "2026-12-09", "20:00", "V", belleVenue+"-complet", ""), []string{
@@ -348,9 +348,9 @@ func TestRefreshConcert(t *testing.T) {
 	assertContains(t, body, "Trop de lectures en cours")
 	// A Shotgun link takes no read: its own message, the limiter full or not.
 	_, body = b.post(t, g+"/concerts/2/refresh", concertValues("Mine", "2027-01-25", "", "V", shotgunEvent, ""))
-	assertContains(t, body, "Shotgun ne laisse pas lire ses pages : complète à la main.")
+	assertContains(t, body, "Cette billetterie ne laisse pas lire ses pages : complète à la main.")
 	_, body = b.get(t, g+"/concerts/new?url="+url.QueryEscape(shotgunEvent))
-	assertContains(t, body, "Shotgun ne laisse pas lire ses pages : essaie la page de la sortie")
+	assertContains(t, body, "Cette billetterie ne laisse pas lire ses pages : essaie la page de la sortie")
 	if _, body := b.get(t, g+"/concerts/new"); strings.Contains(body, "Relire") {
 		t.Errorf("« Relire la billetterie » on the add form")
 	}

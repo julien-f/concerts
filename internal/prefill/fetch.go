@@ -108,7 +108,7 @@ func NewClient() *http.Client {
 
 // unreadableHosts block every plain client (a JS challenge), so their pages are never requested,
 // and passing the challenge is ruled out (slice 5); their links are still kept as ticket links.
-var unreadableHosts = []string{"shotgun.live"}
+var unreadableHosts = []string{"helloasso.com", "shotgun.live"}
 
 // ErrUnreadable is Fetch's error for a link to an unreadable host.
 var ErrUnreadable = errors.New("host never read: it blocks plain clients")
@@ -142,10 +142,9 @@ func onHosts(url string, hosts []string) bool {
 const readTimeout = 10 * time.Second
 
 // Fetch reads a ticketing page with client and parses it. When the page is a venue's that names
-// its ticketing page (Result.TicketURL), it reads that one instead: one hop, on the host the site
-// rule pinned, kept only if it gives a date; else hopErr says why, and res is the first page's,
+// its ticketing page (Result.TicketURL) on a hopHosts host, it reads that one instead: one hop, kept only if it gives a date; else hopErr says why, and res is the first page's,
 // without TicketURL. An Unreadable link is never requested: pasted, err wraps ErrUnreadable (ErrResale for a Resale one);
-// named by the page, it stays TicketURL without a hop, as a Resale one does. Errors are for logs and name the host
+// named by the page, it stays TicketURL without a hop, as a Resale one or one off hopHosts does. Errors are for logs and name the host
 // only: the URL may hold tokens, or even a group secret pasted by mistake.
 func Fetch(ctx context.Context, client *http.Client, url string, now time.Time) (res Result, hopErr, err error) {
 	switch {
@@ -160,7 +159,7 @@ func Fetch(ctx context.Context, client *http.Client, url string, now time.Time) 
 	if err != nil {
 		return Result{}, nil, hostOnly(url, err)
 	}
-	if res.TicketURL == "" || KeptUnread(res.TicketURL) {
+	if !onHosts(res.TicketURL, hopHosts) {
 		return res, nil, nil
 	}
 	ticket, host, err := fetch(ctx, client, res.TicketURL, now)

@@ -13,6 +13,7 @@ import (
 
 // siteRules read a Result from the visible text or links of pages without a schema.org Event, by host without "www.".
 var siteRules = map[string]func(page) Result{
+	"agendatrad.org":          agendaTrad,
 	"amperage.fr":             amperage,
 	"austrarocks.com":         austraRocks,
 	"la-belle-electrique.com": belleElectrique,
@@ -171,10 +172,14 @@ func siteRule(host string) func(page) Result {
 	return siteRules[strings.TrimPrefix(host, "www.")]
 }
 
-// billetterieLink is a share or agenda link of a venue's billetterie (the same software at La
-// Belle Électrique and La Source): host, id, then slug. Not anchored at the end: an accented slug
-// is cut short, harmless since the billetterie only reads the id.
-var billetterieLink = regexp.MustCompile(`^https://(billetterie\.(?:la-belle-electrique\.com|lasource-fontaine\.fr))/(?:share/event|agenda)/(\d{1,9})-([A-Za-z0-9-]{0,200})`)
+// hopHosts are the billetteries venue pages name (the same software at La Belle Électrique and La
+// Source): the only hosts Fetch hops to, so a page anyone can publish (AgendaTrad) sends no request elsewhere.
+var hopHosts = []string{"billetterie.la-belle-electrique.com", "billetterie.lasource-fontaine.fr"}
+
+// billetterieLink is a share or agenda link on a hopHosts host: host, id, then slug. Not anchored
+// at the end: an accented slug is cut short, harmless since the billetterie only reads the id.
+var billetterieLink = regexp.MustCompile(`^https://(` + strings.ReplaceAll(strings.Join(hopHosts, "|"), ".", `\.`) +
+	`)/(?:share/event|agenda)/(\d{1,9})-([A-Za-z0-9-]{0,200})`)
 
 // ticketLink finds a venue page's billetterie link (a share link, whose page only meta-refreshes
 // to the agenda one, which carries the Event) and rebuilds the agenda URL from its id and slug
@@ -196,6 +201,79 @@ func ticketLink(p page) string {
 		return ""
 	}
 	return "https://" + host + "/agenda/" + id + "-" + slug + "?session=" + id
+}
+
+// agendaTradPrice is the price line: « Tarif d'accès : 12€ et 15€ ».
+var agendaTradPrice = regexp.MustCompile(`^Tarif d['’]accès[ \x{a0}\x{202f}]*:[ \x{a0}\x{202f}]*(.+)$`)
+
+// agendaTradPostcode is the address block's postcode line, Belgian and Swiss ones included.
+var agendaTradPostcode = regexp.MustCompile(`^\d{4,5}$`)
+
+// agendaTrad reads an AgendaTrad event (bals, festivals): the h1 as what, the heading's first date
+// and time (« du samedi 05 décembre 2026 10:00 au … », « le dimanche 06 décembre 2026 de 14:30 à
+// 18:30 »), the address block after it (street, venue, postcode, city, country), the price line,
+// the link after « Billetterie: » (its text is the link's host) and « Programmation » up to
+// « Commentaire ». The billetterie link is kept, never read in its place: anyone publishes there.
+func agendaTrad(p page) Result {
+	texts := p.texts
+	var res Result
+	i := slices.IndexFunc(texts, func(t text) bool {
+		if t.heading && res.Artist == "" {
+			res.Artist = t.s
+		}
+		res.Date = dateIn(t.s)
+		return t.heading && res.Date != ""
+	})
+	if i < 0 {
+		return Result{}
+	}
+	if m := clockTime.FindStringSubmatch(texts[i].s); m != nil {
+		res.Time = m[1] + ":" + m[2]
+	}
+	rest := texts[i+1:]
+	if j := slices.IndexFunc(rest, func(t text) bool { return !t.heading }); j >= 0 {
+		rest = rest[j:]
+	}
+	if k := slices.IndexFunc(rest, func(t text) bool { return agendaTradPostcode.MatchString(t.s) }); k >= 0 && k <= 2 && k+1 < len(rest) {
+		res.Address = rest[k].s + " " + rest[k+1].s
+		switch lines := rest[:k]; {
+		case len(lines) == 2:
+			res.Address, res.Venue = lines[0].s+", "+res.Address, lines[1].s
+		case len(lines) == 1 && strings.ContainsFunc(lines[0].s, unicode.IsDigit):
+			res.Address = lines[0].s + ", " + res.Address
+		case len(lines) == 1 && !strings.Contains(lines[0].s, "plusieurs adresses"): // « L événement se déroule à plusieurs adresses à Lyon »
+			res.Venue = lines[0].s
+		}
+	}
+	for j, t := range texts {
+		if m := agendaTradPrice.FindStringSubmatch(t.s); m != nil && res.Price == "" {
+			res.Price = cmp.Or(textPrice(strings.ReplaceAll(m[1], " et ", " / ")), m[1]) // validate drops one too long
+		}
+		if strings.EqualFold(strings.Join(strings.Fields(t.s), ""), "Billetterie:") && j+1 < len(texts) && res.TicketURL == "" {
+			host := strings.ToLower(texts[j+1].s)
+			if k := slices.IndexFunc(p.links, func(l string) bool { return strings.ToLower(hostname(l)) == host }); k >= 0 {
+				res.TicketURL = p.links[k]
+			}
+		}
+	}
+	if s := slices.IndexFunc(texts, func(t text) bool { return hasClass(t, "event_program_title") }); s >= 0 {
+		about := texts[s+1:]
+		if e := slices.IndexFunc(about, func(t text) bool { return t.heading && t.s == "Commentaire" }); e >= 0 {
+			res.Description = joinBlocks(about[:e], func(text) bool { return false })
+		}
+	}
+	return res
+}
+
+// dateIn finds the first « [weekday] D month YYYY » in s (FrenchDate), as YYYY-MM-DD; "" if none.
+func dateIn(s string) string {
+	f := strings.Fields(s)
+	for i := 0; i+3 <= len(f); i++ {
+		if d := FrenchDate(strings.Join(f[i:i+3], " ")); d != "" {
+			return d
+		}
+	}
+	return ""
 }
 
 // belleDate is the venue page's « 18.11.26 / 20h », or « Du 05.02.27 / 20h au 06.02.27 / 1h »
@@ -398,13 +476,15 @@ func wordy(s string) bool {
 }
 
 // joinBlocks joins texts as a description: a heading after a blank line, a block on its own
-// line, else a space; texts skip refuses, or without a letter or digit, are left out.
+// line, else a space, none before a full stop, comma or bracket; texts skip refuses, or without
+// a letter or digit (that punctuation aside), are left out.
 func joinBlocks(texts []text, skip func(text) bool) string {
 	var b strings.Builder
 	newLine := false // a skipped text's block break still separates its neighbours
 	for _, t := range texts {
 		newLine = newLine || t.block
-		if skip(t) || !wordy(t.s) {
+		glued := !newLine && !t.heading && b.Len() > 0 && strings.IndexAny(t.s, ".,)") == 0 // « <strong>X</strong>. »
+		if skip(t) || !wordy(t.s) && !glued {
 			continue
 		}
 		switch {
@@ -413,6 +493,7 @@ func joinBlocks(texts []text, skip func(text) bool) string {
 			b.WriteString("\n\n")
 		case newLine:
 			b.WriteString("\n")
+		case glued:
 		default:
 			b.WriteString(" ")
 		}

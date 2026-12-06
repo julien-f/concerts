@@ -117,6 +117,20 @@ func TestParseFixtures(t *testing.T) {
 			Venue: "La Source", Address: "1 avenue de l’Exemple, 38600 Fontaine", Price: "26–28 €",
 			TicketURL: "https://billetterie.lasource-fontaine.fr/agenda/1-NOVA-TEST?session=1",
 			Listen:    []Link{{"https://www.youtube.com/channel/UCexe3iro9fSnuZLjsX4TNfw", false}, {"https://www.youtube.com/watch?v=TDZJEh6wxd8", true}}}},
+		// No JSON-LD (modelled on live pages, 2026-12-06): the h1, « de 14:30 à 18:30 », street, venue,
+		// postcode and city (no country), « 12€ et 15€ », the link whose host follows « Billetterie: »
+		// (not the map's), « Programmation » without the comments; a full stop after inline markup
+		// glued back, the description's date not taken.
+		{"agendatrad.html", "agendatrad.org", Result{Artist: "Bal Exemple", Date: "2026-12-06", Time: "14:30",
+			Venue: "Salle Exemple", Address: "1 rue de l'Exemple, 38000 Villefictive", Price: "12–15 €",
+			Description: "Bal du dimanche\n14h30 > Initiation aux danses avec Les Hiboux. Puis Nova Test : violon, chant.\nLe 13 décembre 2026, un autre bal.",
+			TicketURL:   "https://billetterie.example/bal-exemple-ri1.html"}},
+		// Over two days at several addresses: the start, no venue, the city alone; a price that is no
+		// range kept as served; a HelloAsso link (Unreadable).
+		{"agendatrad-range.html", "agendatrad.org", Result{Artist: "Week-end Exemple", Date: "2026-12-05", Time: "10:00",
+			Address: "38000 Villefictive", Price: "A partir de 10€", Description: "Stage et bal\nSamedi : ateliers. Dimanche : bal avec Nova Test.",
+			TicketURL: "https://www.helloasso.com/associations/exemple/evenements/week-end-exemple"}},
+		{"agendatrad.html", "example.com", Result{Artist: "Bal Exemple"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.file+"@"+tt.host, func(t *testing.T) {

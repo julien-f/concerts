@@ -205,7 +205,7 @@ func (s *server) newConcert(w http.ResponseWriter, r *http.Request, gr *groupReq
 	switch {
 	case msg != "":
 	case c.TicketURL != u:
-		msg = "Lien de billetterie trouvé sur la page de la salle. Vérifie les champs pré-remplis avant d'enregistrer."
+		msg = "Lien de billetterie trouvé sur cette page. Vérifie les champs pré-remplis avant d'enregistrer."
 	default:
 		msg = "Vérifie les champs pré-remplis avant d'enregistrer."
 	}
