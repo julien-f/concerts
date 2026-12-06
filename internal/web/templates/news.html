@@ -14,7 +14,7 @@
 </section>{{end}}
 <section aria-labelledby="week-title">
 <h2 id="week-title">Cette semaine</h2>
-{{with .NewCount}}<p><a href="{{$.Base}}?affiche=1&amp;nouveau=1">{{.}} {{if eq . 1}}nouvelle{{else}}nouvelles{{end}} à l'affiche cette semaine</a></p>{{end}}
+{{with .NewCount}}<p><a href="{{$.Base}}?affiche=1&amp;nouveau=1">{{.}} {{if eq . 1}}nouvelle sortie{{else}}nouvelles sorties{{end}} à l'affiche cette semaine</a></p>{{end}}
 {{with .Blocks}}<ul class="concerts" role="list">
 {{range .}}<li>{{template "weekBlock" .}}</li>
 {{end}}</ul>

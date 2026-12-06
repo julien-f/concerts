@@ -519,7 +519,7 @@ const screens = [
   {
     name: "affiche",
     go: (p) => p.goto(`${groupURL}?affiche=1`),
-    // The list's tickets, members' concerts among the announced ones, both answers, status lines on an answered one, one « Nouveau » (axe
+    // The list's tickets, members' concerts among the announced ones, both answers, status lines on an answered one, one « Nouvelle » (axe
     // checks its contrast); the demo's long artist, venue and genre must not widen the page at 320 px either.
     check: async (p) => {
       const cards = await p.$$eval(".card", (cs) =>
@@ -534,7 +534,7 @@ const screens = [
       if (!cards.some((c) => !c.source)) return "no member's concert among the announced ones";
       if (!cards.some((c) => c.source)) return "no ticket with « annoncée par »";
       if (!cards.some((c) => c.lines)) return "no answered import with its status lines";
-      if ((await p.$$(".card .artist .tag.accent")).length !== 1) return "not one « Nouveau » tag";
+      if ((await p.$$(".card .artist .tag.accent")).length !== 1) return "not one « Nouvelle » tag";
       if (!(await p.$(".card .genre"))) return "no genre line";
       // One card per genre family, so axe and the colour check below see every stub fill. Not per kind tone (fam-kN),
       // picked by a hash of a member's genre: the colour check reads those from the stylesheet.
@@ -556,7 +556,7 @@ const screens = [
     check: async (p) => {
       if (!(await p.$(".filter.accent[aria-current]"))) return "the count chip is not on";
       const tags = await p.$$eval(".card", (cs) => cs.map((c) => !!c.querySelector(".tag.accent")));
-      return tags.length && tags.every(Boolean) ? null : "lists a ticket that is not « Nouveau »";
+      return tags.length && tags.every(Boolean) ? null : "lists a ticket that is not « Nouvelle »";
     },
   },
   // The venue selector: the second followed venue picked from it (after « Toutes »).

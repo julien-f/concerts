@@ -168,7 +168,7 @@ func TestAfficheNouveau(t *testing.T) {
 		}
 		return strings.Join(ids, ",")
 	}
-	tag := `Neuf A</a> <span class="tag accent">Nouveau</span></h3>`
+	tag := `Neuf A</a> <span class="tag accent">Nouvelle</span></h3>`
 	for _, tc := range []struct {
 		name, query, cards string
 		want, lack         []string
