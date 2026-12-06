@@ -1,6 +1,7 @@
 package web
 
 import (
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -59,5 +60,18 @@ func checkWording(t *testing.T, path, body string) {
 				}
 			}
 		}
+	}
+}
+
+// TestPushMessagesNameNoApp: an installed iPhone app keeps its old name until added again, so
+// push.js's settings paths never name the app (« Réglages → Notifications → … »).
+func TestPushMessagesNameNoApp(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile("static/push.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := regexp.MustCompile(`→\s*(Sorties|Concerts)\b`).Find(b); m != nil {
+		t.Errorf("push.js names the app: %q", m)
 	}
 }
