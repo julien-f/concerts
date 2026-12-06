@@ -42,6 +42,14 @@ Seen once (2026-12-04): prefill gave 19:00 for a 20:00 concert on an MC2 event p
 
 When imports are seen missing a description or on-sale date because their billetterie failed during the sync (5xx, reset, timeout): today such a hop is stored as read and never retried, « Relire la billetterie » covering the member who cares. A retry would need a cap (a count of failures per row, say) so a page broken for good isn't fetched every run.
 
+## Sold-out concerts that keep their billetterie link
+
+A La Belle Électrique concert saved with its billetterie link before selling out keeps it: the billetterie's page then says « Complet » and names no Reelax link, and an event page read once is never read again, so a Reelax link also stays after the billetterie reopens (accepted 2026-12-06). Brought on by a member finding the billetterie's « Complet » page where Reelax still sold places: read the venue page again when an import turns sold out.
+
+## Prefill: L'Ampérage pages without a ticketing link
+
+L'Ampérage's PERFORMA pages link Experimenta's festival ticketing, which the app does not follow, and their pages were not checked for a description block (2026-12-06). Brought on by a member asking for those descriptions.
+
 ## Prefill: a pasted Shotgun link found among the imports
 
 When members keep pasting Shotgun links of concerts a followed venue already imported (slice 20): today they get the Shotgun message and no field, then the duplicate warning at save. The pasted link matched exactly against the group's upcoming imports' `ticket_url` (one query, nothing fetched) could open the existing concert instead, with « Voir ce concert ». Only helps for venues the group follows.
