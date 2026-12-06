@@ -119,11 +119,19 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 		t.Errorf("statuses without answered_at: %d, %v", unset, err)
 	}
 	// A member not seen since the migration has no date yet.
-	if m, err := s.Member(ctx, g.ID, 1); err != nil || fmt.Sprint(m.PushKinds) != "[added reminders]" || m.SeenOn != "" {
+	// Nobody has a feed yet: NULL tokens, which the unique index accepts for several members.
+	if m, err := s.Member(ctx, g.ID, 1); err != nil || fmt.Sprint(m.PushKinds) != "[added reminders]" || m.SeenOn != "" || m.FeedToken != "" {
 		t.Errorf("Member = %+v, %v", m, err)
 	}
 	if m, err := s.Member(ctx, g.ID, 3); err != nil || len(m.PushKinds) != 0 {
 		t.Errorf("Member = %+v, %v", m, err)
+	}
+	var tokens int
+	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM members WHERE feed_token IS NOT NULL").Scan(&tokens); err != nil || tokens != 0 {
+		t.Errorf("members with a feed token: %d, %v", tokens, err)
+	}
+	if _, err := s.SetFeedToken(ctx, g.ID, 2); err != nil {
+		t.Errorf("SetFeedToken after the migration: %v", err)
 	}
 	if d, err := s.EventDetail(ctx, "src", "e"); err != nil || d.Time != "20:30" || d.Description != "Un." || d.ReadAt.IsZero() {
 		t.Fatalf("EventDetail = %+v, %v", d, err)
@@ -192,7 +200,7 @@ func TestMembers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprint(ms); got != fmt.Sprintf("[{%d Marc [] } {%d Zoé [] } {%d élodie [] }]", marc.ID, ms[1].ID, ms[2].ID) {
+	if got := fmt.Sprint(ms); got != fmt.Sprintf("[{%d Marc []  } {%d Zoé []  } {%d élodie []  }]", marc.ID, ms[1].ID, ms[2].ID) {
 		t.Fatalf("Members = %s", got)
 	}
 	if _, err := s.Member(ctx, other.ID, marc.ID); !errors.Is(err, ErrNotFound) {

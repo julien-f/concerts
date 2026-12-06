@@ -40,12 +40,13 @@ type Concert struct {
 	EditedBy    string    // first name of the member behind LastRevID, "" if deleted (set by Concert only)
 }
 
-// concertSelect matches concertFields.
-const concertSelect = `SELECT c.id, c.token, c.artist, c.date, coalesce(c.time, ''), c.venue,
+// concertSelect matches concertFields; concertColumns is its column list, for queries adding their own.
+const concertSelect = "SELECT " + concertColumns + " FROM concerts c LEFT JOIN members m ON m.id = c.created_by"
+
+const concertColumns = `c.id, c.token, c.artist, c.date, coalesce(c.time, ''), c.venue,
 	coalesce(c.address, ''), coalesce(c.ticket_url, ''), coalesce(c.on_sale_date, ''),
 	coalesce(c.price, ''), coalesce(c.description, ''), coalesce(c.genre, ''), coalesce(c.listen, ''), c.sold_out, coalesce(m.name, ''), coalesce(c.source, ''), c.deleted_at IS NOT NULL,
-	c.created_at
-	FROM concerts c LEFT JOIN members m ON m.id = c.created_by`
+	c.created_at`
 
 func concertFields(c *Concert) []any {
 	return []any{&c.ID, &c.Token, &c.Artist, &c.Date, &c.Time, &c.Venue, &c.Address, &c.TicketURL, &c.OnSaleDate, &c.Price, &c.Description, &c.Genre, &c.Listen, &c.SoldOut, &c.AddedBy, &c.Source, &c.Deleted,

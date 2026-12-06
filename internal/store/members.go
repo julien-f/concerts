@@ -17,6 +17,7 @@ type Member struct {
 	Name      string
 	PushKinds []string // the push event kinds they want (set by Member only)
 	SeenOn    string   // Paris date of their last visit, "" if none recorded (set by Member only)
+	FeedToken string   // of their calendar feed, "" if none (set by Member only)
 }
 
 func nameKey(name string) string { return strings.ToLower(name) }
@@ -70,8 +71,8 @@ func (s *Store) Member(ctx context.Context, groupID, id int64) (Member, error) {
 	m := Member{ID: id}
 	var kinds string
 	err := s.db.QueryRowContext(ctx,
-		"SELECT name, push_kinds, coalesce(seen_on, '') FROM members WHERE id = ? AND group_id = ?", id, groupID).
-		Scan(&m.Name, &kinds, &m.SeenOn)
+		"SELECT name, push_kinds, coalesce(seen_on, ''), coalesce(feed_token, '') FROM members WHERE id = ? AND group_id = ?", id, groupID).
+		Scan(&m.Name, &kinds, &m.SeenOn, &m.FeedToken)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Member{}, ErrNotFound
 	}
