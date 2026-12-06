@@ -79,8 +79,11 @@ func checkRedirect(req *http.Request, via []*http.Request) error {
 	if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
 		return fmt.Errorf("redirect to %s scheme", req.URL.Scheme)
 	}
-	if Unreadable(req.URL.String()) { // a short link to Shotgun: not requested either
+	switch u := req.URL.String(); {
+	case Unreadable(u): // a short link to Shotgun: not requested either
 		return ErrUnreadable
+	case Resale(u): // a billetterie sending to its resale once sold out
+		return ErrResale
 	}
 	return nil
 }
@@ -111,13 +114,28 @@ var unreadableHosts = []string{"shotgun.live"}
 var ErrUnreadable = errors.New("host never read: it blocks plain clients")
 
 // Unreadable reports whether url is an http(s) link to an unreadable host or its subdomains.
-func Unreadable(url string) bool {
+func Unreadable(url string) bool { return onHosts(url, unreadableHosts) }
+
+// resaleHosts are the resale sites a sold-out venue page links (Reelax, at La Belle Électrique):
+// no event data there, so their links are kept as ticket links but never read, as Unreadable ones.
+var resaleHosts = []string{"reelax-tickets.com"}
+
+// ErrResale is Fetch's error for a link to a resale host, pasted or redirected to.
+var ErrResale = errors.New("resale host never read: nothing about the concert there")
+
+// Resale reports whether url is an http(s) link to a resale host or its subdomains.
+func Resale(url string) bool { return onHosts(url, resaleHosts) }
+
+// KeptUnread reports whether url is kept as a ticket link without being read: no hop to it.
+func KeptUnread(url string) bool { return Unreadable(url) || Resale(url) }
+
+func onHosts(url string, hosts []string) bool {
 	u, err := neturl.Parse(url)
 	if err != nil || u.Scheme != "https" && u.Scheme != "http" {
 		return false
 	}
 	h := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
-	return slices.ContainsFunc(unreadableHosts, func(d string) bool { return h == d || strings.HasSuffix(h, "."+d) })
+	return slices.ContainsFunc(hosts, func(d string) bool { return h == d || strings.HasSuffix(h, "."+d) })
 }
 
 // readTimeout bounds a whole read, the hop to a venue's ticketing page included.
@@ -126,12 +144,15 @@ const readTimeout = 10 * time.Second
 // Fetch reads a ticketing page with client and parses it. When the page is a venue's that names
 // its ticketing page (Result.TicketURL), it reads that one instead: one hop, on the host the site
 // rule pinned, kept only if it gives a date; else hopErr says why, and res is the first page's,
-// without TicketURL. An Unreadable link is never requested: pasted, err wraps ErrUnreadable;
-// named by the page, it stays TicketURL without a hop. Errors are for logs and name the host
+// without TicketURL. An Unreadable link is never requested: pasted, err wraps ErrUnreadable (ErrResale for a Resale one);
+// named by the page, it stays TicketURL without a hop, as a Resale one does. Errors are for logs and name the host
 // only: the URL may hold tokens, or even a group secret pasted by mistake.
 func Fetch(ctx context.Context, client *http.Client, url string, now time.Time) (res Result, hopErr, err error) {
-	if Unreadable(url) {
+	switch {
+	case Unreadable(url):
 		return Result{}, nil, hostOnly(url, ErrUnreadable)
+	case Resale(url):
+		return Result{}, nil, hostOnly(url, ErrResale)
 	}
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
@@ -139,7 +160,7 @@ func Fetch(ctx context.Context, client *http.Client, url string, now time.Time) 
 	if err != nil {
 		return Result{}, nil, hostOnly(url, err)
 	}
-	if res.TicketURL == "" || Unreadable(res.TicketURL) {
+	if res.TicketURL == "" || KeptUnread(res.TicketURL) {
 		return res, nil, nil
 	}
 	ticket, host, err := fetch(ctx, client, res.TicketURL, now)

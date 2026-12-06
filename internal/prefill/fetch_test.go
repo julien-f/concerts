@@ -154,7 +154,8 @@ func TestFetchHop(t *testing.T) {
 	t.Parallel()
 	venue, ticket := fixture(t, "belle-electrique-site.html"), fixture(t, "belle-electrique.html")
 	const agenda = "https://billetterie.la-belle-electrique.com/agenda/747-Les-Hiboux?session=747"
-	venueOnly := Result{Artist: "Les Hiboux + Nova Test", Date: "2026-11-28", Time: "20:00", Price: "27–32 €"}
+	venueOnly := Result{Artist: "Les Hiboux + Nova Test", Date: "2026-11-28", Time: "20:00", Price: "27–32 €",
+		Description: "Les Hiboux\nUne musique hybride."}
 	tests := []struct {
 		name    string
 		serve   func(w http.ResponseWriter, r *http.Request) // the billetterie
@@ -369,5 +370,34 @@ func TestFetchUnreadable(t *testing.T) {
 	if err != nil || hopErr != nil || res.TicketURL != "https://shotgun.live/events/nova-test-8" || res.Price != "5–10 €" ||
 		requests["shotgun.live"] != 0 || requests["www.amperage.fr"] != 1 {
 		t.Fatalf("Fetch = %+v, %v, %v, requests %v", res, hopErr, err, requests)
+	}
+}
+
+// TestFetchResale: a sold-out venue page naming Reelax gives its own result with that link, no hop.
+func TestFetchResale(t *testing.T) {
+	t.Parallel()
+	requests := map[string]int{}
+	client := countingClient(map[string]string{"www.la-belle-electrique.com": fixture(t, "belle-electrique-sold-out.html")}, requests)
+	res, hopErr, err := Fetch(context.Background(), client, "https://www.la-belle-electrique.com/fr/agenda/les-hiboux", now)
+	if err != nil || hopErr != nil || res.TicketURL != "https://reelax-tickets.com/e/n/les-hiboux-la-belle-electrique" ||
+		res.Description == "" || len(requests) != 1 {
+		t.Fatalf("Fetch = %+v, %v, %v, requests %v", res, hopErr, err, requests)
+	}
+	if _, _, err := Fetch(context.Background(), client, "https://reelax-tickets.com/e/n/x", now); !errors.Is(err, ErrResale) || len(requests) != 1 {
+		t.Errorf("Fetch of a Reelax link = %v, requests %v; want ErrResale and none", err, requests)
+	}
+	// A billetterie sending to Reelax once sold out: the redirect is not followed.
+	redirecting := &http.Client{CheckRedirect: checkRedirect, Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != "billetterie.example" {
+			t.Errorf("requested %s", r.URL.Host)
+		}
+		w := httptest.NewRecorder()
+		http.Redirect(w, r, "https://reelax-tickets.com/e/n/x", http.StatusFound)
+		resp := w.Result()
+		resp.Request = r
+		return resp, nil
+	})}
+	if _, _, err := Fetch(context.Background(), redirecting, "https://billetterie.example/x", now); !errors.Is(err, ErrResale) {
+		t.Errorf("Fetch via a redirect = %v, want ErrResale", err)
 	}
 }

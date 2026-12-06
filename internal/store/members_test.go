@@ -64,6 +64,62 @@ func TestMigrateEventDetailsMore(t *testing.T) {
 	}
 }
 
+// TestMigrateRereadBelle: migration 0027 marks La Belle Électrique's rows without a ticket link
+// to read again, and only those.
+func TestMigrateRereadBelle(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	ms, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(ms, func(m migration) bool { return m.name == "0027_event_details_reread_belle.sql" })
+	if i < 0 {
+		t.Fatal("no migration 0027_event_details_reread_belle.sql")
+	}
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "old.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := migrate(ctx, db, ms[:i]); err != nil {
+		t.Fatal(err)
+	}
+	const read = "'2026-12-01T00:00:00Z'"
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO event_details (source, source_id, date, ticket_url, description, read_at) VALUES
+			('belle-electrique', 'neither', '2026-12-09', NULL, NULL, `+read+`),
+			('belle-electrique', 'empty-link', '2026-12-09', '', 'Texte', `+read+`),
+			('belle-electrique', 'no-description', '2026-12-09', 'https://billetterie.example/1', NULL, `+read+`),
+			('belle-electrique', 'both', '2026-12-09', 'https://billetterie.example/2', 'Texte', `+read+`),
+			('belle-electrique', 'unread', '2026-12-09', NULL, NULL, NULL),
+			('amperage', 'other-venue', '2026-12-09', NULL, NULL, `+read+`);`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, db, ms[:i+1]); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.QueryContext(ctx, `SELECT source_id FROM event_details WHERE read_at IS NULL ORDER BY source_id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var got []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, id)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"empty-link", "neither", "unread"}; !slices.Equal(got, want) {
+		t.Errorf("unread rows = %q, want %q", got, want)
+	}
+}
+
 // TestMigrateFromPreviousSlice builds a database as the previous slice left it,
 // with data, then checks Open migrates it and the data survives.
 func TestMigrateFromPreviousSlice(t *testing.T) {

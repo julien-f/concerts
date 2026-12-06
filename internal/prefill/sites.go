@@ -27,12 +27,22 @@ func hasClass(t text, c string) bool { return slices.Contains(strings.Fields(t.c
 // venue's or organiser's page.
 var shotgunEvent = regexp.MustCompile(`^https://(?:www\.)?shotgun\.live/(?:[a-z]{2}(?:-[a-z]{2})?/)?events/([a-z0-9-]{1,200})/?(?:[?#].*)?$`)
 
-// shotgunLink is a page's Shotgun event link, rebuilt from its slug alone; none for two slugs
-// (another event's link may be among them). Never read (Unreadable): kept as the ticket link.
-func shotgunLink(p page) string {
+// shotgunLink is a page's Shotgun event link. Never read (Unreadable): kept as the ticket link.
+func shotgunLink(p page) string { return singleLink(p, shotgunEvent, "https://shotgun.live/events/") }
+
+// reelaxEvent is a Reelax event link (« /e/n/<slug> »), the resale and waiting list La Belle
+// Électrique links once sold out; not an organiser's page.
+var reelaxEvent = regexp.MustCompile(`^https://(?:www\.)?reelax-tickets\.com/e/([a-z0-9-]{1,100}(?:/[a-z0-9-]{1,100}){0,3})/?(?:[?#].*)?$`)
+
+// reelaxLink is a page's Reelax event link. Never read (KeptUnread): kept as the ticket link.
+func reelaxLink(p page) string { return singleLink(p, reelaxEvent, "https://reelax-tickets.com/e/") }
+
+// singleLink is the page's link matching re, rebuilt as base and its first group alone; none for
+// two distinct ones (another event's link may be among them).
+func singleLink(p page, re *regexp.Regexp, base string) string {
 	slug := ""
 	for _, l := range p.links {
-		m := shotgunEvent.FindStringSubmatch(l)
+		m := re.FindStringSubmatch(l)
 		switch {
 		case m == nil:
 		case slug == "":
@@ -44,7 +54,7 @@ func shotgunLink(p page) string {
 	if slug == "" {
 		return ""
 	}
-	return "https://shotgun.live/events/" + slug
+	return base + slug
 }
 
 // clockTime is the first « 23:00 » of s, as HH:MM; "" if none.
@@ -194,9 +204,10 @@ var belleDate = regexp.MustCompile(`^(?:Du )?(\d\d\.\d\d\.\d\d) / (.+)$`)
 
 // belleElectrique reads the first date and time (`date-xl`, or `date-m` for an event over two
 // days; related events after it have both), the price between it and « Billetterie » (not the
-// hero tag before it, nor related events after), and the billetterie link.
+// hero tag before it, nor related events after), the artist blocks after « Billetterie », and
+// the billetterie link, else, sold out, the Reelax one.
 func belleElectrique(p page) Result {
-	res := Result{TicketURL: ticketLink(p)}
+	res := Result{TicketURL: cmp.Or(ticketLink(p), reelaxLink(p))}
 	texts := p.texts
 	var m []string
 	i := slices.IndexFunc(texts, func(t text) bool {
@@ -215,6 +226,10 @@ func belleElectrique(p page) Result {
 		return res
 	}
 	res.Date, res.Time = d.Format(time.DateOnly), FrenchTime(m[2])
+	// The event's own title, before its date: related events' titles after it say « COMPLET » too.
+	if slices.ContainsFunc(texts[:i], func(t text) bool { return t.heading && soldOutTitle.MatchString(t.s) }) {
+		res.SoldOut = new(true)
+	}
 	for _, t := range texts[i+1:] {
 		if t.heading || strings.EqualFold(t.s, "Billetterie") {
 			break
@@ -223,7 +238,35 @@ func belleElectrique(p page) Result {
 			break
 		}
 	}
+	res.Description = belleAbout(texts[i+1:])
 	return res
+}
+
+// soldOutTitle is La Belle Électrique's title of a sold-out event: « COMPLET • Pomme ».
+var soldOutTitle = regexp.MustCompile(`(?i)^complet[ \x{a0}\x{202f}]*[•·]`)
+
+// belleAbout reads the artist blocks (heading, paragraphs) from the first heading after
+// « Billetterie » (not the organiser's line before it) to « Où ? », without photo credits or
+// social links; none without « Où ? », rather than related events.
+func belleAbout(texts []text) string {
+	b := slices.IndexFunc(texts, func(t text) bool { return !t.heading && strings.EqualFold(t.s, "Billetterie") })
+	if b < 0 {
+		return ""
+	}
+	texts = texts[b+1:]
+	start := slices.IndexFunc(texts, func(t text) bool { return t.heading })
+	end := slices.IndexFunc(texts, func(t text) bool { return t.heading && strings.Join(strings.Fields(t.s), "") == "Où?" })
+	if start < 0 || end < start {
+		return ""
+	}
+	skip := func(t text) bool {
+		return strings.HasPrefix(t.s, "©") ||
+			slices.ContainsFunc(strings.Fields(t.class), func(c string) bool { return strings.HasPrefix(c, "social") })
+	}
+	if !slices.ContainsFunc(texts[start:end], func(t text) bool { return !t.heading && !skip(t) && wordy(t.s) }) {
+		return "" // artists' names alone: no description
+	}
+	return joinBlocks(texts[start:end], skip)
 }
 
 // lilyade reads the info items date, time, venue, city: the footer address is the hall's, not the event's.
@@ -336,21 +379,33 @@ func retourDeSceneAbout(texts []text) (price, description string) {
 	if start < 0 {
 		return "", ""
 	}
+	texts = texts[start+1:]
+	if end := slices.IndexFunc(texts, func(t text) bool { return t.heading && strings.EqualFold(t.s, "Lieu") }); end >= 0 {
+		texts = texts[:end]
+	}
+	skip := func(t text) bool { return t.s == "Suivre" }
+	if j := slices.IndexFunc(texts, func(t text) bool { return !skip(t) && wordy(t.s) }); j >= 0 {
+		if price = textPrice(texts[j].s); price != "" {
+			texts = texts[j+1:]
+		}
+	}
+	return price, joinBlocks(texts, skip)
+}
+
+// wordy reports whether s has a letter or a digit: not an icon glyph alone.
+func wordy(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return unicode.In(r, unicode.L, unicode.N) })
+}
+
+// joinBlocks joins texts as a description: a heading after a blank line, a block on its own
+// line, else a space; texts skip refuses, or without a letter or digit, are left out.
+func joinBlocks(texts []text, skip func(text) bool) string {
 	var b strings.Builder
 	newLine := false // a skipped text's block break still separates its neighbours
-	for _, t := range texts[start+1:] {
-		if t.heading && strings.EqualFold(t.s, "Lieu") {
-			break
-		}
+	for _, t := range texts {
 		newLine = newLine || t.block
-		if t.s == "Suivre" || !strings.ContainsFunc(t.s, func(r rune) bool { return unicode.In(r, unicode.L, unicode.N) }) {
+		if skip(t) || !wordy(t.s) {
 			continue
-		}
-		if b.Len() == 0 && price == "" {
-			if price = textPrice(t.s); price != "" {
-				newLine = false
-				continue
-			}
 		}
 		switch {
 		case b.Len() == 0:
@@ -364,7 +419,7 @@ func retourDeSceneAbout(texts []text) (price, description string) {
 		b.WriteString(t.s)
 		newLine = false
 	}
-	return price, plain(b.String())
+	return plain(b.String())
 }
 
 // section returns the texts between the heading named name and the next heading.

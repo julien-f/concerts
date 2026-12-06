@@ -61,15 +61,26 @@ func TestParseFixtures(t *testing.T) {
 		{"belle-electrique.html", "billetterie.la-belle-electrique.com", Result{Artist: "Collectif Exemple : Soirée Test", Date: "2027-04-23", Time: "20:00",
 			Venue: "La Salle Électrique Exemple", Address: "12, esplanade Exemple, 38000 Grenoble", Price: "26–29 €",
 			Description: "Une soirée, cinq figures du collectif.\nL'une d’elles chante.", SoldOut: new(false)}},
-		// Venue page: no Event, its billetterie link rebuilt as an agenda one; a look-alike host's skipped.
+		// Venue page: no Event, its billetterie link rebuilt as an agenda one; a look-alike host's
+		// skipped, and so is its « Billetterie » text before the date for the artist blocks.
 		{"belle-electrique-site.html", "www.la-belle-electrique.com", Result{Artist: "Les Hiboux + Nova Test",
-			Date: "2026-11-28", Time: "20:00", Price: "27–32 €",
+			Date: "2026-11-28", Time: "20:00", Price: "27–32 €", Description: "Les Hiboux\nUne musique hybride.",
 			TicketURL: "https://billetterie.la-belle-electrique.com/agenda/747-Les-Hiboux?session=747"}},
+		// Sold-out venue page (modelled on a live page, 2026-12-06): Reelax instead of the
+		// billetterie, the artist blocks without the organiser's line, credits or social links.
+		{"belle-electrique-sold-out.html", "www.la-belle-electrique.com", Result{Artist: "Les Hiboux + Nova Test",
+			Date: "2026-12-09", Time: "20:00", Price: "26–31 €",
+			Description: "Les Hiboux\nLa musique des Hiboux reflète le réel avec justesse.\n" +
+				"Toujours les deux pieds sur le trottoir, le duo avance dans le rap sans détour.\n\n" +
+				"Nova Test\nIssue de la scène punk, Nova Test crée en 2018 un projet rap.",
+			TicketURL: "https://reelax-tickets.com/e/n/les-hiboux-la-belle-electrique", SoldOut: new(true),
+			Listen: []Link{{"https://www.youtube.com/@novatest", false}}}},
 		{"belle-electrique-site.html", "example.com", Result{Artist: "Les Hiboux + Nova Test"}},
 		// Venue page of an event over two days (trimmed from a live page, 2026-12-04): its date
-		// is `date-m` « Du … au … », and the related events' `date-xl` dates after it are not taken.
+		// is `date-m` « Du … au … », and the related events' `date-xl` dates after it are not taken;
+		// without « Où ? », no description rather than the related events.
 		{"belle-electrique-range.html", "www.la-belle-electrique.com", Result{Artist: "Les Hiboux + Nova Test",
-			Date: "2027-02-05", Time: "20:00", Price: "22–27 €"}},
+			Date: "2027-02-05", Time: "20:00", Price: "22–27 €", SoldOut: new(true)}},
 		// No Event in JSON-LD: visible info list; the svg, noscript and script dates, and the related event, are not taken.
 		{"lilyade.html", "www.lilyade.fr", Result{Artist: "Les Hiboux + Nova Test", Date: "2026-12-05", Time: "20:00", Venue: "L'Exemple", Address: "Villefictive"}},
 		{"lilyade.html", "example.com", Result{Artist: "Les Hiboux + Nova Test"}},
@@ -97,7 +108,7 @@ func TestParseFixtures(t *testing.T) {
 		// Listening links, as the venues serve them (trimmed from live pages, 2026-12-04): the artists'
 		// channels, and tarteaucitron's players held until consent; La Source embeds a clip.
 		{"belle-electrique-listen.html", "www.la-belle-electrique.com", Result{Artist: "Nova Test live + Les Hiboux",
-			Date: "2026-11-28", Time: "20:00",
+			Date: "2026-11-28", Time: "20:00", Description: "Nova Test live\nUn live hybride.\n\nLes Hiboux\nUne musique hybride.",
 			TicketURL: "https://billetterie.la-belle-electrique.com/agenda/748-Nova-Test?session=748",
 			Listen: []Link{{"https://www.youtube.com/@novatest", false}, {"https://www.youtube.com/@LesHibouxOfficiel", false},
 				{"https://soundcloud.com/leshiboux", false}, {"https://www.youtube.com/watch?v=tmVUQQjCVeY", true},
@@ -288,6 +299,27 @@ func TestParseSiteRules(t *testing.T) {
 				return `<span class="tag">Gratuit</span><p class="date-xl">05.12.26 / 23h30</p><p>Club</p><a>Billetterie</a><p>12 €</p>`
 			},
 			Result{Date: "2026-12-05", Time: "23:30"}},
+		{"La Belle Électrique: « Où ? » right after « Billetterie », no description", "www.la-belle-electrique.com",
+			func(*testing.T) string {
+				return `<p class="date-xl">05.12.26 / 20h</p><a>Billetterie</a><h2>Où&nbsp;?</h2><p>Grande Salle</p>`
+			},
+			Result{Date: "2026-12-05", Time: "20:00"}},
+		{"La Belle Électrique: credits and social links only, no description", "www.la-belle-electrique.com",
+			func(*testing.T) string {
+				return `<p class="date-xl">05.12.26 / 20h</p><a>Billetterie</a><h2>Ada</h2>` +
+					`<p>©Photo</p><a class="social">YouTube</a><h2>Où ?</h2>`
+			},
+			Result{Date: "2026-12-05", Time: "20:00"}},
+		{"La Belle Électrique: no « Billetterie », no description", "www.la-belle-electrique.com",
+			func(*testing.T) string {
+				return `<p class="date-xl">05.12.26 / 20h</p><h2>Ada</h2><p>Une voix.</p><h2>Où ?</h2>`
+			},
+			Result{Date: "2026-12-05", Time: "20:00"}},
+		{"La Belle Électrique: a credit glued after a sentence is kept", "www.la-belle-electrique.com",
+			func(*testing.T) string {
+				return `<p class="date-xl">05.12.26 / 20h</p><a>Billetterie</a><h2>Ada</h2><p>Une voix. ©Photo</p><h2>Où ?</h2>`
+			},
+			Result{Date: "2026-12-05", Time: "20:00", Description: "Ada\nUne voix. ©Photo"}},
 		{"La Belle Électrique: impossible date", "www.la-belle-electrique.com",
 			func(*testing.T) string { return `<p class="date-xl">31.02.27 / 20h</p><p>12 €</p>` },
 			Result{}},
@@ -302,6 +334,20 @@ func TestParseSiteRules(t *testing.T) {
 		{"rule of another host not applied", "www.retourdescene.net",
 			func(t *testing.T) string { return fixture(t, "lilyade.html") },
 			Result{Artist: "Les Hiboux + Nova Test"}},
+		{"La Belle Électrique: a related event « COMPLET » says nothing of this one", "www.la-belle-electrique.com",
+			func(*testing.T) string {
+				return `<h1>Ada</h1><p class="date-xl">05.12.26 / 20h</p><h2>Nos autres concerts</h2><h3>COMPLET • Pomme</h3>`
+			},
+			Result{Date: "2026-12-05", Time: "20:00"}},
+		{"La Belle Électrique: « COMPLET » with a no-break space", "www.la-belle-electrique.com",
+			func(*testing.T) string { return `<h1>COMPLET&nbsp;• Ada</h1><p class="date-xl">05.12.26 / 20h</p>` },
+			Result{Date: "2026-12-05", Time: "20:00", SoldOut: new(true)}},
+		{"JSON-LD sold out without a date: kept beside the rule's date", "www.la-belle-electrique.com",
+			func(*testing.T) string {
+				return `<script type="application/ld+json">{"@type":"MusicEvent","name":"Ld","offers":{"availability":"https://schema.org/SoldOut"}}</script>` +
+					`<p class="date-xl">05.12.26 / 20h</p>`
+			},
+			Result{Artist: "Ld", Date: "2026-12-05", Time: "20:00", SoldOut: new(true)}},
 		{"a JSON-LD date: no billetterie link either", "www.la-belle-electrique.com",
 			func(*testing.T) string {
 				return ld + `<a href="https://billetterie.la-belle-electrique.com/share/event/7-A">B</a>`
@@ -316,7 +362,17 @@ func TestParseSiteRules(t *testing.T) {
 		{"entities decoded before matching", belle + "/share/event/7-A&amp;B", belle + "/agenda/7-A?session=7"},
 		{"query, fragment and accents dropped", belle + "/share/event/7-Caf%C3%A9?session=1&x=y#z", belle + "/agenda/7-Caf?session=7"},
 		{"two ids: another concert's link may be among them", "https://reelax-tickets.example/e " + belle + "/share/event/7-A " + belle + "/share/event/8-B", ""},
-		{"resale site only", "https://reelax-tickets.com/e/n/x", ""},
+		{"Reelax only, sold out", "https://reelax-tickets.com/e/n/x", "https://reelax-tickets.com/e/n/x"},
+		{"Reelax repeated, www, slash and query dropped", "https://www.reelax-tickets.com/e/n/x/?utm=1 https://reelax-tickets.com/e/n/x#a", "https://reelax-tickets.com/e/n/x"},
+		{"billetterie and Reelax: the billetterie", "https://reelax-tickets.com/e/n/x " + belle + "/share/event/7-A", belle + "/agenda/7-A?session=7"},
+		{"two ids and Reelax: Reelax", belle + "/share/event/7-A https://reelax-tickets.com/e/n/x " + belle + "/share/event/8-B", "https://reelax-tickets.com/e/n/x"},
+		{"two Reelax links", "https://reelax-tickets.com/e/n/x https://reelax-tickets.com/e/n/y", ""},
+		{"neither", "mailto:accueil.billetterie@la-belle-electrique.com https://www.la-belle-electrique.com/fr/agenda/x", ""},
+		{"Reelax over http", "http://reelax-tickets.com/e/n/x", ""},
+		{"Reelax look-alike host", "https://reelax-tickets.com.evil.example/e/n/x", ""},
+		{"Reelax userinfo", "https://reelax-tickets.com@evil.example/e/n/x", ""},
+		{"Reelax port", "https://reelax-tickets.com:8443/e/n/x", ""},
+		{"Reelax organiser page", "https://reelax-tickets.com/o/la-belle-electrique", ""},
 		{"no id", belle + "/share/event/X", ""},
 		{"id too long", belle + "/share/event/1234567890-X", ""},
 		{"http", "http://billetterie.la-belle-electrique.com/share/event/7-A", ""},

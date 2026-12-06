@@ -60,6 +60,8 @@ func (l *fetchLimiter) acquire(group int64, now time.Time) (release func(), ok b
 const (
 	unreadablePaste   = "Shotgun ne laisse pas lire ses pages : essaie la page du concert sur le site de la salle, ou remplis à la main."
 	unreadableRefresh = "Shotgun ne laisse pas lire ses pages : complète à la main."
+	// A resale link (Reelax, once sold out) is never read either: nothing about the concert there.
+	resaleLink = "Reelax ne laisse rien lire : complète à la main."
 )
 
 // prefill reads the ticketing page u. It returns the concert found (only values the form
@@ -70,8 +72,11 @@ func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.C
 		return store.Concert{}, false, errs["ticket_url"], true
 	}
 	c.TicketURL = u
-	if prefill.Unreadable(u) { // before the limiter: no read, no slot
+	switch { // before the limiter: no read, no slot
+	case prefill.Unreadable(u):
 		return c, false, unreadablePaste, false
+	case prefill.Resale(u):
+		return c, false, resaleLink, false
 	}
 	release, ok := s.fetches.acquire(gr.Group.ID, s.now())
 	if !ok {
@@ -82,8 +87,11 @@ func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.C
 	if hopErr != nil { // host only, as err, see prefill.Fetch
 		s.log.InfoContext(r.Context(), "prefill hop failed", "err", hopErr)
 	}
-	if errors.Is(err, prefill.ErrUnreadable) { // redirected there
+	switch { // redirected there
+	case errors.Is(err, prefill.ErrUnreadable):
 		return c, false, unreadablePaste, false
+	case errors.Is(err, prefill.ErrResale):
+		return c, false, resaleLink, false
 	}
 	if err != nil {
 		s.log.InfoContext(r.Context(), "prefill failed", "err", err)
