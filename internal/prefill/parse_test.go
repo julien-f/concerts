@@ -334,6 +334,12 @@ func TestParseSiteRules(t *testing.T) {
 		{"rule of another host not applied", "www.retourdescene.net",
 			func(t *testing.T) string { return fixture(t, "lilyade.html") },
 			Result{Artist: "Les Hiboux + Nova Test"}},
+		{"JSON-LD sold out without a date: kept beside the rule's date", "www.la-belle-electrique.com",
+			func(*testing.T) string {
+				return `<script type="application/ld+json">{"@type":"MusicEvent","name":"Ld","offers":{"availability":"https://schema.org/SoldOut"}}</script>` +
+					`<p class="date-xl">05.12.26 / 20h</p>`
+			},
+			Result{Artist: "Ld", Date: "2026-12-05", Time: "20:00", SoldOut: new(true)}},
 		{"a JSON-LD date: no billetterie link either", "www.la-belle-electrique.com",
 			func(*testing.T) string {
 				return ld + `<a href="https://billetterie.la-belle-electrique.com/share/event/7-A">B</a>`

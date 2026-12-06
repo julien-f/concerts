@@ -172,7 +172,7 @@ func Parse(r io.Reader, host string, now time.Time) Result {
 		res.Date, res.Time = site.Date, site.Time    // JSON-LD sets a time only with a date
 		res.Venue, res.Address = cmp.Or(res.Venue, site.Venue), cmp.Or(res.Address, site.Address)
 		res.Price, res.Description = cmp.Or(res.Price, site.Price), cmp.Or(res.Description, site.Description)
-		res.TicketURL, res.SoldOut = site.TicketURL, site.SoldOut
+		res.TicketURL, res.SoldOut = site.TicketURL, cmp.Or(res.SoldOut, site.SoldOut)
 	}
 	if res.Artist == "" {
 		res.Artist = titleArtist(p)
