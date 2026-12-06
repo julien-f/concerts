@@ -155,6 +155,26 @@ func TestGroupKinds(t *testing.T) {
 	}
 }
 
+// TestKindLabels: the banner names a dynamic family as the group labels it, and as spelled on the
+// concert when the group's kinds lack it (deleted since they were read).
+func TestKindLabels(t *testing.T) {
+	t.Parallel()
+	ks := groupKinds([]store.Concert{{ID: 1, Genre: "randonnée"}})
+	for _, tc := range []struct {
+		ks          kinds
+		genre, want string
+	}{
+		{ks, "Randonnée", "randonnée"},
+		{kinds{}, "Randonnée", "Randonnée"},
+		{kinds{}, "Pop rock", "Rock & métal|Pop & chanson"},
+		{kinds{}, "???", ""},
+	} {
+		if got := strings.Join(tc.ks.labels(store.Concert{Genre: tc.genre}), "|"); got != tc.want {
+			t.Errorf("labels(%q) = %q, want %q", tc.genre, got, tc.want)
+		}
+	}
+}
+
 // TestGenreSuggestions: every suggestion takes the concert into a compiled family.
 func TestGenreSuggestions(t *testing.T) {
 	t.Parallel()

@@ -206,6 +206,21 @@ func (ks kinds) family(key string) (family, bool) {
 	return f, ok
 }
 
+// labels names the families of c's genre, « Autres » left out, a dynamic one as the group labels
+// it (ks): the « Genre ajouté » banner.
+func (ks kinds) labels(c store.Concert) []string {
+	var ls []string
+	for _, f := range genreFamilies(c.Genre, c.Source == "") {
+		if g, ok := ks.family(f.Key); ok {
+			f = g
+		}
+		if f.Key != otherFamily {
+			ls = append(ls, f.Label)
+		}
+	}
+	return ls
+}
+
 // sorted lists ks by label, lowered and unaccented, as the « Genre » picker shows them.
 func (ks kinds) sorted() []family {
 	var fs []family

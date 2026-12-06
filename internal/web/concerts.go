@@ -422,11 +422,7 @@ func (s *server) showConcertPage(w http.ResponseWriter, r *http.Request, gr *gro
 				s.fail(w, r, err)
 				return
 			}
-			for _, f := range genreFamilies(c.Genre, c.Source == "") {
-				if f, _ = ks.family(f.Key); f.Key != otherFamily {
-					p.Families = append(p.Families, f.Label)
-				}
-			}
+			p.Families = ks.labels(c)
 		}
 	}
 	if gr.Me != nil && c.Genre == "" {

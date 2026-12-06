@@ -204,6 +204,19 @@ func TestAddGenreBanner(t *testing.T) {
 			assertLacks(t, body, "Modifications enregistrées.", `id="genre-new"`)
 		})
 	}
+	// An older « randonnée »: the banner names the kind as the group labels it.
+	t.Run("group label", func(t *testing.T) {
+		t.Parallel()
+		ts := newTestServer(t)
+		lea, secret := ts.member(t, "Léa")
+		g := "/g/" + secret
+		older := concertValues("Rando", "2026-07-01", "", "V", "", "")
+		older.Set("genre", "randonnée")
+		lea.postRedirect(t, g+"/concerts", older)
+		lea.postRedirect(t, g+"/concerts", validConcert())
+		_, body := lea.postRedirect(t, g+"/concerts/2/genre", url.Values{"genre": {"Randonnée"}})
+		assertContains(t, body, "Genre ajouté, rangé dans « randonnée ».")
+	})
 }
 
 // TestEditGenreBanner: « Modifier » changing only an import's genre gets the « Genre ajouté »
