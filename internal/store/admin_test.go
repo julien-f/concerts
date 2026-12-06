@@ -144,6 +144,33 @@ func TestMergeMembers(t *testing.T) {
 		}
 	}
 
+	t.Run("feed token", func(t *testing.T) {
+		t.Parallel()
+		for _, kept := range []bool{false, true} {
+			f := setup(t)
+			s := f.s
+			fromToken, err := s.SetFeedToken(ctx, "s", f.from.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := fromToken // a kept member without a feed takes the merged one's
+			if kept {
+				if want, err = s.SetFeedToken(ctx, "s", f.into.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := s.MergeMembers(ctx, f.g, "Lea", "Léa B."); err != nil {
+				t.Fatal(err)
+			}
+			if m, err := s.Member(ctx, f.g, f.into.ID); err != nil || m.FeedToken != want {
+				t.Errorf("kept a token %v: FeedToken = %q, %v; want %q", kept, m.FeedToken, err, want)
+			}
+			if _, _, err := s.FeedByToken(ctx, fromToken); kept != errors.Is(err, ErrNotFound) {
+				t.Errorf("kept a token %v: the merged token's lookup err = %v", kept, err)
+			}
+		}
+	})
+
 	t.Run("moves everything", func(t *testing.T) {
 		t.Parallel()
 		f := setup(t)

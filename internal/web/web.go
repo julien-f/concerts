@@ -151,20 +151,21 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 		secure: u.Scheme == "https", baseURL: strings.TrimSuffix(cfg.BaseURL, "/"), contact: cfg.ContactURL, now: cfg.Now,
 		fetch: cfg.Fetch, fetches: newFetchLimiter(), venueName: cfg.VenueName}
 	s.pages, err = parsePages(template.FuncMap{
-		"static":      static.url,
-		"abs":         s.abs,
-		"stub":        stubOf,
-		"familyClass": familyClass,
-		"ticketDate":  s.ticketDate,
-		"when":        s.when,
-		"frdate":      s.frDate,
-		"frtime":      validate.FrTime,
-		"datetime":    datetime,
-		"lines":       lines,
-		"venue":       s.venue,
-		"contact":     func() string { return s.contact },
-		"pushKey":     func() string { return s.pushKey },
-		"pushKinds":   pushKinds,
+		"static":       static.url,
+		"abs":          s.abs,
+		"stub":         stubOf,
+		"familyClass":  familyClass,
+		"ticketDate":   s.ticketDate,
+		"when":         s.when,
+		"frdate":       s.frDate,
+		"frtime":       validate.FrTime,
+		"datetime":     datetime,
+		"lines":        lines,
+		"venue":        s.venue,
+		"contact":      func() string { return s.contact },
+		"pushKey":      func() string { return s.pushKey },
+		"pushKinds":    pushKinds,
+		"googleAgenda": googleAgenda,
 	})
 	if err != nil {
 		return nil, err
@@ -182,6 +183,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	mux.HandleFunc("POST /g/{secret}/push/test", s.inGroup(requireMe(s.testPush)))
 	mux.HandleFunc("GET /g/{secret}", s.inGroup(s.home))
 	mux.HandleFunc("GET /g/{secret}/news", s.inGroup(requireMe(s.news)))
+	mux.HandleFunc("POST /g/{secret}/agenda", s.inGroup(requireMe(s.newFeed)))
 	mux.HandleFunc("POST /g/{secret}/me", s.inGroup(s.join))
 	mux.HandleFunc("POST /g/{secret}/logout", s.inGroup(s.logout))
 	mux.HandleFunc("GET /g/{secret}/concerts/new", s.inGroup(requireMe(s.newConcert)))
@@ -201,6 +203,8 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	mux.HandleFunc("POST /g/{secret}/concerts/{id}/revisions/{rev}/revert", s.inGroup(requireMe(s.revertConcert)))
 	mux.HandleFunc("GET /c/{token}", s.publicConcert)
 	mux.HandleFunc("GET /c/{token}/agenda.ics", s.agenda)
+	// The mux matches no suffix inside a segment: the file name is a segment of its own.
+	mux.HandleFunc("GET /agenda/{token}/concerts.ics", s.agendaFeed)
 	if cfg.Catalogue {
 		mux.HandleFunc("GET /catalogue", s.catalogue)
 		// The 500 page, for verify-ui.

@@ -29,8 +29,10 @@ type newsPage struct {
 	*groupRequest
 	Soon []newsBlock // « Ça m'intéresse » from tomorrow to newsDays ahead
 	week
-	Blocks      []newsBlock // week.Events by concert, ordered by each one's newest
-	AfficheLink bool        // as homePage's: « Nouveautés à l'affiche » among the kinds
+	Blocks      []newsBlock  // week.Events by concert, ordered by each one's newest
+	AfficheLink bool         // as homePage's: « Nouveautés à l'affiche » among the kinds
+	Agenda      *agendaLinks // my calendar feed, nil without one
+	AgendaNew   bool         // the banner after « Nouvelle adresse »
 }
 
 // news is « Quoi de neuf »: what others did this week, my concerts soon, and the push settings.
@@ -41,6 +43,12 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	today := validate.Today(now)
 	date := func(days int) string { return paris.AddDate(0, 0, days).Format(time.DateOnly) }
 	p := &newsPage{groupRequest: gr}
+	if gr.Me.FeedToken != "" {
+		p.Agenda = s.agendaLinks(gr.Me.FeedToken)
+		if r.URL.Query().Has("agenda") {
+			p.AgendaNew, p.Notice = true, "Nouvelle adresse créée"
+		}
+	}
 
 	soon, err := s.store.Answered(ctx, gr.Group.ID, gr.Me.ID, date(1), date(newsDays), store.Interested)
 	if err != nil {

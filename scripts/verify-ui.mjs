@@ -259,6 +259,30 @@ const screens = [
       return marcDot ? null : "no dot for the next member on this phone";
     },
   },
+  // « Mon agenda » on « Quoi de neuf »: off on the news screen (the demo seeds no feed), on here; the feed answers,
+  // and « Nouvelle adresse » replaces it, the focus on the section's heading.
+  {
+    name: "agenda",
+    go: async (p) => {
+      await p.goto(`${groupURL}/news`);
+      return submit(p, 'button:has-text("Mettre mes concerts dans mon agenda")');
+    },
+    check: async (p) => {
+      const feed = () => p.inputValue("#agenda-url");
+      const first = await feed();
+      if (!first.endsWith("/concerts.ics")) return `the address « ${first} » does not end in /concerts.ics`;
+      // Fetched from this server, whatever host the demo's base URL names.
+      const r = await p.request.get(new URL(new URL(first).pathname, groupURL).href);
+      if (r.status() !== 200 || !r.headers()["content-type"]?.startsWith("text/calendar")) return `feed: HTTP ${r.status()} ${r.headers()["content-type"]}`;
+      if (!(await r.text()).includes("BEGIN:VEVENT")) return "the feed holds no concert";
+      if (!(await focusOn(p, "agenda"))) return "the focus is not on « Mon agenda » after creating it";
+      if (await p.isVisible("[aria-labelledby=agenda] .banner")) return "« Nouvelle adresse créée. » after the first address";
+      await submit(p, 'button:has-text("Nouvelle adresse")');
+      if ((await feed()) === first) return "« Nouvelle adresse » kept the address";
+      if (!(await p.isVisible('[aria-labelledby=agenda] .banner:has-text("Nouvelle adresse créée.")'))) return "no « Nouvelle adresse créée. »";
+      return (await focusOn(p, "agenda")) ? null : "the focus is not on « Mon agenda » after a new address";
+    },
+  },
   // « Notifications sur cet appareil » (push.js, on « Quoi de neuf »), PushManager stubbed by stubPush below.
   {
     name: "push-off",
@@ -669,7 +693,21 @@ const screens = [
       await p.evaluate(() => (document.documentElement.style.fontSize = ""));
       if (!at100.length) return "no facts list";
       if (at100.some(Boolean)) return "at 100 % a label sits above its value";
-      return at200.every(Boolean) ? null : "at 200 % a label sits beside its value";
+      if (!at200.every(Boolean)) return "at 200 % a label sits beside its value";
+      // « Agenda »'s links, one per line, fit the ticket on a 320 px phone, at 200 % too.
+      await p.setViewportSize({ width: 320, height: 844 });
+      const fits = () =>
+        p.$eval(".facts-list dd.links", (dd) => {
+          const right = dd.closest(".ticket").getBoundingClientRect().right;
+          return [...dd.children].every((a) => a.getBoundingClientRect().right <= right);
+        });
+      const fit100 = await fits();
+      await p.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+      const fit200 = await fits();
+      await p.evaluate(() => (document.documentElement.style.fontSize = ""));
+      await p.setViewportSize({ width: 390, height: 844 });
+      if (!(await p.$('.facts-list a:has-text("Tous mes concerts dans mon agenda")'))) return "no link to « Mon agenda »";
+      return fit100 && fit200 ? null : `at 320 px the « Agenda » row overflows its ticket (100 %: ${fit100}, 200 %: ${fit200})`;
     },
   },
   {

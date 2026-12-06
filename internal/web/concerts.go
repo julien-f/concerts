@@ -289,6 +289,10 @@ type concertFacts struct {
 	Map       string // OpenStreetMap search for the venue, "" without an address
 	Listening []listenLink
 	Past      bool // its date is before today (Paris)
+	// A member's page only: « Tous mes concerts dans mon agenda » (MyAgenda, "" on the public card), and
+	// whether I have a feed (HasFeed), which holds my answered concerts.
+	MyAgenda string
+	HasFeed  bool
 }
 
 func (s *server) facts(c store.Concert) concertFacts {
@@ -386,6 +390,10 @@ func (s *server) showConcertPage(w http.ResponseWriter, r *http.Request, gr *gro
 	}
 	p := &concertPage{groupRequest: gr, concertFacts: s.facts(c), Statuses: newStatusBlock(gr, roster, c, ss, "concert", s.upcoming(c)),
 		Share: s.shareLink(c), Affiche: !visible(c, ss) && s.upcoming(c), Listed: visible(c, ss)}
+	if gr.Me != nil {
+		p.MyAgenda = gr.Base + "/news#agenda"
+		p.HasFeed = gr.Me.FeedToken != ""
+	}
 	q := r.URL.Query()
 	var rev string
 	switch {

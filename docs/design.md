@@ -21,7 +21,6 @@ A WhatsApp group of friends (5–30 people) shares concerts and sees who goes to
 ## Out of scope
 
 - WhatsApp bot ([ADR 0003](decisions/0003-no-whatsapp-bot.md)); accounts and passwords ([ADR 0002](decisions/0002-secret-link-identity.md)).
-- Calendar subscription feeds: a feed URL would hand the secret to a calendar provider; one-concert `.ics` downloads instead.
 - Images (posters, avatars), comments, analytics.
 
 ## Secret link threat model
@@ -30,13 +29,14 @@ A WhatsApp group of friends (5–30 people) shares concerts and sees who goes to
 - **Storage**: only the SHA-256 of the secret, under a unique index; lookup by hash. A database leak does not reveal working links.
 - **Leaks through the browser**: `Referrer-Policy: no-referrer`; `X-Robots-Tag: noindex`; group pages send `Cache-Control: private, no-cache`.
 - **Leaks through the server**: request logs record the matched route pattern (`GET /g/{secret}/concerts/{id}`, `GET /c/{token}`), never the raw path, so no spelling (`//g/…`, `/./g/…`) can leak the secret; no IP addresses. The reverse proxy writes no access log for the site. Its error log does record the path when the app cannot answer: not on a deploy (requests wait in the socket), but during a rollback, a restore, a crash loop or an install; it goes to the journal, readable by root and, depending on the distro, the `adm`, `wheel` or `systemd-journal` groups.
-- **Leaks through features**: the `.ics` holds no page URL; preview images are static files, outside `/g/`; the prefill fetcher sends no cookie or `Referer`; the « Voir sur la carte » link sends only venue and address to OpenStreetMap; « Écouter » sends only the artist to YouTube, unless it opens an artist's own link (a member's or a venue page's, on a listening site only), which the page never loads: a tap opens it; absolute URLs come from `CONCERTS_BASE_URL` (`http(s)://host` only, checked by every command that prints a link), never from `Host`.
+- **Leaks through features**: the `.ics` and the calendar feed hold no page URL (the feed has a token of its own, below); Google Agenda's « add event » form gets the event's artist, date, venue, address and ticket link only; preview images are static files, outside `/g/`; the prefill fetcher sends no cookie or `Referer`; the « Voir sur la carte » link sends only venue and address to OpenStreetMap; « Écouter » sends only the artist to YouTube, unless it opens an artist's own link (a member's or a venue page's, on a listening site only), which the page never loads: a tap opens it; absolute URLs come from `CONCERTS_BASE_URL` (`http(s)://host` only, checked by every command that prints a link), never from `Host`.
 - **Identity cookie**: `HttpOnly`, `SameSite=Lax`, `Path=/g/<secret>`, `Secure` when the base URL is https (`serve` logs a warning for a plain-http one outside localhost), `Max-Age` 400 days. It holds the member id, checked against the group on every request.
 - **Public concert link** ([ADR 0009](decisions/0009-public-concert-link.md)): a concert page's address is `/c/<token>`, so what members copy or share (address bar, share sheet, « Partager ») never holds the secret.
   - Token: 12 random bytes in hex (96 bits), per concert, stored in clear (it must be rendered into links); a database leak exposes only public cards. It never rotates: deleting the concert is the only revocation.
   - Without a valid group cookie, the page is the public card: concert facts and a count of members going, no group name, member names or link into the group. Unknown and deleted tokens give the same 404 page (« Concert introuvable », no group header, then on its own line « Pour revoir notre liste, ouvre le lien du groupe dans WhatsApp. »), cookie or not; the response varies on `Cookie`.
   - Group cookie `g<group id>`: `<secret>.<member id>`, `Path=/` (slice 13; `/c` before), other attributes as the identity cookie; refreshed by every GET under `/g/<secret>`. It is a bearer credential like the link, sent with every request to the host (static files, `/healthz` included); neither the app nor the proxy logs cookies. On `/c` it is parsed strictly, resolved like the link and must name the concert's group, else the card. The member page it unlocks holds the secret in its links and forms, never in its address.
   - Links sent before this slice carry the secret: rotate once after deploying it.
+- **Calendar feed** (slice 37, [ADR 0015](decisions/0015-calendar-feed.md)): `/agenda/<token>/concerts.ics`, one per member, a token of its own (96 bits, stored in clear so the address can be shown again) that opens nothing but the feed; the provider then holds it, the group name and the member's answers. A lost database copy holds working feed URLs: rotating the group secret clears the group's feeds, since the group link lets its holder read or create any member's feed.
 - **Other groups** (slice 13): the main page of group A lists the groups whose cookie the browser sends, with their name and link (secret).
   - Only displayed, never an identity or an authorization in A. At most 10 cookies looked at per request (client-controlled), each a lookup by secret hash that must name the cookie's group.
   - Nothing leaves the browser that holds both: the CSP (`default-src 'self'`, `frame-ancestors 'none'`), `Referrer-Policy: no-referrer` and `SameSite=Lax` ensure it; relaxing any of them must weigh this list. A hostile group page gets the visitor's other groups rendered in the visitor's browser only. A screenshot shows the names; a long-press « copy link » copies another group's secret.
@@ -56,10 +56,10 @@ A WhatsApp group of friends (5–30 people) shares concerts and sees who goes to
 1. **Join**: tap the link in WhatsApp → picker screen → tap one's name, or type a new name → main screen. Later visits skip the picker (cookie). Opening a concert link after the group link but without identity, the concert page shows « Choisis ton nom pour répondre », and the picker returns to that concert (`next`); the add and edit forms send there too, with `next`.
 2. **Add**: tap « Ajouter un concert » (fixed at the bottom on a phone but on « À l'affiche » or a short screen, beside the filters on a computer) → paste a ticket URL, tap « Pré-remplir » → check or type the fields → « Enregistrer » → main screen at the new card (outlined, tagged « Ajouté »: not colour alone), with a banner « Concert ajouté » and « Partager » (the share sheet, else WhatsApp, with artist, date and the concert link; [ADR 0010](decisions/0010-share-sheet.md)).
 3. **Respond**: on a card, tap « Ça m'intéresse » or « J'y vais »; tapping the active one clears it. The status block updates in place (htmx) or after a full reload (no JS).
-4. **Plan**: filter « Mes concerts »; open a concert → « Écouter » opens the artist's own link (Spotify, YouTube, SoundCloud, Bandcamp, Deezer, Apple Music) or else searches the artist on YouTube (one « Écouter <artiste> » per artist of a line-up written with a spaced « + » or « / », the separator prefill joins the performers with); « Ajouter à mon agenda » downloads its `.ics`; « Billetterie » opens the ticket link.
+4. **Plan**: filter « Mes concerts »; open a concert → « Écouter » opens the artist's own link (Spotify, YouTube, SoundCloud, Bandcamp, Deezer, Apple Music) or else searches the artist on YouTube (one « Écouter <artiste> » per artist of a line-up written with a spaced « + » or « / », the separator prefill joins the performers with); « Ajouter à Google Agenda » opens Google's « add event » form, « Agenda de l'iPhone, Outlook… » downloads its `.ics`; « Billetterie » opens the ticket link. Or once and for all: « Quoi de neuf » → « Mon agenda » → « Mettre mes concerts dans mon agenda », then subscribe (Google Agenda, iPhone and Mac, or the address pasted into any calendar): every concert I go to or that interests me (« Peut-être ») stays in my calendar, kept up to date.
 5. **Fix**: open a concert → « Modifier » (banner with « Annuler ») or « Supprimer le concert » (banner « Concert supprimé pour tout le groupe : <Artiste>. » with « Annuler la suppression »). A bad edit noticed later: « Voir l'historique » → « Revenir avant cette modification ».
 6. **Shared phone**: « Ce n'est pas moi » in every page header → picker again.
-7. **Invite a friend to one concert**: copy the concert page's address (or share it; under « Partager », « Le lien montre le concert, pas les noms du groupe. ») → the friend sees the public card, under « Un ami t'a envoyé ce concert. »: the concert, « Billetterie », « Ajouter à mon agenda » and how many members go, nothing of the group. A member whose browser never opened the group link sees the same card, with a hint to open it once.
+7. **Invite a friend to one concert**: copy the concert page's address (or share it; under « Partager », « Le lien montre le concert, pas les noms du groupe. ») → the friend sees the public card, under « Un ami t'a envoyé ce concert. »: the concert, « Billetterie », its « Agenda » links and how many members go, nothing of the group. A member whose browser never opened the group link sees the same card, with a hint to open it once.
 8. **Spot**: filter « À l'affiche » (every upcoming concert, the group's and those announced by the venues it follows) → « Ça m'intéresse » or « J'y vais » on an announced one → it joins « Notre liste » for everyone.
 9. **Operator**: [operations.md](operations.md).
 
@@ -208,12 +208,20 @@ Behind a bell in every member page's header, before the name (a link, `aria-labe
 ││ ●● Y vont : Nina, toi      ││  the card's status lines
 ││ ◌ Intéresse : Inès         ││
 │└────────────────────────────┘│
+│ Notifications sur cet app…   │  (below)
+│┌────────────────────────────┐│
+││ Mon agenda                 ││  #agenda; on: the feed's links
+││ Les concerts où tu vas, …  ││
+││ [Mettre mes concerts dans  ││
+││  mon agenda]               ││
+│└────────────────────────────┘│
 └──────────────────────────────┘
 ```
 
 - « Bientôt » (only when not empty): concerts from tomorrow to today + 7 (Paris) I answered « Ça m'intéresse », by date, each a block (`.panel`): the artist (`h3`) to the concert, date and venue, « Billetterie ↗ » with a ticket link unless sold out, then « Complet » instead; below, my answer buttons, the cards' (« Ça m'intéresse » pressed, « J'y vais », each ending « pour <Artiste> » for screen readers), labelled « Tu y vas ? » (the group's name, `aria-labelledby`), without the status lines: an answer swaps them (htmx) and fills the page's status region; without JS, back to « Quoi de neuf » (`back=news`, `#soon-title`). A concert I then go to leaves « Bientôt » at the next load. Concerts I go to are under « Mes concerts » already.
 - « Cette semaine »: with a followed venue and some « Nouveau » import, « N nouveau(x) à l'affiche cette semaine » to `?affiche=1&nouveau=1`; then one block per concert among others' added concerts, answers and spare places of the last 7 days (upcoming, live; every member's spare places, not only those the push kind would tell me: this page is looked at, not pushed), ordered by each concert's newest event (slice 33). A block: the artist (`h3`) to the concert, date and venue (« Complet » when sold out), then why it is there, ending with its newest event's day (« aujourd'hui », « hier », « lun. 30 nov. »): « ajouté par Tom », « Nina, Inès ont répondu », « Tom a des places en trop », an answer going unsaid from a member already named for adding it or for spare places, then the concert's current status lines, exactly its card's (« Y vont », « Intéresse », « Places en trop », « toi » last), without the answer strip. A concert of « Bientôt » can also have a block here: an answer there updates its own block only, this one at the next load. The events' own wording (« Tom va à Pomme ») stays in the notifications. A concert added by a member since deleted leaves the week, unless someone else's answer brings it back (`Added` joins the members). Empty: « Rien de neuf cette semaine. »
 - « Notifications sur cet appareil », below; first while this phone isn't subscribed (off, blocked, the iPhone hint), where it is what to do here.
+- « Mon agenda » (slice 37, [ADR 0015](decisions/0015-calendar-feed.md)), a block after the notifications; its heading is `#agenda` (`tabindex=-1`, so the browser focuses it when the address names it). Off: « Les concerts où tu vas, et ceux qui t'intéressent marqués « Peut-être », dans ton agenda, mis à jour tout seuls. » and « Mettre mes concerts dans mon agenda ». On: « Ajouter à Google Agenda » (https base URL only) with how to turn its sync on in the phone's app; « iPhone, Mac » (`webcal://`); the address in a read-only field, « Copier l'adresse » revealed by `share.js` (« Adresse copiée. » in a status region), « Autres agendas (Outlook.com : Ajouter un calendrier › S'abonner à partir du web) : colle cette adresse. Garde-la pour toi : elle montre tes concerts. »; « Nouvelle adresse » after « L'ancienne adresse ne marchera plus : supprime l'ancien agenda et abonne-toi de nouveau. », then « Nouvelle adresse créée. » (not after the first address, which replaces none). The demo seeds no feed, so `verify-ui` sees both states.
 
 ### Notifications sur cet appareil (on « Quoi de neuf »)
 
@@ -255,7 +263,9 @@ Web Push ([ADR 0013](decisions/0013-web-push.md)), revealed by `push.js` where t
 │                              │  price)
 │ GENRE    Post-punk, Rap      │
 │ MISE EN… ven. 3 oct.         │
-│ AGENDA   📅 Ajouter à mon a… │  .ics
+│ AGENDA   📅 Ajouter à Google…│  Google's form; .ics; the
+│          📅 Agenda de l'iPh… │  feed (#agenda), then « déjà
+│          Tous mes concerts…  │  dans ton agenda » if I have it
 │ Genre [_________] [Ajouter]  │  no genre, for a member (below)
 │ [Billetterie ↗] [Partager]   │  the only orange button, if
 │                              │  set; share sheet (ADR 0010)
@@ -271,7 +281,7 @@ Web Push ([ADR 0013](decisions/0013-web-push.md)), revealed by `push.js` where t
 
 An import shows « annoncé par <Source> » where « ajouté par » goes; while upcoming and unanswered, its back link is « ← À l'affiche » (`…?affiche=1#c<id>`); past and unanswered, it is in no view, so « ← Notre liste » without anchor.
 
-Facts (slice 31; loose paragraphs before): a `<dl class="facts-list">` in `concertFacts`, shared with the public card: « Salle » (the venue; the address under it in muted ink, then « Voir sur la carte »), « Prix » (« Complet » tag after the price, alone without one), « Genre », « Mise en vente », « Agenda »; a row only for a value, in that order. Labels in the month headings' monospace caps beside their values; above them once the facts column is narrower than 15 em (large text; a 320 px phone at 100 % keeps them beside: a container query, as the cards' band; `verify-ui` checks both). Picked on mockups (2026-12-05): A « Fiche », over cells (cramped at 390 px) or unlabelled lines.
+Facts (slice 31; loose paragraphs before): a `<dl class="facts-list">` in `concertFacts`, shared with the public card: « Salle » (the venue; the address under it in muted ink, then « Voir sur la carte »), « Prix » (« Complet » tag after the price, alone without one), « Genre », « Mise en vente », « Agenda »; a row only for a value, in that order. « Agenda » (slice 37), one link per line: « Ajouter à Google Agenda » (`calendar.google.com/calendar/render?action=TEMPLATE`, built from the `.ics`'s times, location and description, so the two agree; external icon), « Agenda de l'iPhone, Outlook… » (the `.ics`), and on a member's page « Tous mes concerts dans mon agenda » to `…/news#agenda`, then, once I have a feed, the hint « Tes concerts « J'y vais » et « Ça m'intéresse » sont déjà dans ton agenda abonné. », so Google's form does not add one twice; a static hint, as an answer swaps only the statuses. Labels in the month headings' monospace caps beside their values; above them once the facts column is narrower than 15 em (large text; a 320 px phone at 100 % keeps them beside: a container query, as the cards' band; `verify-ui` checks both). Picked on mockups (2026-12-05): A « Fiche », over cells (cramped at 390 px) or unlabelled lines.
 
 Sold out with a ticket link (slice 31), here and on the public card: « Billetterie » turns secondary (resale may still offer places, but it is no longer the page's main action), under a hint « Complet : des places reviennent parfois en revente sur la billetterie. », while upcoming (past, the button stays secondary, without the line: no resale once over). Sold out without a link: neither. Picked on mockups (2026-12-05): a secondary button, over an ink link (a 24 px target).
 
@@ -290,7 +300,8 @@ Without identity: statuses shown, buttons and edit/delete replaced by « Choisis
 │ head and pills               │  same as the member page
 │ SALLE    Zénith Paris        │  the member page's facts list
 │ …                            │
-│ AGENDA   📅 Ajouter à mon a… │
+│ AGENDA   📅 Ajouter à Google…│  no feed link
+│          📅 Agenda de l'iPh… │
 │ 3 amis y vont                │  « J'y vais », if any; « y
 │                              │  étaient » once past
 │ [Billetterie ↗]              │  secondary, under the hint, if
@@ -448,7 +459,8 @@ push_subscriptions (id PK, group_id → groups ON DELETE CASCADE, member_id → 
           endpoint, p256dh BLOB, auth BLOB, created_at, notified_until,  -- events up to then sent or dropped
           UNIQUE (group_id, endpoint))  -- one browser, one endpoint for all its groups
 push_keys (id PK CHECK (id = 1), private_key BLOB)  -- VAPID
--- members also: push_kinds (CreateMember sets 'added reminders tickets'; the column DEFAULT 'added reminders' is unused), reminded_on NULL (Paris date), seen_on NULL (Paris date of the last visit)
+-- members also: push_kinds (CreateMember sets 'added reminders tickets'; the column DEFAULT 'added reminders' is unused), reminded_on NULL (Paris date), seen_on NULL (Paris date of the last visit),
+--   feed_token NULL UNIQUE (the calendar feed's, in clear; cleared by rotate-secret)
 -- statuses also: answered_at NULL (when the answer last changed; NULL before slice 22, never notified),
 --   ticket_at NULL (when the ticket last became news; NULL before slice 24, never notified)
 ```
@@ -474,7 +486,8 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c` and push
 | GET | `/static/{name}` | hashed static file | file |
 | GET | `…` | picker (no identity, optional `next`; the group link's preview) or main list; `?mine=1` filter, `?affiche=1` (`&salle=<key>`, `&nouveau=1`) upcoming imports, `&genre=<key>` on any of them, `?past=all` every past concert, `?added=<id>` / `?restored=<id>` / `?deleted=<id>` banner | page |
 | POST | `…/me` | pick `member_id` or create `name`; sets cookie | 303 `next` (a concert, edit or add-form path, or `/news`) or `…`; 422 picker |
-| GET | `…/news` | « Quoi de neuf »: « Bientôt », « Cette semaine », the push settings | page |
+| GET | `…/news` | « Quoi de neuf »: « Bientôt », « Cette semaine », the push settings, « Mon agenda »; `?agenda=new` its banner | page |
+| POST | `…/agenda` | create my calendar feed, or replace its address | 303 `…/news#agenda`, `…/news?agenda=new#agenda` once replaced |
 | POST | `…/logout` | « Ce n'est pas moi »: clears cookie | 303 `…` |
 | GET | `…/concerts/new` | add form; `?url=` pre-fills from the ticket page | page; htmx swaps the form (`hx-select`) |
 | POST | `…/concerts` | create; `anyway=1` skips the duplicate check | 303 `…?added=<id>#c<id>`; 422 form (invalid or duplicate); 422 if the group is full |
@@ -492,6 +505,7 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c` and push
 | POST | `…/concerts/{id}/status` | set `status` (empty clears); `back` = `list`, `mine`, `concert` or `affiche` | htmx: status block fragment, with the status region out of band (« Retiré de la liste du groupe, toujours à l'affiche. » in the block and the region when clearing the last answer of an upcoming import from the list); else 303 to `…#c<id>`, `…?mine=1#c<id>`, `…?affiche=1[&salle=<key>]#c<id>` for `affiche`, `…?affiche=1#c<id>` (on clearing the last answer of an upcoming import from the list; `…` or `…?mine=1` for a past one) or the concert page |
 | GET | `/c/{token}` | concert page with the group cookie (`?saved`, `?reverted` banners), else public card | page; 404 page |
 | GET | `/c/{token}/agenda.ics` | one-event calendar, public | `text/calendar` |
+| GET | `/agenda/{token}/concerts.ics` | a member's calendar feed, for their calendar provider; unknown or replaced token: the 404 page | `text/calendar`, `inline`, `no-store` |
 | GET | `…/manifest.webmanifest` | the group's web app manifest (`id` `/g/<group id>`, `start_url` the group link, `scope` `/`) | `application/manifest+json`, `no-store` |
 | POST | `…/push` | subscribe this browser (`endpoint`, `p256dh`, `auth`) for me; moves it from another member | 204; 400 invalid; 422 past 10 per member |
 | POST | `…/push/delete` | delete this group's row for `endpoint` | JSON `{"deleted": bool, "elsewhere": bool}`: there was a row; another group still uses it |
@@ -542,7 +556,7 @@ One slice per branch, merged with `--no-ff`. 0–11 shipped as v1.
    - « Relire la billetterie » (edit form): a button inside the main form, after « Enregistrer » so Enter saves; it posts the fields as typed (`formaction`, `formnovalidate`) and fills only the empty ones (and replaces a venue page's link by the billetterie it names, as above), nothing saved until « Enregistrer ». Only the link is checked then; focus goes to the first filled field, else stays on the button (« Rien de nouveau sur la billetterie. »).
      - Since slice 12 it also offers, under each filled field the source gives another value for, « La billetterie indique : <value> » and « Utiliser » (a submit button posting `use=<field>` to the same route, the form's values and the offered ones as `source_<field>` hidden fields: nothing is read again). Never the description, never an empty value (a field is never cleared), « complet / pas complet » for the checkbox only when the page tells. A summary above the form (« N champs diffèrent : … Rien n'est enregistré avant « Enregistrer ». ») takes the focus's description: autofocus on the first differing field, described by the summary and its line; after « Utiliser », on the replaced field.
      - Source: the ticket link's page, read through prefill (limiter, errors, the hop), for every concert, imported or added by hand: one path, the same form for both. So an import whose page gives nothing shows « Rien trouvé », one without a link is asked for it, and an edited import sees its page, not its venue's listing.
-6. **« Ajouter à mon agenda »**: one concert's `.ics`, no feed, so the secret never reaches a calendar provider.
+6. **« Ajouter à mon agenda »**: one concert's `.ics`, no feed, so the secret never reaches a calendar provider (a feed with a token of its own came with slice 37).
    - Hand-written RFC 5545: no METHOD (Outlook would see an invitation); UID `concert-<group>-<id>` (no host, RFC 7986); timed concerts in UTC with a 3 h end (no VTIMEZONE), date-only ones `VALUE=DATE` with an exclusive next-day end; SUMMARY, LOCATION (« venue, address »), DESCRIPTION « Billets : <link> » only.
    - TEXT escaping (a field cannot start a property line), folding at 75 octets on rune boundaries, CRLF; golden files. `attachment; filename="concert.ics"`, `private, no-store`. An edited concert re-imported on iOS is not updated (known limit).
 7. **Link previews** (WhatsApp, Signal, iMessage, Telegram…): the previewer (the sender's phone for WhatsApp, Signal and iMessage, the provider's servers for the others) never has the identity cookie, so it gets the picker for the group link and, since slice 10, the public card for a concert link, never the list.
@@ -616,6 +630,8 @@ One slice per branch, merged with `--no-ff`. 0–11 shipped as v1.
 34. **History as blocks with a diff**: each edit is a block (`.panel`) headed by its editor's disc, name and date, its changes as old struck → new bold (new component `.diff`), « (vide) » plain; the revert button is a text button described by the heading; a last block says how the concert came (added by a member, a deleted one, or announced by a venue), replacing « Aucune modification. ». `store.Revision` gains `EditedByID` for the disc. Picked on mockups (2026-12-05): history A « un bloc par modification », over a dated timeline with icon buttons (heavier, the revert competing with the content). See the History screen.
 35. **The picker shows each member's colour**: each name button of « Qui es-tu ? » starts with the member's disc, hidden from screen readers, so one finds oneself by colour and initials as on the cards. Picked on mockups (2026-12-05): picker B « pastilles », over folding « Pas dans la liste ? » (it hides the path a new member needs; the duplicate warning already exists). See the Picker screen.
 36. **Error pages**: « Concert introuvable » in a group ends with a block button « Revenir à notre liste » instead of « ← Notre liste » above; from a shared link without the group, a line says to open the group's link in WhatsApp; an internal error on a navigation is a page (« Ça n'a pas marché », « Réessayer » on a GET), htmx and `fetch` keeping the plain text; `/catalogue/erreur` serves it to `verify-ui`. Picked on mockups (2026-12-05): errors B « sobre », over an empty ticket with « 404 » (jargon for the members). See Edge cases.
+37. **Calendar feed** ([ADR 0015](decisions/0015-calendar-feed.md)): each member can subscribe their calendar to `/agenda/<token>/concerts.ics`, the concerts they go to and, « Peut-être », those that interest them, all dates, from « Mon agenda » on « Quoi de neuf »; a concert's « Agenda » row adds Google Agenda's form and a link to the feed. Migration 0026 adds `members.feed_token`; `rotate-secret` clears the group's feeds, `merge-members` keeps the merged one's. User choices (2026-12-06): a feed per member, « Peut-être » concerts included.
+   - Out of scope: writing into Google Calendar through its API, one feed per group, alarms, a time window, a per-member choice to leave out « Ça m'intéresse » (ADR 0015's Dropped).
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
 

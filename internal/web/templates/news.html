@@ -1,5 +1,6 @@
 {{define "title"}}Quoi de neuf · {{.Group.Name}} · Concerts{{end}}
 {{define "meta"}}<link rel="manifest" href="{{.Base}}/manifest.webmanifest">
+<script src="{{static "share.js"}}" defer></script>
 {{end}}
 {{define "bell"}} aria-current="page" data-latest="{{.Latest}}" data-group="{{.Group.ID}}" data-member="{{.Me.ID}}"{{end}}
 {{define "content"}}
@@ -35,4 +36,30 @@
 <button type="button" class="link" data-push-test hidden>M'envoyer un essai</button>
 <button type="button" class="link" data-push-off hidden>Désactiver</button>
 </section>
+{{- /* « Mon agenda »: my concerts in my own calendar, through a feed only I hold the address of (ADR 0015). The
+     heading is #agenda, where a new address and the concert pages lead: focusable, the browser focuses it there
+     (autofocus does not apply under a fragment). */}}
+<section class="panel" aria-labelledby="agenda">
+<h2 id="agenda" tabindex="-1">Mon agenda</h2>
+{{with .Agenda}}{{if $.AgendaNew}}<div class="banner" role="status"><p>Nouvelle adresse créée.</p></div>
+{{end}}<p class="actions">
+{{with .Google}}<a class="button with-icon" href="{{.}}" rel="noopener noreferrer" aria-describedby="agenda-google">Ajouter à Google Agenda<svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+{{end}}<a class="button secondary" href="{{.Webcal}}">iPhone, Mac</a>
+</p>
+{{if .Google}}<p id="agenda-google" class="hint">Sur téléphone, ouvre ce lien dans le navigateur ou sur un ordinateur, puis dans l'appli Agenda active la synchronisation de « Concerts · {{$.Group.Name}} ». Mise à jour jusqu'à une fois par jour.</p>
+{{end}}<div class="field">
+<label for="agenda-url">Adresse de l'agenda</label>
+<p id="agenda-url-hint" class="hint">Autres agendas (Outlook.com : Ajouter un calendrier › S'abonner à partir du web) : colle cette adresse. Garde-la pour toi : elle montre tes concerts.</p>
+<input id="agenda-url" value="{{.URL}}" readonly aria-describedby="agenda-url-hint">
+</div>
+{{- /* Revealed by share.js where the clipboard can be written; the field stays for a copy by hand. */}}
+<p class="actions"><button type="button" class="button secondary" data-copy="agenda-url" hidden>Copier l'adresse</button>
+<span id="agenda-url-status" role="status"></span></p>
+<form method="post" action="{{$.Base}}/agenda">
+<p id="agenda-rotate" class="hint">L'ancienne adresse ne marchera plus : supprime l'ancien agenda et abonne-toi de nouveau.</p>
+<button class="button secondary" aria-describedby="agenda-rotate">Nouvelle adresse</button>
+</form>
+{{else}}<p id="agenda-what">Les concerts où tu vas, et ceux qui t'intéressent marqués « Peut-être », dans ton agenda, mis à jour tout seuls.</p>
+<form method="post" action="{{.Base}}/agenda"><button class="button" aria-describedby="agenda-what">Mettre mes concerts dans mon agenda</button></form>
+{{end}}</section>
 {{end}}
