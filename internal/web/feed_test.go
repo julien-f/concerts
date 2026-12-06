@@ -67,8 +67,8 @@ func (ts *testServer) memberIDs(t *testing.T, secret, name string) (groupID, mem
 // feedToken creates name's feed in the group of secret and returns its token.
 func (ts *testServer) feedToken(t *testing.T, secret, name string) string {
 	t.Helper()
-	g, m := ts.memberIDs(t, secret, name)
-	token, err := ts.store.SetFeedToken(context.Background(), g, m)
+	_, m := ts.memberIDs(t, secret, name)
+	token, err := ts.store.SetFeedToken(context.Background(), secret, m)
 	if err != nil {
 		t.Fatal(err)
 	}

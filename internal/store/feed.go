@@ -12,12 +12,14 @@ type FeedConcert struct {
 	Status string
 }
 
-// SetFeedToken gives the group's member memberID a new feed token, replacing any (the old feed
-// then answers 404), and returns it; ErrNotFound if no such member.
-func (s *Store) SetFeedToken(ctx context.Context, groupID, memberID int64) (string, error) {
+// SetFeedToken gives memberID, a member of the group of secret, a new feed token, replacing any (the
+// old feed then answers 404), and returns it; ErrNotFound if no such member. The secret is checked in
+// the UPDATE itself, so a request racing RotateSecret cannot create a token that survives it.
+func (s *Store) SetFeedToken(ctx context.Context, secret string, memberID int64) (string, error) {
 	token := newToken()
-	res, err := s.db.ExecContext(ctx, "UPDATE members SET feed_token = ? WHERE id = ? AND group_id = ?",
-		token, memberID, groupID)
+	res, err := s.db.ExecContext(ctx, `UPDATE members SET feed_token = ?
+		WHERE id = ? AND group_id = (SELECT id FROM groups WHERE secret_hash = ?)`,
+		token, memberID, hashSecret(secret))
 	if err != nil {
 		return "", err
 	}

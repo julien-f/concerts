@@ -130,7 +130,7 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM members WHERE feed_token IS NOT NULL").Scan(&tokens); err != nil || tokens != 0 {
 		t.Errorf("members with a feed token: %d, %v", tokens, err)
 	}
-	if _, err := s.SetFeedToken(ctx, g.ID, 2); err != nil {
+	if _, err := s.SetFeedToken(ctx, "old", 2); err != nil {
 		t.Errorf("SetFeedToken after the migration: %v", err)
 	}
 	if d, err := s.EventDetail(ctx, "src", "e"); err != nil || d.Time != "20:30" || d.Description != "Un." || d.ReadAt.IsZero() {
@@ -301,8 +301,8 @@ func TestGroupsAndRotateSecret(t *testing.T) {
 	other := mustGroup(t, s, "other", "o")
 	zoe := mustMember(t, s, other.ID, "Zoé")
 	feeds := map[int64]string{}
-	for groupID, m := range map[int64]Member{g.ID: lea, other.ID: zoe} {
-		if feeds[m.ID], err = s.SetFeedToken(ctx, groupID, m.ID); err != nil {
+	for secret, m := range map[string]Member{"old": lea, "o": zoe} {
+		if feeds[m.ID], err = s.SetFeedToken(ctx, secret, m.ID); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -327,6 +327,13 @@ func TestGroupsAndRotateSecret(t *testing.T) {
 	}
 	if _, _, err := s.FeedByToken(ctx, feeds[zoe.ID]); err != nil {
 		t.Errorf("another group's feed after rotation: %v", err)
+	}
+	// A « Nouvelle adresse » that passed the old secret before the rotation creates nothing after it.
+	if _, err := s.SetFeedToken(ctx, "old", lea.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetFeedToken with the old secret: err = %v, want ErrNotFound", err)
+	}
+	if m, err := s.Member(ctx, g.ID, lea.ID); err != nil || m.FeedToken != "" {
+		t.Errorf("Member = %+v, %v; want no FeedToken", m, err)
 	}
 	if err := s.RotateSecret(ctx, 999, "x"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown group: err = %v, want ErrNotFound", err)

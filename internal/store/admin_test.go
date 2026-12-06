@@ -149,13 +149,13 @@ func TestMergeMembers(t *testing.T) {
 		for _, kept := range []bool{false, true} {
 			f := setup(t)
 			s := f.s
-			fromToken, err := s.SetFeedToken(ctx, f.g, f.from.ID)
+			fromToken, err := s.SetFeedToken(ctx, "s", f.from.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
 			want := fromToken // a kept member without a feed takes the merged one's
 			if kept {
-				if want, err = s.SetFeedToken(ctx, f.g, f.into.ID); err != nil {
+				if want, err = s.SetFeedToken(ctx, "s", f.into.ID); err != nil {
 					t.Fatal(err)
 				}
 			}

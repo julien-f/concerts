@@ -98,18 +98,18 @@ func TestFeedToken(t *testing.T) {
 	if m, err := s.Member(ctx, g.ID, tom.ID); err != nil || m.FeedToken != "" {
 		t.Fatalf("Member = %+v, %v; want no FeedToken", m, err)
 	}
-	if _, err := s.SetFeedToken(ctx, g.ID, elsewhere.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := s.SetFeedToken(ctx, "s1", elsewhere.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("SetFeedToken of another group's member: err = %v, want ErrNotFound", err)
 	}
 
-	first, err := s.SetFeedToken(ctx, g.ID, lea.ID)
+	first, err := s.SetFeedToken(ctx, "s1", lea.ID)
 	if err != nil || len(first) != 24 {
 		t.Fatalf("SetFeedToken = %q, %v", first, err)
 	}
 	if got, id, err := s.FeedByToken(ctx, first); err != nil || got != g || id != lea.ID {
 		t.Fatalf("FeedByToken = %+v, %d, %v", got, id, err)
 	}
-	second, err := s.SetFeedToken(ctx, g.ID, lea.ID)
+	second, err := s.SetFeedToken(ctx, "s1", lea.ID)
 	if err != nil || second == first {
 		t.Fatalf("rotation: SetFeedToken = %q, %v", second, err)
 	}
@@ -126,7 +126,7 @@ func TestFeedToken(t *testing.T) {
 	if err := known(second); err != nil {
 		t.Errorf("after RenameMember: err = %v", err)
 	}
-	tomToken, err := s.SetFeedToken(ctx, g.ID, tom.ID)
+	tomToken, err := s.SetFeedToken(ctx, "s1", tom.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
