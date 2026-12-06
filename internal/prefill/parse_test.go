@@ -309,7 +309,7 @@ func TestParseSiteRules(t *testing.T) {
 				return `<p class="date-xl">05.12.26 / 20h</p><a>Billetterie</a><h2>Ada</h2>` +
 					`<p>©Photo</p><a class="social">YouTube</a><h2>Où ?</h2>`
 			},
-			Result{Date: "2026-12-05", Time: "20:00", Description: "Ada"}},
+			Result{Date: "2026-12-05", Time: "20:00"}},
 		{"La Belle Électrique: no « Billetterie », no description", "www.la-belle-electrique.com",
 			func(*testing.T) string {
 				return `<p class="date-xl">05.12.26 / 20h</p><h2>Ada</h2><p>Une voix.</p><h2>Où ?</h2>`

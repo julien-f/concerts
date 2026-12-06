@@ -259,10 +259,14 @@ func belleAbout(texts []text) string {
 	if start < 0 || end < start {
 		return ""
 	}
-	return joinBlocks(texts[start:end], func(t text) bool {
+	skip := func(t text) bool {
 		return strings.HasPrefix(t.s, "©") ||
 			slices.ContainsFunc(strings.Fields(t.class), func(c string) bool { return strings.HasPrefix(c, "social") })
-	})
+	}
+	if !slices.ContainsFunc(texts[start:end], func(t text) bool { return !t.heading && !skip(t) && wordy(t.s) }) {
+		return "" // artists' names alone: no description
+	}
+	return joinBlocks(texts[start:end], skip)
 }
 
 // lilyade reads the info items date, time, venue, city: the footer address is the hall's, not the event's.
