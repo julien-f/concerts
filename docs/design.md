@@ -263,9 +263,9 @@ Web Push ([ADR 0013](decisions/0013-web-push.md)), revealed by `push.js` where t
 │                              │  price)
 │ GENRE    Post-punk, Rap      │
 │ MISE EN… ven. 3 oct.         │
-│ AGENDA   📅 Ajouter à Google…│  Google's form, or « Déjà
-│          📅 Agenda de l'iPh… │  dans ton agenda abonné »;
-│          Tous mes concerts…  │  .ics; the feed (#agenda)
+│ AGENDA   📅 Ajouter à Google…│  Google's form; .ics; the
+│          📅 Agenda de l'iPh… │  feed (#agenda), then « déjà
+│          Tous mes concerts…  │  dans ton agenda » if I have it
 │ Genre [_________] [Ajouter]  │  no genre, for a member (below)
 │ [Billetterie ↗] [Partager]   │  the only orange button, if
 │                              │  set; share sheet (ADR 0010)
@@ -281,7 +281,7 @@ Web Push ([ADR 0013](decisions/0013-web-push.md)), revealed by `push.js` where t
 
 An import shows « annoncé par <Source> » where « ajouté par » goes; while upcoming and unanswered, its back link is « ← À l'affiche » (`…?affiche=1#c<id>`); past and unanswered, it is in no view, so « ← Notre liste » without anchor.
 
-Facts (slice 31; loose paragraphs before): a `<dl class="facts-list">` in `concertFacts`, shared with the public card: « Salle » (the venue; the address under it in muted ink, then « Voir sur la carte »), « Prix » (« Complet » tag after the price, alone without one), « Genre », « Mise en vente », « Agenda »; a row only for a value, in that order. « Agenda » (slice 37), one link per line: « Ajouter à Google Agenda » (`calendar.google.com/calendar/render?action=TEMPLATE`, built from the `.ics`'s times, location and description, so the two agree; external icon), « Agenda de l'iPhone, Outlook… » (the `.ics`), and on a member's page « Tous mes concerts dans mon agenda » to `…/news#agenda`; there, once my feed has the concert (I answered it), « Déjà dans ton agenda abonné » replaces Google's form, which would add it twice. Labels in the month headings' monospace caps beside their values; above them once the facts column is narrower than 15 em (large text; a 320 px phone at 100 % keeps them beside: a container query, as the cards' band; `verify-ui` checks both). Picked on mockups (2026-12-05): A « Fiche », over cells (cramped at 390 px) or unlabelled lines.
+Facts (slice 31; loose paragraphs before): a `<dl class="facts-list">` in `concertFacts`, shared with the public card: « Salle » (the venue; the address under it in muted ink, then « Voir sur la carte »), « Prix » (« Complet » tag after the price, alone without one), « Genre », « Mise en vente », « Agenda »; a row only for a value, in that order. « Agenda » (slice 37), one link per line: « Ajouter à Google Agenda » (`calendar.google.com/calendar/render?action=TEMPLATE`, built from the `.ics`'s times, location and description, so the two agree; external icon), « Agenda de l'iPhone, Outlook… » (the `.ics`), and on a member's page « Tous mes concerts dans mon agenda » to `…/news#agenda`, then, once I have a feed, the hint « Tes concerts « J'y vais » et « Ça m'intéresse » sont déjà dans ton agenda abonné. », so Google's form does not add one twice; a static hint, as an answer swaps only the statuses. Labels in the month headings' monospace caps beside their values; above them once the facts column is narrower than 15 em (large text; a 320 px phone at 100 % keeps them beside: a container query, as the cards' band; `verify-ui` checks both). Picked on mockups (2026-12-05): A « Fiche », over cells (cramped at 390 px) or unlabelled lines.
 
 Sold out with a ticket link (slice 31), here and on the public card: « Billetterie » turns secondary (resale may still offer places, but it is no longer the page's main action), under a hint « Complet : des places reviennent parfois en revente sur la billetterie. », while upcoming (past, the button stays secondary, without the line: no resale once over). Sold out without a link: neither. Picked on mockups (2026-12-05): a secondary button, over an ink link (a 24 px target).
 

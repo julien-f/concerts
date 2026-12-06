@@ -290,9 +290,9 @@ type concertFacts struct {
 	Listening []listenLink
 	Past      bool // its date is before today (Paris)
 	// A member's page only: « Tous mes concerts dans mon agenda » (MyAgenda, "" on the public card), and
-	// whether my subscribed agenda already has it (InFeed), which then replaces the Google link.
+	// whether I have a feed (HasFeed), which holds my answered concerts.
 	MyAgenda string
-	InFeed   bool
+	HasFeed  bool
 }
 
 func (s *server) facts(c store.Concert) concertFacts {
@@ -392,7 +392,7 @@ func (s *server) showConcertPage(w http.ResponseWriter, r *http.Request, gr *gro
 		Share: s.shareLink(c), Affiche: !visible(c, ss) && s.upcoming(c), Listed: visible(c, ss)}
 	if gr.Me != nil {
 		p.MyAgenda = gr.Base + "/news#agenda"
-		p.InFeed = gr.Me.FeedToken != "" && slices.ContainsFunc(ss, func(st store.Status) bool { return st.Member.ID == gr.Me.ID })
+		p.HasFeed = gr.Me.FeedToken != ""
 	}
 	q := r.URL.Query()
 	var rev string

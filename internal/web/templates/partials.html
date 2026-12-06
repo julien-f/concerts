@@ -149,12 +149,12 @@ before the first answer so screen readers announce the change. */}}
 {{- with .OnSaleDate}}<dt>Mise en vente</dt>
 <dd><time datetime="{{.}}">{{frdate .}}</time></dd>
 {{end -}}
-{{- /* Google's form, or « Déjà… » once my subscribed agenda has it; the .ics for the others; on my page, the feed. */}}
+{{- /* Google's form; the .ics for the others; on my page, the feed, and once I have it, that it holds my answers. */}}
 <dt>Agenda</dt>
-<dd class="links">{{if .InFeed}}<p>Déjà dans ton agenda abonné</p>
-{{else}}<a class="with-icon" href="{{googleAgenda .Concert}}" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Ajouter à Google Agenda<svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
-{{end}}<a class="with-icon" href="/c/{{.Token}}/agenda.ics"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Agenda de l'iPhone, Outlook…</a>
+<dd class="links"><a class="with-icon" href="{{googleAgenda .Concert}}" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Ajouter à Google Agenda<svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+<a class="with-icon" href="/c/{{.Token}}/agenda.ics"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Agenda de l'iPhone, Outlook…</a>
 {{with .MyAgenda}}<a href="{{.}}">Tous mes concerts dans mon agenda</a>
+{{end}}{{if .HasFeed}}<p class="hint">Tes concerts « J'y vais » et « Ça m'intéresse » sont déjà dans ton agenda abonné.</p>
 {{end}}</dd>
 </dl>
 {{end}}

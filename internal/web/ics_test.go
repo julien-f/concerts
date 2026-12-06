@@ -175,7 +175,7 @@ func TestGoogleAgenda(t *testing.T) {
 }
 
 // TestConcertAgendaLinks: the member page and the public card offer Google's form and the .ics; the member page
-// also the feed, and « Déjà dans ton agenda abonné » instead of Google's form once the feed has the concert.
+// also the feed, and once I have one, a hint that my answered concerts are already in it.
 func TestConcertAgendaLinks(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
@@ -190,6 +190,7 @@ func TestConcertAgendaLinks(t *testing.T) {
 	ts.clock.Advance(3 * 24 * time.Hour) // concert 2 is past: its links stay
 
 	google := `href="https://calendar.google.com/calendar/render?action=TEMPLATE&amp;dates=`
+	hint := "<p class=\"hint\">Tes concerts «\u202fJ'y vais\u202f» et «\u202fÇa m'intéresse\u202f» sont déjà dans ton agenda abonné.</p>"
 	feedLink := `<a href="` + g + `/news#agenda">Tous mes concerts dans mon agenda</a>`
 	for _, tc := range []struct {
 		name string
@@ -198,11 +199,11 @@ func TestConcertAgendaLinks(t *testing.T) {
 		want []string
 		lack []string
 	}{
-		{"answered, with a feed", lea, 1, []string{"<p>Déjà dans ton agenda abonné</p>", feedLink, "/agenda.ics"}, []string{google}},
-		{"not answered, with a feed", lea, 2, []string{google, feedLink, "/agenda.ics"}, []string{"Déjà dans"}},
-		{"another member, without a feed", tom, 1, []string{google, feedLink}, []string{"Déjà dans"}},
+		{"answered, with a feed", lea, 1, []string{google, hint, feedLink, "/agenda.ics"}, nil},
+		{"not answered, with a feed", lea, 2, []string{google, hint, feedLink, "/agenda.ics"}, nil},
+		{"another member, without a feed", tom, 1, []string{google, feedLink}, []string{"agenda abonné"}},
 		{"public card", ts.browser(t), 1, []string{google, "/agenda.ics", "<svg class=\"icon\" aria-hidden=\"true\"><use href=\"#i-external\"/></svg></a>"},
-			[]string{"Déjà dans", "/news#agenda", "Tous mes concerts"}},
+			[]string{"agenda abonné", "/news#agenda", "Tous mes concerts"}},
 		{"public card, past", ts.browser(t), 2, []string{google, "/agenda.ics"}, []string{"Tous mes concerts"}},
 	} {
 		_, body := tc.b.get(t, ts.concertURL(t, secret, tc.id))
@@ -218,10 +219,5 @@ func TestConcertAgendaLinks(t *testing.T) {
 				t.Errorf("%s: the Agenda row has %q:\n%s", tc.name, w, row)
 			}
 		}
-	}
-	// Tom answered concert 1 too: still Google's form, he has no feed.
-	tom.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"list"}})
-	if _, body := tom.get(t, ts.concertURL(t, secret, 1)); !strings.Contains(body, google) {
-		t.Errorf("Tom, without a feed, lost Google's form")
 	}
 }
