@@ -102,6 +102,7 @@ func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.C
 		Address: res.Address, TicketURL: cmp.Or(res.TicketURL, u), OnSaleDate: res.OnSaleDate, Price: res.Price,
 		Genre: res.Genre, Description: res.Description})
 	c.TicketURL = cmp.Or(c.TicketURL, u) // checked above
+	c.Genre = compiledGenre(c.Genre)
 	c.Listen = validate.AssignListen(c.Artist, res.Listen)
 	found := c
 	found.TicketURL = "" // a link alone is no concert found

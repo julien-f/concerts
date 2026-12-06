@@ -136,6 +136,18 @@ func genreFamilies(genre string, member bool) []family {
 	return fs
 }
 
+// compiledGenre keeps the tokens of a genre read from a ticketing page that a compiled family
+// matches: saved by a member, the page's odd tokens (« Musique ») would make kinds of outings.
+func compiledGenre(genre string) string {
+	var toks []string
+	for tok := range strings.SplitSeq(genre, ",") {
+		if genreFamilies(tok, false)[0].Key != otherFamily {
+			toks = append(toks, strings.TrimSpace(tok))
+		}
+	}
+	return strings.Join(toks, ", ")
+}
+
 // kindKey is a dynamic family's key: tok's genreWords joined with « - », what unaccent leaves
 // outside [a-z0-9] dropped (« Piñata » is piata); "" when nothing is left.
 func kindKey(tok string) string {
