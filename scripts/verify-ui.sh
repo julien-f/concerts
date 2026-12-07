@@ -4,7 +4,7 @@
 # Saves a screenshot of each screen, width and mode into $SHOTS (default: shots/now, git-ignored).
 set -euo pipefail
 
-MAX_WEIGHT=40000 # bytes, gzip -9 of HTML + CSS + JS + icons of /g/<secret>, ?past=all and ?affiche=1
+MAX_WEIGHT=40500 # bytes, gzip -9 of HTML + CSS + JS + icons of /g/<secret>, ?past=all and ?affiche=1
 
 # shellcheck source=scripts/ui-lib.sh
 source "$(dirname "$0")/ui-lib.sh"

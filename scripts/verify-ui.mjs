@@ -529,17 +529,19 @@ const screens = [
       if (!frames[1].endsWith("/solid") || frames[0].endsWith("/solid") || frames[0] === frames[1])
         return `in forced colors the pressed half is not framed apart: ${frames.join(" | ")}`;
       // Two quick taps on a slow network: the last one wins, on screen and on the server (htmx's default queued
-      // it behind the first, then lost it with the form the first swapped out). From « J'y vais », « Ça m'intéresse »
-      // is held, then « J'y vais » clears.
+      // it behind the first, then lost it with the form the first swapped out; aborting the first let it reach the
+      // server after the second). From « J'y vais », « Ça m'intéresse » is held, then « J'y vais » clears.
       let hold;
       const held = new Promise((resolve) => (hold = resolve));
       await p.route("**/concerts/*/status", (route) => hold(route), { times: 1 });
       await p.click("#c1-interested");
       const first = await Promise.race([held, new Promise((resolve) => setTimeout(resolve, 5000))]);
       if (!first) return "no request within 5 s of « Ça m'intéresse »";
+      const second = p.waitForResponse((r) => r.url().includes("/status") && r.request() !== first.request());
       await p.click("#c1-going");
-      await first.continue().catch(() => {}); // already aborted by the second tap
+      await first.continue();
       await first.request().response();
+      await second;
       await p.waitForFunction(() => !document.querySelector(".htmx-request, .htmx-swapping, .htmx-settling"));
       const pressed = () => p.$$eval("#c1 .mine:not(.rating) button[aria-pressed=true]", (bs) => bs.map((b) => b.id).join(" "));
       const shown = await pressed();

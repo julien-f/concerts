@@ -1,6 +1,6 @@
-// « Notifications sur cet appareil » (ADR 0013): subscribes this browser to the group's push
-// messages, from « Quoi de neuf » or the offer after « J'y vais ». The service worker is registered
-// on the tap that enables them, never on load.
+// The member pages' script: answers tapped while one is sending (at the end), and « Notifications sur cet
+// appareil » (ADR 0013): subscribes this browser to the group's push messages, from « Quoi de neuf » or the
+// offer after « J'y vais ». The service worker is registered on the tap that enables them, never on load.
 "use strict";
 
 const script = document.currentScript; // carries the VAPID key and the first notification's icon
@@ -251,3 +251,26 @@ if (supported && logout) {
       .finally(() => logout.submit());
   });
 }
+
+// A tap on an answer while its card's last one is sending waits, then goes with the values it was
+// tapped with: aborting the first could not recall it from the server, where it could land last.
+let held;
+
+document.addEventListener("htmx:confirm", (event) => {
+  const form = event.detail.elt;
+  if (!form.closest(".statuses")?.querySelector(".htmx-request")) return;
+  event.preventDefault();
+  held = { id: form.querySelector("button").id, values: htmx.values(form) };
+});
+
+function release() {
+  const b = held && document.getElementById(held.id);
+  if (!b || b.closest(".statuses").querySelector(".htmx-request")) return;
+  const { values } = held;
+  held = null;
+  htmx.ajax("POST", b.form.getAttribute("data-hx-post"), { source: b.form, target: b.closest(".statuses"), swap: "outerHTML", values });
+}
+
+document.addEventListener("htmx:afterSettle", release);
+// A failed request swaps nothing: released once htmx has cleared it.
+document.addEventListener("htmx:afterRequest", (event) => event.detail.failed && setTimeout(release));
