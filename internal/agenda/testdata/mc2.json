@@ -239,6 +239,59 @@
     "venue": "Auditorium",
     "slug": "auditorium"
    }
+  },
+  {
+   "id": 10030001,
+   "url": "https://www.mc2grenoble.fr/spectacle/tournee-en-isere/",
+   "title": "Nova Test en tournée",
+   "all_day": false,
+   "start_date": "2027-02-01 20:00:00",
+   "end_date": "2027-02-01 22:00:00",
+   "timezone": "Europe/Paris",
+   "cost": "20€",
+   "categories": [
+    {
+     "name": "Musique",
+     "slug": "musique"
+    }
+   ],
+   "venue": []
+  },
+  {
+   "id": 10030002,
+   "url": "https://www.mc2grenoble.fr/spectacle/les-hiboux/",
+   "title": "Les Hiboux",
+   "all_day": false,
+   "start_date": "2027-02-02 20:00:00",
+   "end_date": "2027-02-02 22:00:00",
+   "timezone": "Europe/Paris",
+   "cost": "20€",
+   "categories": [
+    {
+     "name": "Musique",
+     "slug": "musique"
+    }
+   ]
+  },
+  {
+   "id": 10030003,
+   "url": "https://www.mc2grenoble.fr/spectacle/faith-in-test/",
+   "title": "Faith in Test",
+   "all_day": false,
+   "start_date": "2027-02-03 20:00:00",
+   "end_date": "2027-02-03 22:00:00",
+   "timezone": "Europe/Paris",
+   "cost": "20€",
+   "categories": [
+    {
+     "name": "Musique",
+     "slug": "musique"
+    }
+   ],
+   "venue": {
+    "venue": "Auditorium",
+    "slug": 7
+   }
   }
  ],
  "rest_url": "https://www.mc2grenoble.fr/wp-json/tribe/events/v1/events/?page=1&per_page=50&start_date=2026-11-18 00:00:00&end_date=2028-11-18 23:59:59&status=publish",

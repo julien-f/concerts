@@ -19,6 +19,18 @@ import (
 // euroGlued is « 42€ »: written « 42 € » as the form shows prices.
 var euroGlued = regexp.MustCompile(`(\d)\s*€`)
 
+// mc2Halls are the slugs of MC2's own halls in its venue list (/wp-json/tribe/events/v1/venues,
+// checked 2026-12-07): its house, at the compiled address. Another slug is an outside hall.
+var mc2Halls = []string{"auditorium", "audi", "salle-georges-lavaudant", "sgl", "salle-rene-rizzardo", "crea2",
+	"petit-theatre", "ptth", "grand-studio", "petit-studio", "stud", "stud2", "mc2", "mc2-2", "hall-mc2", "bar",
+	"espace-convivialite", "la-cantine", "extension-cantine", "salle-de-repetition", "srep", "salle-multimedia",
+	"parvis-de-la-mc2", "jardin-des-dragons-et-des-coquelicots"}
+
+// mc2Venue is an event's hall; the API gives `[]` for none.
+type mc2Venue struct {
+	Slug string `json:"slug"`
+}
+
 type mc2Category struct {
 	Name string `json:"name"` // HTML-escaped, like the title
 	Slug string `json:"slug"`
@@ -29,13 +41,14 @@ type mc2Category struct {
 func mc2(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, error) {
 	var p struct {
 		Events []struct {
-			ID         int64         `json:"id"`
-			URL        string        `json:"url"`
-			Title      string        `json:"title"`
-			StartDate  string        `json:"start_date"` // local wall clock, « 2026-11-19 20:00:00 »
-			AllDay     bool          `json:"all_day"`
-			Cost       string        `json:"cost"`
-			Categories []mc2Category `json:"categories"`
+			ID         int64           `json:"id"`
+			URL        string          `json:"url"`
+			Title      string          `json:"title"`
+			StartDate  string          `json:"start_date"` // local wall clock, « 2026-11-19 20:00:00 »
+			AllDay     bool            `json:"all_day"`
+			Cost       string          `json:"cost"`
+			Categories []mc2Category   `json:"categories"`
+			Venue      json.RawMessage `json:"venue"`
 		} `json:"events"`
 		Next string `json:"next_rest_url"`
 	}
@@ -67,6 +80,12 @@ func mc2(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, erro
 		l.artist, l.full = cleanTitle(html.UnescapeString(e.Title))
 		l.price = euroGlued.ReplaceAllString(html.UnescapeString(e.Cost), "$1 €")
 		l.genre = genre(labels...)
+		// One odd venue must not fail the page: off the house, without the compiled address.
+		var hall mc2Venue
+		if !bytes.HasPrefix(bytes.TrimSpace(e.Venue), []byte("{")) || json.Unmarshal(e.Venue, &hall) != nil ||
+			!slices.Contains(mc2Halls, hall.Slug) {
+			l.elsewhere = true
+		}
 		items = append(items, l)
 	}
 	var next []*neturl.URL

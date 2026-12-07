@@ -929,3 +929,50 @@ func TestSyncDescription(t *testing.T) {
 		t.Errorf("edited import = %+v, %v; want it unchanged", c, err)
 	}
 }
+
+// TestSyncVenueAddress: a compiled address reaches the rows the import owns on the next run, and
+// only once; a member's edit keeps the row's own, a genre-only edit does not.
+func TestSyncVenueAddress(t *testing.T) {
+	t.Parallel()
+	env := newSyncEnv(t, map[string]string{"/l": "a|A|2026-12-01|20:00|/e/a\nb|B|2026-12-02|20:00|/e/b\nc|C|2026-12-03|20:00|/e/c\n"})
+	ctx := context.Background()
+	g := env.group("g", "l")
+	v := syncVenue("l", "/l", false, false)
+	if logs, err := env.sync([]Venue{v}); err != nil || !strings.Contains(logs, "inserted=3") {
+		t.Fatalf("first Sync = %v\n%s", err, logs)
+	}
+	cs, err := env.st.Concerts(ctx, g)
+	if err != nil || len(cs) != 3 || cs[0].Address != "" {
+		t.Fatalf("concerts = %+v, %v; want 3 without address", cs, err)
+	}
+	m, err := env.st.CreateMember(ctx, g, "Léa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := cs[1]
+	b.Address = "Chez Léa"
+	if _, err := env.st.UpdateConcert(ctx, g, m.ID, b.ID, b, "2026-11-18"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.st.SetGenre(ctx, g, m.ID, cs[2].ID, "Jazz"); err != nil {
+		t.Fatal(err)
+	}
+	v.Address = "1 rue Exemple, 38000 Grenoble"
+	for run, want := range []string{"updated=2 moved=0 duplicate=0 kept=1", "updated=0 moved=0 duplicate=0 kept=1"} {
+		if logs, err := env.sync([]Venue{v}); err != nil || !strings.Contains(logs, want) {
+			t.Errorf("run %d: %v, logs lack %q:\n%s", run+2, err, want, logs)
+		}
+	}
+	cs, err = env.st.Concerts(ctx, g)
+	if err != nil || len(cs) != 3 {
+		t.Fatalf("concerts = %+v, %v", cs, err)
+	}
+	for i, want := range []string{v.Address, "Chez Léa", v.Address} {
+		if cs[i].Address != want {
+			t.Errorf("%s: address %q, want %q", cs[i].Artist, cs[i].Address, want)
+		}
+	}
+	if cs[2].Genre != "Jazz" {
+		t.Errorf("genre-only edit lost: %q", cs[2].Genre)
+	}
+}

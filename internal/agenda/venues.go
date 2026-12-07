@@ -10,6 +10,9 @@ import (
 // Venue is a hall, or a promoter, whose agenda the sync reads.
 type Venue struct {
 	Key, Name string
+	// Address is the hall's street address as the form stores it (« street, postcode Town »),
+	// copied into the rows the import owns on every run; "" for a promoter.
+	Address   string
 	Listings  []string // first listing pages; the parser finds the next ones
 	Format    string   // media type of the listing pages
 	Site      []string // hosts requested, redirects included
@@ -34,15 +37,20 @@ func Name(key string) string {
 
 // Venues are the venues groups can follow, probed 2026-11-18: robots.txt checked by hand and
 // noted beside each, no bot challenge. A key is stored in imported rows: never rename one.
+// An address reaches the rows the import owns on the next sync.
 var Venues = []Venue{
 	{
 		Key: "mc2", Name: "MC2",
+		// Address: its venue API's « sur le parvis de la MC2 » (the footer's Cedex one is postal), checked 2026-12-07.
+		Address: "4 rue Paul Claudel, 38100 Grenoble",
 		// The iCal feed stops at 30 events; robots.txt allows all.
 		Listings: []string{"https://www.mc2grenoble.fr/wp-json/tribe/events/v1/events?categories=musique&per_page=50"},
 		Format:   "application/json", Site: []string{"www.mc2grenoble.fr"}, MaxPages: 3, parse: mc2,
 	},
 	{
 		Key: "belle-electrique", Name: "La Belle Électrique",
+		// Address: /fr/infos-pratiques, checked 2026-12-07.
+		Address: "12 esplanade Andry Farcy, 38000 Grenoble",
 		// robots.txt: Crawl-delay: 10, the billetterie's too (/agenda/ allowed, checked 2026-12-04).
 		// Prices and ticket links are on the event pages only, descriptions on the billetterie: the
 		// 8 listing pages take 80 s, the timeout leaves about 10 event pages a run. A sold-out
@@ -54,6 +62,8 @@ var Venues = []Venue{
 	},
 	{
 		Key: "lilyade", Name: "L'ilyade",
+		// Address: the programme's footer, checked 2026-12-07.
+		Address: "32 rue de la Fauconnière, 38170 Seyssinet-Pariset",
 		// robots.txt allows all.
 		Listings: []string{"https://www.lilyade.fr/programmation/"},
 		Format:   "text/html", Site: []string{"www.lilyade.fr"}, MaxPages: 8, parse: lilyade,
@@ -62,6 +72,8 @@ var Venues = []Venue{
 	},
 	{
 		Key: "amperage", Name: "L'Ampérage",
+		// Address: /infos-pratiques/, checked 2026-12-07.
+		Address: "163 cours Berriat, 38000 Grenoble",
 		// robots.txt: /wp-admin/ only. Sells through Shotgun: its event pages name the event's
 		// link, kept unread (prefill.Unreadable), and give the price.
 		Listings: []string{"https://www.amperage.fr/la-programmation/"},
@@ -70,6 +82,8 @@ var Venues = []Venue{
 	},
 	{
 		Key: "la-source", Name: "La Source",
+		// Address: /contact/, checked 2026-12-07.
+		Address: "38 avenue Lénine, 38600 Fontaine",
 		// robots.txt allows all; its billetterie's: Crawl-delay: 10, /agenda/ allowed (checked
 		// 2026-12-04), so the delay, one for all its hosts.
 		Listings: []string{"https://lasource-fontaine.fr/programme/"},
@@ -79,6 +93,8 @@ var Venues = []Venue{
 	},
 	{
 		Key: "austra-rocks", Name: "Austra Rocks",
+		// Address: its Grenoble page; no street number there or in its legal notice, checked 2026-12-07.
+		Address: "Pôle de loisirs Neyrpic – Belledonne, 38400 Saint-Martin-d'Hères",
 		// The Neyrpic bar-club's Grenoble page; robots.txt: /wp-admin/ only (checked 2026-12-04).
 		// Sells through Shotgun, linked from the event pages only (kept unread); a few events
 		// listed, so a minute is enough: pages cut by it wait for the next run.
@@ -114,6 +130,7 @@ type listed struct {
 	artist                string // cleanTitle'd
 	date, time            string // YYYY-MM-DD; HH:MM or ""
 	venue, address, price string // venue "" for the venue itself
+	elsewhere             bool   // off the venue's premises, or nowhere: no compiled address
 	page, ticket          string // the event's page on the venue's site; a ticket link or ""
 	full                  bool   // « Complet »
 	genre                 string // genre(…) of the listing's labels
