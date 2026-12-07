@@ -1128,7 +1128,7 @@ for (const s of screens) {
       const cs = getComputedStyle(document.documentElement);
       return Object.fromEntries(names.map((n) => [n, cs.getPropertyValue(`--${n}`).trim()]));
     }, [
-      "fam-fg", "ink", "paper", "bg", "on-tone", "accent", "strip", "pressed-bg", "pressed-fg", "error",
+      "fam-fg", "ink", "paper", "bg", "on-tone", "accent", "strip", "pressed-bg", "pressed-fg", "error", "hover", "press", "accent-hover", "danger-hover", "muted", "on-accent",
       ...families.flatMap((f) => [`fam-${f}-bg`, `fam-${f}-tint`]),
       ...tones,
     ]);
@@ -1161,6 +1161,11 @@ for (const s of screens) {
       // The destructive button's label and border.
       ["error", "paper", 4.5],
       ["error", "bg", 4.5],
+      // Hover and press fills: a filled button's label, an outlined one's text and muted icons, a resting filter's
+      // accent, the destructive label.
+      ["accent-hover", "on-accent", 4.5],
+      ...["hover", "press"].flatMap((f) => [["ink", f, 4.5], ["muted", f, 4.5], ["accent", f, 4.5]]),
+      ["error", "danger-hover", 4.5],
     ];
     let low = 0;
     for (const [a, b, min] of pairs) {
@@ -1207,6 +1212,62 @@ for (const s of screens) {
   }
   await p.emulateMedia({ colorScheme: "light" });
   await p.close();
+}
+
+// Hover, which axe never sees: with a mouse (no touch, so (hover: hover)), the catalogue's « Billetterie », « Modifier »
+// and « Supprimer la sortie » each change fill when hovered and pass axe so, light and dark. With touch, a tapped button keeps its
+// resting fill: no hover left behind.
+{
+  const mouse = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await mouse.newPage();
+  await p.goto(new URL("/catalogue", groupURL).href);
+  if (!(await p.evaluate(() => matchMedia("(hover: hover)").matches))) {
+    failures++;
+    console.log("hover check: (hover: hover) is false without touch");
+  }
+  await p.evaluate(axeSource);
+  let hovered = 0;
+  for (const colorScheme of ["light", "dark"]) {
+    await p.emulateMedia({ colorScheme });
+    for (const target of ['a.button:not(.secondary):has-text("Billetterie") >> nth=0', 'button.secondary:has-text("Modifier") >> nth=0', "button.danger"]) {
+      const el = p.locator(target);
+      const fill = () => el.evaluate((e) => getComputedStyle(e).backgroundColor);
+      await p.mouse.move(0, 0);
+      const before = await fill();
+      await el.hover();
+      if ((await fill()) === before) {
+        failures++;
+        console.log(`hover check (${colorScheme}): ${target} keeps its fill when hovered`);
+        continue;
+      }
+      const { violations } = await p.evaluate((sel) => window.axe.run(sel, { resultTypes: ["violations"] }), await el.evaluate((e) => {
+        e.id ||= "hovered";
+        return `#${e.id}`;
+      }));
+      for (const v of violations) {
+        failures++;
+        console.log(`axe hover ${target} (${colorScheme}): ${v.id}: ${v.help}`);
+      }
+      hovered++;
+    }
+  }
+  await mouse.close();
+  const touch = await context.newPage();
+  await touch.goto(new URL("/catalogue", groupURL).href);
+  const sample = touch.locator('.actions button.secondary:has-text("Modifier")').first();
+  const rest = await sample.evaluate((e) => getComputedStyle(e).backgroundColor);
+  await sample.tap();
+  // The press fill may linger a moment after the tap: wait for the resting fill, not a delay.
+  const back = await touch
+    .waitForFunction(([e, fill]) => getComputedStyle(e).backgroundColor === fill, [await sample.elementHandle(), rest], { timeout: 2000 })
+    .then(() => true, () => false);
+  const after = await sample.evaluate((e) => getComputedStyle(e).backgroundColor);
+  if (!back) {
+    failures++;
+    console.log(`hover check: a tapped button keeps a hover fill (${rest} → ${after})`);
+  }
+  await touch.close();
+  console.log(`hover check: ${hovered} of 6 hovered states change fill and pass axe`);
 }
 
 // The service worker under the real CSP (no bypassCSP): the group page loads, its manifest and worker

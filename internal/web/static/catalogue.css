@@ -16,6 +16,8 @@
 .v-muted { background: var(--muted); } .v-accent { background: var(--accent); } .v-on-accent { background: var(--on-accent); }
 .v-line { background: var(--line); } .v-error { background: var(--error); } .v-strip { background: var(--strip); }
 .v-pressed-bg { background: var(--pressed-bg); } .v-pressed-fg { background: var(--pressed-fg); }
+.v-hover { background: var(--hover); } .v-press { background: var(--press); } .v-accent-hover { background: var(--accent-hover); }
+.v-danger-hover { background: var(--danger-hover); }
 .v-fam-rock-bg { background: var(--fam-rock-bg); } .v-fam-pop-bg { background: var(--fam-pop-bg); }
 .v-fam-electro-bg { background: var(--fam-electro-bg); } .v-fam-rap-bg { background: var(--fam-rap-bg); }
 .v-fam-jazz-bg { background: var(--fam-jazz-bg); } .v-fam-classique-bg { background: var(--fam-classique-bg); }
