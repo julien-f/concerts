@@ -337,7 +337,7 @@ func (m *message) payload(group string) Payload {
 		for i, e := range m.after {
 			artists[i] = e.Artist
 		}
-		reminders = append(reminders, "Alors, "+frList(artists)+" hier"+nnbsp+"?")
+		reminders = append(reminders, "Alors, "+FrList(artists)+" hier"+nnbsp+"?")
 	}
 	if body != "" {
 		reminders = append(reminders, body)
@@ -396,7 +396,7 @@ func (l *lines) add(news []string, key, item string) []string {
 // fill writes each key's line: « key verb A, B et C ».
 func (l *lines) fill(news []string, verb string) {
 	for key, i := range l.at {
-		news[i] = key + verb + frList(l.items[key])
+		news[i] = key + verb + FrList(l.items[key])
 	}
 }
 
@@ -431,8 +431,8 @@ func concertList(es []store.PushEvent) string {
 	return strings.Join(concerts, ", ")
 }
 
-// frList joins items the French way: « A », « A et B », « A, B et C ».
-func frList(items []string) string {
+// FrList joins items the French way: « A », « A et B », « A, B et C ».
+func FrList(items []string) string {
 	if len(items) < 2 {
 		return strings.Join(items, "")
 	}

@@ -1,7 +1,9 @@
 // « Notifications sur cet appareil » (ADR 0013): subscribes this browser to the group's push
-// messages. The service worker is registered on the tap that enables them, never on load.
+// messages, from « Quoi de neuf » or the offer after « J'y vais ». The service worker is registered
+// on the tap that enables them, never on load.
 "use strict";
 
+const script = document.currentScript; // carries the VAPID key and the first notification's icon
 const box = document.getElementById("push");
 const logout = document.querySelector("form.me");
 const base = logout && logout.getAttribute("action").replace(/\/logout$/, "");
@@ -16,9 +18,12 @@ const messages = {
   failed: "Impossible d'activer les notifications ici.",
 };
 
+let pushState; // this phone's for this group, once known: on, off, denied or ios
+
 // show reveals the control in one state: off (what they bring, « Activer les notifications »), on (kinds,
 // « Désactiver »), or a message only.
 function show(state, message = messages[state] || "") {
+  pushState = state;
   setPushOff(state !== "on");
   box.querySelector("[data-push-what]").hidden = state !== "off";
   box.querySelector("[data-push-on]").hidden = state !== "off";
@@ -61,33 +66,78 @@ function resuming() {
 }
 
 function serverKey() {
-  const s = atob(box.dataset.key.replace(/-/g, "+").replace(/_/g, "/"));
+  const s = atob(script.dataset.key.replace(/-/g, "+").replace(/_/g, "/"));
   return Uint8Array.from(s, (c) => c.charCodeAt(0));
 }
 
-function enable() {
+// subscribe resolves to the state to show and its message.
+function subscribe() {
   const registering = navigator.serviceWorker.register("/sw.js");
   // Nothing awaited before: Safari asks only within the tap.
-  Notification.requestPermission()
+  return Notification.requestPermission()
     .then(async (permission) => {
-      if (permission !== "granted") return show(permission === "denied" ? "denied" : "off");
+      if (permission !== "granted") return { state: permission === "denied" ? "denied" : "off" };
       await registering;
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: serverKey() });
       const res = await post("/push", sub);
-      if (res.status !== 204) return show("off", res.redirected ? messages.failed : await res.text());
-      show("on", "Notifications activées.");
+      if (res.status !== 204) return { state: "off", message: res.redirected ? messages.failed : await res.text() };
       // Shows at once what they look like, and that this phone displays them.
       const group = document.querySelector(".brand");
-      await reg
+      reg
         .showNotification(group ? group.textContent.trim() : "Sorties", {
           body: "Notifications activées sur cet appareil.",
           lang: "fr",
-          icon: box.dataset.icon,
+          icon: script.dataset.icon,
         })
         .catch(() => {});
+      return { state: "on", message: "Notifications activées." };
     })
-    .catch(() => show("off", messages.failed));
+    .catch(() => ({ state: "off", message: messages.failed }));
+}
+
+function enable() {
+  subscribe().then(({ state, message }) => show(state, message));
+}
+
+// The offer after « J'y vais »: shown while this phone gets none of this group's notifications, on
+// at most 3 visits (no storage, no cap: no offer). Its parts: the offer, then what came once on.
+let offerAllowed;
+
+function revealOffers() {
+  const offers = document.querySelectorAll("[data-push-offer][hidden]");
+  if (pushState !== "off" || !offers.length) return;
+  try {
+    if (offerAllowed === undefined) {
+      const n = +localStorage.getItem("pushOffers");
+      if ((offerAllowed = n < 3)) localStorage.setItem("pushOffers", n + 1);
+    }
+  } catch {
+    offerAllowed = false;
+  }
+  if (!offerAllowed) return;
+  for (const o of offers) o.hidden = false;
+  // Added to « <Quoi> : J'y vais. », which htmx wrote out of band.
+  const said = document.getElementById("answer-status");
+  if (said) said.textContent += " " + offers[0].dataset.said;
+}
+
+function offer(tapped) {
+  subscribe().then(({ state, message }) => {
+    pushState = state;
+    setPushOff(state !== "on");
+    if (state === "on") {
+      for (const o of document.querySelectorAll("[data-push-offer]")) {
+        o.firstChild.hidden = true;
+        o.lastChild.hidden = false;
+      }
+      message = tapped.lastChild.firstChild.textContent;
+    } else if (state === "off" && !message) return; // the prompt dismissed
+    else tapped.textContent = message ||= messages[state];
+    const said = document.getElementById("answer-status");
+    if (said) said.textContent = message;
+    tapped.focus();
+  });
 }
 
 // test asks the server for a real push to this phone: the notification itself is the proof.
@@ -153,6 +203,8 @@ if (bell && bell.dataset.group) {
 // status shows whether this phone gets this group's notifications: the bell on every page, the
 // settings on « Quoi de neuf », first while off since they are what to do there.
 function status(state) {
+  pushState = state;
+  revealOffers();
   if (!box) return setPushOff(state !== "on");
   show(state);
   if (state !== "on") document.querySelector("main h1").after(box);
@@ -174,9 +226,12 @@ if (navigator.standalone === false) {
 
 document.addEventListener("click", (event) => {
   if (event.target.closest("[data-push-on]")) enable();
+  else if (event.target.closest("[data-push-offer-on]")) offer(event.target.closest("[data-push-offer]"));
   else if (event.target.closest("[data-push-test]")) test(event.target.closest("[data-push-test]")).catch(() => show("on", messages.failed));
   else if (event.target.closest("[data-push-off]")) disable().catch(() => show("off", messages.failed));
 });
+
+document.addEventListener("htmx:load", revealOffers);
 
 // The kinds save on change (htmx, 204): say so, since nothing else on the page changes.
 if (box) {

@@ -61,6 +61,9 @@ htmx's default queued it on the form the first swap removes, and lost it. Button
 {{- with .Note}}
 {{- /* A refusal may have removed the pressed button: focus moves to the reason, which is read out. */}}
 <p class="note"{{if $.Refused}} tabindex="-1" autofocus{{end}}>{{.}}</p>{{end}}
+{{- /* Revealed by push.js while this phone gets no notification; its second part replaces the first once they are on. */}}
+{{- with .OfferPush}}
+<p class="note" data-push-offer data-said="Te rappeler la veille ? « Activer » est sous tes réponses." tabindex="-1" hidden><span>Te rappeler la veille ? <button type="button" class="link" data-push-offer-on>Activer<span class="visually-hidden"> les notifications</span></button></span><span hidden>{{.}} <a href="{{$.Base}}/news#push">Choisir quoi recevoir</a></span></p>{{end}}
 </div>
 {{- with .Said}}
 <p id="answer-status" data-hx-swap-oob="innerHTML">{{.}}</p>{{end}}{{end}}

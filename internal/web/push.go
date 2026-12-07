@@ -31,6 +31,28 @@ var kindLabels = map[string]string{
 	push.KindNight:     "Aussi la nuit (22\xc2\xa0h – 8\xc2\xa0h)",
 }
 
+// kindNames are push.Kinds' short names, for « Notifications activées : rappels et places en trop. ».
+var kindNames = map[string]string{
+	push.KindAdded:     "sorties ajoutées",
+	push.KindAnswers:   "réponses",
+	push.KindJoins:     "réponses à mes sorties",
+	push.KindAffiche:   "nouveautés à l'affiche",
+	push.KindReminders: "rappels",
+	push.KindAfter:     "avis après mes sorties",
+	push.KindTickets:   "places en trop",
+}
+
+// pushDone says which of kinds a new subscription brings: the member's own, not only the eve's reminder.
+func pushDone(kinds []string) string {
+	var names []string
+	for _, k := range push.Kinds {
+		if n, ok := kindNames[k]; ok && slices.Contains(kinds, k) {
+			names = append(names, n)
+		}
+	}
+	return "Notifications activées\u202f: " + push.FrList(names) + "."
+}
+
 type kindOption struct {
 	Value, Label   string
 	Checked, Shown bool

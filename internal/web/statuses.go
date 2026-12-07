@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"concerts/internal/push"
 	"concerts/internal/store"
 )
 
@@ -89,6 +90,7 @@ type statusBlock struct {
 	Refused   bool         // Note says a rating or ticket was refused: the pressed button may be gone, so it takes the focus
 	Said      string       // after an answer's swap, written out of band into the page's status region
 	IsAsk     bool         // the rating ask atop the list (askBlock): no lines, only the rating form
+	OfferPush string       // after « J'y vais », push.js offers the eve's reminder; once on, this says what comes
 }
 
 // IDBase starts the block's element ids: the ask and the past card of the same concert may share a page.
@@ -481,6 +483,10 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		}
 		if status == store.Interested && s.upcoming(c) && spareCount(answerOf(before, gr.Me.ID).Ticket) > 0 {
 			notes = append(notes, "Places en trop retirées.")
+		}
+		// The eve's reminder, for an upcoming outing; « Quoi de neuf » has its own « Activer ».
+		if status == store.Going && c.Date > s.today() && slices.Contains(gr.Me.PushKinds, push.KindReminders) && back != "news" {
+			b.OfferPush = pushDone(gr.Me.PushKinds)
 		}
 		b.Note = strings.TrimSpace(strings.Join(notes, " "))
 		b.Said = strings.TrimSpace(answerText(c.Artist, status) + " " + b.Note)

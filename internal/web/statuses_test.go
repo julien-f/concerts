@@ -258,3 +258,64 @@ func TestStatusPeople(t *testing.T) {
 	assertContains(t, body, `<p class="who who-interested"><span class="discs" aria-hidden="true"><span class="disc tone-0 disc-me">L</span></span>Intéresse`+"\u202f"+`: toi</p>`)
 	assertLacks(t, body, `<use href="#i-interested"/></svg>Intéresse`)
 }
+
+// TestPushOffer: after « J'y vais » on an upcoming outing, push.js may offer the eve's reminder;
+// once on, the offer says which of the member's kinds come.
+func TestPushOffer(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	lea.postRedirect(t, g+"/concerts", validConcert())                                        // 1, upcoming
+	lea.postRedirect(t, g+"/concerts", concertValues("Today", "2026-06-01", "", "V", "", "")) // 2
+	lea.postRedirect(t, g+"/concerts", concertValues("Past", "2026-05-31", "", "V", "", ""))  // 3
+	done := "Notifications activées\u202f: "
+	answer := func(id, status, back string) string {
+		t.Helper()
+		req := lea.postRequest(t, g+"/concerts/"+id+"/status", url.Values{"status": {status}, "back": {back}})
+		req.Header.Set("HX-Request", "true")
+		_, body := lea.do(t, req)
+		return body
+	}
+
+	for _, tt := range []struct {
+		name, id, status, back string
+		kinds                  []string
+		want                   string // the kinds named once on, "" for no offer
+	}{
+		{"list", "1", "going", "list", nil, "sorties ajoutées, rappels et places en trop."},
+		{"affiche", "1", "going", "affiche", nil, "sorties ajoutées, rappels et places en trop."},
+		{"concert", "1", "going", "concert", nil, "sorties ajoutées, rappels et places en trop."},
+		{"reminders only", "1", "going", "list", []string{"reminders"}, "rappels."},
+		{"news", "1", "going", "news", nil, ""},
+		{"interested", "1", "interested", "list", nil, ""},
+		{"cleared", "1", "", "list", nil, ""},
+		{"today", "2", "going", "list", nil, ""},
+		{"past", "3", "going", "list", nil, ""},
+		{"no reminders", "1", "going", "list", []string{"added", "tickets"}, ""},
+	} {
+		if tt.kinds != nil {
+			lea.postRedirect(t, g+"/push/kinds", url.Values{"kind": tt.kinds})
+		}
+		body := answer(tt.id, tt.status, tt.back)
+		if tt.want == "" {
+			assertLacks(t, body, "data-push-offer")
+		} else {
+			assertContains(t, body, `<p class="note" data-push-offer data-said="Te rappeler la veille`,
+				`hidden><span>Te rappeler la veille`+"\u202f"+`? <button type="button" class="link" data-push-offer-on>Activer<span class="visually-hidden"> les notifications</span></button></span>`,
+				`<span hidden>`+done+tt.want+` <a href="`+g+`/news#push">Choisir quoi recevoir</a></span></p>`)
+		}
+		if tt.kinds != nil {
+			lea.postRedirect(t, g+"/push/kinds", url.Values{"kind": {"added", "reminders", "tickets"}})
+		}
+	}
+
+	// Without JS, no offer: push needs JS.
+	resp, _ := lea.post(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"list"}})
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Errorf("no JS: %d, want 303", resp.StatusCode)
+	}
+	// Never on load.
+	_, body := lea.get(t, g)
+	assertLacks(t, body, "data-push-offer")
+}
