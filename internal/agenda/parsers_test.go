@@ -102,6 +102,12 @@ func TestParsers(t *testing.T) {
 				"10030001 | Nova Test en tournée | 2027-02-01 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/tournee-en-isere/ | 20 €",
 				"10030002 | Les Hiboux | 2027-02-02 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/les-hiboux/ | 20 €",
 				"10030003 | Faith in Test | 2027-02-03 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/faith-in-test/ | 20 €",
+				// Edited in, outside halls: named, with an entity; without street; marked up, without
+				// address; without a name (elsewhere).
+				"10030004 | Nova Test | 2027-02-04 20:00 | L’Odyssée, Eybens, 89 avenue Jean Jaurès, 38320 Eybens | https://www.mc2grenoble.fr/spectacle/nova-test-odyssee/ | 20 €",
+				"10030005 | Les Hiboux à Meylan | 2027-02-05 20:00 | L’Hexagone, Meylan, 38240 Meylan | https://www.mc2grenoble.fr/spectacle/les-hiboux-hexagone/ | 20 €",
+				"10030006 | Les Hiboux en tournée | 2027-02-06 20:00 | Tournée en Isère Création itinérante, | https://www.mc2grenoble.fr/spectacle/tournee-hiboux/ | 20 €",
+				"10030007 | Faith in Test au musée | 2027-02-07 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/sans-nom/ | 20 €",
 			},
 		},
 		{

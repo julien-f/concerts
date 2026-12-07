@@ -26,9 +26,39 @@ var mc2Halls = []string{"auditorium", "audi", "salle-georges-lavaudant", "sgl", 
 	"espace-convivialite", "la-cantine", "extension-cantine", "salle-de-repetition", "srep", "salle-multimedia",
 	"parvis-de-la-mc2", "jardin-des-dragons-et-des-coquelicots"}
 
-// mc2Venue is an event's hall; the API gives `[]` for none.
+// mc2Venue is an event's hall; the API gives `[]` for none. Its texts are HTML: escaped like the
+// title, some names marked up (« <strong>Tournée en Isère</strong> <br> »).
 type mc2Venue struct {
-	Slug string `json:"slug"`
+	Slug                      string `json:"slug"`
+	Venue, Address, Zip, City string
+}
+
+// place is an outside hall's name and its address, « address, zip city » from the parts given;
+// elsewhere without a name.
+func (h mc2Venue) place() (name, address string, elsewhere bool) {
+	if name = markupText(h.Venue); name == "" {
+		return "", "", true
+	}
+	var parts []string
+	for _, p := range []string{markupText(h.Address), strings.TrimSpace(markupText(h.Zip) + " " + markupText(h.City))} {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	return name, strings.Join(parts, ", "), false
+}
+
+// markupText is the text of an HTML fragment, entities decoded and tags dropped.
+func markupText(s string) string {
+	nodes, err := html.ParseFragment(strings.NewReader(s), &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div})
+	if err != nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, n := range nodes {
+		b.WriteString(text(n) + " ")
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
 }
 
 type mc2Category struct {
@@ -80,11 +110,13 @@ func mc2(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, erro
 		l.artist, l.full = cleanTitle(html.UnescapeString(e.Title))
 		l.price = euroGlued.ReplaceAllString(html.UnescapeString(e.Cost), "$1 €")
 		l.genre = genre(labels...)
-		// One odd venue must not fail the page: off the house, without the compiled address.
+		// One odd venue must not fail the page: elsewhere, without the compiled address.
 		var hall mc2Venue
-		if !bytes.HasPrefix(bytes.TrimSpace(e.Venue), []byte("{")) || json.Unmarshal(e.Venue, &hall) != nil ||
-			!slices.Contains(mc2Halls, hall.Slug) {
+		switch {
+		case !bytes.HasPrefix(bytes.TrimSpace(e.Venue), []byte("{")) || json.Unmarshal(e.Venue, &hall) != nil:
 			l.elsewhere = true
+		case !slices.Contains(mc2Halls, hall.Slug):
+			l.venue, l.address, l.elsewhere = hall.place()
 		}
 		items = append(items, l)
 	}
