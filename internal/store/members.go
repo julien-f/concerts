@@ -242,6 +242,7 @@ func (s *Store) MergeMembers(ctx context.Context, groupID int64, name, into stri
 		{`UPDATE members SET
 			seen_on = nullif(max(coalesce(seen_on, ''), coalesce((SELECT seen_on FROM members WHERE id = ?1), '')), ''),
 			reminded_on = nullif(max(coalesce(reminded_on, ''), coalesce((SELECT reminded_on FROM members WHERE id = ?1), '')), ''),
+			after_on = nullif(max(coalesce(after_on, ''), coalesce((SELECT after_on FROM members WHERE id = ?1), '')), ''),
 			created_at = min(created_at, (SELECT created_at FROM members WHERE id = ?1))
 			WHERE id = ?2`, nil},
 	} {

@@ -129,6 +129,7 @@ type Subscription struct {
 	NotifiedUntil time.Time
 	Kinds         []string
 	RemindedOn    string // Paris date of the member's last reminder, "" if none
+	AfterOn       string // Paris date of the member's last « Après mes sorties », "" if none
 }
 
 // Subscriptions lists every push subscription, by group then member.
@@ -138,8 +139,9 @@ func (s *Store) Subscriptions(ctx context.Context) ([]Subscription, error) {
 		until, kinds string
 	}
 	rows, err := queryAll(ctx, s.db, func(r *row) []any {
-		return []any{&r.ID, &r.GroupID, &r.GroupName, &r.MemberID, &r.Endpoint, &r.P256dh, &r.Auth, &r.until, &r.kinds, &r.RemindedOn}
-	}, `SELECT p.id, p.group_id, g.name, p.member_id, p.endpoint, p.p256dh, p.auth, p.notified_until, m.push_kinds, coalesce(m.reminded_on, '')
+		return []any{&r.ID, &r.GroupID, &r.GroupName, &r.MemberID, &r.Endpoint, &r.P256dh, &r.Auth, &r.until, &r.kinds, &r.RemindedOn, &r.AfterOn}
+	}, `SELECT p.id, p.group_id, g.name, p.member_id, p.endpoint, p.p256dh, p.auth, p.notified_until, m.push_kinds, coalesce(m.reminded_on, ''),
+		coalesce(m.after_on, '')
 		FROM push_subscriptions p JOIN groups g ON g.id = p.group_id JOIN members m ON m.id = p.member_id
 		ORDER BY p.group_id, p.member_id, p.id`)
 	if err != nil {
@@ -171,6 +173,12 @@ func (s *Store) DeleteSubscription(ctx context.Context, subID int64) error {
 // SetReminded records the Paris date of memberID's last reminder.
 func (s *Store) SetReminded(ctx context.Context, memberID int64, date string) error {
 	_, err := s.db.ExecContext(ctx, "UPDATE members SET reminded_on = ? WHERE id = ?", date, memberID)
+	return err
+}
+
+// SetAfter records the Paris date of memberID's last « Après mes sorties ».
+func (s *Store) SetAfter(ctx context.Context, memberID int64, date string) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE members SET after_on = ? WHERE id = ?", date, memberID)
 	return err
 }
 
@@ -236,12 +244,13 @@ func (s *Store) answers(ctx context.Context, where string, groupID, memberID int
 }
 
 // Answered lists the group's live concerts dated from to to (Paris dates, both included) that
-// memberID answered status, by date then time.
-func (s *Store) Answered(ctx context.Context, groupID, memberID int64, from, to, status string) ([]PushEvent, error) {
+// memberID answered status, by date then time; with unrated, only those memberID hasn't rated.
+func (s *Store) Answered(ctx context.Context, groupID, memberID int64, from, to, status string, unrated bool) ([]PushEvent, error) {
 	return queryAll(ctx, s.db, pushEventFields, pushEventSelect+`'', s.status, '', coalesce(s.answered_at, c.created_at)
 		FROM statuses s JOIN concerts c ON c.id = s.concert_id
 		WHERE c.group_id = ? AND c.deleted_at IS NULL AND c.date >= ? AND c.date <= ? AND s.member_id = ? AND s.status = ?
-		ORDER BY c.date, c.time IS NOT NULL, c.time, c.id`, groupID, from, to, memberID, status)
+			AND (NOT ? OR s.rating IS NULL)
+		ORDER BY c.date, c.time IS NOT NULL, c.time, c.id`, groupID, from, to, memberID, status, unrated)
 }
 
 // Tickets lists the spare places other members than memberID offered in (from, to] on the group's

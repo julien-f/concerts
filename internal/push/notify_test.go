@@ -35,11 +35,13 @@ type notifyEnv struct {
 	lea, tom int64
 	srv      *httptest.Server
 	logs     *bytes.Buffer
+	sub      subscriber // Léa's browser
 
 	mu       sync.Mutex
 	status   int
 	received []Payload
-	hung     int // requests to /hang…, which never get an answer
+	hung     int  // requests to /hang…, which never get an answer
+	ok       bool // /busy answers like the others, instead of 503
 }
 
 func newNotifyEnv(t *testing.T) *notifyEnv {
@@ -63,6 +65,7 @@ func newNotifyEnv(t *testing.T) *notifyEnv {
 	e.lea, e.tom = lea.ID, tom.ID
 
 	sub := newSubscriber(t)
+	e.sub = sub
 	e.srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/hang"):
@@ -72,7 +75,7 @@ func newNotifyEnv(t *testing.T) *notifyEnv {
 			_, _ = io.Copy(io.Discard, r.Body) // the server notices the client leaving only once the body is read
 			<-r.Context().Done()
 			return
-		case r.URL.Path == "/busy":
+		case r.URL.Path == "/busy" && !e.isOK():
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
@@ -99,6 +102,12 @@ func newNotifyEnv(t *testing.T) *notifyEnv {
 	}
 	e.at("2027-03-01 09:00") // so what the test does next comes after the subscription
 	return e
+}
+
+func (e *notifyEnv) isOK() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.ok
 }
 
 func paris(t *testing.T, s string) time.Time {
@@ -804,8 +813,8 @@ func TestNotifyHangingHost(t *testing.T) {
 func TestNotifyReminderRetried(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
-	other := newSubscriber(t)
-	if err := e.st.Subscribe(e.ctx, e.group, e.lea, e.srv.URL+"/busy", other.p256dh(), other.auth, false); err != nil {
+	// Léa's second phone, failing while !e.ok.
+	if err := e.st.Subscribe(e.ctx, e.group, e.lea, e.srv.URL+"/busy", e.sub.p256dh(), e.sub.auth, false); err != nil {
 		t.Fatal(err)
 	}
 	pomme := e.concert(e.lea, "Pomme", "2027-03-02")
@@ -815,6 +824,99 @@ func TestNotifyReminderRetried(t *testing.T) {
 	subs, err := e.st.Subscriptions(e.ctx)
 	if err != nil || len(subs) != 2 || subs[1].RemindedOn != "" {
 		t.Fatalf("after a failed reminder: %+v, %v; want Léa not marked reminded", subs, err)
+	}
+
+	// « Après mes sorties » likewise.
+	e.kinds(KindAfter)
+	e.at("2027-03-03 10:05")
+	want(t, "after, one phone failing", e.run(), "Alors, Pomme hier\u202f? → /c/"+e.token(pomme))
+	if subs, err := e.st.Subscriptions(e.ctx); err != nil || subs[1].AfterOn != "" {
+		t.Fatalf("after a failed « Après »: %+v, %v; want Léa not marked", subs, err)
+	}
+	e.mu.Lock()
+	e.ok = true
+	e.mu.Unlock()
+	e.at("2027-03-03 10:20")
+	got := "Alors, Pomme hier\u202f? → /c/" + e.token(pomme)
+	want(t, "after, both phones", e.run(), got, got)
+	if subs, err := e.st.Subscriptions(e.ctx); err != nil || subs[0].AfterOn != "2027-03-03" {
+		t.Fatalf("after both sent: %+v, %v; want Léa marked", subs, err)
+	}
+	e.at("2027-03-03 10:35")
+	want(t, "after, once", e.run())
+}
+
+// « Après mes sorties »: the day after an unrated « J'y vais », once, from remindFrom.
+func TestNotifyAfter(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.kinds(KindAfter)
+	going := func(artist, date string) int64 {
+		t.Helper()
+		id := e.concert(e.tom, artist, date)
+		e.answer(e.lea, id, store.Going)
+		return id
+	}
+	step := func(name, at string, want_ ...string) {
+		t.Helper()
+		e.at(at)
+		want(t, name, e.run(), want_...)
+	}
+	pomme := going("Pomme", "2027-02-28")
+	rated := going("Noté", "2027-02-28")
+	if err := e.st.SetRating(e.ctx, e.group, rated, e.lea, store.Liked, "2027-03-01"); err != nil {
+		t.Fatal(err)
+	}
+	e.answer(e.lea, e.concert(e.tom, "Intéressée", "2027-02-28"), store.Interested)
+	if err := e.st.DeleteConcert(e.ctx, e.group, going("Supprimé", "2027-02-28")); err != nil {
+		t.Fatal(err)
+	}
+	going("Avant-hier", "2027-02-27")
+	step("09:50", "2027-03-01 09:50")
+	step("10:05", "2027-03-01 10:05", "Alors, Pomme hier\u202f? → /c/"+e.token(pomme))
+	step("once", "2027-03-01 10:20")
+
+	going("Zaz", "2027-03-01")
+	going("Yael", "2027-03-01")
+	step("two outings", "2027-03-02 10:05", "Alors, Zaz et Yael hier\u202f? → /n/1")
+
+	e.kinds(KindReminders, KindAfter)
+	going("Air", "2027-03-02")
+	going("Iliona", "2027-03-04")
+	step("with a reminder", "2027-03-03 10:05", "Demain\u202f: Iliona (La Source). Alors, Air hier\u202f? → /n/1")
+
+	// Its own bookkeeping: a « J'y vais » for tomorrow given later that day still gets its reminder.
+	bertrand := going("Bertrand", "2027-03-03")
+	step("after first", "2027-03-04 10:05", "Alors, Bertrand hier\u202f? → /c/"+e.token(bertrand))
+	lomepal := going("Lomepal", "2027-03-05")
+	step("reminder later that day", "2027-03-04 15:00", "Demain\u202f: Lomepal (La Source) → /c/"+e.token(lomepal))
+
+	going("Oete", "2027-03-04") // Iliona too
+	e.kinds(KindAfter, KindNight)
+	step("at night", "2027-03-05 07:00")
+	e.kinds(KindReminders)
+	step("kind off", "2027-03-05 10:05")
+	e.kinds(KindAfter, KindNight)
+	step("with night", "2027-03-05 10:10", "Alors, Iliona et Oete hier\u202f? → /n/1")
+
+	// A failed send is not marked: the next run sends it.
+	going("Feu", "2027-03-05") // Lomepal too
+	e.mu.Lock()
+	e.status = http.StatusTooManyRequests
+	e.mu.Unlock()
+	e.at("2027-03-06 10:05")
+	if err := Notify(e.ctx, e.st, e.sender, e.now, slog.New(slog.NewTextHandler(io.Discard, nil))); err == nil {
+		t.Error("refused send: want an error")
+	}
+	if subs, err := e.st.Subscriptions(e.ctx); err != nil || subs[0].AfterOn != "2027-03-05" {
+		t.Fatalf("after a failed send: %+v, %v; want after_on unchanged", subs, err)
+	}
+	e.mu.Lock()
+	e.status = http.StatusCreated
+	e.mu.Unlock()
+	step("sent again", "2027-03-06 10:20", "Alors, Lomepal et Feu hier\u202f? → /n/1")
+	if subs, err := e.st.Subscriptions(e.ctx); err != nil || subs[0].AfterOn != "2027-03-06" {
+		t.Fatalf("after the send: %+v, %v; want after_on today", subs, err)
 	}
 }
 

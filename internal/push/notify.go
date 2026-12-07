@@ -25,12 +25,13 @@ const (
 	KindJoins     = "joins"     // « Quelqu'un te rejoint »: answers on concerts I added or go to
 	KindAffiche   = "affiche"   // « Nouveautés à l'affiche »
 	KindReminders = "reminders" // « Rappels avant mes concerts »: the day before if going, 7 days before if interested
+	KindAfter     = "after"     // « Après mes sorties »: the day after an unrated « J'y vais », to rate it
 	KindTickets   = "tickets"   // « Places en trop »: spare places on a concert I'm interested in
 	KindNight     = "night"     // « Aussi la nuit »: no event, sends the others from quietFrom to quietUntil too
 )
 
 // Kinds lists every kind, in the settings' order.
-var Kinds = []string{KindAdded, KindAnswers, KindJoins, KindAffiche, KindReminders, KindTickets, KindNight}
+var Kinds = []string{KindAdded, KindAnswers, KindJoins, KindAffiche, KindReminders, KindAfter, KindTickets, KindNight}
 
 const (
 	lag             = time.Minute    // events this recent wait: a write may commit with an older time
@@ -75,11 +76,13 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 	}
 	today := validate.Today(now)
 	tomorrow := paris.AddDate(0, 0, 1).Format(time.DateOnly)
+	yesterday := paris.AddDate(0, 0, -1).Format(time.DateOnly)
 	ahead := paris.AddDate(0, 0, interestedAhead).Format(time.DateOnly)
 	to := now.Add(-lag)
 	var (
 		concerts           = map[int64][]store.Concert{} // per group, for « Nouveautés à l'affiche »
 		reminded           = map[int64]bool{}            // per member: false while one of their reminders awaits a retry
+		after              = map[int64]bool{}            // the same for « Après mes sorties »
 		down               = map[string]bool{}           // hosts that timed out this run
 		sent, gone, failed int
 	)
@@ -97,11 +100,17 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 				return err
 			}
 		}
-		if slices.Contains(sub.Kinds, KindReminders) && !night && paris.Hour() >= remindFrom && sub.RemindedOn < today {
-			if m.reminders, err = st.Answered(ctx, sub.GroupID, sub.MemberID, tomorrow, tomorrow, store.Going); err != nil {
+		day := !night && paris.Hour() >= remindFrom
+		if slices.Contains(sub.Kinds, KindReminders) && day && sub.RemindedOn < today {
+			if m.reminders, err = st.Answered(ctx, sub.GroupID, sub.MemberID, tomorrow, tomorrow, store.Going, false); err != nil {
 				return err
 			}
-			if m.interested, err = st.Answered(ctx, sub.GroupID, sub.MemberID, ahead, ahead, store.Interested); err != nil {
+			if m.interested, err = st.Answered(ctx, sub.GroupID, sub.MemberID, ahead, ahead, store.Interested, false); err != nil {
+				return err
+			}
+		}
+		if slices.Contains(sub.Kinds, KindAfter) && day && sub.AfterOn < today {
+			if m.after, err = st.Answered(ctx, sub.GroupID, sub.MemberID, yesterday, yesterday, store.Going, true); err != nil {
 				return err
 			}
 		}
@@ -153,16 +162,23 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 			}
 		}
 		if len(m.reminders)+len(m.interested) > 0 {
-			ok, seen := reminded[sub.MemberID]
-			reminded[sub.MemberID] = out != Retry && (ok || !seen)
+			markDone(reminded, sub.MemberID, out != Retry)
+		}
+		if len(m.after) > 0 {
+			markDone(after, sub.MemberID, out != Retry)
 		}
 	}
-	for id, ok := range reminded {
-		if !ok {
-			continue
-		}
-		if err := st.SetReminded(ctx, id, today); err != nil {
-			return err
+	for _, x := range []struct {
+		done map[int64]bool
+		set  func(context.Context, int64, string) error
+	}{{reminded, st.SetReminded}, {after, st.SetAfter}} {
+		for id, ok := range x.done {
+			if !ok {
+				continue
+			}
+			if err := x.set(ctx, id, today); err != nil {
+				return err
+			}
 		}
 	}
 	if sent+gone+failed > 0 {
@@ -172,6 +188,13 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 		return errors.New("every push failed")
 	}
 	return nil
+}
+
+// markDone records whether a member's device got its message: the member is done only once
+// every device is, so one failing phone gets the message again with the others.
+func markDone(done map[int64]bool, member int64, ok bool) {
+	prev, seen := done[member]
+	done[member] = ok && (prev || !seen)
 }
 
 func hostOf(endpoint string) string {
@@ -190,6 +213,7 @@ type message struct {
 	tickets    []store.PushEvent // spare places on a concert the member is interested in
 	reminders  []store.PushEvent // « J'y vais » tomorrow
 	interested []store.PushEvent // « Ça m'intéresse » in interestedAhead days
+	after      []store.PushEvent // unrated « J'y vais » yesterday
 }
 
 func (m *message) collect(ctx context.Context, st *store.Store, sub store.Subscription, from, to time.Time, today string,
@@ -252,7 +276,7 @@ func (m *message) collect(ctx context.Context, st *store.Store, sub store.Subscr
 }
 
 func (m *message) empty() bool {
-	return len(m.added)+len(m.answers)+len(m.affiche)+len(m.tickets)+len(m.reminders)+len(m.interested) == 0
+	return len(m.added)+len(m.answers)+len(m.affiche)+len(m.tickets)+len(m.reminders)+len(m.interested)+len(m.after) == 0
 }
 
 // payload merges the events into one notification: each kind's event, or its count when
@@ -308,6 +332,13 @@ func (m *message) payload(group string) Payload {
 	if len(m.interested) > 0 {
 		reminders = append(reminders, "Dans "+strconv.Itoa(interestedAhead)+" jours"+nnbsp+": "+concertList(m.interested)+". Tu y vas"+nnbsp+"?")
 	}
+	if len(m.after) > 0 {
+		artists := make([]string, len(m.after))
+		for i, e := range m.after {
+			artists[i] = e.Artist
+		}
+		reminders = append(reminders, "Alors, "+frList(artists)+" hier"+nnbsp+"?")
+	}
 	if body != "" {
 		reminders = append(reminders, body)
 	}
@@ -324,7 +355,7 @@ func (m *message) payload(group string) Payload {
 
 	url := "/n/" + strconv.FormatInt(m.group, 10)
 	tokens := map[string]bool{}
-	for _, es := range [][]store.PushEvent{m.added, m.answers, m.tickets, m.reminders, m.interested} {
+	for _, es := range [][]store.PushEvent{m.added, m.answers, m.tickets, m.reminders, m.interested, m.after} {
 		for _, e := range es {
 			tokens[e.Token] = true
 		}

@@ -193,7 +193,7 @@ func TestAnswered(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	es, err := s.Answered(ctx, g.ID, lea.ID, "2026-01-03", "2026-01-09", Interested)
+	es, err := s.Answered(ctx, g.ID, lea.ID, "2026-01-03", "2026-01-09", Interested, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,5 +206,62 @@ func TestAnswered(t *testing.T) {
 	}
 	if want := "[Sans heure Tôt Soir Ancien Dernier]"; fmt.Sprint(got) != want {
 		t.Fatalf("Answered = %v, want %v", got, want)
+	}
+}
+
+// TestAnsweredUnrated: « Après mes sorties » reads yesterday's « J'y vais » not rated yet.
+func TestAnsweredUnrated(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := openTest(t)
+	g, g2 := mustGroup(t, s, "Potes", "s"), mustGroup(t, s, "Autres", "s2")
+	lea, tom := mustMember(t, s, g.ID, "Léa"), mustMember(t, s, g.ID, "Tom")
+	nina := mustMember(t, s, g2.ID, "Nina")
+	const yesterday, today = "2026-01-04", "2026-01-05"
+	answer := func(gid int64, artist, date string, m Member, status string) int64 {
+		t.Helper()
+		id := mustConcert(t, s, gid, m.ID, Concert{Artist: artist, Date: date, Venue: "La Cigale"}, "2026-01-01")
+		if err := s.SetStatus(ctx, gid, id, m.ID, status); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	answer(g.ID, "Hier", yesterday, lea, Going)
+	answer(g.ID, "Autre membre", yesterday, tom, Going)
+	answer(g2.ID, "Autre groupe", yesterday, nina, Going)
+	rated := answer(g.ID, "Noté", yesterday, lea, Going)
+	if err := s.SetRating(ctx, g.ID, rated, lea.ID, Liked, today); err != nil {
+		t.Fatal(err)
+	}
+	answer(g.ID, "Intéressée", yesterday, lea, Interested)
+	if err := s.DeleteConcert(ctx, g.ID, answer(g.ID, "Supprimé", yesterday, lea, Going)); err != nil {
+		t.Fatal(err)
+	}
+	answer(g.ID, "Avant-hier", "2026-01-03", lea, Going)
+	answer(g.ID, "Aujourd'hui", today, lea, Going)
+
+	for _, tc := range []struct {
+		name    string
+		group   int64
+		member  Member
+		unrated bool
+		want    string
+	}{
+		{"unrated", g.ID, lea, true, "[Hier]"},
+		{"rated too", g.ID, lea, false, "[Hier Noté]"},
+		{"another group", g2.ID, lea, true, "[]"},
+		{"none", g.ID, mustMember(t, s, g.ID, "Ana"), true, "[]"},
+	} {
+		es, err := s.Answered(ctx, tc.group, tc.member.ID, yesterday, yesterday, Going, tc.unrated)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, e := range es {
+			got = append(got, e.Artist)
+		}
+		if fmt.Sprint(got) != tc.want {
+			t.Errorf("%s: Answered = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

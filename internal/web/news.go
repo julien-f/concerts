@@ -50,7 +50,7 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		}
 	}
 
-	soon, err := s.store.Answered(ctx, gr.Group.ID, gr.Me.ID, date(1), date(newsDays), store.Interested)
+	soon, err := s.store.Answered(ctx, gr.Group.ID, gr.Me.ID, date(1), date(newsDays), store.Interested, false)
 	if err != nil {
 		s.fail(w, r, err)
 		return
