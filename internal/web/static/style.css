@@ -335,7 +335,7 @@ button { cursor: pointer; }
 .artist a:hover { text-decoration: underline; }
 .meta { color: var(--muted); font-size: var(--text-sm); margin: 0; overflow-wrap: anywhere; }
 /* Genre and « annoncée par » on one line; the dot on the genre's side, so a wrap never starts a line with it, hidden
-   from screen readers where alt text is supported. */
+   from screen readers where alt text is supported. Accepted: the line takes the body's 24 px line height, not 21. */
 .card .genre { display: inline; }
 .card .announced { display: inline-block; } /* wraps as a whole after the genre */
 .card .genre:has(+ .announced)::after { content: "\a0·"; content: "\a0·" / ""; }
