@@ -112,14 +112,15 @@ func TestParsers(t *testing.T) {
 		},
 		{
 			// Visit and training left out; « COMPLET • », « REPORTÉ • » and series names stripped.
+			// La Face B is another hall: without the compiled address.
 			venue: "belle-electrique", file: "belle-electrique.html", page: "https://www.la-belle-electrique.com/fr/programmation",
 			want: []string{
 				"the-inspector-cluzo | The Inspector Cluzo + Grant Haua | 2026-11-18 20:00 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/the-inspector-cluzo | | genre Rock",
 				"sniper | Sniper + Kenz | 2026-11-19 20:00 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/sniper | | genre Rap | complet",
-				"face-b-live-milena | Milena | 2026-11-19 20:30 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/face-b-live-milena | | genre Pop, Folk",
+				"face-b-live-milena | Milena | 2026-11-19 20:30 | La Belle Électrique, | https://www.la-belle-electrique.com/fr/agenda/face-b-live-milena | | genre Pop, Folk",
 				"les-femmes-sen-melent-jasmine-not-jafar-op16-goupile-2026 | Jasmine Not Jafar + Goupile + OP.16 | 2026-11-21 20:00 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/les-femmes-sen-melent-jasmine-not-jafar-op16-goupile-2026 | | genre Électro",
-				"aperomix-non-binary-beats | Non-Binary Beats + Pat'Soucis | 2026-11-24 20:00 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/aperomix-non-binary-beats | | genre Reggaeton, Shatta, Tekno, DJ sets",
-				"face-b-festival-dolce-cinema | Soirée d'ouverture - Festival Dolce Cinema | 2026-11-26 20:30 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/face-b-festival-dolce-cinema | | genre Récit polyphonique méditerranéen",
+				"aperomix-non-binary-beats | Non-Binary Beats + Pat'Soucis | 2026-11-24 20:00 | La Belle Électrique, | https://www.la-belle-electrique.com/fr/agenda/aperomix-non-binary-beats | | genre Reggaeton, Shatta, Tekno, DJ sets",
+				"face-b-festival-dolce-cinema | Soirée d'ouverture - Festival Dolce Cinema | 2026-11-26 20:30 | La Belle Électrique, | https://www.la-belle-electrique.com/fr/agenda/face-b-festival-dolce-cinema | | genre Récit polyphonique méditerranéen",
 				"kadavar | Kadavar + Scott Hepple and the Sun Band | 2026-12-01 20:00 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/kadavar | | genre Rock",
 				// No genre line: the h4 holds the hall only.
 				"lou-sonata-3 | Lou ! Sonata 3 - Concert Dessiné | 2027-05-14 20:00 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/lou-sonata-3 |",
@@ -385,6 +386,28 @@ func TestEvent(t *testing.T) {
 		e, ok := tc.v.event(l)
 		if got := strings.TrimSpace(e.Venue + ", " + e.Address); !ok || got != tc.want {
 			t.Errorf("%s: got %q (%v), want %q", tc.name, got, ok, tc.want)
+		}
+	}
+}
+
+// TestFill: an event page's address fills another hall's or an event elsewhere, never the
+// venue's own (Venue.Address).
+func TestFill(t *testing.T) {
+	t.Parallel()
+	d := store.EventDetail{Address: "42 boulevard Exemple, 38100 Grenoble"}
+	for _, tc := range []struct {
+		name string
+		l    listed
+		want string
+	}{
+		{"own hall", listed{}, ""},
+		{"another hall", listed{venue: "L'Aquarium"}, d.Address},
+		{"elsewhere", listed{elsewhere: true}, d.Address},
+		{"the listing's wins", listed{venue: "L'Aquarium", address: "Grenoble"}, "Grenoble"},
+	} {
+		fill(&tc.l, d)
+		if tc.l.address != tc.want {
+			t.Errorf("%s: address %q, want %q", tc.name, tc.l.address, tc.want)
 		}
 	}
 }

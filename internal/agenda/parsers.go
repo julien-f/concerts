@@ -172,17 +172,30 @@ func belle(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, er
 			l.date = d.Format(time.DateOnly)
 		}
 		l.time = prefill.FrenchTime(hour)
-		// « Rock<br>Grande Salle • Concert »: the genre line, then the hall; no <br>, no genre line.
-		var line strings.Builder
-		if h4 := first(card, class("h4")); h4 != nil && first(h4, tag(atom.Br)) != nil {
-			for c := h4.FirstChild; c != nil && c.DataAtom != atom.Br; c = c.NextSibling {
-				line.WriteString(" " + text(c))
+		// « Rock<br>Grande Salle • Concert »: the genre line, then the hall; no <br>, the hall only.
+		var line, hall string
+		if h4 := first(card, class("h4")); h4 != nil {
+			after := first(h4, tag(atom.Br)) == nil
+			for c := h4.FirstChild; c != nil; c = c.NextSibling {
+				switch {
+				case c.DataAtom == atom.Br:
+					after = true
+				case after:
+					hall += " " + text(c)
+				default:
+					line += " " + text(c)
+				}
 			}
 		}
+		// Another hall than the house's (La Face B, La Correspondance, 2026-12-07): elsewhere, the
+		// event page's address if any.
+		name, _, _ := strings.Cut(strings.ReplaceAll(hall, "·", "•"), "•")
+		name = strings.TrimSpace(name)
+		l.elsewhere = name != "" && !strings.EqualFold(name, "Grande Salle")
 		if k := strings.ToLower(kind); k == "concert" || k == "gratuit" {
 			kind = ""
 		}
-		l.genre = genre(line.String(), kind)
+		l.genre = genre(line, kind)
 		items = append(items, l)
 	}
 	var next []*neturl.URL
