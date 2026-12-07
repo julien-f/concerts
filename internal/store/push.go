@@ -218,12 +218,20 @@ func (s *Store) FirstAnswers(ctx context.Context, groupID, memberID int64, from,
 		groupID, memberID, from, to, today)
 }
 
-// answers is Answers with the extra condition where on s, the statuses row, and c, its concert.
+// Joins is Answers limited to concerts memberID added or answers « J'y vais »: someone joins them.
+func (s *Store) Joins(ctx context.Context, groupID, memberID int64, from, to time.Time, today string) ([]PushEvent, error) {
+	return s.answers(ctx, `AND (c.created_by = ?3 OR EXISTS (SELECT 1 FROM statuses me
+		WHERE me.concert_id = s.concert_id AND me.member_id = ?3 AND me.status = 'going'))`,
+		groupID, memberID, from, to, today)
+}
+
+// answers is Answers with the extra condition where on s, the statuses row, and c, its concert;
+// where can name ?1 the group, ?2 today, ?3 the member, ?4 from and ?5 to.
 func (s *Store) answers(ctx context.Context, where string, groupID, memberID int64, from, to time.Time, today string) ([]PushEvent, error) {
 	return queryAll(ctx, s.db, pushEventFields, pushEventSelect+`m.name, s.status, '', s.answered_at FROM statuses s
 		JOIN concerts c ON c.id = s.concert_id JOIN members m ON m.id = s.member_id
-		WHERE c.group_id = ? AND c.deleted_at IS NULL AND c.date >= ?
-			AND s.member_id <> ? AND s.answered_at > ? AND s.answered_at <= ? `+where+`
+		WHERE c.group_id = ?1 AND c.deleted_at IS NULL AND c.date >= ?2
+			AND s.member_id <> ?3 AND s.answered_at > ?4 AND s.answered_at <= ?5 `+where+`
 		ORDER BY s.answered_at, c.id`, groupID, today, memberID, utc(from), utc(to))
 }
 

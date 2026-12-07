@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -468,6 +469,88 @@ func TestNotifyNight(t *testing.T) {
 	want(t, "night off", e.run())
 	e.at("2027-03-02 08:00")
 	want(t, "morning", e.run(), "Tom a ajouté Yael → /c/"+e.token(yael))
+}
+
+// « Quelqu'un te rejoint »: answers on outings Léa added or goes to, upcoming.
+func TestNotifyJoins(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	nina, err := e.st.CreateMember(e.ctx, e.group, "Nina")
+	if err != nil {
+		t.Fatal(err)
+	}
+	added := e.concert(e.lea, "Pomme", "2027-04-01") // Léa added it, no answer
+	going := e.concert(nina.ID, "Air", "2027-04-02")
+	interested := e.concert(nina.ID, "Zaz", "2027-04-03")
+	other := e.concert(nina.ID, "Yael", "2027-04-04")
+	past := e.concert(e.lea, "Oete", "2027-02-01")
+	both := e.concert(nina.ID, "Iliona", "2027-04-05")
+	spare := e.concert(e.lea, "Lomepal", "2027-04-06")
+	e.answer(e.lea, going, store.Going)
+	e.answer(e.lea, interested, store.Interested)
+	e.answer(e.lea, spare, store.Interested)
+	e.kinds(KindJoins)
+	e.at("2027-03-01 09:05")
+	want(t, "own answers", e.run())
+
+	for _, tc := range []struct {
+		name    string
+		kinds   []string
+		concert int64
+		status  string
+		want    string
+	}{
+		{"on an outing I added", nil, added, store.Interested, "Pomme intéresse Tom"},
+		{"on an outing I go to", nil, going, store.Going, "Tom va à Air"},
+		{"on an outing I'm only interested in", nil, interested, store.Going, ""},
+		{"on another outing", nil, other, store.Going, ""},
+		{"on a past outing I added", nil, past, store.Going, ""},
+		{"with every answer, once", []string{KindAnswers, KindJoins}, both, store.Going, "Tom va à Iliona"},
+	} {
+		if tc.kinds != nil {
+			e.kinds(tc.kinds...)
+		}
+		e.answer(e.tom, tc.concert, tc.status)
+		if tc.concert == both {
+			e.answer(e.lea, both, store.Going) // after Tom's: Léa now goes, so his answer is a join too
+		}
+		e.now = e.now.Add(10 * time.Minute)
+		var w []string
+		if tc.want != "" {
+			w = append(w, tc.want+" → /c/"+e.token(tc.concert))
+		}
+		want(t, tc.name, e.run(), w...)
+	}
+
+	// Spare places tell their member's « J'y vais » once.
+	e.kinds(KindJoins, KindTickets)
+	e.answer(e.tom, spare, store.Going)
+	if err := e.st.SetTicket(e.ctx, e.group, spare, e.tom, store.Spare1, validate.Today(e.now)); err != nil {
+		t.Fatal(err)
+	}
+	e.now = e.now.Add(10 * time.Minute)
+	want(t, "with tickets, once", e.run(), "Tom a une place en trop pour Lomepal → /c/"+e.token(spare))
+
+	// An import's first answer, then Léa's « J'y vais » in the same window: told once, as added.
+	e.kinds(KindJoins, KindAdded)
+	if err := e.st.Follow(e.ctx, e.group, "src"); err != nil {
+		t.Fatal(err)
+	}
+	ev := store.Event{SourceID: "1", Concert: store.Concert{Artist: "Bertrand", Date: "2027-04-07", Venue: "V"}}
+	if _, err := e.st.ApplyImports(e.ctx, e.group, "src", []store.Event{ev}, validate.Today(e.now)); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := e.st.Concerts(e.ctx, e.group)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imported := cs[slices.IndexFunc(cs, func(c store.Concert) bool { return c.Artist == "Bertrand" })].ID
+	e.now = e.now.Add(time.Minute)
+	e.answer(e.tom, imported, store.Going)
+	e.now = e.now.Add(time.Minute)
+	e.answer(e.lea, imported, store.Going)
+	e.now = e.now.Add(10 * time.Minute)
+	want(t, "an import's first answer, once", e.run(), "Tom va à Bertrand → /c/"+e.token(imported))
 }
 
 func TestNotifyTickets(t *testing.T) {

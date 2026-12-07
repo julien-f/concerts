@@ -24,6 +24,7 @@ var serviceWorkerJS string
 var kindLabels = map[string]string{
 	push.KindAdded:     "Sorties ajoutées à notre liste",
 	push.KindAnswers:   "Toutes les réponses du groupe",
+	push.KindJoins:     "Réponses aux sorties où je vais ou que j'ai ajoutées",
 	push.KindAffiche:   "Nouvelles sorties à l'affiche des salles suivies",
 	push.KindReminders: "Rappels avant mes sorties (la veille, ou 7 jours avant si ça m'intéresse)",
 	push.KindTickets:   "Places en trop pour une sortie qui m'intéresse",

@@ -22,6 +22,7 @@ import (
 const (
 	KindAdded     = "added"     // « Nouveautés de notre liste »: added by hand, or an import's first answer
 	KindAnswers   = "answers"   // « Toutes les réponses »
+	KindJoins     = "joins"     // « Quelqu'un te rejoint »: answers on concerts I added or go to
 	KindAffiche   = "affiche"   // « Nouveautés à l'affiche »
 	KindReminders = "reminders" // « Rappels avant mes concerts »: the day before if going, 7 days before if interested
 	KindTickets   = "tickets"   // « Places en trop »: spare places on a concert I'm interested in
@@ -29,7 +30,7 @@ const (
 )
 
 // Kinds lists every kind, in the settings' order.
-var Kinds = []string{KindAdded, KindAnswers, KindAffiche, KindReminders, KindTickets, KindNight}
+var Kinds = []string{KindAdded, KindAnswers, KindJoins, KindAffiche, KindReminders, KindTickets, KindNight}
 
 const (
 	lag             = time.Minute    // events this recent wait: a write may commit with an older time
@@ -207,8 +208,13 @@ func (m *message) collect(ctx context.Context, st *store.Store, sub store.Subscr
 		m.added = slices.Concat(added, first)
 		slices.SortStableFunc(m.added, func(a, b store.PushEvent) int { return a.At.Compare(b.At) })
 	}
-	if slices.Contains(sub.Kinds, KindAnswers) {
-		if m.answers, err = st.Answers(ctx, sub.GroupID, sub.MemberID, from, to, today); err != nil {
+	// Every answer covers the joins, told once.
+	answers := st.Answers
+	if !slices.Contains(sub.Kinds, KindAnswers) {
+		answers = st.Joins
+	}
+	if slices.Contains(sub.Kinds, KindAnswers) || slices.Contains(sub.Kinds, KindJoins) {
+		if m.answers, err = answers(ctx, sub.GroupID, sub.MemberID, from, to, today); err != nil {
 			return err
 		}
 		// A first answer already told as the concert entering « Notre liste » is not told twice.
