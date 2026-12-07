@@ -696,11 +696,11 @@ const screens = [
       return null;
     },
   },
-  { name: "mine", go: (p) => p.goto(`${groupURL}?mine=1`) },
+  { name: "mine", go: (p) => p.goto(`${groupURL}/mine`) },
   // « À l'affiche »: the demo's upcoming imports, answered or not, a long artist, venue and genre among them.
   {
     name: "affiche",
-    go: (p) => p.goto(`${groupURL}?affiche=1`),
+    go: (p) => p.goto(`${groupURL}/listings`),
     // The list's tickets, members' concerts among the announced ones, both answers, status lines on an answered one, one « Nouvelle » (axe
     // checks its contrast); the demo's long artist, venue and genre must not widen the page at 320 px either.
     check: async (p) => {
@@ -759,7 +759,7 @@ const screens = [
   {
     name: "genre-open",
     go: async (p) => {
-      await p.goto(`${groupURL}?affiche=1`);
+      await p.goto(`${groupURL}/listings`);
       await p.click(`${genre} .picker`);
       return null;
     },
@@ -795,7 +795,7 @@ const screens = [
     },
   },
   ...[
-    ["affiche-genre", `${groupURL}?affiche=1`],
+    ["affiche-genre", `${groupURL}/listings`],
     ["list-genre", groupURL],
   ].map(([name, url]) => ({
     name,
@@ -830,7 +830,7 @@ const screens = [
   {
     name: "import-concert",
     go: async (p) => {
-      await p.goto(`${groupURL}?affiche=1`);
+      await p.goto(`${groupURL}/listings`);
       return submit(p, ".card:has(.announced) .artist a");
     },
     check: async (p) =>
@@ -840,7 +840,7 @@ const screens = [
     // An import nobody answered, added by hand: pointed to it, no « Ajouter quand même ».
     name: "add-duplicate-import",
     go: async (p) => {
-      await p.goto(`${groupURL}?affiche=1`);
+      await p.goto(`${groupURL}/listings`);
       const artist = await p.textContent(".card:has(.announced) .artist a");
       const date = (await p.getAttribute(".card:has(.announced) time", "datetime")).slice(0, 10);
       await p.goto(`${groupURL}/concerts/new`);
@@ -861,7 +861,7 @@ const screens = [
     // Last of « À l'affiche »: the answer moves that import to the list.
     name: "affiche-answer",
     go: async (p) => {
-      await p.goto(`${groupURL}?affiche=1`);
+      await p.goto(`${groupURL}/listings`);
       const card = await p.getAttribute(".card:has(.announced)", "id");
       await p.focus(`#${card}-going`);
       await p.keyboard.press("Enter");
@@ -1006,7 +1006,7 @@ const screens = [
     // The demo's Lysistrata: Marc moved it, then its ticketing page (demoFetch) said sold out.
     name: "refresh-differs",
     go: async (p) => {
-      await p.goto(`${groupURL}?affiche=1`);
+      await p.goto(`${groupURL}/listings`);
       const id = (await p.getAttribute('.card:has-text("Lysistrata")', "id")).slice(1);
       await p.goto(`${groupURL}/concerts/${id}/edit`);
       await p.click('button:has-text("Relire la billetterie")');
@@ -1035,7 +1035,7 @@ const screens = [
     // The demo's import without a genre: its page offers to add one.
     name: "genre-new",
     go: async (p) => {
-      await p.goto(`${groupURL}?affiche=1`);
+      await p.goto(`${groupURL}/listings`);
       const id = (await p.getAttribute('.card:has-text("Maîtrise de Grenoble")', "id")).slice(1);
       return p.goto(`${groupURL}/concerts/${id}`);
     },
@@ -1595,7 +1595,7 @@ await loginPage.goto(groupURL);
 await submit(loginPage, 'button:has-text("Léa")');
 const state = await login.storageState();
 await login.close();
-for (const [name, url] of [["group page", groupURL], ["past=all", `${groupURL}?past=all`], ["affiche", `${groupURL}?affiche=1`]]) {
+for (const [name, url] of [["group page", groupURL], ["past=all", `${groupURL}?past=all`], ["affiche", `${groupURL}/listings`]]) {
   const fresh = await browser.newContext({ storageState: state });
   const weightPage = await fresh.newPage();
   const sizes = {};

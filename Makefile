@@ -49,7 +49,7 @@ REF ?= main
 shots-diff:
 	scripts/shots-diff.sh $(REF)
 
-# Scroll smoothness of style.css at REF vs the working tree's, on a phone on the same network; PAGE=list or affiche.
+# Scroll smoothness of style.css at REF vs the working tree's, on a phone on the same network; PAGE=list or listings.
 PAGE ?= list
 measure-scroll:
 	scripts/measure-scroll.sh $(REF) $(PAGE)

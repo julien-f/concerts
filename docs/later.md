@@ -43,13 +43,11 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 - Each member picks their city, kept like their other settings.
 - Filter or sort a list by distance from the member's city, in the query string like the [other filters](#filters-on-the-lists). Needs each city's coordinates: a geocoding service or a compiled table of cities is a new dependency, to approve.
 
-### Nicer URLs, in English
+### Readable concert URLs
 
-**Asked** 2026-12-04, not designed yet. Today « À l'affiche » is `?affiche=1` (and `back=affiche` in the answer forms), a concert is its numeric id (`/g/{secret}/concerts/{id}`), its card anchored `#c<id>`. Leads:
-- English names for what is still French: `?affiche=1` as a path of its own (`/g/{secret}/listings`, say).
-- Readable concert URLs: artist and date after the id (`/concerts/42-artist-2026-12-12`), the id still the key, the rest ignored.
+**Asked** 2026-12-04; the views became English paths in slice 41 ([ADR 0016](decisions/0016-url-conventions.md)). Left: a concert is its numeric id (`/g/{secret}/concerts/{id}`), its card anchored `#c<id>`. Leads:
+- Artist and date after the id (`/concerts/42-artist-2026-12-12`), the id still the key, the rest ignored; the bare id keeps working (ADR 0016).
 - The secret and the `/c/{token}` share token stay as they are: they are the access keys. The secret leaves the URL only if and when members get real accounts (decided 2026-12-07).
-- Links already out (shared, home-screen apps, push notifications) keep working, redirected.
 
 ### Comments on a concert
 
@@ -88,7 +86,7 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 ### Filters on the lists
 
-**When:** a list gets long to scan. Beyond « Mes sorties », the genre filter of every list (kinds of outings included) and the venue filter of « À l'affiche », criteria to settle, e.g. the hall on « Notre liste » (hand-added concerts have no announcing venue), who goes or is interested. Filters live in the query string, like `mine=1`, `genre` and `salle`. Another answer to the long list than [a window on « À l'affiche »](#a-window-on--à-laffiche-).
+**When:** a list gets long to scan. Beyond « Mes sorties », the genre filter of every list (kinds of outings included) and the venue filter of « À l'affiche », criteria to settle, e.g. the hall on « Notre liste » (hand-added concerts have no announcing venue), who goes or is interested. Filters live in the query string, like `genre`, `past` and `venue`. Another answer to the long list than [a window on « À l'affiche »](#a-window-on--à-laffiche-).
 
 - Already done: genre by family (`internal/web/genre.go`), on every list, one selector since slice 29; the selected venue toggling off.
 
@@ -109,7 +107,7 @@ Brainstorm of 2026-12-05 (privacy, UX and data-model angles); then 1 active grou
 
 ### A window on « À l'affiche »
 
-**When:** its cards prove too long a list. The next 3 months, then « Afficher la suite », as `?past=all`: at 180 cards over 12 months, desktop Chromium throttled 4× scrolled it at 58 fps (59.6 with the former compact rows); a phone may differ (`make measure-scroll PAGE=affiche`). The length to scroll may matter more than the frame rate; [filters](#filters-on-the-lists) are the other answer.
+**When:** its cards prove too long a list. The next 3 months, then « Afficher la suite », as `?past=all`: at 180 cards over 12 months, desktop Chromium throttled 4× scrolled it at 58 fps (59.6 with the former compact rows); a phone may differ (`make measure-scroll PAGE=listings`). The length to scroll may matter more than the frame rate; [filters](#filters-on-the-lists) are the other answer.
 
 ### Carpooling
 
