@@ -58,6 +58,10 @@ mockups reuse as they are. Its samples come from the real partials where markup 
 <ol class="concerts" role="list">{{template "card" .Past}}</ol>
 </details>
 
+<h3>Envoi en cours</h3>
+<p>Une réponse partie, en attente du serveur : les icônes tournent.</p>
+<div class="mine htmx-request"><div class="answer" role="group" aria-label="Ma réponse (exemple)"><button type="button" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-interested"/></svg>Ça m'intéresse</button><button type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-going"/></svg>J'y vais</button></div></div>
+
 <h3>Bloc</h3>
 <ul class="concerts" role="list"><li>{{template "soonBlock" .Soon}}</li><li>{{template "weekBlock" .Week}}</li></ul>
 <div class="panel"><p>Un bloc sans titre, comme « Notifications sur cet appareil ».</p></div>
