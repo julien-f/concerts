@@ -44,7 +44,6 @@
 .v-text-xs { font-size: var(--text-xs); } .v-text-sm { font-size: var(--text-sm); } .v-text-md { font-size: var(--text-md); }
 .v-text-lg { font-size: var(--text-lg); } .v-text-xl { font-size: var(--text-xl); } .v-text-2xl { font-size: var(--text-2xl); }
 .v-font-mono { font-family: var(--font-mono); } .v-tracking { letter-spacing: var(--tracking); }
-.v-tracking-wide { letter-spacing: var(--tracking-wide); }
 
 .v-radius-sm { border-radius: var(--radius-sm); } .v-radius-md { border-radius: var(--radius-md); }
 .v-radius-lg { border-radius: var(--radius-lg); } .v-radius-pill { border-radius: var(--radius-pill); }

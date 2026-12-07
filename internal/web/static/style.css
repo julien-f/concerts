@@ -37,7 +37,7 @@
   --target: 2.75rem; --target-fine: 2.25rem; --target-min: 1.5rem; --band: 2.5rem; --add-bar: 6rem;
   --page: 40rem; --page-wide: 56rem; --stub: 4rem; --notch: 1rem; --block: 3rem;
   --font-mono: ui-monospace, monospace; --focus: 3px solid var(--accent); --rule: 4px;
-  --tracking: 0.05em; --tracking-wide: 0.15em;
+  --tracking: 0.05em;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -171,10 +171,14 @@ button { cursor: pointer; }
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: var(--space-2) var(--space-4); margin: var(--space-2) 0 var(--space-1);
 }
-/* Small monospace caps in muted ink: month headings and the facts' labels. */
-.month, .facts-list dt {
-  font: 700 var(--text-xs)/1.2 var(--font-mono); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--muted);
+/* One style of small monospace caps in muted ink: a stub's weekday and month (its day and hour set apart), month
+   headings, the facts' and the diff's labels. */
+.stub-label, .month, .facts-list dt, .diff .label {
+  font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 700; letter-spacing: var(--tracking);
+  text-transform: uppercase; color: var(--muted);
 }
+.stub-label b, .stub-label .hour { letter-spacing: normal; }
+.month, .facts-list dt { line-height: 1.2; }
 .month { margin: var(--space-6) 0 var(--space-3); }
 .past summary, .about summary, .more-fields summary { display: flex; align-items: center; min-height: var(--target); cursor: pointer; list-style: none; }
 .past .more { display: flex; align-items: center; min-height: var(--target); }
@@ -314,7 +318,6 @@ button { cursor: pointer; }
 /* A stub's date (stubLabel), on the card and the concert page's head. */
 .stub-label {
   display: flex; flex-direction: column; align-items: center; background: var(--paper);
-  font-family: var(--font-mono); font-size: var(--text-xs); text-transform: uppercase; color: var(--muted);
 }
 .stub-label b { color: var(--ink); }
 .stub .stub-label { padding: var(--space-1); border-radius: var(--radius-sm); }
@@ -440,7 +443,7 @@ textarea { resize: vertical; }
   color: var(--ink); font-size: var(--text-xl); text-decoration: none;
 }
 /* Component: .facts-list */
-/* A concert's facts (concert page, public card): each label in the month headings' caps (styled with them) beside
+/* A concert's facts (concert page, public card): each label in the shared caps beside
    its value; above it once the column is narrow (large text; 15em keeps a 320 px phone at 100 % beside). */
 .facts { container-type: inline-size; }
 .facts-list { display: grid; grid-template-columns: max-content 1fr; align-items: baseline; gap: var(--space-2) var(--space-4); margin: var(--space-3) 0; }
@@ -473,14 +476,11 @@ textarea { resize: vertical; }
 .panel .by { margin: 0; font-size: var(--text-md); font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 
 /* Component: .diff */
-/* An edit's changes: each field's label in the month headings' caps, the old value struck and muted, the new one
+/* An edit's changes: each field's label in the shared caps, the old value struck and muted, the new one
    bold; a link changed (ticket, listening) must not widen the page. */
 .diff { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); }
 .diff li { overflow-wrap: anywhere; }
-.diff .label {
-  display: block; color: var(--muted); font-family: var(--font-mono); font-size: var(--text-xs);
-  text-transform: uppercase; letter-spacing: var(--tracking);
-}
+.diff .label { display: block; }
 .diff del { color: var(--muted); }
 .diff ins { font-weight: 700; text-decoration: none; }
 
