@@ -31,13 +31,14 @@ readers get the full date. */}}
 
 {{- /* statuses is a statusBlock; htmx replaces the whole div after an answer, keeping the buttons' ids
 (and so the focus), and fills the page's status region out of band: the note shown here is no live region
-of its own, since one inserted already filled is not reliably announced. */}}
+of its own, since one inserted already filled is not reliably announced. A second tap replaces the request in flight:
+htmx's default queued it on the form the first swap removes, and lost it. Buttons stay enabled, keeping the focus. */}}
 {{define "statuses"}}<div class="statuses">
 {{template "whoList" .Lines}}
 {{- with .Forms}}<div class="strip">
 {{- range $form := .}}
 <form method="post" action="{{$.Base}}/concerts/{{$.ConcertID}}/{{.Field}}" class="mine{{with .Class}} {{.}}{{end}}"
- data-hx-post="{{$.Base}}/concerts/{{$.ConcertID}}/{{.Field}}" data-hx-target="closest .statuses" data-hx-swap="outerHTML">
+ data-hx-post="{{$.Base}}/concerts/{{$.ConcertID}}/{{.Field}}" data-hx-target="closest .statuses" data-hx-swap="outerHTML" data-hx-sync="this:replace">
 <input type="hidden" name="back" value="{{$.Back}}">
 {{if eq $.Back "affiche"}}<input type="hidden" name="salle" value="{{$.Salle}}">
 {{end -}}
