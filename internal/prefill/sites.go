@@ -525,8 +525,8 @@ var (
 	frenchMonths = map[string]time.Month{
 		"janvier": 1, "février": 2, "fevrier": 2, "mars": 3, "avril": 4, "mai": 5, "juin": 6, "juillet": 7,
 		"août": 8, "aout": 8, "septembre": 9, "octobre": 10, "novembre": 11, "décembre": 12, "decembre": 12,
-		// Abbreviations (« 18 déc 2026 », « 3 sept. 2027 »), the dot trimmed before the lookup.
-		"janv": 1, "févr": 2, "fevr": 2, "fév": 2, "fev": 2, "avr": 4, "juil": 7, "juill": 7, "sept": 9,
+		// Abbreviations (« 18 déc 2026 », « 16 jan 2027 », « 3 sept. 2027 »), the dot trimmed before the lookup.
+		"janv": 1, "jan": 1, "févr": 2, "fevr": 2, "fév": 2, "fev": 2, "mar": 3, "avr": 4, "juil": 7, "juill": 7, "aoû": 8, "aou": 8, "sept": 9, "sep": 9,
 		"oct": 10, "nov": 11, "déc": 12, "dec": 12,
 	}
 )

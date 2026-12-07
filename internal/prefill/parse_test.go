@@ -552,9 +552,9 @@ func TestFrenchDate(t *testing.T) {
 		"Samedi 21 novembre 2026": "2026-11-21", " jeudi 3 juin 2027 ": "2027-06-03",
 		"31 février 2027": "", "21 novembre": "", "le 21 novembre 2026": "", "Samedi 21 novembre 2026 – 20h": "",
 		"21 brumaire 2026": "", "samedi 2026": "", "": "",
-		// Abbreviations, dot optional (L'Ampérage: « 18 déc 2026 »).
+		// Abbreviations, dot optional (L'Ampérage: « 18 déc 2026 », « 16 jan 2027 »).
 		"18 déc 2026": "2026-12-18", "3 sept. 2027": "2027-09-03", "1 juill. 2027": "2027-07-01", "1 juil 2027": "2027-07-01",
-		"2 janv. 2027": "2027-01-02", "14 févr. 2027": "2027-02-14", "14 fév 2027": "2027-02-14", "dé 2026": "", "18 dé 2026": "",
+		"2 janv. 2027": "2027-01-02", "16 jan 2027": "2027-01-16", "3 mar 2027": "2027-03-03", "9 aoû 2027": "2027-08-09", "9 sep 2027": "2027-09-09", "14 févr. 2027": "2027-02-14", "14 fév 2027": "2027-02-14", "dé 2026": "", "18 dé 2026": "",
 	} {
 		if got := FrenchDate(s); got != want {
 			t.Errorf("FrenchDate(%q) = %q, want %q", s, got, want)
