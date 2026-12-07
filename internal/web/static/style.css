@@ -269,28 +269,32 @@ button { cursor: pointer; }
 .card .rating .answer button { min-width: var(--target); padding: 0; }
 .card .rating .answer button[aria-pressed="true"] { padding: 0 var(--space-3) 0 var(--space-2); }
 .card .rating .answer button:not([aria-pressed="true"]) .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* Concert page ratings, worded: one row when the four fit, else 2 × 2, else one column (never 3 + 1); thresholds in
+/* Concert page and ask ratings, worded: one row when the four fit, else 2 × 2, else one column (never 3 + 1); thresholds in
    rem follow the text size. Each layout rounds its own corners and overlaps inner borders. The container is the
    form: a container query styles descendants only. */
-.ticket .mine.rating { container-type: inline-size; }
-.ticket .rating .answer { display: grid; grid-template-columns: minmax(0, 1fr); }
-.ticket .rating .answer button { margin: -1px 0 0; border-radius: 0; }
-.ticket .rating .answer button:first-of-type { margin: 0; border-radius: var(--radius-md) var(--radius-md) 0 0; }
-.ticket .rating .answer button:last-of-type { border-radius: 0 0 var(--radius-md) var(--radius-md); }
+:is(.ticket, .ask) .mine.rating { container-type: inline-size; }
+:is(.ticket, .ask) .rating .answer { display: grid; grid-template-columns: minmax(0, 1fr); }
+:is(.ticket, .ask) .rating .answer button { margin: -1px 0 0; border-radius: 0; }
+:is(.ticket, .ask) .rating .answer button:first-of-type { margin: 0; border-radius: var(--radius-md) var(--radius-md) 0 0; }
+:is(.ticket, .ask) .rating .answer button:last-of-type { border-radius: 0 0 var(--radius-md) var(--radius-md); }
 @container (width >= 12rem) {
-  .ticket .rating .answer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ticket .rating .answer button:nth-of-type(2) { margin: 0 0 0 -1px; border-radius: 0 var(--radius-md) 0 0; }
-  .ticket .rating .answer button:nth-of-type(3) { border-radius: 0 0 0 var(--radius-md); }
-  .ticket .rating .answer button:nth-of-type(4) { margin: -1px 0 0 -1px; }
-  .ticket .rating .answer button:first-of-type { border-radius: var(--radius-md) 0 0 0; }
-  .ticket .rating .answer button:last-of-type { border-radius: 0 0 var(--radius-md) 0; }
+  :is(.ticket, .ask) .rating .answer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :is(.ticket, .ask) .rating .answer button:nth-of-type(2) { margin: 0 0 0 -1px; border-radius: 0 var(--radius-md) 0 0; }
+  :is(.ticket, .ask) .rating .answer button:nth-of-type(3) { border-radius: 0 0 0 var(--radius-md); }
+  :is(.ticket, .ask) .rating .answer button:nth-of-type(4) { margin: -1px 0 0 -1px; }
+  :is(.ticket, .ask) .rating .answer button:first-of-type { border-radius: var(--radius-md) 0 0 0; }
+  :is(.ticket, .ask) .rating .answer button:last-of-type { border-radius: 0 0 var(--radius-md) 0; }
 }
 @container (width >= 32rem) {
-  .ticket .rating .answer { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .ticket .rating .answer button:not(:first-of-type) { margin: 0 0 0 -1px; border-radius: 0; }
-  .ticket .rating .answer button:first-of-type { border-radius: var(--radius-md) 0 0 var(--radius-md); }
-  .ticket .rating .answer button:last-of-type { border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+  :is(.ticket, .ask) .rating .answer { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  :is(.ticket, .ask) .rating .answer button:not(:first-of-type) { margin: 0 0 0 -1px; border-radius: 0; }
+  :is(.ticket, .ask) .rating .answer button:first-of-type { border-radius: var(--radius-md) 0 0 var(--radius-md); }
+  :is(.ticket, .ask) .rating .answer button:last-of-type { border-radius: 0 var(--radius-md) var(--radius-md) 0; }
 }
+/* The ask atop the list: its question on its own row, above the grid; isolated like .card, so a pressed rating stays
+   under the « Ajouter » bar. */
+.ask .rating .legend { grid-column: 1 / -1; }
+.ask { isolation: isolate; }
 
 /* Component: .card */
 /* Ticket card: stub with the date, dashed perforation, notches. */

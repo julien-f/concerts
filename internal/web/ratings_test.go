@@ -228,3 +228,114 @@ func TestRatingBlock(t *testing.T) {
 	assertContains(t, body, who("Y vont", "Yan, Zoé"))
 	assertLacks(t, body, "aimé", `name="rating"`)
 }
+
+// TestRatingAsk: « Alors, A hier ? » atop « Notre liste » and « Mes sorties », for my newest
+// unrated « J'y vais » of the last 3 days.
+func TestRatingAsk(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := ratingGroup(t, ts)
+	g := "/g/" + secret
+	ask := "Alors, A hier ?"
+
+	for _, tt := range []struct {
+		path  string
+		shown bool
+		extra []string
+	}{
+		{g, true, nil},
+		{g + "?mine=1", true, nil},
+		{g + "?past=all", true, []string{`id="c1-liked"`}}, // the past card's own buttons, apart
+		{g + "?affiche=1", false, nil},
+	} {
+		_, body := lea.get(t, tt.path)
+		if !tt.shown {
+			assertLacks(t, body, ask, `id="a1-`)
+			continue
+		}
+		assertContains(t, body, append(tt.extra, ask, `<article class="panel ask">`, `id="a1-liked"`, `name="ask" value="1"`,
+			`aria-labelledby="a1-rating-label"`)...)
+	}
+	_, body := lea.get(t, g)
+	assertContains(t, body, `id="a1-liked" name="rating" value="liked" aria-pressed="false"><svg`) // labels shown, no tooltip
+
+	rate := func(rating, back string) (*http.Response, string) {
+		t.Helper()
+		req := lea.postRequest(t, g+"/concerts/1/rating", url.Values{"rating": {rating}, "back": {back}, "ask": {"1"}})
+		req.Header.Set("HX-Request", "true")
+		return lea.do(t, req)
+	}
+	_, body = rate("liked", "list")
+	noted := "Noté : ton avis est visible du groupe."
+	assertContains(t, body, `class="mine rating"`, `id="a1-liked" name="rating" value="" aria-pressed="true"`, ask,
+		`<p class="note">`+noted+`</p>`, `<p id="answer-status" data-hx-swap-oob="innerHTML">`+noted+`</p>`)
+	assertLacks(t, body, `class="who`, `id="c1-`)
+	_, body = lea.get(t, g)
+	assertLacks(t, body, ask)
+	// The buttons toggle: the pressed one clears, and the ask is back.
+	_, body = rate("", "list")
+	assertContains(t, body, `id="a1-liked" name="rating" value="liked" aria-pressed="false"`, "Avis retiré.")
+	_, body = lea.get(t, g)
+	assertContains(t, body, ask)
+
+	// Answer cleared in another tab: the refusal comes in the ask, focused.
+	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {""}})
+	_, body = rate("liked", "list")
+	assertContains(t, body, `id="a1-liked"`, "il faut avoir répondu", "autofocus")
+	assertLacks(t, body, noted, "answer-status")
+	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
+
+	// Without JS, back to the past card, pressed.
+	for _, tt := range []struct{ back, want string }{
+		{"list", g + "?past=all#c1"},
+		{"mine", g + "?mine=1&past=all#c1"},
+	} {
+		resp, _ := lea.post(t, g+"/concerts/1/rating", url.Values{"rating": {"liked"}, "back": {tt.back}, "ask": {"1"}})
+		if got := location(t, resp); resp.StatusCode != http.StatusSeeOther || got != tt.want {
+			t.Errorf("no JS, back=%q: %d %q, want 303 %q", tt.back, resp.StatusCode, got, tt.want)
+		}
+	}
+	_, body = lea.get(t, g+"?past=all")
+	assertContains(t, body, `id="c1-liked" name="rating" value="" aria-pressed="true"`)
+
+	// Only for « J'y vais ».
+	marc := ts.browser(t)
+	marc.join(t, secret, "Marc")
+	marc.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"interested"}})
+	_, body = marc.get(t, g)
+	assertLacks(t, body, "Alors,")
+}
+
+// TestRatingAskWindow: the ask looks 1 to 3 days back, and shows the newest outing only.
+func TestRatingAskWindow(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	going := func(id, artist, date string) string {
+		t.Helper()
+		lea.postRedirect(t, g+"/concerts", concertValues(artist, date, "", "V", "", ""))
+		lea.postRedirect(t, g+"/concerts/"+id+"/status", url.Values{"status": {"going"}})
+		_, body := lea.get(t, g)
+		return body
+	}
+	assertLacks(t, going("1", "Quatre", "2026-05-28"), "Alors,")
+	assertContains(t, going("2", "Trois", "2026-05-29"), "Alors, Trois vendredi ?")
+	assertContains(t, going("3", "Aujourd'hui", "2026-06-01"), "Alors, Trois vendredi ?")
+	body := going("4", "Deux", "2026-05-30")
+	assertContains(t, body, "Alors, Deux samedi ?")
+	assertLacks(t, body, "Alors, Trois")
+}
+
+func TestAskDay(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ date, want string }{
+		{"2026-05-31", "hier"},
+		{"2026-05-30", "samedi"},
+		{"2026-05-29", "vendredi"},
+	} {
+		if got := askDay(tt.date, "2026-06-01"); got != tt.want {
+			t.Errorf("askDay(%s) = %q, want %q", tt.date, got, tt.want)
+		}
+	}
+}

@@ -34,15 +34,16 @@ var catalogueValues = []valueGroup{
 type cataloguePage struct {
 	*groupRequest
 	Values  []valueGroup
-	Cards   []card    // upcoming, one per state
-	Past    card      // past, my rating pressed
-	Long    card      // long names
-	Band    card      // drawn in a narrow box, where the stub becomes a band
-	Ticket  ticketCut // a concert page's ticket
-	Pickers []picker  // genre closed with nothing selected; venue open, a long name selected
-	Soon    newsBlock // « Quoi de neuf »: « Bientôt », my answers
-	Week    newsBlock // « Cette semaine », its status lines
-	Diff    []change  // an edit: a value changed, one filled, one emptied
+	Cards   []card      // upcoming, one per state
+	Past    card        // past, my rating pressed
+	Long    card        // long names
+	Band    card        // drawn in a narrow box, where the stub becomes a band
+	Ticket  ticketCut   // a concert page's ticket
+	Pickers []picker    // genre closed with nothing selected; venue open, a long name selected
+	Soon    newsBlock   // « Quoi de neuf »: « Bientôt », my answers
+	Ask     statusBlock // « Alors, Feu! Chatterton hier ? », atop the list
+	Week    newsBlock   // « Cette semaine », its status lines
+	Diff    []change    // an edit: a value changed, one filled, one emptied
 }
 
 // ticketCut is the top of a concert page's ticket: its head, my answer and spare places, then a past
@@ -124,6 +125,9 @@ func (s *server) catalogue(w http.ResponseWriter, r *http.Request) {
 	zaz.TicketURL = "https://example.com/billets"
 	p.Soon = s.newsBlock(event(zaz))
 	p.Soon.Statuses = newStatusBlock(gr, nil, zaz, answers(10, interested), "news", true)
+	feu := concert(12, "Feu! Chatterton", "", 1, 1)
+	feu.Date = daysBefore(s.today(), 1)
+	p.Ask = askBlock(gr, feu, store.Status{Status: store.Going}, "list", s.today())
 	tempest := concert(11, "Kae Tempest", "", 12, 23)
 	tempest.SoldOut = true
 	p.Week = s.newsBlock(event(tempest))

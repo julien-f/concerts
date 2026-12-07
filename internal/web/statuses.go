@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"concerts/internal/store"
@@ -87,6 +88,34 @@ type statusBlock struct {
 	Note      string       // after a swap that moved the import into or out of the list or took my spare places, or refused a rating or ticket
 	Refused   bool         // Note says a rating or ticket was refused: the pressed button may be gone, so it takes the focus
 	Said      string       // after an answer's swap, written out of band into the page's status region
+	IsAsk     bool         // the rating ask atop the list (askBlock): no lines, only the rating form
+}
+
+// IDBase starts the block's element ids: the ask and the past card of the same concert may share a page.
+func (b statusBlock) IDBase() string {
+	if b.IsAsk {
+		return "a" + strconv.FormatInt(b.ConcertID, 10)
+	}
+	return "c" + strconv.FormatInt(b.ConcertID, 10)
+}
+
+// askDays is how many days back the ask looks for an unrated « J'y vais »: one panel after a busy weekend.
+const askDays = 3
+
+// askBlock asks me to rate c, a recent concert I went to: « Alors, Pomme hier ? ».
+func askBlock(gr *groupRequest, c store.Concert, mine store.Status, back, today string) statusBlock {
+	f := ratingForm(c, mine)
+	f.Group, f.Legend, f.Asks = "Alors, "+c.Artist+" "+askDay(c.Date, today)+"\u202f?", true, true
+	return statusBlock{Base: gr.Base, ConcertID: c.ID, Artist: c.Artist, Back: back, IsAsk: true, Forms: []buttonForm{f}}
+}
+
+// ratingForm is the rating buttons of c, mine pressed.
+func ratingForm(c store.Concert, mine store.Status) buttonForm {
+	rating := buttonForm{Field: "rating", Class: "rating", Group: "Mon avis sur " + c.Artist}
+	for _, l := range ratingLabels {
+		rating.Buttons = append(rating.Buttons, statusButton{Status: l.Value, Label: l.Button, Icon: l.Value, Pressed: l.Value == mine.Rating})
+	}
+	return rating
 }
 
 // statusOf is memberID's answer among statuses, "" if none.
@@ -195,11 +224,7 @@ func newStatusBlock(gr *groupRequest, roster map[int64]person, c store.Concert, 
 		status.Buttons = []statusButton{{Status: store.Going, Label: wentLabel.Button, Icon: store.Going, Pressed: mine.Status == store.Going}}
 		b.Forms = append(b.Forms, status)
 		if mine.Status == store.Going {
-			rating := buttonForm{Field: "rating", Class: "rating", Group: "Mon avis sur " + c.Artist}
-			for _, l := range ratingLabels {
-				rating.Buttons = append(rating.Buttons, statusButton{Status: l.Value, Label: l.Button, Icon: l.Value, Pressed: l.Value == mine.Rating})
-			}
-			b.Forms = append(b.Forms, rating)
+			b.Forms = append(b.Forms, ratingForm(c, mine))
 		}
 		return b
 	}
@@ -355,8 +380,22 @@ func (s *server) setChoice(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		s.fail(w, r, err)
 		return
 	}
-	b := newStatusBlock(gr, roster, c, ss, back, c.Date >= today)
-	b.Genre = genre
+	var b statusBlock
+	switch {
+	case ch.field == "rating" && r.PostForm.Get("ask") == "1":
+		// The ask shows no names: the note says who sees the rating.
+		b = askBlock(gr, c, answerOf(ss, gr.Me.ID), back, today)
+		if !refused {
+			b.Note = "Avis retiré."
+			if value != "" {
+				b.Note = "Noté\u202f: ton avis est visible du groupe."
+			}
+			b.Said = b.Note
+		}
+	default:
+		b = newStatusBlock(gr, roster, c, ss, back, c.Date >= today)
+		b.Genre = genre
+	}
 	if refused {
 		b.Note, b.Refused = ch.refused, true
 	}

@@ -125,6 +125,28 @@ const pickerNames = async (p) => {
   }
   return null;
 };
+// The four ratings of sel: one row, 2 × 2 or one column (never 3 + 1), each word whole, at 320 and 390 px, text at 100
+// and 200 %.
+const ratingRows = async (p, sel) => {
+  for (const width of [320, 390]) {
+    for (const size of ["", "200%"]) {
+      await p.setViewportSize({ width, height: 844 });
+      const rows = await p.$eval(sel, (g, size) => {
+        document.documentElement.style.fontSize = size;
+        const bs = [...g.querySelectorAll("button")];
+        const tops = bs.map((b) => Math.round(b.getBoundingClientRect().top));
+        const cut = bs.some((b) => b.scrollWidth > b.clientWidth);
+        document.documentElement.style.fontSize = "";
+        const counts = [...new Set(tops)].map((t) => tops.filter((u) => u === t).length);
+        return cut ? "a cut word" : counts.join(" + ");
+      }, size);
+      await p.setViewportSize({ width: 390, height: 844 });
+      if (!["4", "2 + 2", "1 + 1 + 1 + 1"].includes(rows)) return `at ${width} px${size && `, text at ${size}`}, the ratings are ${rows}`;
+    }
+  }
+  return null;
+};
+let askID; // set by the rate-ask-reload screen's go: the ask's concert
 let statusSending; // set by the status-htmx screen's go, a problem with the card's sending state
 let catalogueStatus; // set by the catalogue screen's go, which the loop checks only for a 5xx
 let errorStatus; // set by the error screen's go, checked by its check
@@ -189,15 +211,22 @@ const screens = [
       });
       if (bandAxe) return `at 200 % the band stub fails axe: ${bandAxe}`;
       // Each scrolled to 30 px above the screen's bottom, where the bar is.
-      for (const sel of [".card .answer button", ".card .tickets"]) {
+      for (const sel of [".card .answer button", ".card .tickets", ".ask .answer button"]) {
         const hit = await p.$$eval(sel, (bs) => {
-          const b = bs.find((b) => b.getBoundingClientRect().top + scrollY > innerHeight);
-          if (!b) return null;
-          scrollBy(0, b.getBoundingClientRect().top - (innerHeight - 30));
-          const r = b.getBoundingClientRect();
-          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 5)?.closest(".add-bar") !== null;
-          scrollTo(0, 0);
-          return hit;
+          // The ask sits atop the list: pushed below the first screen to meet the bar.
+          const ask = bs[0]?.closest(".ask")?.parentElement;
+          if (ask) ask.style.marginTop = "100vh";
+          try {
+            const b = bs.find((b) => b.getBoundingClientRect().top + scrollY > innerHeight);
+            if (!b) return null;
+            scrollBy(0, b.getBoundingClientRect().top - (innerHeight - 30));
+            const r = b.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 5)?.closest(".add-bar") !== null;
+            scrollTo(0, 0);
+            return hit;
+          } finally {
+            if (ask) ask.style.marginTop = "";
+          }
         });
         if (hit === null) return `no ${sel} below the first screen`;
         if (!hit) return `${sel} covers the « Ajouter » bar`;
@@ -551,28 +580,40 @@ const screens = [
     },
   },
   {
-    // The four ratings: one row, 2 × 2 or one column (never 3 + 1), each word whole, at 320 and 390 px, text at 100 and 200 %.
-    name: "concert-past",
-    go: (p) => p.goto(`${groupURL}/concerts/4`),
-    check: async (p) => {
-      for (const width of [320, 390]) {
-        for (const size of ["", "200%"]) {
-          await p.setViewportSize({ width, height: 844 });
-          const rows = await p.$eval(".rating .answer", (g, size) => {
-            document.documentElement.style.fontSize = size;
-            const bs = [...g.querySelectorAll("button")];
-            const tops = bs.map((b) => Math.round(b.getBoundingClientRect().top));
-            const cut = bs.some((b) => b.scrollWidth > b.clientWidth);
-            document.documentElement.style.fontSize = "";
-            const counts = [...new Set(tops)].map((t) => tops.filter((u) => u === t).length);
-            return cut ? "a cut word" : counts.join(" + ");
-          }, size);
-          await p.setViewportSize({ width: 390, height: 844 });
-          if (!["4", "2 + 2", "1 + 1 + 1 + 1"].includes(rows)) return `at ${width} px${size && `, text at ${size}`}, the ratings are ${rows}`;
-        }
-      }
+    // « Alors, Clara Ysé hier ? »: rated from the ask, worded ratings as on the concert page, the question on its own row.
+    name: "rate-ask",
+    go: async (p) => {
+      await p.click('.ask button:has-text("J\'ai aimé")');
+      await p.waitForSelector('.ask button[aria-pressed="true"]');
       return null;
     },
+    check: async (p) => {
+      const said = await p.textContent("#answer-status[role=status]");
+      if (!said.startsWith("Noté")) return `status region says « ${said} »`;
+      const legend = await p.$eval(".ask .rating .answer", (g) => g.querySelector(".legend").getBoundingClientRect().bottom <= g.querySelector("button").getBoundingClientRect().top);
+      if (!legend) return "the ask's question shares a row with its buttons";
+      return ratingRows(p, ".ask .rating .answer");
+    },
+  },
+  {
+    // Rated, the ask is gone on the next load; cleared again, so it stays for later screens and the page weight.
+    name: "rate-ask-reload",
+    go: async (p) => {
+      askID = (await p.$eval(".ask button", (b) => b.id)).match(/^a(\d+)-/)[1];
+      return p.reload();
+    },
+    check: async (p) => {
+      const gone = !(await p.$(".ask"));
+      await p.evaluate(async ([base, id]) => {
+        await fetch(`${base}/concerts/${id}/rating`, { method: "POST", body: new URLSearchParams({ rating: "" }) });
+      }, [new URL(groupURL).pathname, askID]);
+      return gone ? null : "the ask is still there after its rating";
+    },
+  },
+  {
+    name: "concert-past",
+    go: (p) => p.goto(`${groupURL}/concerts/4`),
+    check: (p) => ratingRows(p, ".rating .answer"),
   },
   {
     // A stale tab rates Air after « Ça m'intéresse » elsewhere: the refusal (once over the names) goes below the strip.
