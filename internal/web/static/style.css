@@ -325,6 +325,8 @@ button { cursor: pointer; }
 .stub[class*="fam-"] { background: var(--fam-bg); color: var(--fam-fg); }
 .stub[class*="fam-"] .stub-label, .stub[class*="fam-"] .stub-label b { background: none; color: inherit; }
 .past .stub[class*="fam-"] { background: var(--fam-tint); color: var(--ink); }
+/* Muted dashes vanish on a fill: an upcoming stub draws them in its date colour (right edge, or the band's bottom). */
+.stub[class*="fam-"]:not(.past .stub) { border-color: color-mix(in oklch, var(--fam-fg) 75%, transparent); }
 .card .body { padding: var(--space-3); min-width: 0; } /* .strip's margins undo it */
 .artist { font-size: var(--text-lg); line-height: 1.25; margin: 0; overflow-wrap: anywhere; } /* two-line names stay tight */
 .artist a { color: var(--ink); text-decoration: none; }
