@@ -159,9 +159,41 @@ func afficheLink(cs []store.Concert, followed []string, today string) bool {
 	return len(followed) > 0 || slices.ContainsFunc(cs, func(c store.Concert) bool { return c.Source != "" && c.Date >= today })
 }
 
-// home is « Notre liste » (/g/{secret}).
+// home is « Notre liste » (/g/{secret}); the views' former flags redirect to their paths.
 func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
+	if to, ok := oldView(r.URL.Query()); ok {
+		// 301 under inGroup's Cache-Control: revalidated, so a rollback strands nobody (ADR 0016).
+		http.Redirect(w, r, gr.Base+to, http.StatusMovedPermanently) //nolint:gosec // G710: Base, a fixed path, then an encoded query
+		return
+	}
 	s.view(w, r, gr, "")
+}
+
+// oldView maps the views' former query (?affiche=1, ?mine=1, &salle=, &nouveau=) to the view's
+// path and English query, every other parameter kept; false for a query of « Notre liste ».
+func oldView(q url.Values) (string, bool) {
+	var path string
+	switch {
+	case q.Get("affiche") == "1":
+		path = "/listings"
+	case q.Get("mine") == "1":
+		path = "/mine"
+	default:
+		return "", false
+	}
+	if v := q.Get("salle"); v != "" {
+		q.Set("venue", v)
+	}
+	if q.Has("nouveau") {
+		q["new"] = q["nouveau"]
+	}
+	for _, k := range []string{"affiche", "mine", "salle", "nouveau"} {
+		q.Del(k)
+	}
+	if len(q) == 0 {
+		return path, true
+	}
+	return path + "?" + q.Encode(), true
 }
 
 // mine is « Mes sorties » (/g/{secret}/mine).

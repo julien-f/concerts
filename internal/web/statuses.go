@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -422,13 +423,13 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		back, target = "concert", fmt.Sprintf("%s/concerts/%d", gr.Base, c.ID) // sets the group cookie on its way to /c
 	case "mine":
 		back, target = "mine", fmt.Sprintf("%s/mine#c%d", gr.Base, c.ID)
-	case "listings":
+	case "listings", "affiche": // affiche: the former value, still posted by open tabs (ADR 0016)
 		back = "listings"
 	case "news":
 		back, target = "news", gr.Base+"/news#soon-title"
 	}
 	if back == "listings" && !isHTMX(r) {
-		target = afficheURL(gr, r.PostForm.Get("venue"), c.ID)
+		target = afficheURL(gr, postedVenue(r), c.ID)
 	}
 	genre := postedGenre(r, back) // added to the redirect once it is settled
 	// Under htmx, the answers before this one: whether the import was in the list (« À l'affiche »)
@@ -476,7 +477,7 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		var notes []string
 		switch {
 		case back == "listings":
-			b.Salle = r.PostForm.Get("venue")
+			b.Salle = postedVenue(r)
 			notes = append(notes, listMove(c, ss, status, visible(c, before)))
 		case leaving && !visible(c, ss) && s.upcoming(c):
 			notes = append(notes, "Retirée de la liste du groupe, toujours à l'affiche.")
@@ -492,6 +493,12 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		b.Said = strings.TrimSpace(answerText(c.Artist, status) + " " + b.Note)
 		s.fragment(w, r, "statuses", b)
 	}
+}
+
+// postedVenue is the venue filter a card's form under « À l'affiche » posted: venue, or salle,
+// its former name still posted by open tabs (ADR 0016).
+func postedVenue(r *http.Request) string {
+	return cmp.Or(r.PostForm.Get("venue"), r.PostForm.Get("salle"))
 }
 
 // postedGenre is the genre filter a card's form posted, if a well-formed family key and back is a
