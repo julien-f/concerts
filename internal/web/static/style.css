@@ -196,12 +196,13 @@ button { cursor: pointer; }
 .button.secondary { background: var(--paper); color: var(--ink); border-color: var(--muted); }
 
 /* Component: .tag */
-/* Red stays on « Nouveau », an invitation; « Complet » is a fact, in ink, so red marks actions only. */
+/* Red stays on « Nouveau », an invitation; « Complet » is a fact, filled in muted ink (in ink it was a cream block in
+   dark mode, louder than the title), so red marks actions only. */
 .tag {
-  display: inline-block; padding: 0 var(--space-1); border: 1px solid var(--ink); border-radius: var(--radius-sm);
-  color: var(--ink); font-size: var(--text-xs); font-weight: 700; text-transform: uppercase; letter-spacing: var(--tracking);
+  display: inline-block; padding: 0 var(--space-1); border: 1px solid var(--muted); border-radius: var(--radius-sm);
+  background: var(--muted); color: var(--paper); font-size: var(--text-xs); font-weight: 700; text-transform: uppercase; letter-spacing: var(--tracking);
 }
-.tag.accent { border-color: var(--accent); color: var(--accent); vertical-align: 0.15em; } /* literal: em, centred on the capitals */
+.tag.accent { border-color: var(--accent); background: none; color: var(--accent); vertical-align: 0.15em; } /* literal: em, centred on the capitals */
 
 /* Component: .tab */
 /* The three views as text tabs, the current one underlined in ink (not colour alone: also bold). */
