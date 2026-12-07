@@ -108,6 +108,8 @@ func TestParsers(t *testing.T) {
 				"10030005 | Les Hiboux à Meylan | 2027-02-05 20:00 | L’Hexagone, Meylan, 38240 Meylan | https://www.mc2grenoble.fr/spectacle/les-hiboux-hexagone/ | 20 €",
 				"10030006 | Les Hiboux en tournée | 2027-02-06 20:00 | Tournée en Isère Création itinérante, | https://www.mc2grenoble.fr/spectacle/tournee-hiboux/ | 20 €",
 				"10030007 | Faith in Test au musée | 2027-02-07 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/sans-nom/ | 20 €",
+				// Markup inside a word: no space added.
+				"10030008 | Nova Test encore | 2027-02-08 20:00 | L’Odyssée, Eybens, | https://www.mc2grenoble.fr/spectacle/nova-test-odyssee-2/ | 20 €",
 			},
 		},
 		{

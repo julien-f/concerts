@@ -36,11 +36,11 @@ type mc2Venue struct {
 // place is an outside hall's name and its address, « address, zip city » from the parts given;
 // elsewhere without a name.
 func (h mc2Venue) place() (name, address string, elsewhere bool) {
-	if name = markupText(h.Venue); name == "" {
+	if name = fragmentText(h.Venue); name == "" {
 		return "", "", true
 	}
 	var parts []string
-	for _, p := range []string{markupText(h.Address), strings.TrimSpace(markupText(h.Zip) + " " + markupText(h.City))} {
+	for _, p := range []string{fragmentText(h.Address), strings.TrimSpace(fragmentText(h.Zip) + " " + fragmentText(h.City))} {
 		if p != "" {
 			parts = append(parts, p)
 		}
@@ -48,17 +48,17 @@ func (h mc2Venue) place() (name, address string, elsewhere bool) {
 	return name, strings.Join(parts, ", "), false
 }
 
-// markupText is the text of an HTML fragment, entities decoded and tags dropped.
-func markupText(s string) string {
-	nodes, err := html.ParseFragment(strings.NewReader(s), &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div})
+// fragmentText is the text of an HTML fragment, entities decoded, tags dropped, a <br> a space.
+func fragmentText(s string) string {
+	div := &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div}
+	nodes, err := html.ParseFragment(strings.NewReader(s), div)
 	if err != nil {
 		return ""
 	}
-	var b strings.Builder
 	for _, n := range nodes {
-		b.WriteString(text(n) + " ")
+		div.AppendChild(n)
 	}
-	return strings.Join(strings.Fields(b.String()), " ")
+	return text(div)
 }
 
 type mc2Category struct {

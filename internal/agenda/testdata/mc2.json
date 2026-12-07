@@ -379,6 +379,26 @@
     "slug": "sans-nom",
     "city": "Grenoble"
    }
+  },
+  {
+   "id": 10030008,
+   "url": "https://www.mc2grenoble.fr/spectacle/nova-test-odyssee-2/",
+   "title": "Nova Test encore",
+   "all_day": false,
+   "start_date": "2027-02-08 20:00:00",
+   "end_date": "2027-02-08 22:00:00",
+   "timezone": "Europe/Paris",
+   "cost": "20€",
+   "categories": [
+    {
+     "name": "Musique",
+     "slug": "musique"
+    }
+   ],
+   "venue": {
+    "venue": "<strong>L</strong>&#8217;Odyssée, Eybens",
+    "slug": "lodyssee-eybens"
+   }
   }
  ],
  "rest_url": "https://www.mc2grenoble.fr/wp-json/tribe/events/v1/events/?page=1&per_page=50&start_date=2026-11-18 00:00:00&end_date=2028-11-18 23:59:59&status=publish",
