@@ -535,7 +535,7 @@ func TestSyncRereadsMarkedPages(t *testing.T) {
 	v := syncVenue("belle", "/l", true, false)
 	v.Site, v.Ticketing = []string{"www.la-belle-electrique.com"}, []string{"la-belle-electrique.com"}
 	v.Listings = []string{"https://www.la-belle-electrique.com/l"}
-	if err := env.st.PutEventDetail(context.Background(), "belle", "a", store.EventDetail{Date: "2026-11-28", Time: "19:30", Price: "9 €"}, false); err != nil {
+	if err := env.st.PutEventDetail(context.Background(), "belle", "a", store.EventDetail{Date: "2026-11-28", Time: "19:30", Price: "9 €", Description: "Ancien texte."}, false); err != nil {
 		t.Fatal(err)
 	}
 	db, err := sql.Open("sqlite", env.db)
@@ -552,6 +552,10 @@ func TestSyncRereadsMarkedPages(t *testing.T) {
 	cs, err := env.st.Concerts(context.Background(), g)
 	if err != nil || len(cs) != 1 || cs[0].Listen == "" {
 		t.Fatalf("%+v, %v; want the page read again, with its links", cs, err)
+	}
+	// What the new read gives reaches the row in the same run, not the next one.
+	if cs[0].Time != "20:00" || cs[0].Description == "Ancien texte." {
+		t.Errorf("concert time %q, description %q; want the new read's", cs[0].Time, cs[0].Description)
 	}
 	// The page gives no price now: the one read before stays.
 	if d, err := env.st.EventDetail(context.Background(), "belle", "a"); err != nil || d.Price != "9 €" || d.Listen == "" || d.ReadAt.IsZero() {

@@ -156,6 +156,7 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 ) (fetched, undated, left int, err error) {
 	var unread [3][]*listed                 // no row and no time, no row, a row to read again
 	kept := map[*listed]store.EventDetail{} // the rows read again: what a new read leaves out stays
+	listing := map[*listed]listed{}         // the rows read again, as the listing gave them: a new read fills them anew
 	fromListing := map[*listed]bool{}       // the listing gave a ticket link: read every run, it stays
 	for i := range events {
 		l := &events[i]
@@ -177,11 +178,11 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 		case err != nil:
 			return fetched, undated, left, err
 		}
-		fill(l, d)
 		if d.ReadAt.IsZero() {
 			unread[2] = append(unread[2], l)
-			kept[l] = d
+			kept[l], listing[l] = d, *l
 		}
+		fill(l, d)
 	}
 	queue := slices.Concat(unread[:]...)
 	for i, l := range queue {
@@ -241,6 +242,9 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 			d.Listen = cmp.Or(validate.AssignListen(l.artist, res.Listen), d.Listen)
 			d.Description = cmp.Or(validate.FitParagraphs(res.Description, validate.MaxDescriptionRunes), d.Description)
 			d.OnSaleDate = cmp.Or(res.OnSaleDate, d.OnSaleDate) // checked by event, as every field
+		}
+		if orig, ok := listing[l]; ok { // else the old read's values, filled above, would win
+			*l = orig
 		}
 		if dead != "" { // kept from a read before the hop
 			if d.TicketURL == dead {
