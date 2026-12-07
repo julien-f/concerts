@@ -111,4 +111,4 @@ Each item is one commit passing `make test` alone, with its own `docs/design.md`
 
 ## Open questions
 
-- A member who answered « J'y vais » but didn't go sees the ask for up to 3 days and gets one push. Should the ask carry a secondary link « Je n'y étais pas » (clears the answer, so « Y étaient » and the public « N amis y étaient » become right; note « Réponse retirée. »)? U for (the honest way out; fixes wrong data), F and W against (rewrites who went, a wrong tap is costly; the short window ends it). Off unless the owner wants it.
+None. « Je n'y étais pas » on the ask: declined by the owner (2026-12-07), revisit if `later-figures` shows many asks ignored.
