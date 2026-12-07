@@ -144,7 +144,7 @@ func TestPrefill(t *testing.T) {
 		{"blocked site", site.URL + "/blocked", []string{"Impossible de lire cette page\u202f: essaie le lien de la salle ou de l", "ou remplis \u00e0 la main.", `name="ticket_url" type="url" value="` + site.URL + `/blocked"`}},
 		{"og:title only", site.URL + "/accor.html", []string{`value="Duo Fictif"`}},
 		{"price and description", site.URL + "/belle-electrique.html", []string{`id="price" name="price" type="text" value="26–29 €"`,
-			"maxlength=\"2000\">Une soirée, cinq figures du collectif.\nL&#39;une d’elles chante.</textarea>"}},
+			"maxlength=\"2000\">Nova Test\nUne soirée, cinq figures du collectif.\nL&#39;une d’elles chante. Elle revient avec un album. LivePuis un bis.</textarea>"}},
 		// 70 sentences of 30 runes: cut after the 66th, so with « … » it stays within 2,000 runes.
 		{"long description cut at a sentence end", site.URL + "/long", []string{
 			`maxlength="2000">` + strings.Repeat("Une phrase de vingt-neuf car. ", 65) + "Une phrase de vingt-neuf car.…</textarea>"}},
@@ -257,7 +257,7 @@ func TestRefreshConcert(t *testing.T) {
 				[]string{"date-source", "Impossible"}},
 			{"price and description filled", concertValues("Mine", "2027-01-25", "21:00", "V", site.URL+"/belle-electrique.html", ""), []string{
 				"Complété depuis la billetterie\u202f: Adresse, Prix, Description.", `value="26–29 €"`,
-				">Une soirée, cinq figures du collectif."}, nil},
+				">Nova Test\nUne soirée, cinq figures du collectif."}, nil},
 			// The page's artist (Nova Test) does not replace one typed but invalid.
 			{"invalid field kept", concertValues("Mi\u200bne", "2027-01-25", "21:00", "V", zenith, ""), []string{
 				`id="artist" name="artist" type="text" value="Mi` + "\u200b" + `ne"`}, nil},
