@@ -17,7 +17,5 @@ UNION ALL SELECT 'past « J''y vais »',
 	(SELECT count(*) FROM statuses s JOIN concerts c ON c.id = s.concert_id WHERE s.status = 'going' AND c.deleted_at IS NULL AND c.date < '$today')
 UNION ALL SELECT 'upcoming events / imported', (SELECT count(*) FROM up) || ' / ' || (SELECT count(*) FROM imp)
 UNION ALL SELECT 'upcoming imports without address', (SELECT count(*) FROM imp WHERE coalesce(address, '') = '')
-UNION ALL SELECT 'upcoming MC2 + L''ilyade imports without genre / all',
-	(SELECT count(*) FROM imp WHERE source IN ('mc2', 'lilyade') AND coalesce(genre, '') = '') || ' / ' || (SELECT count(*) FROM imp WHERE source IN ('mc2', 'lilyade'))
 UNION ALL SELECT 'upcoming sold out', (SELECT count(*) FROM up WHERE sold_out);
 EOF
