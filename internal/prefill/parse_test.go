@@ -57,10 +57,11 @@ func TestParseFixtures(t *testing.T) {
 		// No JSON-LD: og:title written with name=.
 		{"accor.html", "www.accorarena.com", Result{Artist: "Duo Fictif"}},
 		// Top-level array, local time without offset, validFrom null, performer object; description with
-		// CR LF, an HTML entity and a soft hyphen.
+		// CR LF, an HTML entity and a soft hyphen, its glued heading split where the meta descriptions
+		// (cut short, as on the live page) space it; past their cut, unglue only (« album.LivePuis »).
 		{"belle-electrique.html", "billetterie.la-belle-electrique.com", Result{Artist: "Collectif Exemple : Soirée Test", Date: "2027-04-23", Time: "20:00",
 			Venue: "La Salle Électrique Exemple", Address: "12, esplanade Exemple, 38000 Grenoble", Price: "26–29 €",
-			Description: "Une soirée, cinq figures du collectif.\nL'une d’elles chante.", SoldOut: new(false)}},
+			Description: "Nova Test\nUne soirée, cinq figures du collectif.\nL'une d’elles chante. Elle revient avec un album. LivePuis un bis.", SoldOut: new(false)}},
 		// Venue page: no Event, its billetterie link rebuilt as an agenda one; a look-alike host's
 		// skipped, and so is its « Billetterie » text before the date for the artist blocks.
 		{"belle-electrique-site.html", "www.la-belle-electrique.com", Result{Artist: "Les Hiboux + Nova Test",
@@ -182,6 +183,47 @@ func TestUnglue(t *testing.T) {
 	for _, tt := range tests {
 		if got := unglue(tt.in); got != tt.want {
 			t.Errorf("unglue(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
+// TestBreaksFrom: La Belle Électrique's JSON-LD glues a heading to its paragraph; its meta
+// descriptions, cut at about 300 characters, keep the space (production rows, 2026-12-07).
+func TestBreaksFrom(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, desc string
+		summaries  []string // cleaned as Parse does, applied in turn
+		want       string
+	}{
+		{"heading glued", "Independent Music LiveUne soirée, cinq figures.", []string{"Independent Music Live Une soirée, cin…"},
+			"Independent Music Live\nUne soirée, cinq figures."},
+		{"repeated name", "Aloïse SauvageAloïse Sauvage est de retour.", []string{"Aloïse Sauvage Aloïse Sauvage est"},
+			"Aloïse Sauvage\nAloïse Sauvage est de retour."},
+		{"sentence end", "Deux heures de show.Avec eux", []string{"Deux heures de show. Avec eux"}, "Deux heures de show.\nAvec eux"},
+		{"glued in the summary too", "avec OurHome, BonBonbon", []string{"avec OurHome, BonBonbon"}, "avec OurHome, BonBonbon"},
+		{"summary diverges", "un foo-barTest", []string{"un foo bar Test"}, "un foo-barTest"},
+		{"summary cut mid-word", "LiveUne soirée", []string{"Live Une soi"}, "Live\nUne soirée"},
+		{"empty summary", "LiveUne", []string{""}, "LiveUne"},
+		{"no-break space in the summary", "Live Une\nsoirée", []string{"Live\u00a0Une soirée"}, "Live Une\nsoirée"},
+		{"summary starting with whitespace", "LiveUne", []string{" \nLive Une"}, "Live\nUne"},
+		{"soft hyphen in the summary", "chanteuse.Une", []string{"chan\u00adteuse. Une"}, "chanteuse.\nUne"},
+		{"no-break space dropped before a colon", "Live:Une", []string{"Live : Une"}, "Live:Une"},
+		{"lowercase after the space", "LiveUne", []string{"Live une"}, "LiveUne"},
+		{"desc shorter than the summary", "LiveUne", []string{"Live Une soirée"}, "Live\nUne"},
+		{"whitespace in desc only: stops", "Live Une SoiréeTest", []string{"LiveUne Soirée Test"}, "Live Une SoiréeTest"},
+		{"site-wide tagline", "LiveUne", []string{"La salle de musiques actuelles"}, "LiveUne"},
+		{"empty desc", "", []string{"Live Une"}, ""},
+		{"generic description, real og:description", "LiveUne soirée", []string{"Salle de concerts à Grenoble", "Live Une soirée"},
+			"Live\nUne soirée"},
+	}
+	for _, tt := range tests {
+		got := tt.desc
+		for _, s := range tt.summaries {
+			got = breaksFrom(got, clean(s))
+		}
+		if got != tt.want {
+			t.Errorf("%s: breaksFrom(%q, %q) = %q, want %q", tt.name, tt.desc, tt.summaries, got, tt.want)
 		}
 	}
 }

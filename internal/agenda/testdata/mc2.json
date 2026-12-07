@@ -239,6 +239,166 @@
     "venue": "Auditorium",
     "slug": "auditorium"
    }
+  },
+  {
+   "id": 10030001,
+   "url": "https://www.mc2grenoble.fr/spectacle/tournee-en-isere/",
+   "title": "Nova Test en tournée",
+   "all_day": false,
+   "start_date": "2027-02-01 20:00:00",
+   "end_date": "2027-02-01 22:00:00",
+   "timezone": "Europe/Paris",
+   "cost": "20€",
+   "categories": [
+    {
+     "name": "Musique",
+     "slug": "musique"
+    }
+   ],
+   "venue": []
+  },
+  {
+   "id": 10030002,
+   "url": "https://www.mc2grenoble.fr/spectacle/les-hiboux/",
+   "title": "Les Hiboux",
+   "all_day": false,
+   "start_date": "2027-02-02 20:00:00",
+   "end_date": "2027-02-02 22:00:00",
+   "timezone": "Europe/Paris",
+   "cost": "20€",
+   "categories": [
+    {
+     "name": "Musique",
+     "slug": "musique"
+    }
+   ]
+  },
+  {
+   "id": 10030003,
+   "url": "https://www.mc2grenoble.fr/spectacle/faith-in-test/",
+   "title": "Faith in Test",
+   "all_day": false,
+   "start_date": "2027-02-03 20:00:00",
+   "end_date": "2027-02-03 22:00:00",
+   "timezone": "Europe/Paris",
+   "cost": "20€",
+   "categories": [
+    {
+     "name": "Musique",
+     "slug": "musique"
+    }
+   ],
+   "venue": {
+    "venue": "Auditorium",
+    "slug": 7
+   }
+  },
+  {
+   "id": 10030004,
+   "url": "https://www.mc2grenoble.fr/spectacle/nova-test-odyssee/",
+   "title": "Nova Test",
+   "all_day": false,
+   "start_date": "2027-02-04 20:00:00",
+   "end_date": "2027-02-04 22:00:00",
+   "timezone": "Europe/Paris",
+   "cost": "20€",
+   "categories": [
+    {
+     "name": "Musique",
+     "slug": "musique"
+    }
+   ],
+   "venue": {
+    "venue": "L&#8217;Odyssée, Eybens",
+    "slug": "lodyssee-eybens",
+    "address": "89 avenue Jean Jaurès",
+    "zip": "38320",
+    "city": "Eybens"
+   }
+  },
+  {
+   "id": 10030005,
+   "url": "https://www.mc2grenoble.fr/spectacle/les-hiboux-hexagone/",
+   "title": "Les Hiboux à Meylan",
+   "all_day": false,
+   "start_date": "2027-02-05 20:00:00",
+   "end_date": "2027-02-05 22:00:00",
+   "timezone": "Europe/Paris",
+   "cost": "20€",
+   "categories": [
+    {
+     "name": "Musique",
+     "slug": "musique"
+    }
+   ],
+   "venue": {
+    "venue": "L’Hexagone, Meylan",
+    "slug": "hex",
+    "address": "",
+    "zip": "38240",
+    "city": "Meylan"
+   }
+  },
+  {
+   "id": 10030006,
+   "url": "https://www.mc2grenoble.fr/spectacle/tournee-hiboux/",
+   "title": "Les Hiboux en tournée",
+   "all_day": false,
+   "start_date": "2027-02-06 20:00:00",
+   "end_date": "2027-02-06 22:00:00",
+   "timezone": "Europe/Paris",
+   "cost": "20€",
+   "categories": [
+    {
+     "name": "Musique",
+     "slug": "musique"
+    }
+   ],
+   "venue": {
+    "venue": "<strong>Tournée en Isère</strong> <br>Création itinérante",
+    "slug": "tournees-en-isere"
+   }
+  },
+  {
+   "id": 10030007,
+   "url": "https://www.mc2grenoble.fr/spectacle/sans-nom/",
+   "title": "Faith in Test au musée",
+   "all_day": false,
+   "start_date": "2027-02-07 20:00:00",
+   "end_date": "2027-02-07 22:00:00",
+   "timezone": "Europe/Paris",
+   "cost": "20€",
+   "categories": [
+    {
+     "name": "Musique",
+     "slug": "musique"
+    }
+   ],
+   "venue": {
+    "venue": "",
+    "slug": "sans-nom",
+    "city": "Grenoble"
+   }
+  },
+  {
+   "id": 10030008,
+   "url": "https://www.mc2grenoble.fr/spectacle/nova-test-odyssee-2/",
+   "title": "Nova Test encore",
+   "all_day": false,
+   "start_date": "2027-02-08 20:00:00",
+   "end_date": "2027-02-08 22:00:00",
+   "timezone": "Europe/Paris",
+   "cost": "20€",
+   "categories": [
+    {
+     "name": "Musique",
+     "slug": "musique"
+    }
+   ],
+   "venue": {
+    "venue": "<strong>L</strong>&#8217;Odyssée, Eybens",
+    "slug": "lodyssee-eybens"
+   }
   }
  ],
  "rest_url": "https://www.mc2grenoble.fr/wp-json/tribe/events/v1/events/?page=1&per_page=50&start_date=2026-11-18 00:00:00&end_date=2028-11-18 23:59:59&status=publish",

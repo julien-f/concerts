@@ -188,12 +188,17 @@ func genre(labels ...string) string {
 // event cleans and validates what a listing gave through validate.Lenient, as the form's
 // prefill does; false without an artist, a date or an id the store accepts.
 func (v *Venue) event(l listed) (store.Event, bool) {
+	venue, address := l.venue, l.address
+	// At the venue's own hall, as the form compares venues: its name as compiled, and its address.
+	if v.Address != "" && !l.elsewhere && (l.venue == "" || validate.KnownVenue(l.venue, []string{v.Name}) == v.Name) {
+		venue, address = v.Name, v.Address
+	}
 	c := validate.Lenient(store.Concert{
 		Artist:      l.artist,
 		Date:        l.date,
 		Time:        l.time,
-		Venue:       cmp.Or(l.venue, v.Name),
-		Address:     l.address,
+		Venue:       cmp.Or(venue, v.Name),
+		Address:     address,
 		TicketURL:   v.ticketLink(l),
 		OnSaleDate:  l.onSale,
 		Price:       l.price,

@@ -163,7 +163,7 @@ func Parse(r io.Reader, host string, now time.Time) Result {
 	p.now = now
 	var res Result
 	if ev := findEvent(p.ldJSON); ev != nil {
-		res = fromEvent(ev, now)
+		res = fromEvent(ev, now, clean(p.meta["description"]), clean(p.meta["og:description"]))
 	}
 	// A date from JSON-LD means an event was found: do not mix in another source.
 	if rule != nil && res.Date == "" {
@@ -238,7 +238,9 @@ func types(n map[string]any) []string {
 	return nil
 }
 
-func fromEvent(ev map[string]any, now time.Time) Result {
+// fromEvent reads a schema.org event; summaries are the page's meta descriptions, which may
+// space what the JSON-LD description glued.
+func fromEvent(ev map[string]any, now time.Time, summaries ...string) Result {
 	var res Result
 	res.Artist = performers(ev["performer"])
 	if name := clean(str(ev["name"])); res.Artist == "" {
@@ -258,8 +260,56 @@ func fromEvent(ev map[string]any, now time.Time) Result {
 	res.Price = price(ev["offers"])
 	res.SoldOut = soldOut(ev["offers"])
 	res.Genre = genre(ev["genre"])
-	res.Description = unglue(prose(str(ev["description"])))
+	desc := prose(str(ev["description"]))
+	for _, s := range summaries {
+		desc = breaksFrom(desc, s)
+	}
+	res.Description = unglue(desc)
 	return res
+}
+
+// breaksFrom puts a line break in desc where summary, the same text cut short (a page's meta
+// description), has whitespace before a capital or digit that desc glued to the previous word
+// (« LiveUne » for « Live Une »). It stops at the first other difference, so a summary that is
+// not desc's text changes nothing; desc's own whitespace is kept.
+func breaksFrom(desc, summary string) string {
+	d, s := []rune(desc), []rune(summary)
+	space := unicode.IsSpace
+	ends := func(r rune) bool {
+		return unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune(".!?»)", r)
+	}
+	var b strings.Builder
+	i, j := 0, 0
+walk:
+	for i < len(d) && j < len(s) {
+		switch {
+		case space(d[i]) && space(s[j]):
+			for ; i < len(d) && space(d[i]); i++ {
+				b.WriteRune(d[i])
+			}
+			for j < len(s) && space(s[j]) {
+				j++
+			}
+		case d[i] == s[j]:
+			b.WriteRune(d[i])
+			i, j = i+1, j+1
+		case space(s[j]):
+			k := j
+			for k < len(s) && space(s[k]) {
+				k++
+			}
+			// A no-break space dropped before « : ! » » is not a heading's end: capitals and digits only.
+			if i == 0 || !ends(d[i-1]) || !unicode.IsUpper(d[i]) && !unicode.IsDigit(d[i]) || k == len(s) || s[k] != d[i] {
+				break walk
+			}
+			b.WriteByte('\n')
+			j = k
+		default:
+			break walk
+		}
+	}
+	b.WriteString(string(d[i:]))
+	return b.String()
 }
 
 // unglue separates words that a site glued by stripping the markup between them: a capitalised

@@ -31,10 +31,7 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 ### Left from the production data review (2026-12-04)
 
 **Ready:** the review found duplicates, venue spellings, tracking links and bare prices (now prevented at the form and the import). Left, most worth doing first:
-- La Belle Électrique descriptions glue a heading to its paragraph in the JSON-LD itself (« Independent Music LiveUne soirée »), its meta description spaced but cut. A heading repeated by its paragraph is split (« LémanLéman »); the rest would need the page's HTML body.
-- A check of the production data after each sync, logging what this review found by hand (two rows with one ticket link the same day, a venue spelled two ways, tracking parameters, glued words), so a regression shows in `admin logs` instead of a review.
-- The venue's address when the event page gives none, from a new field of the compiled venue list (it holds none yet): 140 of 157 upcoming imports had no address on 2026-12-07. MC2 and L'Ampérage never read event pages, La Belle Électrique and La Source fill theirs over several runs; L'ilyade's reads « Seyssinet-Pariset » only.
-- Genres for MC2 and L'ilyade, which often give none (39 of the 44 upcoming imports without one on 2026-12-05; 12 of 52 on 2026-12-07): their cards fall under « Autres » in the genre filter, mapped to families at display.
+- Genres for MC2 and L'ilyade: no source (2026-12-07): MC2's categories, tags and « Genre » field and L'ilyade's classes and event pages say « Musique » only.
 - Product questions, not bugs: MC2 imports humour, dance and theatre too, one card per date of a run; L'Ampérage's club nights read « ven. 04 déc. 00h00 – 06h00 », shown on the day after the evening one goes out.
 - Rows saved before these rules keep their spelling, links and prices until edited (or re-imported, for rows the import owns).
 
@@ -53,7 +50,7 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 ### Cities and distance
 
 **Asked** 2026-12-07, not designed yet. Today an event's place is a free-text `address`, NULL when unknown (140 of 157 upcoming imports on 2026-12-07), and the group's events are around Grenoble: distance pays off once the events or the members spread farther. Leads:
-- Every event gets a city: from the address, else a city per venue in the compiled venue list (it holds no address yet: [the venue's address](#left-from-the-production-data-review-2026-12-04) comes first), else asked in the form.
+- Every event gets a city: from the address (the compiled venue list now holds each hall's address), else asked in the form.
 - Each member picks their city, kept like their other settings.
 - Filter or sort a list by distance from the member's city, in the query string like the [other filters](#filters-on-the-lists). Needs each city's coordinates: a geocoding service or a compiled table of cities is a new dependency, to approve.
 

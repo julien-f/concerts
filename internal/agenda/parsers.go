@@ -19,6 +19,48 @@ import (
 // euroGlued is « 42€ »: written « 42 € » as the form shows prices.
 var euroGlued = regexp.MustCompile(`(\d)\s*€`)
 
+// mc2Halls are the slugs of MC2's own halls in its venue list (/wp-json/tribe/events/v1/venues,
+// checked 2026-12-07): its house, at the compiled address. Another slug is an outside hall.
+var mc2Halls = []string{"auditorium", "audi", "salle-georges-lavaudant", "sgl", "salle-rene-rizzardo", "crea2",
+	"petit-theatre", "ptth", "grand-studio", "petit-studio", "stud", "stud2", "mc2", "mc2-2", "hall-mc2", "bar",
+	"espace-convivialite", "la-cantine", "extension-cantine", "salle-de-repetition", "srep", "salle-multimedia",
+	"parvis-de-la-mc2", "jardin-des-dragons-et-des-coquelicots"}
+
+// mc2Venue is an event's hall; the API gives `[]` for none. Its texts are HTML: escaped like the
+// title, some names marked up (« <strong>Tournée en Isère</strong> <br> »).
+type mc2Venue struct {
+	Slug                      string `json:"slug"`
+	Venue, Address, Zip, City string
+}
+
+// place is an outside hall's name and its address, « address, zip city » from the parts given;
+// elsewhere without a name.
+func (h mc2Venue) place() (name, address string, elsewhere bool) {
+	if name = fragmentText(h.Venue); name == "" {
+		return "", "", true
+	}
+	var parts []string
+	for _, p := range []string{fragmentText(h.Address), strings.TrimSpace(fragmentText(h.Zip) + " " + fragmentText(h.City))} {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	return name, strings.Join(parts, ", "), false
+}
+
+// fragmentText is the text of an HTML fragment, entities decoded, tags dropped, a <br> a space.
+func fragmentText(s string) string {
+	div := &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div}
+	nodes, err := html.ParseFragment(strings.NewReader(s), div)
+	if err != nil {
+		return ""
+	}
+	for _, n := range nodes {
+		div.AppendChild(n)
+	}
+	return text(div)
+}
+
 type mc2Category struct {
 	Name string `json:"name"` // HTML-escaped, like the title
 	Slug string `json:"slug"`
@@ -29,13 +71,14 @@ type mc2Category struct {
 func mc2(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, error) {
 	var p struct {
 		Events []struct {
-			ID         int64         `json:"id"`
-			URL        string        `json:"url"`
-			Title      string        `json:"title"`
-			StartDate  string        `json:"start_date"` // local wall clock, « 2026-11-19 20:00:00 »
-			AllDay     bool          `json:"all_day"`
-			Cost       string        `json:"cost"`
-			Categories []mc2Category `json:"categories"`
+			ID         int64           `json:"id"`
+			URL        string          `json:"url"`
+			Title      string          `json:"title"`
+			StartDate  string          `json:"start_date"` // local wall clock, « 2026-11-19 20:00:00 »
+			AllDay     bool            `json:"all_day"`
+			Cost       string          `json:"cost"`
+			Categories []mc2Category   `json:"categories"`
+			Venue      json.RawMessage `json:"venue"`
 		} `json:"events"`
 		Next string `json:"next_rest_url"`
 	}
@@ -67,6 +110,14 @@ func mc2(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, erro
 		l.artist, l.full = cleanTitle(html.UnescapeString(e.Title))
 		l.price = euroGlued.ReplaceAllString(html.UnescapeString(e.Cost), "$1 €")
 		l.genre = genre(labels...)
+		// One odd venue must not fail the page: elsewhere, without the compiled address.
+		var hall mc2Venue
+		switch {
+		case !bytes.HasPrefix(bytes.TrimSpace(e.Venue), []byte("{")) || json.Unmarshal(e.Venue, &hall) != nil:
+			l.elsewhere = true
+		case !slices.Contains(mc2Halls, hall.Slug):
+			l.venue, l.address, l.elsewhere = hall.place()
+		}
 		items = append(items, l)
 	}
 	var next []*neturl.URL
@@ -121,17 +172,30 @@ func belle(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, er
 			l.date = d.Format(time.DateOnly)
 		}
 		l.time = prefill.FrenchTime(hour)
-		// « Rock<br>Grande Salle • Concert »: the genre line, then the hall; no <br>, no genre line.
-		var line strings.Builder
-		if h4 := first(card, class("h4")); h4 != nil && first(h4, tag(atom.Br)) != nil {
-			for c := h4.FirstChild; c != nil && c.DataAtom != atom.Br; c = c.NextSibling {
-				line.WriteString(" " + text(c))
+		// « Rock<br>Grande Salle • Concert »: the genre line, then the hall; no <br>, the hall only.
+		var line, hall string
+		if h4 := first(card, class("h4")); h4 != nil {
+			after := first(h4, tag(atom.Br)) == nil
+			for c := h4.FirstChild; c != nil; c = c.NextSibling {
+				switch {
+				case c.DataAtom == atom.Br:
+					after = true
+				case after:
+					hall += " " + text(c)
+				default:
+					line += " " + text(c)
+				}
 			}
 		}
+		// Another hall than the house's (La Face B, La Correspondance, 2026-12-07): elsewhere, the
+		// event page's address if any.
+		name, _, _ := strings.Cut(strings.ReplaceAll(hall, "·", "•"), "•")
+		name = strings.TrimSpace(name)
+		l.elsewhere = name != "" && !strings.EqualFold(name, "Grande Salle")
 		if k := strings.ToLower(kind); k == "concert" || k == "gratuit" {
 			kind = ""
 		}
-		l.genre = genre(line.String(), kind)
+		l.genre = genre(line, kind)
 		items = append(items, l)
 	}
 	var next []*neturl.URL

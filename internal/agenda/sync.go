@@ -30,8 +30,8 @@ const (
 // Sync imports the upcoming concerts of the followed venues into the groups following them,
 // venue by venue in list order (promoters last), each read within venueTimeout.
 // It returns an error when a venue failed or listed no dated item (its parser broke),
-// after applying whatever the others gave. Logs name venue keys, hosts and group ids, never
-// a URL or a concert.
+// after applying whatever the others gave, then checks the groups' data (checkData). Logs name
+// venue keys, hosts, group and concert ids, never a URL or a concert's text.
 func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Venue,
 	now func() time.Time, sleep func(context.Context, time.Duration) error, log *slog.Logger,
 ) error {
@@ -79,6 +79,7 @@ func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Ve
 	if _, err := st.PruneEventDetails(ctx, today); err != nil {
 		return err
 	}
+	checkData(ctx, st, today, log)
 	log.InfoContext(ctx, "sync done", append(f.stats.attrs(), "took", now().Sub(start), "failed", len(failed))...)
 	if len(failed) > 0 {
 		return fmt.Errorf("venues failed: %s", strings.Join(failed, ", "))
@@ -301,7 +302,7 @@ func (f *fetcher) hop(ctx context.Context, v *Venue, res prefill.Result, now fun
 
 // fill sets what the listing left empty from what its event's page gave: the listing, read
 // every run, wins (no listing gives a description or an on-sale date today). An address only
-// for another hall than the venue: the venue's own is known.
+// for another hall or an event elsewhere: the venue's own is Venue.Address.
 func fill(l *listed, d store.EventDetail) {
 	l.time = cmp.Or(l.time, d.Time)
 	l.price = cmp.Or(l.price, d.Price)
@@ -309,7 +310,7 @@ func fill(l *listed, d store.EventDetail) {
 	l.listen = cmp.Or(l.listen, d.Listen)
 	l.description = cmp.Or(l.description, d.Description)
 	l.onSale = cmp.Or(l.onSale, d.OnSaleDate)
-	if l.venue != "" {
+	if l.venue != "" || l.elsewhere {
 		l.address = cmp.Or(l.address, d.Address)
 	}
 }

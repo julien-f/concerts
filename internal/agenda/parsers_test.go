@@ -88,30 +88,44 @@ func TestParsers(t *testing.T) {
 	}{
 		{
 			// « L'Ange du foyer » (théâtre), La Bouche (cabaret) and Dedienne (humour) left out;
-			// Stephan Eicher (théâtre and musique): one show, one id per date.
+			// Stephan Eicher (théâtre and musique): one show, one id per date. Its halls are the house's.
 			venue: "mc2", file: "mc2.json", page: "https://www.mc2grenoble.fr/wp-json/tribe/events/v1/events?categories=musique&per_page=50",
 			want: []string{
-				"61600 | Raphaël – Karaoké | 2026-11-19 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/raphael-cyril-teste-karaoke/ | 42 €",
-				"61424 | Último helecho | 2026-11-19 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/ultimo-helecho/ | 34 € | genre Danse",
-				"61602 | Jouer la lumière | 2026-12-06 11:00 | MC2, | https://www.mc2grenoble.fr/spectacle/jouer-la-lumiere/ | 13 €",
-				"61604 | Symphonie africaine | 2026-12-19 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/symphonie-africaine/ | 45 € | genre Jazz",
-				"10026980 | Stephan Eicher – Seul en scène | 2027-01-20 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/stephan-eicher-seul-en-scene/2027-01-20/ | 46 € | genre Musique, Théâtre",
-				"10026981 | Stephan Eicher – Seul en scène | 2027-01-21 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/stephan-eicher-seul-en-scene/2027-01-21/ | 46 € | genre Musique, Théâtre",
+				"61600 | Raphaël – Karaoké | 2026-11-19 20:00 | MC2, 4 rue Paul Claudel, 38100 Grenoble | https://www.mc2grenoble.fr/spectacle/raphael-cyril-teste-karaoke/ | 42 €",
+				"61424 | Último helecho | 2026-11-19 20:00 | MC2, 4 rue Paul Claudel, 38100 Grenoble | https://www.mc2grenoble.fr/spectacle/ultimo-helecho/ | 34 € | genre Danse",
+				"61602 | Jouer la lumière | 2026-12-06 11:00 | MC2, 4 rue Paul Claudel, 38100 Grenoble | https://www.mc2grenoble.fr/spectacle/jouer-la-lumiere/ | 13 €",
+				"61604 | Symphonie africaine | 2026-12-19 20:00 | MC2, 4 rue Paul Claudel, 38100 Grenoble | https://www.mc2grenoble.fr/spectacle/symphonie-africaine/ | 45 € | genre Jazz",
+				"10026980 | Stephan Eicher – Seul en scène | 2027-01-20 20:00 | MC2, 4 rue Paul Claudel, 38100 Grenoble | https://www.mc2grenoble.fr/spectacle/stephan-eicher-seul-en-scene/2027-01-20/ | 46 € | genre Musique, Théâtre",
+				"10026981 | Stephan Eicher – Seul en scène | 2027-01-21 20:00 | MC2, 4 rue Paul Claudel, 38100 Grenoble | https://www.mc2grenoble.fr/spectacle/stephan-eicher-seul-en-scene/2027-01-21/ | 46 € | genre Musique, Théâtre",
+				// Edited in: a venue of `[]` (as a tour gives), no venue key, a venue of a wrong
+				// field type: kept, without the compiled address.
+				"10030001 | Nova Test en tournée | 2027-02-01 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/tournee-en-isere/ | 20 €",
+				"10030002 | Les Hiboux | 2027-02-02 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/les-hiboux/ | 20 €",
+				"10030003 | Faith in Test | 2027-02-03 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/faith-in-test/ | 20 €",
+				// Edited in, outside halls: named, with an entity; without street; marked up, without
+				// address; without a name (elsewhere).
+				"10030004 | Nova Test | 2027-02-04 20:00 | L’Odyssée, Eybens, 89 avenue Jean Jaurès, 38320 Eybens | https://www.mc2grenoble.fr/spectacle/nova-test-odyssee/ | 20 €",
+				"10030005 | Les Hiboux à Meylan | 2027-02-05 20:00 | L’Hexagone, Meylan, 38240 Meylan | https://www.mc2grenoble.fr/spectacle/les-hiboux-hexagone/ | 20 €",
+				"10030006 | Les Hiboux en tournée | 2027-02-06 20:00 | Tournée en Isère Création itinérante, | https://www.mc2grenoble.fr/spectacle/tournee-hiboux/ | 20 €",
+				"10030007 | Faith in Test au musée | 2027-02-07 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/sans-nom/ | 20 €",
+				// Markup inside a word: no space added.
+				"10030008 | Nova Test encore | 2027-02-08 20:00 | L’Odyssée, Eybens, | https://www.mc2grenoble.fr/spectacle/nova-test-odyssee-2/ | 20 €",
 			},
 		},
 		{
 			// Visit and training left out; « COMPLET • », « REPORTÉ • » and series names stripped.
+			// La Face B is another hall: without the compiled address.
 			venue: "belle-electrique", file: "belle-electrique.html", page: "https://www.la-belle-electrique.com/fr/programmation",
 			want: []string{
-				"the-inspector-cluzo | The Inspector Cluzo + Grant Haua | 2026-11-18 20:00 | La Belle Électrique, | https://www.la-belle-electrique.com/fr/agenda/the-inspector-cluzo | | genre Rock",
-				"sniper | Sniper + Kenz | 2026-11-19 20:00 | La Belle Électrique, | https://www.la-belle-electrique.com/fr/agenda/sniper | | genre Rap | complet",
+				"the-inspector-cluzo | The Inspector Cluzo + Grant Haua | 2026-11-18 20:00 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/the-inspector-cluzo | | genre Rock",
+				"sniper | Sniper + Kenz | 2026-11-19 20:00 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/sniper | | genre Rap | complet",
 				"face-b-live-milena | Milena | 2026-11-19 20:30 | La Belle Électrique, | https://www.la-belle-electrique.com/fr/agenda/face-b-live-milena | | genre Pop, Folk",
-				"les-femmes-sen-melent-jasmine-not-jafar-op16-goupile-2026 | Jasmine Not Jafar + Goupile + OP.16 | 2026-11-21 20:00 | La Belle Électrique, | https://www.la-belle-electrique.com/fr/agenda/les-femmes-sen-melent-jasmine-not-jafar-op16-goupile-2026 | | genre Électro",
+				"les-femmes-sen-melent-jasmine-not-jafar-op16-goupile-2026 | Jasmine Not Jafar + Goupile + OP.16 | 2026-11-21 20:00 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/les-femmes-sen-melent-jasmine-not-jafar-op16-goupile-2026 | | genre Électro",
 				"aperomix-non-binary-beats | Non-Binary Beats + Pat'Soucis | 2026-11-24 20:00 | La Belle Électrique, | https://www.la-belle-electrique.com/fr/agenda/aperomix-non-binary-beats | | genre Reggaeton, Shatta, Tekno, DJ sets",
 				"face-b-festival-dolce-cinema | Soirée d'ouverture - Festival Dolce Cinema | 2026-11-26 20:30 | La Belle Électrique, | https://www.la-belle-electrique.com/fr/agenda/face-b-festival-dolce-cinema | | genre Récit polyphonique méditerranéen",
-				"kadavar | Kadavar + Scott Hepple and the Sun Band | 2026-12-01 20:00 | La Belle Électrique, | https://www.la-belle-electrique.com/fr/agenda/kadavar | | genre Rock",
+				"kadavar | Kadavar + Scott Hepple and the Sun Band | 2026-12-01 20:00 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/kadavar | | genre Rock",
 				// No genre line: the h4 holds the hall only.
-				"lou-sonata-3 | Lou ! Sonata 3 - Concert Dessiné | 2027-05-14 20:00 | La Belle Électrique, | https://www.la-belle-electrique.com/fr/agenda/lou-sonata-3 |",
+				"lou-sonata-3 | Lou ! Sonata 3 - Concert Dessiné | 2027-05-14 20:00 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/lou-sonata-3 |",
 			},
 			next: []string{"https://www.la-belle-electrique.com/fr/programmation?from=2027-02"},
 		},
@@ -120,9 +134,9 @@ func TestParsers(t *testing.T) {
 			// Its « Suivant » was edited to point back to the first page.
 			venue: "belle-electrique", file: "belle-electrique-2.html", page: "https://www.la-belle-electrique.com/fr/programmation?from=2027-02",
 			want: []string{
-				"acid-arab-live | Acid Arab live + Kasbah + Kbira | 2027-02-05 20:00 | La Belle Électrique, | https://www.la-belle-electrique.com/fr/agenda/acid-arab-live | | genre Électro",
-				"eczodia-nkn-rouge | ECZODIA + NKN + ROÜGE | 2027-02-20 23:55 | La Belle Électrique, | https://www.la-belle-electrique.com/fr/agenda/eczodia-nkn-rouge | | genre Techno, Soirées Electro",
-				"skip-the-use | Skip The Use + SUPREME NIGHTCLUB | 2027-03-13 20:00 | La Belle Électrique, | https://www.la-belle-electrique.com/fr/agenda/skip-the-use | | genre Rock | complet",
+				"acid-arab-live | Acid Arab live + Kasbah + Kbira | 2027-02-05 20:00 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/acid-arab-live | | genre Électro",
+				"eczodia-nkn-rouge | ECZODIA + NKN + ROÜGE | 2027-02-20 23:55 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/eczodia-nkn-rouge | | genre Techno, Soirées Electro",
+				"skip-the-use | Skip The Use + SUPREME NIGHTCLUB | 2027-03-13 20:00 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/skip-the-use | | genre Rock | complet",
 			},
 			next: []string{"https://www.la-belle-electrique.com/fr/programmation"},
 		},
@@ -131,13 +145,13 @@ func TestParsers(t *testing.T) {
 			// listed, which Sync skips); another hall; ticket links on ticketing sites.
 			venue: "lilyade", file: "lilyade.html", page: "https://www.lilyade.fr/programmation/",
 			want: []string{
-				"6194 | Rakoon + Sumac Dub + Bladi Sound System | 2026-11-21 20:00 | L'ilyade, Seyssinet-Pariset | https://www.retourdescene.net/agenda/#billetterie |",
-				"6029 | Eloïz | 2026-11-17 20:30 | L'ilyade, Seyssinet-Pariset | https://www.rpo.net/spectacles/eloiz |",
-				"6228 | 60e Déferlante / One Shot Festival | 2026-12-05 20:00 | L'ilyade, Seyssinet-Pariset | https://www.helloasso.com/associations/music-5/evenements/60e-deferlants |",
-				"6583 | Joey Gluten + Krav Boca + Tedaak + Ponderale | 2026-12-18 20:00 | L'ilyade, Seyssinet-Pariset | https://www.billetweb.fr/joey-gluten-krav-boca-tedeak-ponderale |",
-				"6134 | Pop Corn | 2027-01-21 19:30 | L'ilyade, Seyssinet-Pariset | https://billetterie-lilyade.mapado.com/event/740002-big-ukulele-syndicate-pop-corn |",
+				"6194 | Rakoon + Sumac Dub + Bladi Sound System | 2026-11-21 20:00 | L'ilyade, 32 rue de la Fauconnière, 38170 Seyssinet-Pariset | https://www.retourdescene.net/agenda/#billetterie |",
+				"6029 | Eloïz | 2026-11-17 20:30 | L'ilyade, 32 rue de la Fauconnière, 38170 Seyssinet-Pariset | https://www.rpo.net/spectacles/eloiz |",
+				"6228 | 60e Déferlante / One Shot Festival | 2026-12-05 20:00 | L'ilyade, 32 rue de la Fauconnière, 38170 Seyssinet-Pariset | https://www.helloasso.com/associations/music-5/evenements/60e-deferlants |",
+				"6583 | Joey Gluten + Krav Boca + Tedaak + Ponderale | 2026-12-18 20:00 | L'ilyade, 32 rue de la Fauconnière, 38170 Seyssinet-Pariset | https://www.billetweb.fr/joey-gluten-krav-boca-tedeak-ponderale |",
+				"6134 | Pop Corn | 2027-01-21 19:30 | L'ilyade, 32 rue de la Fauconnière, 38170 Seyssinet-Pariset | https://billetterie-lilyade.mapado.com/event/740002-big-ukulele-syndicate-pop-corn |",
 				"6175 | Balade Musicale | 2027-05-23 10:30 | Centre de Loisirs Jean-Moulin, Seyssinet-Pariset | https://billetterie-lilyade.mapado.com/event/742347-balade-musicale-verdee |",
-				"5919 | Bernard Minet Metal Band | 2027-05-29 19:30 | L'ilyade, Seyssinet-Pariset | https://my.weezevent.com/bernard-minet-metal-band-grenoble-lilyade-seyssinet-pariset |",
+				"5919 | Bernard Minet Metal Band | 2027-05-29 19:30 | L'ilyade, 32 rue de la Fauconnière, 38170 Seyssinet-Pariset | https://my.weezevent.com/bernard-minet-metal-band-grenoble-lilyade-seyssinet-pariset |",
 			},
 			next: []string{"https://www.lilyade.fr/programmation/2/"},
 		},
@@ -145,21 +159,21 @@ func TestParsers(t *testing.T) {
 			// The talk left out; the year from the month block; « 00h00 – 06h00 » starts at midnight.
 			venue: "amperage", file: "amperage.html", page: "https://www.amperage.fr/la-programmation/",
 			want: []string{
-				"930 | Mon Corps Sait ! Du corset au corps qui sait. | 2026-11-18 19:30 | L'Ampérage, | https://www.amperage.fr/evenements/mon-corps-sait-du-corset-au-corps-qui-sait/ | | genre Show, Seule en scène",
-				"892 | Doomsday | 2026-11-20 00:00 | L'Ampérage, | https://www.amperage.fr/evenements/doomsday/ | | genre Techno, Club",
-				"752 | MDNS | 2026-11-26 20:00 | L'Ampérage, | https://www.amperage.fr/evenements/mdns/ | | genre Pop, Rock",
-				"834 | Desire and Johnny Jewel | 2026-12-01 20:00 | L'Ampérage, | https://www.amperage.fr/evenements/desire-and-johnny-jewel/ | | genre Synth pop",
-				"937 | Lenaïg | 2027-02-10 20:00 | L'Ampérage, | https://www.amperage.fr/evenements/lenaig/ | | genre Dark pop, Pop rock",
+				"930 | Mon Corps Sait ! Du corset au corps qui sait. | 2026-11-18 19:30 | L'Ampérage, 163 cours Berriat, 38000 Grenoble | https://www.amperage.fr/evenements/mon-corps-sait-du-corset-au-corps-qui-sait/ | | genre Show, Seule en scène",
+				"892 | Doomsday | 2026-11-20 00:00 | L'Ampérage, 163 cours Berriat, 38000 Grenoble | https://www.amperage.fr/evenements/doomsday/ | | genre Techno, Club",
+				"752 | MDNS | 2026-11-26 20:00 | L'Ampérage, 163 cours Berriat, 38000 Grenoble | https://www.amperage.fr/evenements/mdns/ | | genre Pop, Rock",
+				"834 | Desire and Johnny Jewel | 2026-12-01 20:00 | L'Ampérage, 163 cours Berriat, 38000 Grenoble | https://www.amperage.fr/evenements/desire-and-johnny-jewel/ | | genre Synth pop",
+				"937 | Lenaïg | 2027-02-10 20:00 | L'Ampérage, 163 cours Berriat, 38000 Grenoble | https://www.amperage.fr/evenements/lenaig/ | | genre Dark pop, Pop rock",
 			},
 		},
 		{
 			// Young audience and stand-up left out; « \ COMPLET / » and a trailing « – » stripped.
 			venue: "la-source", file: "la-source.html", page: "https://lasource-fontaine.fr/programme/",
 			want: []string{
-				"aitawa-captain-xxi | Aïtawa + Captain XXI | 2026-11-19 | La Source, | https://lasource-fontaine.fr/event/aitawa-captain-xxi/ | | genre Latin, Psychédélique",
-				"6331 | Harold Lopez-Nussa – Suite Habana | 2026-11-25 | La Source, | https://lasource-fontaine.fr/event/6331/ | | genre Ciné-concert, Jazz, Latin",
-				"le-truc | Le TRUC | 2027-01-15 | La Source, | https://lasource-fontaine.fr/event/le-truc/ | | genre Animation, Chanson | complet",
-				"manon-lisa | Manon Lisa | 2027-05-12 | La Source, | https://lasource-fontaine.fr/event/manon-lisa/ | | genre Chanson, Pop",
+				"aitawa-captain-xxi | Aïtawa + Captain XXI | 2026-11-19 | La Source, 38 avenue Lénine, 38600 Fontaine | https://lasource-fontaine.fr/event/aitawa-captain-xxi/ | | genre Latin, Psychédélique",
+				"6331 | Harold Lopez-Nussa – Suite Habana | 2026-11-25 | La Source, 38 avenue Lénine, 38600 Fontaine | https://lasource-fontaine.fr/event/6331/ | | genre Ciné-concert, Jazz, Latin",
+				"le-truc | Le TRUC | 2027-01-15 | La Source, 38 avenue Lénine, 38600 Fontaine | https://lasource-fontaine.fr/event/le-truc/ | | genre Animation, Chanson | complet",
+				"manon-lisa | Manon Lisa | 2027-05-12 | La Source, 38 avenue Lénine, 38600 Fontaine | https://lasource-fontaine.fr/event/manon-lisa/ | | genre Chanson, Pop",
 			},
 		},
 		{
@@ -178,9 +192,9 @@ func TestParsers(t *testing.T) {
 			// without accent; the past (`close`) one dated before today, not next year.
 			venue: "austra-rocks", file: "austrarocks.html", page: "https://www.austrarocks.com/villes/grenoble/",
 			want: []string{
-				"nova-test-winter-edition | NOVA TEST Winter Edition | 2026-12-11 | Austra Rocks, | https://www.austrarocks.com/evenements/nova-test-winter-edition/ |",
-				"les-hiboux-nova-test | Les Hiboux + Nova Test + Faith in Test | 2026-12-09 | Austra Rocks, | https://www.austrarocks.com/evenements/les-hiboux-nova-test/ |",
-				"les-hiboux-birthday | LES HIBOUX BIRTHDAY | 2026-11-14 | Austra Rocks, | https://www.austrarocks.com/evenements/les-hiboux-birthday/ |",
+				"nova-test-winter-edition | NOVA TEST Winter Edition | 2026-12-11 | Austra Rocks, Pôle de loisirs Neyrpic – Belledonne, 38400 Saint-Martin-d'Hères | https://www.austrarocks.com/evenements/nova-test-winter-edition/ |",
+				"les-hiboux-nova-test | Les Hiboux + Nova Test + Faith in Test | 2026-12-09 | Austra Rocks, Pôle de loisirs Neyrpic – Belledonne, 38400 Saint-Martin-d'Hères | https://www.austrarocks.com/evenements/les-hiboux-nova-test/ |",
+				"les-hiboux-birthday | LES HIBOUX BIRTHDAY | 2026-11-14 | Austra Rocks, Pôle de loisirs Neyrpic – Belledonne, 38400 Saint-Martin-d'Hères | https://www.austrarocks.com/evenements/les-hiboux-birthday/ |",
 			},
 		},
 		{
@@ -351,6 +365,53 @@ func TestEvent(t *testing.T) {
 			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
 		}
 	}
+	// A hall with a compiled address: its own events take it, other halls keep the listing's.
+	own := &Venue{Name: "L'ilyade", Address: "32 rue de la Fauconnière, 38170 Seyssinet-Pariset", Site: []string{"www.example.com"}}
+	for _, tc := range []struct {
+		name string
+		v    *Venue
+		edit func(*listed)
+		want string // venue, address
+	}{
+		{"own event", own, func(*listed) {}, "L'ilyade, 32 rue de la Fauconnière, 38170 Seyssinet-Pariset"},
+		{"the listing names the hall, another case, with a town", own, func(l *listed) { l.venue, l.address = "L'ILYADE", "Seyssinet-Pariset" },
+			"L'ilyade, 32 rue de la Fauconnière, 38170 Seyssinet-Pariset"},
+		{"another hall", own, func(l *listed) { l.venue, l.address = "Église Saint-Martin", "Seyssinet-Pariset" },
+			"Église Saint-Martin, Seyssinet-Pariset"},
+		{"elsewhere", own, func(l *listed) { l.elsewhere = true }, "L'ilyade,"},
+		{"invalid hall", own, func(l *listed) { l.venue, l.address = "Égli\x07se", "Seyssinet-Pariset" }, "L'ilyade,"},
+		{"promoter", &Venue{Name: "RPO", Site: []string{"www.example.com"}, Promoter: true},
+			func(l *listed) { l.venue, l.address = "Grenoble", "" }, "Grenoble,"},
+	} {
+		l := base
+		tc.edit(&l)
+		e, ok := tc.v.event(l)
+		if got := strings.TrimSpace(e.Venue + ", " + e.Address); !ok || got != tc.want {
+			t.Errorf("%s: got %q (%v), want %q", tc.name, got, ok, tc.want)
+		}
+	}
+}
+
+// TestFill: an event page's address fills another hall's or an event elsewhere, never the
+// venue's own (Venue.Address).
+func TestFill(t *testing.T) {
+	t.Parallel()
+	d := store.EventDetail{Address: "42 boulevard Exemple, 38100 Grenoble"}
+	for _, tc := range []struct {
+		name string
+		l    listed
+		want string
+	}{
+		{"own hall", listed{}, ""},
+		{"another hall", listed{venue: "L'Aquarium"}, d.Address},
+		{"elsewhere", listed{elsewhere: true}, d.Address},
+		{"the listing's wins", listed{venue: "L'Aquarium", address: "Grenoble"}, "Grenoble"},
+	} {
+		fill(&tc.l, d)
+		if tc.l.address != tc.want {
+			t.Errorf("%s: address %q, want %q", tc.name, tc.l.address, tc.want)
+		}
+	}
 }
 
 // TestGenre: listing labels joined in order, duplicates dropped; all-caps ones lowercased then
@@ -401,6 +462,9 @@ func TestVenues(t *testing.T) {
 			t.Errorf("venue %q: duplicate key or missing field", v.Key)
 		}
 		keys[v.Key] = true
+		if a, ok := validate.Text(v.Address, validate.MaxTextRunes); (v.Address == "") != v.Promoter || v.Address != "" && (!ok || a != v.Address) {
+			t.Errorf("venue %q: address %q: a hall's valid, none for a promoter", v.Key, v.Address)
+		}
 		for _, l := range v.Listings {
 			if !v.site(mustURL(t, l)) {
 				t.Errorf("venue %q: listing off its site", v.Key)
