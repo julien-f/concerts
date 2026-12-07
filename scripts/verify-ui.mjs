@@ -1109,7 +1109,7 @@ for (const s of screens) {
       const cs = getComputedStyle(document.documentElement);
       return Object.fromEntries(names.map((n) => [n, cs.getPropertyValue(`--${n}`).trim()]));
     }, [
-      "fam-fg", "ink", "paper", "on-tone", "accent", "strip", "pressed-bg", "pressed-fg",
+      "fam-fg", "ink", "paper", "bg", "on-tone", "accent", "strip", "pressed-bg", "pressed-fg",
       ...families.flatMap((f) => [`fam-${f}-bg`, `fam-${f}-tint`]),
       ...tones,
     ]);
@@ -1132,7 +1132,9 @@ for (const s of screens) {
       ...tones.flatMap((t) => [[t, "on-tone", 4.5], [t, "paper", 4.5]]),
       ["pressed-bg", "pressed-fg", 4.5],
       ["accent", "strip", 3],
-      ["accent", "paper", 3],
+      // As link text and as the focus ring, which axe ignores.
+      ["accent", "paper", 4.5],
+      ["accent", "bg", 4.5],
     ];
     let low = 0;
     for (const [a, b, min] of pairs) {
@@ -1144,6 +1146,40 @@ for (const s of screens) {
     }
     failures += low;
     console.log(`colour check (${colorScheme}): ${pairs.length - low} of ${pairs.length} pairs pass`);
+    // A stub's fill is its genre's only cue: no two fills (nor two tints) closer in OKLab than the palette's closest
+    // pairs when this check was added (fills: rap / k0 light, pop / jazz dark; tints: électro / classique).
+    const oklab = (hex) => {
+      const [r, g, b] = [1, 3, 5].map((i) => {
+        const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      const [l, m, s] = [
+        0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b,
+        0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
+        0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b,
+      ].map(Math.cbrt);
+      return [
+        0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+      ];
+    };
+    const floors = { bg: colorScheme === "light" ? 0.045 : 0.035, tint: 0.009 };
+    let close = 0;
+    for (const [kind, floor] of Object.entries(floors)) {
+      const names = families.map((f) => `fam-${f}-${kind}`);
+      names.forEach((a, i) =>
+        names.slice(i + 1).forEach((b) => {
+          const d = Math.hypot(...oklab(v[a]).map((x, k) => x - oklab(v[b])[k]));
+          if (d < floor) {
+            close++;
+            console.log(`colour check (${colorScheme}): --${a} and --${b} are ${d.toFixed(3)} apart in OKLab, want ${floor}`);
+          }
+        }),
+      );
+    }
+    failures += close;
+    console.log(`colour check (${colorScheme}): fills and tints ${close ? close + " pairs too close" : "distinct"}`);
   }
   await p.emulateMedia({ colorScheme: "light" });
   await p.close();

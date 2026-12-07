@@ -27,7 +27,7 @@
   --strip: #faf7f0; --pressed-bg: #f7e1d9; --pressed-fg: #8e2914;
   /* Scales: outside :root, every length comes from these or carries a literal: comment (TestStyleLiterals). */
   --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem; --space-5: 1.5rem; --space-6: 2rem;
-  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.125rem; --text-xl: 1.5rem; --text-2xl: 2rem;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.5rem; --text-2xl: 2rem;
   --radius-sm: 0.25rem; --radius-md: 0.5rem; --radius-lg: 0.75rem; --radius-pill: 999px;
   /* Sizes, not snapped: touch targets (44 px, 36 px with a mouse, 24 px for links in text), the narrow card's band
      (34 px needed), the space the « Ajouter » bar keeps, columns, the stub and its notches, a block button. */
@@ -325,7 +325,7 @@ button { cursor: pointer; }
 .stub[class*="fam-"] .stub-label, .stub[class*="fam-"] .stub-label b { background: none; color: inherit; }
 .past .stub[class*="fam-"] { background: var(--fam-tint); color: var(--ink); }
 .card .body { padding: var(--space-3); min-width: 0; } /* .strip's margins undo it */
-.artist { font-size: var(--text-lg); margin: 0; overflow-wrap: anywhere; }
+.artist { font-size: var(--text-lg); line-height: 1.25; margin: 0; overflow-wrap: anywhere; } /* two-line names stay tight */
 .artist a { color: var(--ink); text-decoration: none; }
 /* The artist link covers the whole ticket, a large touch target. */
 .artist a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
