@@ -21,7 +21,7 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 - `internal/push/`: Web Push encryption and VAPID (standard library), sending, and `Notify` (`concerts notify`).
 - `deploy/`: templates of the systemd units (app, backup, sync and notify) and Caddy site (`@NAME@`, `@PROXY_USER@`, `@HOST@`: nothing server-specific), `install.sh`/`uninstall.sh` (root) with `lib.sh`, and `admin` (run on the server as the service user).
 - `docs/`: design, later ideas, operations and ADRs.
-- `scripts/`: dev and ops tooling (`admin`: runs `bin/admin` on `DEPLOY_HOST`; `prod-query`: read-only SQL on the production database; `prod-copy`: fresh snapshot to `prod.db`; `backup-pull`/`backup-restore`: an off-server copy, compressed, into or from `backups/` by default; all sourcing `prod-lib.sh`; `verify-ui` and `measure-scroll`, sharing `ui-lib.sh`; `measure`, `og-image` for the preview PNGs).
+- `scripts/`: dev and ops tooling (`admin`: runs `bin/admin` on `DEPLOY_HOST`; `prod-query`: read-only SQL on the production database; `later-figures`: the production figures `docs/later.md` cites; `prod-copy`: fresh snapshot to `prod.db`; `backup-pull`/`backup-restore`: an off-server copy, compressed, into or from `backups/` by default; all sourcing `prod-lib.sh`; `verify-ui` and `measure-scroll`, sharing `ui-lib.sh`; `measure`, `og-image` for the preview PNGs).
 - No interface without a second implementation, no speculative layers.
 
 ## Conventions

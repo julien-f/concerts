@@ -1,0 +1,23 @@
+#!/bin/sh
+# Prints the production figures docs/later.md cites, to refresh them: scripts/later-figures.
+set -eu
+
+today=$(TZ=Europe/Paris date +%F)
+"$(dirname "$0")/prod-query" <<EOF
+WITH up AS (SELECT * FROM concerts WHERE deleted_at IS NULL AND date >= '$today'),
+	imp AS (SELECT * FROM up WHERE source IS NOT NULL)
+SELECT 'as of' AS figure, '$today' AS value
+UNION ALL SELECT 'active groups (with an event) / groups',
+	(SELECT count(DISTINCT group_id) FROM concerts WHERE deleted_at IS NULL) || ' / ' || (SELECT count(*) FROM groups)
+UNION ALL SELECT 'members with notifications / members',
+	(SELECT count(DISTINCT member_id) FROM push_subscriptions) || ' / ' || (SELECT count(*) FROM members)
+UNION ALL SELECT 'ratings, by members',
+	(SELECT count(*) FROM statuses WHERE rating IS NOT NULL) || ', by ' || (SELECT count(DISTINCT member_id) FROM statuses WHERE rating IS NOT NULL)
+UNION ALL SELECT 'past « J''y vais »',
+	(SELECT count(*) FROM statuses s JOIN concerts c ON c.id = s.concert_id WHERE s.status = 'going' AND c.deleted_at IS NULL AND c.date < '$today')
+UNION ALL SELECT 'upcoming events / imported', (SELECT count(*) FROM up) || ' / ' || (SELECT count(*) FROM imp)
+UNION ALL SELECT 'upcoming imports without address', (SELECT count(*) FROM imp WHERE coalesce(address, '') = '')
+UNION ALL SELECT 'upcoming MC2 + L''ilyade imports without genre / all',
+	(SELECT count(*) FROM imp WHERE source IN ('mc2', 'lilyade') AND coalesce(genre, '') = '') || ' / ' || (SELECT count(*) FROM imp WHERE source IN ('mc2', 'lilyade'))
+UNION ALL SELECT 'upcoming sold out', (SELECT count(*) FROM up WHERE sold_out);
+EOF
