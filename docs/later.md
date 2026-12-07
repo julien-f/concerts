@@ -129,6 +129,13 @@ When a concert abroad or a member living in another time zone shows up: today ev
 - A concert turns past at midnight in Paris, not the member's midnight (about 18:00 the day before in New York).
 - Revision history timestamps are Paris time, with no zone shown.
 
+## Cities and distance
+
+Asked 2026-12-07, not designed yet. Today an event's place is a free-text `address`, NULL when unknown. Leads:
+- Every event gets a city: from the address, else the compiled venue list (see [the venue's address](#left-from-the-production-data-review-2026-12-04)), else asked in the form.
+- Each member picks their city, kept like their other settings.
+- Filter or sort a list by distance from the member's city, in the query string like the [other filters](#filters-on-the-lists). Needs each city's coordinates: a geocoding service or a compiled table of cities is a new dependency, to approve.
+
 ## Nicer URLs, in English
 
 Asked 2026-12-04, not designed yet. Today « À l'affiche » is `?affiche=1` (and `back=affiche` in the answer forms), a concert is its numeric id (`/g/{secret}/concerts/{id}`), its card anchored `#c<id>`. Leads:
