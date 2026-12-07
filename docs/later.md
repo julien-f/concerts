@@ -16,7 +16,7 @@ A leaked database or off-server copy holds the VAPID private key: its holder can
 
 ## Notifications
 
-Left from the review of [Web Push](decisions/0013-web-push.md) (2026-12-04), most worth doing first. The aims: discover concerts, and think of getting tickets in time. Then, 1 member of 13 had turned notifications on, kinds `added reminders`.
+Left from the review of [Web Push](decisions/0013-web-push.md) (2026-12-04), most worth doing first. The aims: discover concerts, and think of getting tickets in time. Then, 1 member of 13 had turned notifications on, kinds `added reminders`; 2 of 16 on 2026-12-07.
 - « Nouveautés à l'affiche », the discovery kind, stays opt-in (decided 2026-12-05: not on by default). Name its artists up to 3, as added concerts are (after the first sync, venues add about 10 concerts a week, at most one notification a day). Then, if a member finds it too much: let each member pick the venues it tells (the group follows them all; La Belle Électrique was half the imports).
 - Offer notifications where they pay off, after « J'y vais » (« Te rappeler la veille ? Activer »); since slice 23 they sit behind the bell, first on « Quoi de neuf » while off. Plus a one-off message in the WhatsApp group, nothing to build. Brought on if subscriptions stay rare.
 - « Quelqu'un te rejoint », an opt-in kind (decided 2026-12-05: not on by default): an answer on a concert I go to or added, without the noise of « Toutes les réponses ».
@@ -29,8 +29,8 @@ Left from the review of [Web Push](decisions/0013-web-push.md) (2026-12-04), mos
 The review found duplicates, venue spellings, tracking links and bare prices (now prevented at the form and the import). Left, most worth doing first:
 - La Belle Électrique descriptions glue a heading to its paragraph in the JSON-LD itself (« Independent Music LiveUne soirée »), its meta description spaced but cut. A heading repeated by its paragraph is split (« LémanLéman »); the rest would need the page's HTML body.
 - A check of the production data after each sync, logging what this review found by hand (two rows with one ticket link the same day, a venue spelled two ways, tracking parameters, glued words), so a regression shows in `admin logs` instead of a review.
-- The venue's address from the compiled venue list when the event page gives none: MC2 and L'Ampérage never read event pages, La Belle Électrique and La Source fill theirs over several runs; L'ilyade's reads « Seyssinet-Pariset » only.
-- Genres for MC2 and L'ilyade, which give none (39 of the 44 upcoming imports without one on 2026-12-05): their cards fall under « Autres » in the genre filter, mapped to families at display.
+- The venue's address when the event page gives none, from a new field of the compiled venue list (it holds none yet): 140 of 169 upcoming imports had no address on 2026-12-07. MC2 and L'Ampérage never read event pages, La Belle Électrique and La Source fill theirs over several runs; L'ilyade's reads « Seyssinet-Pariset » only.
+- Genres for MC2 and L'ilyade, which often give none (39 of the 44 upcoming imports without one on 2026-12-05; 12 of 52 on 2026-12-07): their cards fall under « Autres » in the genre filter, mapped to families at display.
 - Product questions, not bugs: MC2 imports humour, dance and theatre too, one card per date of a run; L'Ampérage's club nights read « ven. 04 déc. 00h00 – 06h00 », shown on the day after the evening one goes out.
 - Rows saved before these rules keep their spelling, links and prices until edited (or re-imported, for rows the import owns).
 
@@ -56,7 +56,7 @@ When members keep pasting Shotgun links of concerts a followed venue already imp
 
 ## Uses of the ratings
 
-Debated 2026-12-04 by four reviewers (product, privacy, engineering, data), two rounds. Ratings are only shown on cards today. Data then: 7 ratings by 3 of 13 members for 21 past « J'y vais »; 197 distinct artists among 211 concerts (one real return); venue names spelled inconsistently; genre empty on 31 %. The bottleneck is how few people rate, so:
+Debated 2026-12-04 by four reviewers (product, privacy, engineering, data), two rounds. Ratings are only shown on cards today. Data then: 7 ratings by 3 of 13 members for 21 past « J'y vais »; 197 distinct artists among 211 concerts (one real return); venue names spelled inconsistently; genre empty on 31 %. On 2026-12-07: 8 ratings by 3 of 16 members for 26 past « J'y vais ». The bottleneck is how few people rate, so:
 - Worth doing first (all four agree): a private line « Tu as vu X hier, alors ? » for a past concert I went to and haven't rated, with the rating buttons the card already has; once per concert, no bare count (reads as homework), no total across members; a push version too ([notifications](#notifications)). If the rate stays near a third, stop building on ratings.
 - Cheap memory: when a member adds a concert, « déjà vu le <date>, un membre a adoré » for the same artist in the past, beside the duplicate warning; positive only, no names. The duplicate check matches artist + date, so this is a second lookup, artist only (exact apart from case).
 - A one-off message in the WhatsApp group inviting members to rate the concerts they went to, and add the recent ones nobody added (a past date is accepted), nothing to build.
@@ -131,8 +131,8 @@ When a concert abroad or a member living in another time zone shows up: today ev
 
 ## Cities and distance
 
-Asked 2026-12-07, not designed yet. Today an event's place is a free-text `address`, NULL when unknown. Leads:
-- Every event gets a city: from the address, else the compiled venue list (see [the venue's address](#left-from-the-production-data-review-2026-12-04)), else asked in the form.
+Asked 2026-12-07, not designed yet. Today an event's place is a free-text `address`, NULL when unknown (140 of 169 upcoming imports on 2026-12-07), and the group's events are around Grenoble: distance pays off once the events or the members spread farther. Leads:
+- Every event gets a city: from the address, else a city per venue in the compiled venue list (it holds no address yet: [the venue's address](#left-from-the-production-data-review-2026-12-04) comes first), else asked in the form.
 - Each member picks their city, kept like their other settings.
 - Filter or sort a list by distance from the member's city, in the query string like the [other filters](#filters-on-the-lists). Needs each city's coordinates: a geocoding service or a compiled table of cities is a new dependency, to approve.
 
