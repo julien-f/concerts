@@ -246,24 +246,29 @@ func TestOpenGroup(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
 	b, secret := ts.member(t, "Léa")
-	if resp, _ := b.get(t, "/n/1"); location(t, resp) != "/g/"+secret {
-		t.Errorf("to %s", resp.Header.Get("Location"))
-	}
-	if resp, _ := b.get(t, "/n/1?affiche=1&nouveau=1"); location(t, resp) != "/g/"+secret+"?affiche=1&nouveau=1" {
-		t.Errorf("new at venues: to %s", resp.Header.Get("Location"))
-	}
-	if resp, _ := b.get(t, "/n/1?news"); location(t, resp) != "/g/"+secret+"/news" {
-		t.Errorf("news: to %s", resp.Header.Get("Location"))
-	}
-	if resp, _ := b.get(t, "/n/1?mine=1"); location(t, resp) != "/g/"+secret {
-		t.Errorf("other query: to %s", resp.Header.Get("Location"))
-	}
-	for _, p := range []string{"/n/2", "/n/x"} {
-		if resp, _ := b.get(t, p); resp.StatusCode != http.StatusNotFound {
-			t.Errorf("%s: %d, want 404", p, resp.StatusCode)
+	g := "/g/" + secret
+	for _, tc := range []struct{ path, want string }{
+		{"/n/1", g},
+		{"/n/1/listings?new=1", g + "/listings?new=1"},
+		{"/n/1/listings", g + "/listings"},
+		{"/n/1/news", g + "/news"},
+		// Notifications shown before the English URLs, straight to the new ones.
+		{"/n/1?affiche=1&nouveau=1", g + "/listings?new=1"},
+		{"/n/1?news", g + "/news"},
+		{"/n/1?mine=1", g},
+	} {
+		if resp, _ := b.get(t, tc.path); location(t, resp) != tc.want {
+			t.Errorf("%s: to %s, want %s", tc.path, resp.Header.Get("Location"), tc.want)
 		}
 	}
-	if resp, _ := ts.get(t, "/n/1"); resp.StatusCode != http.StatusNotFound {
-		t.Errorf("without cookie: %d, want 404", resp.StatusCode)
+	for _, p := range []string{"/n/2", "/n/x", "/n/1/foo", "/n/2/news"} {
+		if resp, body := b.get(t, p); resp.StatusCode != http.StatusNotFound || !strings.Contains(body, "Page introuvable") {
+			t.Errorf("%s: %d, want the 404 page", p, resp.StatusCode)
+		}
+	}
+	for _, p := range []string{"/n/1", "/n/1/listings?new=1"} {
+		if resp, _ := ts.get(t, p); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s without cookie: %d, want 404", p, resp.StatusCode)
+		}
 	}
 }

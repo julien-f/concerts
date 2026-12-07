@@ -456,7 +456,7 @@ func listen(addr string) (net.Listener, error) {
 	return net.FileListener(f)
 }
 
-// serve serves the app; demo answers ticketing pages offline and serves /catalogue.
+// serve serves the app; demo answers ticketing pages offline and serves /catalog.
 func serve(ctx context.Context, log *slog.Logger, st *store.Store, addr, baseURL string, demo bool) error {
 	cfg := web.Config{BaseURL: baseURL, ContactURL: contactURL, Now: time.Now, VenueName: agenda.Name, Catalogue: demo}
 	if demo {

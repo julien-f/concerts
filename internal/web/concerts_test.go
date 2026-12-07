@@ -209,7 +209,7 @@ func TestConcertSoldOut(t *testing.T) {
 		want       []string
 	}{
 		{"card", g, []string{`L&#39;Olympia <span class="tag">Complet</span></p>`}},
-		{"affiche card", g + "?affiche=1", []string{`Salle A <span class="price">· 20 €</span> <span class="tag">Complet</span></p>`}},
+		{"affiche card", g + "/listings", []string{`Salle A <span class="price">· 20 €</span> <span class="tag">Complet</span></p>`}},
 		{"page without price", g + "/concerts/1", []string{`<dt>Prix</dt>
 <dd><span class="tag">Complet</span></dd>`}},
 		{"page with a price", g + "/concerts/3", []string{"<dt>Prix</dt>\n<dd>20 € <span class=\"tag\">Complet</span></dd>"}},
@@ -254,7 +254,7 @@ func TestConcertGenre(t *testing.T) {
 		want       []string
 	}{
 		{"card", g, []string{`<span class="price">· 29 €</span></p>` + "\n" + `<p class="meta genre">Jazz, Chanson</p>`}},
-		{"affiche card, before « annoncé par »", g + "?affiche=1",
+		{"affiche card, before « annoncé par »", g + "/listings",
 			[]string{"Salle A</p>\n<p class=\"meta genre\">Électro, DJ set</p>\n<p class=\"meta announced\">annoncée par"}},
 		{"page", g + "/concerts/1", []string{"<dd>29 €</dd>\n<dt>Genre</dt>\n<dd>Jazz, Chanson</dd>"}},
 		{"form", g + "/concerts/1/edit", []string{`id="genre" name="genre" type="text" value="Jazz, Chanson" maxlength="60" autocomplete="off" list="genres">`}},

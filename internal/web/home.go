@@ -52,7 +52,7 @@ type homePage struct {
 	Mine      bool        // « Mes sorties »: only concerts I answered
 	Affiche   bool        // « À l'affiche »: every upcoming concert, imports answered or not
 	Salle     string      // under Affiche, the venue key the cards are limited to, or ""
-	Nouveau   bool        // under Affiche, ?nouveau=1: the « Nouveau » cards only
+	Nouveau   bool        // under Affiche, ?new=1: the « Nouveau » cards only
 	NewCount  int         // under Affiche, the « Nouveau » cards of the view, Nouveau or not
 	Genre     family      // the family the cards are limited to; Key "" if none
 	Genres    []family    // the « Genre » filter: families of the view, ignoring Genre, plus Genre; compiled, dynamic, « Autres »
@@ -82,17 +82,26 @@ func (p *homePage) ShowGenres() bool {
 
 // viewURL is this view limited to the venue key (under Affiche) and the family key, "" for none.
 func (p *homePage) viewURL(salle, genre string) string {
-	v := url.Values{}
+	return p.url(salle, genre, p.Nouveau)
+}
+
+// NewToggle is « À l'affiche » with the « Nouveau » filter toggled.
+func (p *homePage) NewToggle() string {
+	return p.url(p.Salle, p.Genre.Key, !p.Nouveau)
+}
+
+func (p *homePage) url(salle, genre string, nouveau bool) string {
+	path, v := p.Base, url.Values{}
 	switch {
 	case p.Mine:
-		v.Set("mine", "1")
+		path += "/mine"
 	case p.Affiche:
-		v.Set("affiche", "1")
+		path += "/listings"
 		if salle != "" {
-			v.Set("salle", salle)
+			v.Set("venue", salle)
 		}
-		if p.Nouveau {
-			v.Set("nouveau", "1")
+		if nouveau {
+			v.Set("new", "1")
 		}
 	}
 	if genre != "" {
@@ -102,9 +111,9 @@ func (p *homePage) viewURL(salle, genre string) string {
 		v.Set("past", "all")
 	}
 	if len(v) == 0 {
-		return p.Base
+		return path
 	}
-	return p.Base + "?" + v.Encode()
+	return path + "?" + v.Encode()
 }
 
 // GenrePicker is the « Genre » selector: « Tous », then the view's families with their stubs' swatch.
@@ -150,11 +159,62 @@ func afficheLink(cs []store.Concert, followed []string, today string) bool {
 	return len(followed) > 0 || slices.ContainsFunc(cs, func(c store.Concert) bool { return c.Source != "" && c.Date >= today })
 }
 
-// home is the picker without identity, else the concert list.
+// home is « Notre liste » (/g/{secret}); the views' former flags redirect to their paths.
 func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
+	if to, ok := oldView(r.URL.Query()); ok {
+		// 301 under inGroup's Cache-Control: revalidated, so a rollback leaves no old URL stuck on its new path (ADR 0016).
+		http.Redirect(w, r, gr.Base+to, http.StatusMovedPermanently) //nolint:gosec // G710: Base, a fixed path, then an encoded query
+		return
+	}
+	s.view(w, r, gr, "")
+}
+
+// oldView maps the views' former query (?affiche=1, ?mine=1, &salle=, &nouveau=) to the view's
+// path and English query, every other parameter kept; false for a query of « Notre liste ».
+func oldView(q url.Values) (string, bool) {
+	var path string
+	switch {
+	case q.Get("affiche") == "1":
+		path = "/listings"
+	case q.Get("mine") == "1":
+		path = "/mine"
+	default:
+		return "", false
+	}
+	if v := q.Get("salle"); v != "" {
+		q.Set("venue", v)
+	}
+	if q.Has("nouveau") {
+		q["new"] = q["nouveau"]
+	}
+	for _, k := range []string{"affiche", "mine", "salle", "nouveau"} {
+		q.Del(k)
+	}
+	if len(q) == 0 {
+		return path, true
+	}
+	return path + "?" + q.Encode(), true
+}
+
+// mine is « Mes sorties » (/g/{secret}/mine).
+func (s *server) mine(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
+	s.view(w, r, gr, "/mine")
+}
+
+// listings is « À l'affiche » (/g/{secret}/listings).
+func (s *server) listings(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
+	s.view(w, r, gr, "/listings")
+}
+
+// view is the picker without identity, returning to the view (path, "" for the list), else the view.
+func (s *server) view(w http.ResponseWriter, r *http.Request, gr *groupRequest, path string) {
 	q := r.URL.Query()
 	if gr.Me == nil {
-		s.picker(w, r, http.StatusOK, &pickerPage{groupRequest: gr, Next: validNext(q.Get("next"))})
+		next := path
+		if next == "" {
+			next = validNext(q.Get("next"))
+		}
+		s.picker(w, r, http.StatusOK, &pickerPage{groupRequest: gr, Next: next})
 		return
 	}
 	cs, err := s.store.Concerts(r.Context(), gr.Group.ID)
@@ -186,10 +246,9 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	for _, st := range ss {
 		statuses[st.ConcertID] = append(statuses[st.ConcertID], st)
 	}
-	p := &homePage{groupRequest: gr, Affiche: q.Get("affiche") == "1", Others: others}
-	p.Mine = !p.Affiche && q.Get("mine") == "1"
-	p.Nouveau = p.Affiche && q.Get("nouveau") == "1"
-	if salle := q.Get("salle"); p.Affiche && slices.Contains(followed, salle) {
+	p := &homePage{groupRequest: gr, Mine: path == "/mine", Affiche: path == "/listings", Others: others}
+	p.Nouveau = p.Affiche && q.Get("new") == "1"
+	if salle := q.Get("venue"); p.Affiche && slices.Contains(followed, salle) {
 		p.Salle = salle
 	}
 	ks := groupKinds(cs)
@@ -203,7 +262,7 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	case p.Mine:
 		back = "mine"
 	case p.Affiche:
-		back = "affiche"
+		back = "listings"
 	}
 	today := s.today() // once, so every card of the page agrees
 	p.AfficheLink = afficheLink(cs, followed, today)

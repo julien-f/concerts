@@ -1,6 +1,6 @@
 // Driven by measure-scroll.sh. Compares scroll smoothness of ref.css and work.css on a phone.
 //
-// snapshot <tools> <groupURL> <dir> <query>: saves the demo's group page at <query> ("" for « Notre liste ») as
+// snapshot <tools> <groupURL> <dir> <view>: saves the demo's group page at <groupURL><view> ("" for « Notre liste », "/listings") as
 //   <dir>/page.html, past concerts open and cards cloned to at least 170 (long enough for a run; « Notre liste »
 //   ×5), without scripts or icons; the server fills in the CSS and the benchmark (measure-scroll-page.js).
 // serve <dir> <lan-ip> <iface> <ref>: serves it on <lan-ip>:8765 and drives the series: runs in ABBA BAAB
@@ -23,14 +23,14 @@ if (cmd === "snapshot") await snapshot(...args);
 else if (cmd === "serve") serve(...args);
 else throw new Error(`unknown command ${cmd}`);
 
-async function snapshot(tools, groupURL, dir, query) {
+async function snapshot(tools, groupURL, dir, view) {
   const require = createRequire(`${tools}/node_modules/`);
   const { chromium } = require("playwright-core");
   const browser = await chromium.launch();
   const page = await browser.newPage();
   await page.goto(groupURL);
   await Promise.all([page.waitForNavigation(), page.click('button:has-text("Léa")')]);
-  if (query) await page.goto(groupURL + query);
+  if (view) await page.goto(groupURL + view);
   const html = await page.evaluate(() => {
     document.querySelectorAll('script, link[rel="icon"], link[rel="apple-touch-icon"]').forEach((e) => e.remove());
     document.querySelector('link[rel="stylesheet"]').setAttribute("href", "/__CSS__.css");

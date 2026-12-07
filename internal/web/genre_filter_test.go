@@ -101,27 +101,27 @@ func TestGenreFilter(t *testing.T) {
 		{"list, upcoming only", "?genre=rock", "1", "Rock & métal*|Jazz & monde", nil, []string{"Passés"}},
 		{"list, past open", "?past=all", "1,2", "Rock & métal|Jazz & monde", []string{
 			`<a href="` + g + `?genre=rock&amp;past=all">`}, nil},
-		{"mine", "?mine=1&genre=rock", "1", "Rock & métal*|Jazz & monde", []string{
-			`<a class="picker-clear" href="` + g + `?mine=1">`, `<li><a href="` + g + `?mine=1">Tous</a></li>`, `<a href="` + g + `?genre=jazz&amp;mine=1">`}, nil},
+		{"mine", "/mine?genre=rock", "1", "Rock & métal*|Jazz & monde", []string{
+			`<a class="picker-clear" href="` + g + `/mine">`, `<li><a href="` + g + `/mine">Tous</a></li>`, `<a href="` + g + `/mine?genre=jazz">`}, nil},
 		{"a banner opens the past, not the chips", "?restored=2", "1,2", "Rock & métal|Jazz & monde", nil, []string{"past=all"}},
 		{"unknown genre", "?genre=inconnu", "1,2", "Rock & métal|Jazz & monde", []string{`<li><a href="` + g + `" aria-current="true">Tous</a></li>`},
 			[]string{`aria-current="true"><span class="swatch`, `class="picker-clear"`}},
-		{"affiche", "?affiche=1", "1,3,4,5,6,7", all, nil, nil},
-		{"affiche, two families", "?affiche=1&genre=rock", "1,5", strings.Replace(all, "Rock & métal", "Rock & métal*", 1), []string{
-			`<a class="picker-clear" href="` + g + `?affiche=1">`, `<a href="` + g + `?affiche=1&amp;genre=rock" aria-current="true">`}, []string{`class="filter accent`}},
-		{"affiche, no genre", "?affiche=1&genre=autres", "4", strings.Replace(all, "Autres", "Autres*", 1), nil, nil},
-		{"affiche, new count within the genre", "?affiche=1&genre=rap", "6", strings.Replace(all, "Rap & RnB", "Rap & RnB*", 1), []string{
-			`<a class="filter accent" href="` + g + `?affiche=1&amp;genre=rap&amp;nouveau=1">1 nouvelle sortie cette semaine</a>`}, nil},
-		{"nouveau: one family, no filter", "?affiche=1&nouveau=1", "6", "", nil, []string{`aria-label="Genre"`}},
-		{"nouveau, empty genre", "?affiche=1&nouveau=1&genre=jazz", "", "Rap & RnB|Jazz & monde*", []string{
+		{"affiche", "/listings", "1,3,4,5,6,7", all, nil, nil},
+		{"affiche, two families", "/listings?genre=rock", "1,5", strings.Replace(all, "Rock & métal", "Rock & métal*", 1), []string{
+			`<a class="picker-clear" href="` + g + `/listings">`, `<a href="` + g + `/listings?genre=rock" aria-current="true">`}, []string{`class="filter accent`}},
+		{"affiche, no genre", "/listings?genre=autres", "4", strings.Replace(all, "Autres", "Autres*", 1), nil, nil},
+		{"affiche, new count within the genre", "/listings?genre=rap", "6", strings.Replace(all, "Rap & RnB", "Rap & RnB*", 1), []string{
+			`<a class="filter accent" href="` + g + `/listings?genre=rap&amp;new=1">1 nouvelle sortie cette semaine</a>`}, nil},
+		{"nouveau: one family, no filter", "/listings?new=1", "6", "", nil, []string{`aria-label="Genre"`}},
+		{"nouveau, empty genre", "/listings?new=1&genre=jazz", "", "Rap & RnB|Jazz & monde*", []string{
 			"Rien de nouveau cette semaine dans «\u202fJazz &amp; monde\u202f».",
-			`<a href="` + g + `?affiche=1&amp;genre=rap&amp;nouveau=1"><span class="swatch fam-rap" aria-hidden="true"></span>Rap &amp; RnB</a>`}, nil},
-		{"venue and genre", "?affiche=1&salle=salle-a&genre=rock", "5", "Rock & métal*|Pop & chanson|Électro|Rap & RnB|Autres", []string{
-			`<a href="` + g + `?affiche=1&amp;genre=pop&amp;salle=salle-a"><span class="swatch fam-pop" aria-hidden="true"></span>Pop &amp; chanson</a>`,
-			`<a class="picker-clear" href="` + g + `?affiche=1&amp;salle=salle-a">`,
-			`<a class="tab" href="` + g + `?affiche=1" aria-current="page">À l'affiche</a>`, // the main filters drop the genre
-			`<a class="tab" href="` + g + `?mine=1">Mes sorties</a>`}, nil},
-		{"venue, empty genre", "?affiche=1&salle=salle-b&genre=electro", "", "Électro*|Jazz & monde", []string{
+			`<a href="` + g + `/listings?genre=rap&amp;new=1"><span class="swatch fam-rap" aria-hidden="true"></span>Rap &amp; RnB</a>`}, nil},
+		{"venue and genre", "/listings?venue=salle-a&genre=rock", "5", "Rock & métal*|Pop & chanson|Électro|Rap & RnB|Autres", []string{
+			`<a href="` + g + `/listings?genre=pop&amp;venue=salle-a"><span class="swatch fam-pop" aria-hidden="true"></span>Pop &amp; chanson</a>`,
+			`<a class="picker-clear" href="` + g + `/listings?venue=salle-a">`,
+			`<a class="tab" href="` + g + `/listings" aria-current="page">À l'affiche</a>`, // the main filters drop the genre
+			`<a class="tab" href="` + g + `/mine">Mes sorties</a>`}, nil},
+		{"venue, empty genre", "/listings?venue=salle-b&genre=electro", "", "Électro*|Jazz & monde", []string{
 			"Rien à l'affiche pour salle-b dans «\u202fÉlectro\u202f»."}, nil},
 	} {
 		_, body := b.get(t, g+tc.query)
@@ -150,15 +150,15 @@ func TestVenuePicker(t *testing.T) {
 		name, query, summary, current, clear string
 		links                                []string // « Toutes », salle-a, salle-b
 	}{
-		{"none", "?affiche=1", "toutes", "Toutes", "",
-			[]string{g + "?affiche=1", g + "?affiche=1&amp;salle=salle-a", g + "?affiche=1&amp;salle=salle-b"}},
-		{"one", "?affiche=1&salle=salle-b", "salle-b", "salle-b", g + "?affiche=1",
-			[]string{g + "?affiche=1", g + "?affiche=1&amp;salle=salle-a", g + "?affiche=1&amp;salle=salle-b"}},
-		{"genre and nouveau kept", "?affiche=1&salle=salle-a&genre=rap&nouveau=1", "salle-a", "salle-a", g + "?affiche=1&amp;genre=rap&amp;nouveau=1",
-			[]string{g + "?affiche=1&amp;genre=rap&amp;nouveau=1", g + "?affiche=1&amp;genre=rap&amp;nouveau=1&amp;salle=salle-a",
-				g + "?affiche=1&amp;genre=rap&amp;nouveau=1&amp;salle=salle-b"}},
-		{"unknown venue", "?affiche=1&salle=inconnue", "toutes", "Toutes", "",
-			[]string{g + "?affiche=1", g + "?affiche=1&amp;salle=salle-a", g + "?affiche=1&amp;salle=salle-b"}},
+		{"none", "/listings", "toutes", "Toutes", "",
+			[]string{g + "/listings", g + "/listings?venue=salle-a", g + "/listings?venue=salle-b"}},
+		{"one", "/listings?venue=salle-b", "salle-b", "salle-b", g + "/listings",
+			[]string{g + "/listings", g + "/listings?venue=salle-a", g + "/listings?venue=salle-b"}},
+		{"genre and nouveau kept", "/listings?venue=salle-a&genre=rap&new=1", "salle-a", "salle-a", g + "/listings?genre=rap&amp;new=1",
+			[]string{g + "/listings?genre=rap&amp;new=1", g + "/listings?genre=rap&amp;new=1&amp;venue=salle-a",
+				g + "/listings?genre=rap&amp;new=1&amp;venue=salle-b"}},
+		{"unknown venue", "/listings?venue=inconnue", "toutes", "Toutes", "",
+			[]string{g + "/listings", g + "/listings?venue=salle-a", g + "/listings?venue=salle-b"}},
 	} {
 		_, body := b.get(t, g+tc.query)
 		nav := pickerNav(body, "Annoncé par")
@@ -224,10 +224,10 @@ func TestGenreFilterUnion(t *testing.T) {
 	ts := newTestServer(t)
 	b, secret := genreGroup(t, ts)
 	g := "/g/" + secret
-	_, body := b.get(t, g+"?affiche=1")
+	_, body := b.get(t, g+"/listings")
 	var union []string
 	for _, f := range families {
-		_, body := b.get(t, g+"?affiche=1&genre="+f.Key)
+		_, body := b.get(t, g+"/listings?genre="+f.Key)
 		if ids := cardIDs(body); ids != "" {
 			union = append(union, strings.Split(ids, ",")...)
 		}
@@ -256,7 +256,7 @@ func TestGenreFilterWithoutVenue(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, body := b.get(t, g+"?affiche=1&genre=pop")
+	_, body := b.get(t, g+"/listings?genre=pop")
 	assertLacks(t, body, `aria-label="Annoncé par"`)
 	if got, want := cardIDs(body), "5"; got != want {
 		t.Errorf("cards %q, want %q", got, want)
@@ -278,23 +278,23 @@ func TestGenreFilterAnswers(t *testing.T) {
 		name, path, field, value, back, salle, genre, want string
 	}{
 		{"list", "1/status", "status", "interested", "list", "", "rock", g + "?genre=rock#c1"},
-		{"mine", "1/status", "status", "going", "mine", "", "rock", g + "?mine=1&genre=rock#c1"},
-		{"affiche, venue", "5/status", "status", "interested", "affiche", "salle-a", "rock", g + "?affiche=1&salle=salle-a&genre=rock#c5"},
-		{"affiche, genre", "7/status", "status", "interested", "affiche", "", "jazz", g + "?affiche=1&genre=jazz#c7"},
-		{"affiche, no genre", "3/status", "status", "interested", "affiche", "", "", g + "?affiche=1#c3"},
-		{"malformed genre", "4/status", "status", "interested", "affiche", "", "Inconnu!", g + "?affiche=1#c4"},
+		{"mine", "1/status", "status", "going", "mine", "", "rock", g + "/mine?genre=rock#c1"},
+		{"affiche, venue", "5/status", "status", "interested", "listings", "salle-a", "rock", g + "/listings?venue=salle-a&genre=rock#c5"},
+		{"affiche, genre", "7/status", "status", "interested", "listings", "", "jazz", g + "/listings?genre=jazz#c7"},
+		{"affiche, no genre", "3/status", "status", "interested", "listings", "", "", g + "/listings#c3"},
+		{"malformed genre", "4/status", "status", "interested", "listings", "", "Inconnu!", g + "/listings#c4"},
 		// Any well-formed key round-trips: the list ignores one the group has no family for.
-		{"unknown genre", "4/status", "status", "interested", "affiche", "", "inconnu", g + "?affiche=1&genre=inconnu#c4"},
+		{"unknown genre", "4/status", "status", "interested", "listings", "", "inconnu", g + "/listings?genre=inconnu#c4"},
 		// 60 « œ », the longest genre, give a 120-character key; one more is not a key.
-		{"120-character key", "4/status", "status", "interested", "affiche", "", strings.Repeat("oe", 60), g + "?affiche=1&genre=" + strings.Repeat("oe", 60) + "#c4"},
-		{"121-character key", "4/status", "status", "interested", "affiche", "", strings.Repeat("oe", 60) + "x", g + "?affiche=1#c4"},
+		{"120-character key", "4/status", "status", "interested", "listings", "", strings.Repeat("oe", 60), g + "/listings?genre=" + strings.Repeat("oe", 60) + "#c4"},
+		{"121-character key", "4/status", "status", "interested", "listings", "", strings.Repeat("oe", 60) + "x", g + "/listings#c4"},
 		// Its only answer cleared, the import leaves the list: followed to « À l'affiche », under the genre.
-		{"leaving the list", "5/status", "status", "", "list", "", "rock", g + "?affiche=1&genre=rock#c5"},
+		{"leaving the list", "5/status", "status", "", "list", "", "rock", g + "/listings?genre=rock#c5"},
 		{"rating, list", "2/rating", "rating", "liked", "list", "", "jazz", g + "?past=all&genre=jazz#c2"},
-		{"rating, mine", "2/rating", "rating", "loved", "mine", "", "jazz", g + "?mine=1&past=all&genre=jazz#c2"},
+		{"rating, mine", "2/rating", "rating", "loved", "mine", "", "jazz", g + "/mine?past=all&genre=jazz#c2"},
 		{"rating, concert page", "2/rating", "rating", "liked", "concert", "", "jazz", g + "/concerts/2"},
 	} {
-		resp, _ := b.post(t, g+"/concerts/"+tc.path, url.Values{tc.field: {tc.value}, "back": {tc.back}, "salle": {tc.salle}, "genre": {tc.genre}})
+		resp, _ := b.post(t, g+"/concerts/"+tc.path, url.Values{tc.field: {tc.value}, "back": {tc.back}, "venue": {tc.salle}, "genre": {tc.genre}})
 		if loc := location(t, resp); loc != tc.want {
 			t.Errorf("%s: Location = %q, want %q", tc.name, loc, tc.want)
 		}
@@ -327,10 +327,10 @@ func TestGenreFilterKinds(t *testing.T) {
 	for _, tc := range []struct{ name, query, cards, chips string }{
 		{"list", "", "3,2,4,1", "Rock & métal|Jazz & monde|randonnée"},
 		{"the kind", "?genre=randonnee", "3,1", "Rock & métal|Jazz & monde|randonnée*"},
-		{"mine", "?mine=1", "2,1", "Jazz & monde|randonnée"},
-		{"mine, the kind", "?mine=1&genre=randonnee", "1", "Jazz & monde|randonnée*"},
+		{"mine", "/mine", "2,1", "Jazz & monde|randonnée"},
+		{"mine, the kind", "/mine?genre=randonnee", "1", "Jazz & monde|randonnée*"},
 		// Imports make no chip: « Musique » stays « Autres ».
-		{"affiche", "?affiche=1&genre=autres", "5", "Rock & métal|Jazz & monde|randonnée|Autres*"},
+		{"affiche", "/listings?genre=autres", "5", "Rock & métal|Jazz & monde|randonnée|Autres*"},
 	} {
 		_, body := b.get(t, g+tc.query)
 		if got := cardIDs(body); got != tc.cards {
@@ -357,10 +357,10 @@ func TestGenreFilterKinds(t *testing.T) {
 	body := htmxPost(t, b, g+"/concerts/3/status", url.Values{"status": {"interested"}, "back": {"list"}, "genre": {"randonnee"}})
 	assertContains(t, body, `<input type="hidden" name="genre" value="randonnee">`)
 	resp, _ := b.post(t, g+"/concerts/1/status", url.Values{"status": {""}, "back": {"mine"}, "genre": {"randonnee"}})
-	if got, want := location(t, resp), g+"?mine=1&genre=randonnee#c1"; got != want {
+	if got, want := location(t, resp), g+"/mine?genre=randonnee#c1"; got != want {
 		t.Fatalf("Location = %q, want %q", got, want)
 	}
-	_, body = b.get(t, g+"?mine=1&genre=randonnee")
+	_, body = b.get(t, g+"/mine?genre=randonnee")
 	if got, want := genreChips(body), "Jazz & monde|randonnée*"; got != want {
 		t.Errorf("mine after the clear: chips %q, want %q", got, want)
 	}

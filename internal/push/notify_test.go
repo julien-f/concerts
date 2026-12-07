@@ -211,7 +211,7 @@ func TestNotifyAdded(t *testing.T) {
 	}
 	e.concert(e.tom, "Yael", "2027-04-05")
 	e.at("2027-03-01 09:30")
-	want(t, "several, past and deleted left out", e.run(), "Tom a ajouté Zaz et Yael → /n/1?news")
+	want(t, "several, past and deleted left out", e.run(), "Tom a ajouté Zaz et Yael → /n/1/news")
 
 	ana, err := e.st.CreateMember(e.ctx, e.group, "Ana")
 	if err != nil {
@@ -220,13 +220,13 @@ func TestNotifyAdded(t *testing.T) {
 	e.concert(e.tom, "Iliona", "2027-04-06")
 	e.concert(ana.ID, "Oete", "2027-04-07")
 	e.at("2027-03-01 09:45")
-	want(t, "by two members", e.run(), "2 nouveautés\u202f: Tom a ajouté Iliona, Ana a ajouté Oete → /n/1?news")
+	want(t, "by two members", e.run(), "2 nouveautés\u202f: Tom a ajouté Iliona, Ana a ajouté Oete → /n/1/news")
 
 	for _, artist := range []string{"A", "B", "C", "D"} {
 		e.concert(e.tom, artist, "2027-04-08")
 	}
 	e.at("2027-03-01 10:00")
-	want(t, "more than named", e.run(), "4 sorties ajoutées → /n/1?news")
+	want(t, "more than named", e.run(), "4 sorties ajoutées → /n/1/news")
 }
 
 // An import enters « Notre liste » with its first answer: KindAdded tells it when another member gave it.
@@ -281,7 +281,7 @@ func TestNotifyAddedImport(t *testing.T) {
 	e.at("2027-03-01 09:50")
 	e.answer(e.tom, id["Yael"], store.Going)
 	e.at("2027-03-01 10:00")
-	want(t, "with a hand-added one, deleted left out", e.run(), "2 nouveautés\u202f: Tom a ajouté Iliona, Tom va à Yael → /n/1?news")
+	want(t, "with a hand-added one, deleted left out", e.run(), "2 nouveautés\u202f: Tom a ajouté Iliona, Tom va à Yael → /n/1/news")
 
 	e.kinds(KindAdded, KindAnswers)
 	e.at("2027-03-01 10:05")
@@ -391,20 +391,20 @@ func TestNotifyAffiche(t *testing.T) {
 	e.at("2027-03-03 09:00")
 	imports("4")
 	e.at("2027-03-03 09:15")
-	want(t, "one new", e.run(), "V a annoncé A4 → /n/1?affiche=1&nouveau=1")
+	want(t, "one new", e.run(), "V a annoncé A4 → /n/1/listings?new=1")
 	e.at("2027-03-04 09:00")
 	imports("5", "6")
 	e.at("2027-03-04 09:15")
-	want(t, "two new", e.run(), "V a annoncé A5 et A6 → /n/1?affiche=1&nouveau=1")
+	want(t, "two new", e.run(), "V a annoncé A5 et A6 → /n/1/listings?new=1")
 	// Imports count, not venue lines.
 	e.at("2027-03-05 09:00")
 	imports("7", "9", "8")
 	e.at("2027-03-05 09:15")
-	want(t, "three new at two venues", e.run(), "3 nouveautés\u202f: V a annoncé A7 et A8, W a annoncé A9 → /n/1?affiche=1&nouveau=1")
+	want(t, "three new at two venues", e.run(), "3 nouveautés\u202f: V a annoncé A7 et A8, W a annoncé A9 → /n/1/listings?new=1")
 	e.at("2027-03-06 09:00")
 	imports("10", "11", "12", "13")
 	e.at("2027-03-06 09:15")
-	want(t, "four new", e.run(), "4 nouvelles sorties à l'affiche → /n/1?affiche=1&nouveau=1")
+	want(t, "four new", e.run(), "4 nouvelles sorties à l'affiche → /n/1/listings?new=1")
 }
 
 func TestNotifyReminders(t *testing.T) {
@@ -418,7 +418,7 @@ func TestNotifyReminders(t *testing.T) {
 	e.answer(e.lea, pomme, store.Going)
 	e.answer(e.lea, zaz, store.Going)
 	e.at("2027-03-01 09:50")
-	want(t, "added, before 10:00", e.run(), "Tom a ajouté Pomme et Zaz → /n/1?news")
+	want(t, "added, before 10:00", e.run(), "Tom a ajouté Pomme et Zaz → /n/1/news")
 	e.at("2027-03-01 10:05")
 	want(t, "10:05", e.run(), "Demain : Pomme (La Source) → /c/"+e.token(pomme))
 	e.at("2027-03-01 10:20")
@@ -453,7 +453,7 @@ func TestNotifyInterested(t *testing.T) {
 	e.answer(e.tom, pomme, store.Going)
 	e.kinds(KindAnswers, KindReminders)
 	e.at("2027-03-02 10:05")
-	want(t, "with Demain and news", e.run(), "Demain : Iliona (La Source). Dans 7 jours : Oete (La Source). Tu y vas ? Tom va à Pomme → /n/1?news")
+	want(t, "with Demain and news", e.run(), "Demain : Iliona (La Source). Dans 7 jours : Oete (La Source). Tu y vas ? Tom va à Pomme → /n/1/news")
 
 	e.kinds(KindAdded)
 	e.answer(e.lea, e.concert(e.lea, "Ben", "2027-03-10"), store.Interested)
@@ -599,7 +599,7 @@ func TestNotifyTickets(t *testing.T) {
 	ticket(e.tom, pomme, store.Spare1)
 	ticket(e.tom, air, store.Spare1)
 	step("two concerts", "2027-03-01 10:15",
-		"2 nouveautés : Tom a une place en trop pour Pomme, Tom a une place en trop pour Air → /n/1?news")
+		"2 nouveautés : Tom a une place en trop pour Pomme, Tom a une place en trop pour Air → /n/1/news")
 
 	e.kinds(KindAdded, KindAnswers, KindAffiche, KindReminders)
 	ticket(e.tom, pomme, store.Spare4)
@@ -653,14 +653,14 @@ func TestNotifyTicketsMerged(t *testing.T) {
 	e.answer(e.tom, air, store.Going)
 	spare(air, "2027-03-01")
 	e.at("2027-03-01 10:05")
-	want(t, "reminder and spare places", e.run(), "Demain : Pomme (La Source). Tom a une place en trop pour Air → /n/1?news")
+	want(t, "reminder and spare places", e.run(), "Demain : Pomme (La Source). Tom a une place en trop pour Air → /n/1/news")
 
 	// His answer elsewhere is told, after the spare places.
 	yael := e.concert(e.tom, "Yael", "2027-04-01")
 	e.answer(e.tom, yael, store.Interested)
 	spare(air, "2027-03-01")
 	e.at("2027-03-01 10:20")
-	want(t, "with an answer", e.run(), "2 nouveautés : Tom a une place en trop pour Air, Yael intéresse Tom → /n/1?news")
+	want(t, "with an answer", e.run(), "2 nouveautés : Tom a une place en trop pour Air, Yael intéresse Tom → /n/1/news")
 
 	// With new imports, « Quoi de neuf ».
 	e.kinds(KindAffiche, KindTickets)
@@ -679,7 +679,7 @@ func TestNotifyTicketsMerged(t *testing.T) {
 	imports("2")
 	spare(air, "2027-03-03")
 	e.at("2027-03-03 09:15")
-	want(t, "with new imports", e.run(), "2 nouveautés\u202f: Tom a une place en trop pour Air, V a annoncé A2 → /n/1?news")
+	want(t, "with new imports", e.run(), "2 nouveautés\u202f: Tom a une place en trop pour Air, V a annoncé A2 → /n/1/news")
 }
 
 // A reminder and spare places on one concert open its card.
@@ -707,7 +707,7 @@ func TestNotifyMerged(t *testing.T) {
 	e.concert(e.tom, "Zaz", "2027-04-01")
 	e.concert(e.tom, "Yael", "2027-04-02")
 	e.at("2027-03-01 10:05")
-	want(t, "merged", e.run(), "Demain : Pomme (La Source). 3 nouveautés : Tom a ajouté Zaz et Yael, Tom va à Pomme → /n/1?news")
+	want(t, "merged", e.run(), "Demain : Pomme (La Source). 3 nouveautés : Tom a ajouté Zaz et Yael, Tom va à Pomme → /n/1/news")
 }
 
 func TestNotifyQuietHours(t *testing.T) {

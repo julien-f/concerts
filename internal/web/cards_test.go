@@ -40,8 +40,8 @@ func TestCardTicketLink(t *testing.T) {
 		want       []string
 	}{
 		{"all: today and sold out, not without a link nor past", g, 2, []string{link("1", "Ce soir"), link("2", "Complet")}},
-		{"mine", g + "?mine=1", 1, []string{link("1", "Ce soir")}},
-		{"affiche: every upcoming one", g + "?affiche=1", 3, []string{link("1", "Ce soir"), link("2", "Complet"), link("5", "Importé")}},
+		{"mine", g + "/mine", 1, []string{link("1", "Ce soir")}},
+		{"affiche: every upcoming one", g + "/listings", 3, []string{link("1", "Ce soir"), link("2", "Complet"), link("5", "Importé")}},
 		{"concert page", g + "/concerts/2", 0, nil},
 	} {
 		_, body := b.follow(t, tc.path)
@@ -71,23 +71,23 @@ func TestListEmptyMessages(t *testing.T) {
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Ancien", Date: "2026-05-02", Venue: "Salle A"})
 	for _, tc := range []struct{ query, want string }{
 		{"", "Aucune sortie à venir. Ajoute la prochaine\u202f!"},
-		{"?mine=1", "Touche « J'y vais » ou « Ça m'intéresse » sur une sortie : elle apparaîtra ici."},
-		{"?affiche=1", "Rien à l'affiche pour l'instant."},
-		{"?affiche=1&nouveau=1", "Rien de nouveau cette semaine."},
-		{"?affiche=1&salle=salle-a", "Rien à l'affiche pour salle-a."},
+		{"/mine", "Touche « J'y vais » ou « Ça m'intéresse » sur une sortie : elle apparaîtra ici."},
+		{"/listings", "Rien à l'affiche pour l'instant."},
+		{"/listings?new=1", "Rien de nouveau cette semaine."},
+		{"/listings?venue=salle-a", "Rien à l'affiche pour salle-a."},
 	} {
 		_, body := b.get(t, g+tc.query)
 		assertContains(t, body, `<p class="empty">`+tc.want+`</p>`)
 		switch tc.query {
 		case "":
 			assertContains(t, body, "Passées (1)")
-		case "?mine=1": // the past is filtered too
+		case "/mine": // the past is filtered too
 		default:
 			assertLacks(t, body, "Passés")
 		}
 	}
 	b.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
-	_, body = b.get(t, g+"?mine=1")
+	_, body = b.get(t, g+"/mine")
 	assertContains(t, body, `<p class="empty">Aucune sortie à venir parmi les tiennes.</p>`)
 }
 
@@ -112,8 +112,8 @@ func TestAfficheNouveauWithoutVenues(t *testing.T) {
 	if _, err := ts.store.Unfollow(ctx, gr.ID, "salle-a"); err != nil {
 		t.Fatal(err)
 	}
-	_, body := b.get(t, g+"?affiche=1")
-	assertContains(t, body, `<a class="filter accent" href="`+g+`?affiche=1&amp;nouveau=1">1 nouvelle sortie cette semaine</a>`)
+	_, body := b.get(t, g+"/listings")
+	assertContains(t, body, `<a class="filter accent" href="`+g+`/listings?new=1">1 nouvelle sortie cette semaine</a>`)
 	assertLacks(t, body, "Annoncé par")
 }
 
@@ -178,7 +178,7 @@ func TestCardPeopleSameRow(t *testing.T) {
 	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
 	row := regexp.MustCompile(`(?s)<div class="who-list">.*?</div>`)
 	_, list := lea.get(t, g)
-	_, affiche := lea.get(t, g+"?affiche=1")
+	_, affiche := lea.get(t, g+"/listings")
 	got, want := row.FindString(affiche), row.FindString(list)
 	if want == "" || got != want {
 		t.Errorf("« À l'affiche » row %q, « Notre liste » row %q", got, want)

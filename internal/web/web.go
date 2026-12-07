@@ -81,7 +81,7 @@ type Config struct {
 	// longer known, shows the key itself.
 	VenueName func(key string) string
 	Push      *http.Client // for push services; push.NewClient() if nil
-	Catalogue bool         // serves /catalogue, the demo's sample of every style (catalogue.go)
+	Catalogue bool         // serves /catalog, the demo's sample of every style (catalogue.go)
 }
 
 // ParseBaseURL accepts only http(s)://host[:port], optionally with a trailing slash: absolute
@@ -175,13 +175,17 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /static/{name}", s.serveStatic)
 	mux.HandleFunc("GET /sw.js", s.serviceWorker)
-	mux.HandleFunc("GET /n/{group}", s.openGroup)
+	mux.HandleFunc("GET /n/{group}", s.openGroup(""))
+	mux.HandleFunc("GET /n/{group}/listings", s.openGroup("/listings"))
+	mux.HandleFunc("GET /n/{group}/news", s.openGroup("/news"))
 	mux.HandleFunc("GET /g/{secret}/manifest.webmanifest", s.inGroup(s.manifest))
 	mux.HandleFunc("POST /g/{secret}/push", s.inGroup(requireMe(s.subscribe)))
 	mux.HandleFunc("POST /g/{secret}/push/delete", s.inGroup(requireMe(s.unsubscribe)))
 	mux.HandleFunc("POST /g/{secret}/push/kinds", s.inGroup(requireMe(s.setPushKinds)))
 	mux.HandleFunc("POST /g/{secret}/push/test", s.inGroup(requireMe(s.testPush)))
 	mux.HandleFunc("GET /g/{secret}", s.inGroup(s.home))
+	mux.HandleFunc("GET /g/{secret}/mine", s.inGroup(s.mine))
+	mux.HandleFunc("GET /g/{secret}/listings", s.inGroup(s.listings))
 	mux.HandleFunc("GET /g/{secret}/news", s.inGroup(requireMe(s.news)))
 	mux.HandleFunc("POST /g/{secret}/agenda", s.inGroup(requireMe(s.newFeed)))
 	mux.HandleFunc("POST /g/{secret}/me", s.inGroup(s.join))
@@ -206,9 +210,9 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	// The mux matches no suffix inside a segment: the file name is a segment of its own.
 	mux.HandleFunc("GET /agenda/{token}/concerts.ics", s.agendaFeed)
 	if cfg.Catalogue {
-		mux.HandleFunc("GET /catalogue", s.catalogue)
+		mux.HandleFunc("GET /catalog", s.catalogue)
 		// The 500 page, for verify-ui.
-		mux.HandleFunc("GET /catalogue/erreur", func(w http.ResponseWriter, r *http.Request) {
+		mux.HandleFunc("GET /catalog/error", func(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, errors.New("catalogue: sample error"))
 		})
 	}

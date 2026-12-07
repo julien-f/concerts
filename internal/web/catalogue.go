@@ -8,7 +8,7 @@ import (
 	"concerts/internal/validate"
 )
 
-// valueGroup is a heading of /catalogue's named values; Kind picks the sample drawn beside each name
+// valueGroup is a heading of /catalog's named values; Kind picks the sample drawn beside each name
 // (catalogue.css): "colour", "bar" (a length), "text", "radius" or "line".
 type valueGroup struct {
 	Title, Kind string
@@ -29,7 +29,7 @@ var catalogueValues = []valueGroup{
 	{"Traits", "line", []string{"perforation", "focus", "rule"}},
 }
 
-// cataloguePage is /catalogue, served by the demo only: every named value and component in each of its
+// cataloguePage is /catalog, served by the demo only: every named value and component in each of its
 // states, built from fake data through the same code as the real pages. Its forms post nowhere (405).
 type cataloguePage struct {
 	*groupRequest
@@ -56,7 +56,7 @@ type ticketCut struct {
 func (s *server) catalogue(w http.ResponseWriter, r *http.Request) {
 	members := []store.Member{{ID: 1, Name: "Léa"}, {ID: 2, Name: "Inès"}, {ID: 3, Name: "Marc"}, {ID: 4, Name: "Martin"},
 		{ID: 5, Name: "Nina"}, {ID: 6, Name: "Sam"}, {ID: 7, Name: "Tom"}, {ID: 8, Name: "Zoé"}}
-	gr := &groupRequest{Group: store.Group{Name: "Catalogue"}, Base: "/catalogue", Me: &members[0]}
+	gr := &groupRequest{Group: store.Group{Name: "Catalogue"}, Base: "/catalog", Me: &members[0]}
 	roster := newRoster(members)
 	year := s.now().In(validate.Paris).Year()
 	concert := func(id int64, artist, genre string, month, day int) store.Concert {
@@ -138,6 +138,11 @@ func (s *server) catalogue(w http.ResponseWriter, r *http.Request) {
 	longName := venueLink{"long", "Le Théâtre municipal de la Ville de Paris, grande salle"}
 	venue := (&homePage{groupRequest: gr, Affiche: true, Venues: []venueLink{{"cigale", "La Cigale"}, longName}, Salle: longName.Key}).VenuePicker()
 	venue.Open = true
+	// Its links would lead to /catalog/listings, which the demo doesn't serve: the catalogue's tabs do the same.
+	for i := range venue.Choices {
+		venue.Choices[i].URL = "#"
+	}
+	venue.Clear = "#"
 	// Members' new kinds of outings, one per kind tone (family.Class).
 	ks := kinds{}
 	for _, g := range []string{"Randonnée", "Pique-nique", "Cinéma", "Visite"} {

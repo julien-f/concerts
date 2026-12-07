@@ -119,7 +119,7 @@ func TestNews(t *testing.T) {
 	assertContains(t, week, `<p class="meta">jeu. 2 juil. · 20`+nbsp+`h, La Cigale <span class="tag">Complet</span></p>`,
 		`Y vont`+"\u202f"+`: Tom, toi</p>`, `Y va`+"\u202f"+`: toi</p>`, `Intéresse`+"\u202f"+`: Tom</p>`, `<span class="disc tone-0 disc-me">`)
 	assertLacks(t, week, "<h3>Aujourd")
-	assertLacks(t, body, "Rien de neuf", "Passé", "Mien", "nouveau=1", `value="affiche"`)
+	assertLacks(t, body, "Rien de neuf", "Passé", "Mien", "new=1", `value="affiche"`)
 
 	// The settings left the main screen for this one.
 	_, home := lea.get(t, g)
@@ -229,16 +229,16 @@ func TestNewsAffiche(t *testing.T) {
 	b, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
 	line := func(text string) string {
-		return `<p><a href="` + g + `?affiche=1&amp;nouveau=1">` + text + `</a></p>`
+		return `<p><a href="` + g + `/listings?new=1">` + text + `</a></p>`
 	}
 	_, body := b.get(t, g+"/news")
-	assertLacks(t, body, "nouveau=1", `value="affiche"`)
+	assertLacks(t, body, "new=1", `value="affiche"`)
 
 	// Followed, nothing new yet (a venue's first import only shows it was followed).
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Premier", Date: "2026-07-01", Venue: "Salle A"})
 	_, body = b.get(t, g+"/news")
 	assertContains(t, body, `value="affiche"`, "Rien de neuf cette semaine.")
-	assertLacks(t, body, "nouveau=1")
+	assertLacks(t, body, "new=1")
 
 	ts.clock.Advance(24 * time.Hour)
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Neuf", Date: "2026-07-02", Venue: "Salle A"})
@@ -296,7 +296,7 @@ func TestBell(t *testing.T) {
 	tom.join(t, secret, "Tom")
 	ts.clock.Advance(time.Minute)
 	tom.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
-	for _, path := range []string{g, g + "/news", g + "?affiche=1"} {
+	for _, path := range []string{g, g + "/news", g + "/listings"} {
 		if got := latestOf(path); got != "2026-06-01T20:01:00Z" {
 			t.Errorf("%s: data-latest %q, want Tom's answer", path, got)
 		}

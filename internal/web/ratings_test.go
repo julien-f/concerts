@@ -37,7 +37,7 @@ func TestRatingWithoutJS(t *testing.T) {
 		{"list", g + "?past=all#c1"},
 		{"", g + "?past=all#c1"},
 		{"affiche", g + "?past=all#c1"},
-		{"mine", g + "?mine=1&past=all#c1"},
+		{"mine", g + "/mine?past=all#c1"},
 		{"concert", g + "/concerts/1"},
 	} {
 		resp, _ := lea.post(t, g+"/concerts/1/rating", url.Values{"rating": {"liked"}, "back": {tt.back}})
@@ -244,9 +244,9 @@ func TestRatingAsk(t *testing.T) {
 		extra []string
 	}{
 		{g, true, nil},
-		{g + "?mine=1", true, nil},
+		{g + "/mine", true, nil},
 		{g + "?past=all", true, []string{`id="c1-liked"`}}, // the past card's own buttons, apart
-		{g + "?affiche=1", false, nil},
+		{g + "/listings", false, nil},
 	} {
 		_, body := lea.get(t, tt.path)
 		if !tt.shown {
@@ -288,7 +288,7 @@ func TestRatingAsk(t *testing.T) {
 	// Without JS, back to the past card, pressed.
 	for _, tt := range []struct{ back, want string }{
 		{"list", g + "?past=all#c1"},
-		{"mine", g + "?mine=1&past=all#c1"},
+		{"mine", g + "/mine?past=all#c1"},
 	} {
 		resp, _ := lea.post(t, g+"/concerts/1/rating", url.Values{"rating": {"liked"}, "back": {tt.back}, "ask": {"1"}})
 		if got := location(t, resp); resp.StatusCode != http.StatusSeeOther || got != tt.want {

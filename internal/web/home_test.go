@@ -79,8 +79,8 @@ func TestHomeMineFilter(t *testing.T) {
 	b, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
 
-	_, body := b.get(t, g+"?mine=1")
-	assertContains(t, body, `href="`+g+`?mine=1" aria-current="page"`, "Touche « J'y vais » ou « Ça m'intéresse » sur une sortie : elle apparaîtra ici.")
+	_, body := b.get(t, g+"/mine")
+	assertContains(t, body, `href="`+g+`/mine" aria-current="page"`, "Touche « J'y vais » ou « Ça m'intéresse » sur une sortie : elle apparaîtra ici.")
 
 	b.postRedirect(t, g+"/concerts", concertValues("Mien", "2026-07-01", "", "V", "", ""))
 	b.postRedirect(t, g+"/concerts", concertValues("Autre", "2026-07-02", "", "V", "", ""))
@@ -90,15 +90,15 @@ func TestHomeMineFilter(t *testing.T) {
 	marc.postRedirect(t, g+"/concerts/2/status", url.Values{"status": {"going"}})
 	// Only a past concert answered: the filter says nothing upcoming is mine, and lists it.
 	b.postRedirect(t, g+"/concerts/3/status", url.Values{"status": {"going"}}) // past: no button, but accepted
-	_, body = b.get(t, g+"?mine=1")
+	_, body = b.get(t, g+"/mine")
 	assertContains(t, body, "Aucune sortie à venir parmi les tiennes.", "Passées (1)")
 	b.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"interested"}})
 
 	resp, _ := b.post(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"mine"}})
-	if loc := resp.Header.Get("Location"); loc != g+"?mine=1#c1" {
+	if loc := resp.Header.Get("Location"); loc != g+"/mine#c1" {
 		t.Errorf("back=mine: Location = %q", loc)
 	}
-	_, body = b.get(t, g+"?mine=1")
+	_, body = b.get(t, g+"/mine")
 	assertContains(t, body, ">Mien</a>", "Passées (1)", `name="back" value="mine"`)
 	if strings.Contains(body, ">Autre</a>") {
 		t.Errorf("the filter shows a concert I did not answer")
@@ -128,8 +128,8 @@ func TestHomePastShown(t *testing.T) {
 		{"30 newest", g, 30, []string{"Passées (32)", `<details class="past">`,
 			`<a class="more" href="` + g + `?past=all#c31">Afficher les 32 sorties passées</a>`}, true},
 		{"all", g + "?past=all", 32, []string{"Passées (32)", `<details class="past" open>`, `id="c32"`}, false},
-		{"filtered", g + "?mine=1", 30, []string{"Passées (31)",
-			`<a class="more" href="` + g + `?past=all&amp;mine=1#c32">Afficher les 31 sorties passées</a>`}, true},
+		{"filtered", g + "/mine", 30, []string{"Passées (31)",
+			`<a class="more" href="` + g + `/mine?past=all#c32">Afficher les 31 sorties passées</a>`}, true},
 		{"banner on a hidden card", g + "?added=32", 32, []string{"Sortie ajoutée", `<details class="past" open>`, `id="c32"`}, false},
 	} {
 		_, body := b.get(t, tc.path)
@@ -148,7 +148,7 @@ func TestHomePastShown(t *testing.T) {
 
 	// Exactly pastShown past concerts: no link.
 	b.postRedirect(t, g+"/concerts/2/status", url.Values{"status": {""}})
-	if _, body = b.get(t, g+"?mine=1"); strings.Contains(body, `class="more"`) || !strings.Contains(body, "Passées (30)") {
+	if _, body = b.get(t, g+"/mine"); strings.Contains(body, `class="more"`) || !strings.Contains(body, "Passées (30)") {
 		t.Errorf("30 past concerts: want no link to all, Passées (30):\n%s", body)
 	}
 }
@@ -179,7 +179,7 @@ func TestSkipLink(t *testing.T) {
 	ts := newTestServer(t)
 	b, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
-	for _, q := range []string{"", "?mine=1", "?affiche=1"} {
+	for _, q := range []string{"", "/mine", "/listings"} {
 		_, body := b.get(t, g+q)
 		skip := strings.Index(body, `<a class="skip" href="#concerts">Aller aux sorties</a>`)
 		if skip < 0 || skip > strings.Index(body, `<header class="top">`) {
