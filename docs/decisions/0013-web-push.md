@@ -7,6 +7,7 @@ Members miss what happens in the group unless they open the app: a concert anoth
 ## Decision
 
 - Browser Web Push, opt-in per device from the group page's footer, the event kinds chosen per member (« Concerts ajoutés » and « La veille d'un concert où je vais » by default, « Réponses des amis » and « Nouveaux à l'affiche » opt-in).
+  - Amended 2026-12-07 (slice 39): the kinds are `push.Kinds`; two more opt-in ones, `joins` (answers on outings I added or go to) and `after` (the day after an unrated « J'y vais », to rate it), the latter with its own date, `members.after_on`, apart from `reminded_on`, else it would stop a reminder for a « J'y vais » given later that day. In the app: a line asking for the rating atop the list, and an offer to turn notifications on after « J'y vais », besides « Quoi de neuf ».
 - `concerts notify` runs every 15 min (systemd timer, as `sync` and `backup`): one message per subscription and run, events merged, nothing from 22:00 to 08:00 (Paris), reminders after 10:00.
   - Amended 2026-12-05 (slice 26): a member who ticks « Aussi la nuit » gets messages at night too, reminders still after 10:00.
 - Encryption (RFC 8291, `aes128gcm`) and VAPID (RFC 8292) on the standard library (`crypto/ecdh`, `crypto/hkdf`, `crypto/ecdsa`), tested on RFC 8291's vector.

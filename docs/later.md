@@ -21,9 +21,8 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 ### Notifications
 
 **Ready:** left from the review of [Web Push](decisions/0013-web-push.md) (2026-12-04), most worth doing first. The aims: discover concerts, and think of getting tickets in time. Then, 1 member of 13 had turned notifications on, kinds `added reminders`; 2 of 16 on 2026-12-07.
-- « Nouveautés à l'affiche », the discovery kind, stays opt-in (decided 2026-12-05: not on by default). Name its artists up to 3, as added concerts are (after the first sync, venues add about 10 concerts a week, at most one notification a day). Then, if a member finds it too much: let each member pick the venues it tells (the group follows them all; La Belle Électrique was half the imports).
-- Offer notifications where they pay off, after « J'y vais » (« Te rappeler la veille ? Activer »); since slice 23 they sit behind the bell, first on « Quoi de neuf » while off. Plus a one-off message in the WhatsApp group, nothing to build. Brought on if subscriptions stay rare.
-- « Quelqu'un te rejoint », an opt-in kind (decided 2026-12-05: not on by default): an answer on a concert I go to or added, without the noise of « Toutes les réponses ».
+- « Nouveautés à l'affiche », the discovery kind, stays opt-in (decided 2026-12-05: not on by default). If a member finds it too much: let each member pick the venues it tells (the group follows them all; La Belle Électrique was half the imports).
+- A one-off message in the WhatsApp group about notifications, nothing to build. Brought on if subscriptions stay rare after slice 39's offer.
 - An on-sale reminder would help little: 1 concert of 170 had an on-sale date.
 - A followed concert sold out, deleted or moved: 12 upcoming concerts of 170 were « Complet ».
 - iPhone: preselect the member in the home-screen app (its start URL), so one needn't pick a name again there; unverified whether Safari keeps the URL as given.
@@ -34,16 +33,6 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 - Genres for MC2 and L'ilyade: no source (2026-12-07): MC2's categories, tags and « Genre » field and L'ilyade's classes and event pages say « Musique » only.
 - Product questions, not bugs: MC2 imports humour, dance and theatre too, one card per date of a run; L'Ampérage's club nights read « ven. 04 déc. 00h00 – 06h00 », shown on the day after the evening one goes out.
 - Rows saved before these rules keep their spelling, links and prices until edited (or re-imported, for rows the import owns).
-
-### Uses of the ratings
-
-**Ready:** the first item below; the rest waits on more ratings. Debated 2026-12-04 by four reviewers (product, privacy, engineering, data), two rounds. Ratings are only shown on cards today. Data then: 7 ratings by 3 of 13 members for 21 past « J'y vais »; 197 distinct artists among 211 concerts (one real return); venue names spelled inconsistently; genre empty on 31 %. On 2026-12-07: 8 ratings by 3 of 16 members for 26 past « J'y vais ». The bottleneck is how few people rate, so:
-- Worth doing first (all four agree): a private line « Tu as vu X hier, alors ? » for a past concert I went to and haven't rated, with the rating buttons the card already has; once per concert, no bare count (reads as homework), no total across members; a push version too ([notifications](#notifications)). If the rate stays near a third, stop building on ratings.
-- Cheap memory: when a member adds a concert, « déjà vu le <date>, un membre a adoré » for the same artist in the past, beside the duplicate warning; positive only, no names. The duplicate check matches artist + date, so this is a second lookup, artist only (exact apart from case).
-- A one-off message in the WhatsApp group inviting members to rate the concerts they went to, and add the recent ones nobody added (a past date is accepted), nothing to build.
-- At ~30–50 ratings from ~6 members (≈ autumn 2027): artist memory on cards; « Avis partagés » only name-free and from 3 raters; filter of my past by rating (mine only); a December group recap, positive only, never per-person ranks, possibly attendance only (no ratings needed).
-- Dropped: taste affinity between members (ranks friends), recommendations and genre profile (no data, free-text genre), a count on the public card (identifies raters, crosses the public boundary), recent ratings feed (near comments, shows a « détesté » next to a name), watching an artist (artists almost never return), sharing a rating to WhatsApp (the group already talks there), ratings visible to me only (removes the social reward), back-filling ratings of concerts before the app.
-- Already done: clearing my rating (tap the pressed one); deleting a member or concert takes its ratings.
 
 ## Asked, to design
 
@@ -67,6 +56,15 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 **Asked:** comments on a concert, private to the group (never on the public `/c/{token}` card). Out of scope so far ([design.md](design.md)): the group already talks in WhatsApp, so first check what a comment would add there (a note that stays with the concert: meeting place, who has the tickets). Needs moderation (delete one's own; a deleted member takes theirs) and, once [notifications](#notifications) are on, whether a comment notifies.
 
 ## Waiting for a sign
+
+### Uses of the ratings
+
+**When:** ~30–50 ratings from ~6 members; recheck around 2027-01-15 with `scripts/later-figures` against the baseline below (8 ratings for 26 past « J'y vais », about 31 %; 2 of 16 members subscribed). If the rate stays near a third after slice 39 (its ask and « Après mes sorties »), stop building on ratings. Debated 2026-12-04 by four reviewers (product, privacy, engineering, data), two rounds. Ratings were then only shown on cards. Data then: 7 ratings by 3 of 13 members for 21 past « J'y vais »; 197 distinct artists among 211 concerts (one real return); venue names spelled inconsistently; genre empty on 31 %. On 2026-12-07: 8 ratings by 3 of 16 members for 26 past « J'y vais ». The bottleneck is how few people rate, so:
+- Cheap memory: when a member adds a concert, « déjà vu le <date>, un membre a adoré » for the same artist in the past, beside the duplicate warning; positive only, no names. The duplicate check matches artist + date, so this is a second lookup, artist only (exact apart from case).
+- A one-off message in the WhatsApp group inviting members to rate the concerts they went to, and add the recent ones nobody added (a past date is accepted), nothing to build.
+- At ~30–50 ratings from ~6 members (≈ autumn 2027): artist memory on cards; « Avis partagés » only name-free and from 3 raters; filter of my past by rating (mine only); a December group recap, positive only, never per-person ranks, possibly attendance only (no ratings needed).
+- Dropped: taste affinity between members (ranks friends), recommendations and genre profile (no data, free-text genre), a count on the public card (identifies raters, crosses the public boundary), recent ratings feed (near comments, shows a « détesté » next to a name), watching an artist (artists almost never return), sharing a rating to WhatsApp (the group already talks there), ratings visible to me only (removes the social reward), back-filling ratings of concerts before the app.
+- Already done: clearing my rating (tap the pressed one); deleting a member or concert takes its ratings.
 
 ### Prefill: an hour off on MC2 pages?
 
