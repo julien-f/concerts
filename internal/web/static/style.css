@@ -195,6 +195,11 @@ button { cursor: pointer; }
 /* Component: .button.secondary */
 .button.secondary { background: var(--paper); color: var(--ink); border-color: var(--muted); }
 
+/* Component: .button.danger */
+/* Deleting: outlined in the error colour with its icon, at the far end of its row (.end), away from « Modifier ». */
+.button.danger { background: var(--paper); color: var(--error); border-color: var(--error); }
+.actions > .end { margin-inline-start: auto; }
+
 /* Component: .tag */
 /* Red stays on « Nouveau », an invitation; « Complet » is a fact, filled in muted ink (in ink it was a cream block in
    dark mode, louder than the title), so red marks actions only. */

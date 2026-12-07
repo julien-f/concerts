@@ -1109,7 +1109,7 @@ for (const s of screens) {
       const cs = getComputedStyle(document.documentElement);
       return Object.fromEntries(names.map((n) => [n, cs.getPropertyValue(`--${n}`).trim()]));
     }, [
-      "fam-fg", "ink", "paper", "bg", "on-tone", "accent", "strip", "pressed-bg", "pressed-fg",
+      "fam-fg", "ink", "paper", "bg", "on-tone", "accent", "strip", "pressed-bg", "pressed-fg", "error",
       ...families.flatMap((f) => [`fam-${f}-bg`, `fam-${f}-tint`]),
       ...tones,
     ]);
@@ -1139,6 +1139,9 @@ for (const s of screens) {
       // As link text and as the focus ring, which axe ignores.
       ["accent", "paper", 4.5],
       ["accent", "bg", 4.5],
+      // The destructive button's label and border.
+      ["error", "paper", 4.5],
+      ["error", "bg", 4.5],
     ];
     let low = 0;
     for (const [a, b, min] of pairs) {
