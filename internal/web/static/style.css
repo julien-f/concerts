@@ -17,9 +17,9 @@
   --fam-rock-tint: #f3e4ee; --fam-pop-tint: #f6ead2; --fam-electro-tint: #e3eaf5; --fam-rap-tint: #e2efe7;
   --fam-jazz-tint: #f2e7dc; --fam-classique-tint: #e6e9ee; --fam-scene-tint: #ebe6f5;
   /* Kind tones (family.Class): a member's new kind of outing (« Randonnée ») takes one, picked by its key; teal,
-     brick, olive and rose, hues the families above don't use. */
-  --fam-k0-bg: #1b6464; --fam-k1-bg: #8a3b3b; --fam-k2-bg: #5a6118; --fam-k3-bg: #94325e;
-  --fam-k0-tint: #dcefee; --fam-k1-tint: #f4e1e1; --fam-k2-tint: #eceed8; --fam-k3-tint: #f6e0ea;
+     petrol, olive and rose, hues the families above don't use (brick read as the accent). */
+  --fam-k0-bg: #1b6464; --fam-k1-bg: #2a6a8c; --fam-k2-bg: #5a6118; --fam-k3-bg: #94325e;
+  --fam-k0-tint: #dcefee; --fam-k1-tint: #d6eaf2; --fam-k2-tint: #eceed8; --fam-k3-tint: #f6e0ea;
   /* Member discs (.tone-N, people.go): filled with --on-tone text, or rings drawn and lettered in the tone. */
   --tone-0: #0f6e6a; --tone-1: #b45309; --tone-2: #2f5ea8; --tone-3: #7a3e9d;
   --tone-4: #a3335e; --tone-5: #4d7c0f; --tone-6: #5b5f97; --tone-7: #8a5a2b; --on-tone: #fff;
@@ -27,7 +27,7 @@
   --strip: #faf7f0; --pressed-bg: #f7e1d9; --pressed-fg: #8e2914;
   /* Scales: outside :root, every length comes from these or carries a literal: comment (TestStyleLiterals). */
   --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem; --space-5: 1.5rem; --space-6: 2rem;
-  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.125rem; --text-xl: 1.5rem; --text-2xl: 2rem;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.5rem; --text-2xl: 2rem;
   --radius-sm: 0.25rem; --radius-md: 0.5rem; --radius-lg: 0.75rem; --radius-pill: 999px;
   /* Sizes, not snapped: touch targets (44 px, 36 px with a mouse, 24 px for links in text), the narrow card's band
      (34 px needed), the space the « Ajouter » bar keeps, columns, the stub and its notches, a block button. */
@@ -42,16 +42,16 @@
     --paper: #24201a;
     --ink: #f1ebe1;
     --muted: #b3a999;
-    --accent: #ff8a65;
+    --accent: #ef7a4c;
     --on-accent: #17140f;
     --line: #4a4237;
     --error: #ff9a8a;
-    --fam-rock-bg: #5a2a4f; --fam-pop-bg: #5c4110; --fam-electro-bg: #23406b; --fam-rap-bg: #234f3c;
-    --fam-jazz-bg: #5a3a1e; --fam-classique-bg: #3a4656; --fam-scene-bg: #45366e; --fam-fg: #fff;
+    --fam-rock-bg: #6a2a5c; --fam-pop-bg: #6e4c0c; --fam-electro-bg: #234a85; --fam-rap-bg: #22573f;
+    --fam-jazz-bg: #6a421d; --fam-classique-bg: #3c4a5e; --fam-scene-bg: #4c3a85; --fam-fg: #fff;
     --fam-rock-tint: #33222f; --fam-pop-tint: #352b1a; --fam-electro-tint: #1f2a3a; --fam-rap-tint: #1e2e26;
     --fam-jazz-tint: #33271c; --fam-classique-tint: #262b33; --fam-scene-tint: #2a2538;
-    --fam-k0-bg: #1d4c4c; --fam-k1-bg: #632b2b; --fam-k2-bg: #454a16; --fam-k3-bg: #6a2846;
-    --fam-k0-tint: #1b2e2d; --fam-k1-tint: #352021; --fam-k2-tint: #2a2c19; --fam-k3-tint: #35202a;
+    --fam-k0-bg: #1d4c4c; --fam-k1-bg: #1a5a73; --fam-k2-bg: #454a16; --fam-k3-bg: #6a2846;
+    --fam-k0-tint: #1b2e2d; --fam-k1-tint: #182d36; --fam-k2-tint: #2a2c19; --fam-k3-tint: #35202a;
     --tone-0: #5ec4bd; --tone-1: #f59e4b; --tone-2: #8fb3ef; --tone-3: #c79be0;
     --tone-4: #f08fb5; --tone-5: #a3d36b; --tone-6: #b0b3e6; --tone-7: #d9a873; --on-tone: #17140f;
     --strip: #1e1b15; --pressed-bg: #4a2419; --pressed-fg: #ffc4b0;
@@ -168,7 +168,7 @@ button { cursor: pointer; }
 .month, .facts-list dt {
   font: 700 var(--text-xs)/1.2 var(--font-mono); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--muted);
 }
-.month { margin: var(--space-5) 0 var(--space-2); }
+.month { margin: var(--space-6) 0 var(--space-3); }
 .past summary, .about summary, .more-fields summary { display: flex; align-items: center; min-height: var(--target); cursor: pointer; list-style: none; }
 .past .more { display: flex; align-items: center; min-height: var(--target); }
 .past summary::before, .about summary::before, .more-fields summary::before { content: "▸"; color: var(--accent); margin-right: var(--space-2); }
@@ -196,12 +196,13 @@ button { cursor: pointer; }
 .button.secondary { background: var(--paper); color: var(--ink); border-color: var(--muted); }
 
 /* Component: .tag */
-/* Red stays on « Nouveau », an invitation; « Complet » is a fact, in ink, so red marks actions only. */
+/* Red stays on « Nouveau », an invitation; « Complet » is a fact, filled in muted ink (in ink it was a cream block in
+   dark mode, louder than the title), so red marks actions only. */
 .tag {
-  display: inline-block; padding: 0 var(--space-1); border: 1px solid var(--ink); border-radius: var(--radius-sm);
-  color: var(--ink); font-size: var(--text-xs); font-weight: 700; text-transform: uppercase; letter-spacing: var(--tracking);
+  display: inline-block; padding: 0 var(--space-1); border: 1px solid var(--muted); border-radius: var(--radius-sm);
+  background: var(--muted); color: var(--paper); font-size: var(--text-xs); font-weight: 700; text-transform: uppercase; letter-spacing: var(--tracking);
 }
-.tag.accent { border-color: var(--accent); color: var(--accent); vertical-align: 0.15em; } /* literal: em, centred on the capitals */
+.tag.accent { border-color: var(--accent); background: none; color: var(--accent); vertical-align: 0.15em; } /* literal: em, centred on the capitals */
 
 /* Component: .tab */
 /* The three views as text tabs, the current one underlined in ink (not colour alone: also bold). */
@@ -324,13 +325,20 @@ button { cursor: pointer; }
 .stub[class*="fam-"] { background: var(--fam-bg); color: var(--fam-fg); }
 .stub[class*="fam-"] .stub-label, .stub[class*="fam-"] .stub-label b { background: none; color: inherit; }
 .past .stub[class*="fam-"] { background: var(--fam-tint); color: var(--ink); }
+/* Muted dashes vanish on a fill: an upcoming stub draws them in its date colour (right edge, or the band's bottom). */
+.stub[class*="fam-"]:not(.past .stub) { border-color: color-mix(in oklch, var(--fam-fg) 75%, transparent); }
 .card .body { padding: var(--space-3); min-width: 0; } /* .strip's margins undo it */
-.artist { font-size: var(--text-lg); margin: 0; overflow-wrap: anywhere; }
+.artist { font-size: var(--text-lg); line-height: 1.25; margin: 0; overflow-wrap: anywhere; } /* two-line names stay tight */
 .artist a { color: var(--ink); text-decoration: none; }
 /* The artist link covers the whole ticket, a large touch target. */
 .artist a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .artist a:hover { text-decoration: underline; }
 .meta { color: var(--muted); font-size: var(--text-sm); margin: 0; overflow-wrap: anywhere; }
+/* Genre and « annoncée par » on one line; the dot on the genre's side, so a wrap never starts a line with it, hidden
+   from screen readers where alt text is supported. Accepted: the line takes the body's 24 px line height, not 21. */
+.card .genre { display: inline; }
+.card .announced { display: inline-block; } /* wraps as a whole after the genre */
+.card .genre:has(+ .announced)::after { content: "\a0·"; content: "\a0·" / ""; }
 /* Card: status lines share lines; answers in a foot strip, one two-half control, mine tinted once pressed (bold and
    framed too: a cue beyond colour). Picked on mockups (2026-12-05). */
 .card .who-list, .panel .who-list { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin-top: var(--space-1); }
@@ -348,7 +356,7 @@ button { cursor: pointer; }
    (a 44 px one with negative margins opened the ticketing site on a tap on the genre). */
 .card .tickets {
   position: relative; z-index: 1; display: inline-flex; align-items: center; gap: var(--space-1);
-  padding: var(--space-1) var(--space-2); margin: 0 calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-1)); font-weight: 600; white-space: nowrap;
+  padding: var(--space-1) var(--space-2); margin: 0 calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-1)); font-weight: 500; white-space: nowrap;
   color: var(--ink); text-decoration: underline; /* ink: the main action, the answer, keeps the red */
 }
 
@@ -498,7 +506,7 @@ textarea { resize: vertical; }
 .disc {
   display: inline-grid; place-items: center; min-width: 1.35rem; height: 1.35rem; padding: 0 var(--space-1); /* literal: the disc, in a line's height */
   border: 1.5px solid var(--tone); border-radius: var(--radius-pill); background: var(--tone); color: var(--on-tone);
-  font-size: 0.6rem; font-weight: 700; line-height: 1; letter-spacing: 0.02em; /* literal: two letters in a disc */
+  font-size: 0.6875rem; font-weight: 700; line-height: 1; letter-spacing: 0.02em; /* literal: two letters in a disc */
 }
 .who-interested .disc { border-style: dashed; background: var(--paper); color: var(--tone); }
 .disc.more { --tone: var(--muted); background: none; color: var(--muted); }

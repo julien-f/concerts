@@ -1109,18 +1109,22 @@ for (const s of screens) {
       const cs = getComputedStyle(document.documentElement);
       return Object.fromEntries(names.map((n) => [n, cs.getPropertyValue(`--${n}`).trim()]));
     }, [
-      "fam-fg", "ink", "paper", "on-tone", "accent", "strip", "pressed-bg", "pressed-fg",
+      "fam-fg", "ink", "paper", "bg", "on-tone", "accent", "strip", "pressed-bg", "pressed-fg",
       ...families.flatMap((f) => [`fam-${f}-bg`, `fam-${f}-tint`]),
       ...tones,
     ]);
-    const lum = (hex) => {
+    // Linear sRGB channels of a #rgb or #rrggbb value.
+    const linear = (hex) => {
       const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex);
       if (!m) throw new Error(`colour check: « ${hex} » is not a hex colour`);
       const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
-      const [r, g, b] = [0, 2, 4].map((i) => {
+      return [0, 2, 4].map((i) => {
         const c = parseInt(h.slice(i, i + 2), 16) / 255;
         return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
       });
+    };
+    const lum = (hex) => {
+      const [r, g, b] = linear(hex);
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
     const ratio = (a, b) => {
@@ -1132,7 +1136,9 @@ for (const s of screens) {
       ...tones.flatMap((t) => [[t, "on-tone", 4.5], [t, "paper", 4.5]]),
       ["pressed-bg", "pressed-fg", 4.5],
       ["accent", "strip", 3],
-      ["accent", "paper", 3],
+      // As link text and as the focus ring, which axe ignores.
+      ["accent", "paper", 4.5],
+      ["accent", "bg", 4.5],
     ];
     let low = 0;
     for (const [a, b, min] of pairs) {
@@ -1144,6 +1150,38 @@ for (const s of screens) {
     }
     failures += low;
     console.log(`colour check (${colorScheme}): ${pairs.length - low} of ${pairs.length} pairs pass`);
+    // A stub's fill is its genre's only cue: no two fills closer in OKLab than the palette's closest pairs when this
+    // check was added (rap / k0 light, pop / jazz dark). Pale tints are close by nature (électro / classique): their
+    // floor only keeps a new tint from coming closer than that, it doesn't make past stubs easy to tell apart.
+    const oklab = (hex) => {
+      const [r, g, b] = linear(hex);
+      const [l, m, s] = [
+        0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b,
+        0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
+        0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b,
+      ].map(Math.cbrt);
+      return [
+        0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+      ];
+    };
+    const floors = { bg: colorScheme === "light" ? 0.045 : 0.035, tint: 0.009 };
+    let close = 0;
+    for (const [kind, floor] of Object.entries(floors)) {
+      const names = families.map((f) => `fam-${f}-${kind}`);
+      names.forEach((a, i) =>
+        names.slice(i + 1).forEach((b) => {
+          const d = Math.hypot(...oklab(v[a]).map((x, k) => x - oklab(v[b])[k]));
+          if (d < floor) {
+            close++;
+            console.log(`colour check (${colorScheme}): --${a} and --${b} are ${d.toFixed(3)} apart in OKLab, want ${floor}`);
+          }
+        }),
+      );
+    }
+    failures += close;
+    console.log(`colour check (${colorScheme}): fills and tints ${close ? close + " pairs too close" : "distinct"}`);
   }
   await p.emulateMedia({ colorScheme: "light" });
   await p.close();
