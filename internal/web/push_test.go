@@ -262,8 +262,8 @@ func TestOpenGroup(t *testing.T) {
 		}
 	}
 	for _, p := range []string{"/n/2", "/n/x", "/n/1/foo", "/n/2/news"} {
-		if resp, _ := b.get(t, p); resp.StatusCode != http.StatusNotFound {
-			t.Errorf("%s: %d, want 404", p, resp.StatusCode)
+		if resp, body := b.get(t, p); resp.StatusCode != http.StatusNotFound || !strings.Contains(body, "Page introuvable") {
+			t.Errorf("%s: %d, want the 404 page", p, resp.StatusCode)
 		}
 	}
 	for _, p := range []string{"/n/1", "/n/1/listings?new=1"} {

@@ -56,8 +56,9 @@ func TestNoOldURLs(t *testing.T) {
 		_, body := b.get(t, path)
 		check(path, body, oldURL)
 	}
-	_, body := b.follow(t, g+"/concerts/5")
+	_, body := b.follow(t, g+"/concerts/5") // an import nobody answered: its back link is « À l'affiche »
 	check("concert page", body, oldURL)
+	assertContains(t, body, `href="`+g+`/listings#c5"`)
 
 	req := b.postRequest(t, g+"/concerts/3/status", url.Values{"status": {"interested"}, "back": {"listings"}, "venue": {"salle-a"}})
 	req.Header.Set("HX-Request", "true")
