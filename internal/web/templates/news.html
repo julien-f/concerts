@@ -43,7 +43,7 @@
 <h2 id="agenda" tabindex="-1">Mon agenda</h2>
 {{with .Agenda}}{{if $.AgendaNew}}<div class="banner" role="status"><p>Nouvelle adresse créée.</p></div>
 {{end}}<p class="actions">
-{{with .Google}}<a class="button with-icon" href="{{.}}" rel="noopener noreferrer" aria-describedby="agenda-google">Ajouter à Google Agenda<svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+{{with .Google}}<a class="button" href="{{.}}" rel="noopener noreferrer" aria-describedby="agenda-google">Ajouter à Google Agenda<svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
 {{end}}<a class="button secondary" href="{{.Webcal}}">iPhone, Mac</a>
 </p>
 {{if .Google}}<p id="agenda-google" class="hint">Sur téléphone, ouvre ce lien dans le navigateur ou sur un ordinateur, puis dans l'appli Agenda active la synchronisation de « Sorties · {{$.Group.Name}} ». Mise à jour jusqu'à une fois par jour.</p>
