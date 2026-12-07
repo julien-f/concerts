@@ -701,8 +701,27 @@ const screens = [
     name: "concert",
     go: (p) => p.goto(`${groupURL}/concerts/1`),
     check: async (p) => {
+      // « Agenda »'s pills always sit under their label, the other values beside theirs at 100 %.
       const above = () =>
-        p.$$eval(".facts-list dt", (dts) => dts.map((dt) => dt.getBoundingClientRect().bottom <= dt.nextElementSibling.getBoundingClientRect().top));
+        p.$$eval(".facts-list dt:not(:has(+ dd.links))", (dts) =>
+          dts.map((dt) => dt.getBoundingClientRect().bottom <= dt.nextElementSibling.getBoundingClientRect().top),
+        );
+      const agenda = await p.$eval(".facts-list dt:has(+ dd.links)", (dt) => ({
+        above: dt.getBoundingClientRect().bottom <= dt.nextElementSibling.getBoundingClientRect().top,
+        // One line: every rect of the pill's words shares one top.
+        oneLine: [...dt.nextElementSibling.querySelectorAll(".pill")].every((a) => {
+          const tops = [...a.childNodes]
+            .filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim())
+            .flatMap((n) => {
+              const range = document.createRange();
+              range.selectNodeContents(n);
+              return [...range.getClientRects()].map((r) => Math.round(r.top));
+            });
+          return tops.length > 0 && new Set(tops).size === 1;
+        }),
+      }));
+      if (!agenda.above) return "« Agenda »'s pills are beside their label";
+      if (!agenda.oneLine) return "an « Agenda » pill wraps at 390 px";
       const at100 = await above();
       await p.evaluate(() => (document.documentElement.style.fontSize = "200%"));
       const at200 = await above();
@@ -963,7 +982,7 @@ const screens = [
       );
       if (!stubs.some((s) => s.narrow)) problems.push("no card in the narrow box");
       if (stubs.some((s) => s.narrow !== s.band)) problems.push("a stub is a band outside the narrow box, or not one inside");
-      const labels = await p.$$eval(".facts-list dt", (dts) =>
+      const labels = await p.$$eval(".facts-list dt:not(:has(+ dd.links))", (dts) =>
         dts.map((dt) => ({
           narrow: !!dt.closest(".cat-narrow"),
           above: dt.getBoundingClientRect().bottom <= dt.nextElementSibling.getBoundingClientRect().top,
