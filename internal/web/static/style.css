@@ -331,6 +331,10 @@ button { cursor: pointer; }
 .artist a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .artist a:hover { text-decoration: underline; }
 .meta { color: var(--muted); font-size: var(--text-sm); margin: 0; overflow-wrap: anywhere; }
+/* Genre and « annoncée par » on one line; the dot on the genre's side, so a wrap never starts a line with it, hidden
+   from screen readers where alt text is supported. */
+.card .genre, .card .announced { display: inline; }
+.card .genre:has(+ .announced)::after { content: "\a0·"; content: "\a0·" / ""; }
 /* Card: status lines share lines; answers in a foot strip, one two-half control, mine tinted once pressed (bold and
    framed too: a cue beyond colour). Picked on mockups (2026-12-05). */
 .card .who-list, .panel .who-list { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin-top: var(--space-1); }
@@ -348,7 +352,7 @@ button { cursor: pointer; }
    (a 44 px one with negative margins opened the ticketing site on a tap on the genre). */
 .card .tickets {
   position: relative; z-index: 1; display: inline-flex; align-items: center; gap: var(--space-1);
-  padding: var(--space-1) var(--space-2); margin: 0 calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-1)); font-weight: 600; white-space: nowrap;
+  padding: var(--space-1) var(--space-2); margin: 0 calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-1)); font-weight: 500; white-space: nowrap;
   color: var(--ink); text-decoration: underline; /* ink: the main action, the answer, keeps the red */
 }
 

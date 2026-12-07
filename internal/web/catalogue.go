@@ -82,7 +82,9 @@ func (s *server) catalogue(w http.ResponseWriter, r *http.Request) {
 	pop := concert(2, "Pomme", "Chanson", 12, 16)
 	pop.SoldOut, pop.TicketURL = true, "https://example.com/billets"
 	electro := concert(3, "Yuksek", "Électro", 12, 17)
+	electro.Source = "la-source" // genre and source share a line
 	other := concert(4, "Sortie sans genre", "", 12, 18)
+	other.Source = "mc2" // a source alone, with no separator before it
 	cards := []card{
 		newCard(rock, true, answers(1, going, going, going, interested)),
 		newCard(pop, true, answers(2, interested, going, going, going, going, going, going, going)),
