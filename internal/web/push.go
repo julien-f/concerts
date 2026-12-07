@@ -27,6 +27,7 @@ var kindLabels = map[string]string{
 	push.KindJoins:     "Réponses aux sorties où je vais ou que j'ai ajoutées",
 	push.KindAffiche:   "Nouvelles sorties à l'affiche des salles suivies",
 	push.KindReminders: "Rappels avant mes sorties (la veille, ou 7 jours avant si ça m'intéresse)",
+	push.KindAfter:     "Le lendemain de mes sorties, pour donner mon avis",
 	push.KindTickets:   "Places en trop pour une sortie qui m'intéresse",
 	push.KindNight:     "Aussi la nuit (22\xc2\xa0h – 8\xc2\xa0h)",
 }
