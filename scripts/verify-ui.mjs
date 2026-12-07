@@ -1153,11 +1153,11 @@ const screens = [
   { name: "not-found", go: (p) => p.goto(`${groupURL}/concerts/1`) },
   // Outside any group: the same page for an unknown path, secret or the site's root.
   { name: "not-found-page", go: (p) => p.goto(new URL("/pas-une-page", groupURL).href) },
-  // The 500 page, served by the demo at /catalogue/erreur: returned as an in-page screen, since the loop stops on a 5xx.
+  // The 500 page, served by the demo at /catalog/error: returned as an in-page screen, since the loop stops on a 5xx.
   {
     name: "error",
     go: async (p) => {
-      errorStatus = (await p.goto(new URL("/catalogue/erreur", groupURL).href)).status();
+      errorStatus = (await p.goto(new URL("/catalog/error", groupURL).href)).status();
       return null;
     },
     check: async (p) => {
@@ -1170,7 +1170,7 @@ const screens = [
   {
     name: "catalogue",
     go: async (p) => {
-      const resp = await p.goto(new URL("/catalogue", groupURL).href);
+      const resp = await p.goto(new URL("/catalog", groupURL).href);
       catalogueStatus = resp.status();
       return resp;
     },
@@ -1424,7 +1424,7 @@ for (const s of screens) {
 {
   const mouse = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const p = await mouse.newPage();
-  await p.goto(new URL("/catalogue", groupURL).href);
+  await p.goto(new URL("/catalog", groupURL).href);
   if (!(await p.evaluate(() => matchMedia("(hover: hover)").matches))) {
     failures++;
     console.log("hover check: (hover: hover) is false without touch");
@@ -1465,7 +1465,7 @@ for (const s of screens) {
   }
   await mouse.close();
   const touch = await context.newPage();
-  await touch.goto(new URL("/catalogue", groupURL).href);
+  await touch.goto(new URL("/catalog", groupURL).href);
   const sample = touch.locator('.actions button.secondary:has-text("Modifier")').first();
   const rest = await sample.evaluate((e) => getComputedStyle(e).backgroundColor);
   await sample.tap();

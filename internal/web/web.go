@@ -81,7 +81,7 @@ type Config struct {
 	// longer known, shows the key itself.
 	VenueName func(key string) string
 	Push      *http.Client // for push services; push.NewClient() if nil
-	Catalogue bool         // serves /catalogue, the demo's sample of every style (catalogue.go)
+	Catalogue bool         // serves /catalog, the demo's sample of every style (catalogue.go)
 }
 
 // ParseBaseURL accepts only http(s)://host[:port], optionally with a trailing slash: absolute
@@ -210,9 +210,9 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	// The mux matches no suffix inside a segment: the file name is a segment of its own.
 	mux.HandleFunc("GET /agenda/{token}/concerts.ics", s.agendaFeed)
 	if cfg.Catalogue {
-		mux.HandleFunc("GET /catalogue", s.catalogue)
+		mux.HandleFunc("GET /catalog", s.catalogue)
 		// The 500 page, for verify-ui.
-		mux.HandleFunc("GET /catalogue/erreur", func(w http.ResponseWriter, r *http.Request) {
+		mux.HandleFunc("GET /catalog/error", func(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, errors.New("catalogue: sample error"))
 		})
 	}

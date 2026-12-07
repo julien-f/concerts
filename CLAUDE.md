@@ -36,7 +36,7 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 - New schema change = new migration file; never edit a committed one. Before merging it, apply it to real data: `scripts/prod-copy`, then `CONCERTS_DB=prod.db bin/concerts list-groups` (any subcommand migrates), and check the rows it rewrites with `sqlite3 prod.db`.
 - A bug or limit seen in production: look at the data (`scripts/prod-query`) and `scripts/admin logs week` before guessing; reproduce on `prod.db` ([operations](docs/operations.md#admin-commands)).
 - Templates link static files with `{{static "name"}}`, which returns a content-hashed URL served with `Cache-Control: immutable`.
-- Styles use the names in `:root`; a literal needs `/* literal: why */` (`TestStyleLiterals`). A new component gets a `/* Component: .x */` section and a sample on `/catalogue` (`make demo`).
+- Styles use the names in `:root`; a literal needs `/* literal: why */` (`TestStyleLiterals`). A new component gets a `/* Component: .x */` section and a sample on `/catalog` (`make demo`).
 - htmx attributes are written `data-hx-*` (valid HTML for vnu); every htmx form also works as a plain POST with a 303. Shared fragments live in `templates/partials.html`.
 
 ## Commands
