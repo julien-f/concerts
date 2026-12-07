@@ -236,7 +236,7 @@ func TestRatingAsk(t *testing.T) {
 	ts := newTestServer(t)
 	lea, secret := ratingGroup(t, ts)
 	g := "/g/" + secret
-	ask := "Alors, A hier ?"
+	ask := "Alors, A hier\u202f?"
 
 	for _, tt := range []struct {
 		path  string
@@ -266,7 +266,7 @@ func TestRatingAsk(t *testing.T) {
 		return lea.do(t, req)
 	}
 	_, body = rate("liked", "list")
-	noted := "Noté : ton avis est visible du groupe."
+	noted := "Noté\u202f: ton avis est visible du groupe."
 	assertContains(t, body, `class="mine rating"`, `id="a1-liked" name="rating" value="" aria-pressed="true"`, ask,
 		`<p class="note">`+noted+`</p>`, `<p id="answer-status" data-hx-swap-oob="innerHTML">`+noted+`</p>`)
 	assertLacks(t, body, `class="who`, `id="c1-`)
@@ -320,10 +320,10 @@ func TestRatingAskWindow(t *testing.T) {
 		return body
 	}
 	assertLacks(t, going("1", "Quatre", "2026-05-28"), "Alors,")
-	assertContains(t, going("2", "Trois", "2026-05-29"), "Alors, Trois vendredi ?")
-	assertContains(t, going("3", "Aujourd'hui", "2026-06-01"), "Alors, Trois vendredi ?")
+	assertContains(t, going("2", "Trois", "2026-05-29"), "Alors, Trois vendredi\u202f?")
+	assertContains(t, going("3", "Aujourd'hui", "2026-06-01"), "Alors, Trois vendredi\u202f?")
 	body := going("4", "Deux", "2026-05-30")
-	assertContains(t, body, "Alors, Deux samedi ?")
+	assertContains(t, body, "Alors, Deux samedi\u202f?")
 	assertLacks(t, body, "Alors, Trois")
 }
 

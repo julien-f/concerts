@@ -400,7 +400,7 @@ func TestNotifyAffiche(t *testing.T) {
 	e.at("2027-03-05 09:00")
 	imports("7", "9", "8")
 	e.at("2027-03-05 09:15")
-	want(t, "three new at two venues", e.run(), "3 nouveautés : V a annoncé A7 et A8, W a annoncé A9 → /n/1?affiche=1&nouveau=1")
+	want(t, "three new at two venues", e.run(), "3 nouveautés\u202f: V a annoncé A7 et A8, W a annoncé A9 → /n/1?affiche=1&nouveau=1")
 	e.at("2027-03-06 09:00")
 	imports("10", "11", "12", "13")
 	e.at("2027-03-06 09:15")
@@ -679,7 +679,7 @@ func TestNotifyTicketsMerged(t *testing.T) {
 	imports("2")
 	spare(air, "2027-03-03")
 	e.at("2027-03-03 09:15")
-	want(t, "with new imports", e.run(), "2 nouveautés : Tom a une place en trop pour Air, V a annoncé A2 → /n/1?news")
+	want(t, "with new imports", e.run(), "2 nouveautés\u202f: Tom a une place en trop pour Air, V a annoncé A2 → /n/1?news")
 }
 
 // A reminder and spare places on one concert open its card.
