@@ -373,7 +373,7 @@ func TestEvent(t *testing.T) {
 	}{
 		{"own event", own, func(*listed) {}, "L'ilyade, 32 rue de la Fauconnière, 38170 Seyssinet-Pariset"},
 		{"the listing names the hall, another case, with a town", own, func(l *listed) { l.venue, l.address = "L'ILYADE", "Seyssinet-Pariset" },
-			"L'ILYADE, 32 rue de la Fauconnière, 38170 Seyssinet-Pariset"},
+			"L'ilyade, 32 rue de la Fauconnière, 38170 Seyssinet-Pariset"},
 		{"another hall", own, func(l *listed) { l.venue, l.address = "Église Saint-Martin", "Seyssinet-Pariset" },
 			"Église Saint-Martin, Seyssinet-Pariset"},
 		{"elsewhere", own, func(l *listed) { l.elsewhere = true }, "L'ilyade,"},
