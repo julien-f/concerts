@@ -26,7 +26,7 @@
 </nav>
 {{- /* Fixed at the bottom on phones, within thumb reach, but on « À l'affiche », where it would cover the answer strips;
      beside the filters from 48 rem. */}}
-<div{{if not .Affiche}} class="add-bar"{{end}}><a class="button add" href="{{.Base}}/concerts/new">+ Ajouter une sortie</a></div>
+<div{{if not .Affiche}} class="add-bar"{{end}}><a class="button add{{if .Affiche}} secondary{{end}}" href="{{.Base}}/concerts/new">+ Ajouter une sortie</a></div>
 </div>
 {{if .Affiche}}
 <h2 class="visually-hidden">À l'affiche</h2>

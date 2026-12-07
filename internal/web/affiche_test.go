@@ -124,7 +124,7 @@ func TestAfficheViews(t *testing.T) {
 		t.Error("the explanation comes before the sub-filters")
 	}
 	// « Ajouter » in the page, not the fixed bar that would cover the answer strips; fixed on the list.
-	assertContains(t, body, `<div><a class="button add" href="`+g+`/concerts/new">`)
+	assertContains(t, body, `<div><a class="button add secondary" href="`+g+`/concerts/new">`)
 	assertLacks(t, body, `class="add-bar"`)
 	_, list := b.get(t, g)
 	assertContains(t, list, `<div class="add-bar"><a class="button add"`)
