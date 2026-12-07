@@ -15,7 +15,7 @@ A probe on 2026-12-07 found the billetterie page's `<meta name="description">` (
 
 Constraints: injected clock; fixtures in `testdata`; table tests; never edit a committed migration (a data migration is tried on `prod.db`); logs carry no URL and no concert text; `make fmt`, `make test`, `make lint`; each commit passes alone.
 
-Parallel branch `ratings-notifications` takes slice 39 and adds no migration: this branch takes **slice 40** and migration **0028**. Whichever merges second checks both numbers are still free.
+Parallel branch `ratings-notifications` takes slice 39 and adds one migration: this branch takes **slice 40**. Migration numbers must have no gap (`store.go:96-99` requires version `i+1`): whichever branch merges first takes 0028, the other renumbers to the next free number and reruns the prod-copy check. The plan says 0028, assuming this branch merges first.
 
 ## Items
 
