@@ -49,7 +49,7 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 ### Cities and distance
 
-**Asked** 2026-12-07, not designed yet. Today an event's place is a free-text `address`, NULL when unknown (140 of 157 upcoming imports on 2026-12-07), and the group's events are around Grenoble: distance pays off once the events or the members spread farther. Leads:
+**Asked** 2026-12-07, not designed yet. Today an event's place is a free-text `address`, NULL when unknown (16 of 161 upcoming imports on 2026-12-07, after the compiled venue addresses: 140 of 157 before), and the group's events are around Grenoble: distance pays off once the events or the members spread farther. Leads:
 - Every event gets a city: from the address (the compiled venue list now holds each hall's address), else asked in the form.
 - Each member picks their city, kept like their other settings.
 - Filter or sort a list by distance from the member's city, in the query string like the [other filters](#filters-on-the-lists). Needs each city's coordinates: a geocoding service or a compiled table of cities is a new dependency, to approve.
