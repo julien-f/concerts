@@ -1,22 +1,26 @@
 # Later
 
-Ideas not scheduled, most worth doing first, each with what would bring it on. Current design: [design.md](design.md).
+Ideas not scheduled, grouped by what starts them, most worth doing first within each group. Each opens with its status: **Ready** (worth doing as is), **Asked** (by the owner, to design) or **When** (the sign that brings it on). Production figures are dated; `scripts/later-figures` prints today's. Current design: [design.md](design.md).
 
-## Off-server backups and failure alerts
+## Risks
 
-A risk to close, not a feature awaiting a request. Only by hand so far: `scripts/backup-pull` and `scripts/backup-restore` ([operations](operations.md#a-copy-off-the-server)). Put off by choice (2026-12-05): don't propose it again until the owner brings it up. Leads:
+### Off-server backups and failure alerts
+
+**When:** the owner brings it up; put off by choice (2026-12-05), don't propose it again before. A risk to close, not a feature awaiting a request. Only by hand so far: `scripts/backup-pull` and `scripts/backup-restore` ([operations](operations.md#a-copy-off-the-server)). Leads:
 - First check whether the server is already backed up (host snapshots, a whole-server backup) and covers `/home/<name>/backups`, not the live database.
 - Best fit: another machine pulls nightly with `rsync` and a key limited to `rrsync -ro /home/<name>/backups`; the server holds no credential, so a compromise cannot delete the copies. `make install` rewrites `authorized_keys` with the deploy key only, so it must learn to keep that second key first. Retention on the puller: about 14 daily, 8 weekly, 12 monthly.
 - Without an always-on machine: restic to BorgBase or a storage box in append-only mode, pruned from a trusted machine.
 - A periodic restore test (`PRAGMA integrity_check`, `list-groups`) and an alert when the newest snapshot is over 36 h old. The app sends no mail, and its push notifications go to members, so the alert comes from the puller (its cron mail) or an outside check service.
 
-## VAPID key rotation
+### VAPID key rotation
 
-A leaked database or off-server copy holds the VAPID private key: its holder can push to members' phones until the key changes. No command rotates it (a new key makes every subscription re-subscribe). Brought on by such a leak, or before handing copies to another machine.
+**When:** a leaked database or off-server copy, or before handing copies to another machine. Such a copy holds the VAPID private key: its holder can push to members' phones until the key changes. No command rotates it (a new key makes every subscription re-subscribe).
 
-## Notifications
+## Ready
 
-Left from the review of [Web Push](decisions/0013-web-push.md) (2026-12-04), most worth doing first. The aims: discover concerts, and think of getting tickets in time. Then, 1 member of 13 had turned notifications on, kinds `added reminders`; 2 of 16 on 2026-12-07.
+### Notifications
+
+**Ready:** left from the review of [Web Push](decisions/0013-web-push.md) (2026-12-04), most worth doing first. The aims: discover concerts, and think of getting tickets in time. Then, 1 member of 13 had turned notifications on, kinds `added reminders`; 2 of 16 on 2026-12-07.
 - « Nouveautés à l'affiche », the discovery kind, stays opt-in (decided 2026-12-05: not on by default). Name its artists up to 3, as added concerts are (after the first sync, venues add about 10 concerts a week, at most one notification a day). Then, if a member finds it too much: let each member pick the venues it tells (the group follows them all; La Belle Électrique was half the imports).
 - Offer notifications where they pay off, after « J'y vais » (« Te rappeler la veille ? Activer »); since slice 23 they sit behind the bell, first on « Quoi de neuf » while off. Plus a one-off message in the WhatsApp group, nothing to build. Brought on if subscriptions stay rare.
 - « Quelqu'un te rejoint », an opt-in kind (decided 2026-12-05: not on by default): an answer on a concert I go to or added, without the noise of « Toutes les réponses ».
@@ -24,39 +28,19 @@ Left from the review of [Web Push](decisions/0013-web-push.md) (2026-12-04), mos
 - A followed concert sold out, deleted or moved: 12 upcoming concerts of 170 were « Complet ».
 - iPhone: preselect the member in the home-screen app (its start URL), so one needn't pick a name again there; unverified whether Safari keeps the URL as given.
 
-## Left from the production data review (2026-12-04)
+### Left from the production data review (2026-12-04)
 
-The review found duplicates, venue spellings, tracking links and bare prices (now prevented at the form and the import). Left, most worth doing first:
+**Ready:** the review found duplicates, venue spellings, tracking links and bare prices (now prevented at the form and the import). Left, most worth doing first:
 - La Belle Électrique descriptions glue a heading to its paragraph in the JSON-LD itself (« Independent Music LiveUne soirée »), its meta description spaced but cut. A heading repeated by its paragraph is split (« LémanLéman »); the rest would need the page's HTML body.
 - A check of the production data after each sync, logging what this review found by hand (two rows with one ticket link the same day, a venue spelled two ways, tracking parameters, glued words), so a regression shows in `admin logs` instead of a review.
-- The venue's address when the event page gives none, from a new field of the compiled venue list (it holds none yet): 140 of 169 upcoming imports had no address on 2026-12-07. MC2 and L'Ampérage never read event pages, La Belle Électrique and La Source fill theirs over several runs; L'ilyade's reads « Seyssinet-Pariset » only.
+- The venue's address when the event page gives none, from a new field of the compiled venue list (it holds none yet): 140 of 157 upcoming imports had no address on 2026-12-07. MC2 and L'Ampérage never read event pages, La Belle Électrique and La Source fill theirs over several runs; L'ilyade's reads « Seyssinet-Pariset » only.
 - Genres for MC2 and L'ilyade, which often give none (39 of the 44 upcoming imports without one on 2026-12-05; 12 of 52 on 2026-12-07): their cards fall under « Autres » in the genre filter, mapped to families at display.
 - Product questions, not bugs: MC2 imports humour, dance and theatre too, one card per date of a run; L'Ampérage's club nights read « ven. 04 déc. 00h00 – 06h00 », shown on the day after the evening one goes out.
 - Rows saved before these rules keep their spelling, links and prices until edited (or re-imported, for rows the import owns).
 
-## Prefill: an hour off on MC2 pages?
+### Uses of the ratings
 
-Seen once (2026-12-04): prefill gave 19:00 for a 20:00 concert on an MC2 event page. Not reproduced the same day on three live pages (winter and summer offsets, a recurring date: `startDate` carries the right offset, read as 20:00; fixture `internal/prefill/testdata/mc2.html`). If seen again, keep the page's URL and its `startDate`. MC2's pages aren't read by the sync.
-
-## Sync: retry a ticketing page that failed
-
-When imports are seen missing a description or on-sale date because their billetterie failed during the sync (5xx, reset, timeout): today such a hop is stored as read and never retried, « Relire la billetterie » covering the member who cares. A retry would need a cap (a count of failures per row, say) so a page broken for good isn't fetched every run.
-
-## Sold-out concerts that keep their billetterie link
-
-A La Belle Électrique concert saved with its billetterie link before selling out keeps it: the billetterie's page then says « Complet » and names no Reelax link, and an event page read once is never read again, so a Reelax link also stays after the billetterie reopens (accepted 2026-12-06). Brought on by a member finding the billetterie's « Complet » page where Reelax still sold places: read the venue page again when an import turns sold out.
-
-## Prefill: L'Ampérage pages without a ticketing link
-
-L'Ampérage's PERFORMA pages link Experimenta's festival ticketing, which the app does not follow, and their pages were not checked for a description block (2026-12-06). Brought on by a member asking for those descriptions.
-
-## Prefill: a pasted Shotgun link found among the imports
-
-When members keep pasting Shotgun links of concerts a followed venue already imported (slice 20): today they get the Shotgun message and no field, then the duplicate warning at save. The pasted link matched exactly against the group's upcoming imports' `ticket_url` (one query, nothing fetched) could open the existing concert instead, with « Voir ce concert ». Only helps for venues the group follows.
-
-## Uses of the ratings
-
-Debated 2026-12-04 by four reviewers (product, privacy, engineering, data), two rounds. Ratings are only shown on cards today. Data then: 7 ratings by 3 of 13 members for 21 past « J'y vais »; 197 distinct artists among 211 concerts (one real return); venue names spelled inconsistently; genre empty on 31 %. On 2026-12-07: 8 ratings by 3 of 16 members for 26 past « J'y vais ». The bottleneck is how few people rate, so:
+**Ready:** the first item below; the rest waits on more ratings. Debated 2026-12-04 by four reviewers (product, privacy, engineering, data), two rounds. Ratings are only shown on cards today. Data then: 7 ratings by 3 of 13 members for 21 past « J'y vais »; 197 distinct artists among 211 concerts (one real return); venue names spelled inconsistently; genre empty on 31 %. On 2026-12-07: 8 ratings by 3 of 16 members for 26 past « J'y vais ». The bottleneck is how few people rate, so:
 - Worth doing first (all four agree): a private line « Tu as vu X hier, alors ? » for a past concert I went to and haven't rated, with the rating buttons the card already has; once per concert, no bare count (reads as homework), no total across members; a push version too ([notifications](#notifications)). If the rate stays near a third, stop building on ratings.
 - Cheap memory: when a member adds a concert, « déjà vu le <date>, un membre a adoré » for the same artist in the past, beside the duplicate warning; positive only, no names. The duplicate check matches artist + date, so this is a second lookup, artist only (exact apart from case).
 - A one-off message in the WhatsApp group inviting members to rate the concerts they went to, and add the recent ones nobody added (a past date is accepted), nothing to build.
@@ -64,15 +48,58 @@ Debated 2026-12-04 by four reviewers (product, privacy, engineering, data), two 
 - Dropped: taste affinity between members (ranks friends), recommendations and genre profile (no data, free-text genre), a count on the public card (identifies raters, crosses the public boundary), recent ratings feed (near comments, shows a « détesté » next to a name), watching an artist (artists almost never return), sharing a rating to WhatsApp (the group already talks there), ratings visible to me only (removes the social reward), back-filling ratings of concerts before the app.
 - Already done: clearing my rating (tap the pressed one); deleting a member or concert takes its ratings.
 
-## Filters on the lists
+## Asked, to design
 
-When a list gets long to scan: beyond « Mes sorties », the genre filter of every list (kinds of outings included) and the venue filter of « À l'affiche », criteria to settle, e.g. the hall on « Notre liste » (hand-added concerts have no announcing venue), who goes or is interested. Filters live in the query string, like `mine=1`, `genre` and `salle`. Another answer to the long list than [a window on « À l'affiche »](#a-window-on--à-laffiche-).
+### Cities and distance
+
+**Asked** 2026-12-07, not designed yet. Today an event's place is a free-text `address`, NULL when unknown (140 of 157 upcoming imports on 2026-12-07), and the group's events are around Grenoble: distance pays off once the events or the members spread farther. Leads:
+- Every event gets a city: from the address, else a city per venue in the compiled venue list (it holds no address yet: [the venue's address](#left-from-the-production-data-review-2026-12-04) comes first), else asked in the form.
+- Each member picks their city, kept like their other settings.
+- Filter or sort a list by distance from the member's city, in the query string like the [other filters](#filters-on-the-lists). Needs each city's coordinates: a geocoding service or a compiled table of cities is a new dependency, to approve.
+
+### Nicer URLs, in English
+
+**Asked** 2026-12-04, not designed yet. Today « À l'affiche » is `?affiche=1` (and `back=affiche` in the answer forms), a concert is its numeric id (`/g/{secret}/concerts/{id}`), its card anchored `#c<id>`. Leads:
+- English names for what is still French: `?affiche=1` as a path of its own (`/g/{secret}/listings`, say).
+- Readable concert URLs: artist and date after the id (`/concerts/42-artist-2026-12-12`), the id still the key, the rest ignored.
+- The secret and the `/c/{token}` share token stay as they are: they are the access keys.
+- Links already out (shared, home-screen apps, push notifications) keep working, redirected.
+
+### Comments on a concert
+
+**Asked:** comments on a concert, private to the group (never on the public `/c/{token}` card). Out of scope so far ([design.md](design.md)): the group already talks in WhatsApp, so first check what a comment would add there (a note that stays with the concert: meeting place, who has the tickets). Needs moderation (delete one's own; a deleted member takes theirs) and, once [notifications](#notifications) are on, whether a comment notifies.
+
+## Waiting for a sign
+
+### Prefill: an hour off on MC2 pages?
+
+**When:** seen again; keep the page's URL and its `startDate`. Seen once (2026-12-04): prefill gave 19:00 for a 20:00 concert on an MC2 event page. Not reproduced the same day on three live pages (winter and summer offsets, a recurring date: `startDate` carries the right offset, read as 20:00; fixture `internal/prefill/testdata/mc2.html`). MC2's pages aren't read by the sync.
+
+### Sync: retry a ticketing page that failed
+
+**When:** imports are seen missing a description or on-sale date because their billetterie failed during the sync (5xx, reset, timeout): today such a hop is stored as read and never retried, « Relire la billetterie » covering the member who cares. A retry would need a cap (a count of failures per row, say) so a page broken for good isn't fetched every run.
+
+### Sold-out concerts that keep their billetterie link
+
+**When:** a member finds the billetterie's « Complet » page where Reelax still sold places; then read the venue page again when an import turns sold out. A La Belle Électrique concert saved with its billetterie link before selling out keeps it: the billetterie's page then says « Complet » and names no Reelax link, and an event page read once is never read again, so a Reelax link also stays after the billetterie reopens (accepted 2026-12-06).
+
+### Prefill: L'Ampérage pages without a ticketing link
+
+**When:** a member asks for those descriptions. L'Ampérage's PERFORMA pages link Experimenta's festival ticketing, which the app does not follow, and their pages were not checked for a description block (2026-12-06).
+
+### Prefill: a pasted Shotgun link found among the imports
+
+**When:** members keep pasting Shotgun links of concerts a followed venue already imported (slice 20): today they get the Shotgun message and no field, then the duplicate warning at save. The pasted link matched exactly against the group's upcoming imports' `ticket_url` (one query, nothing fetched) could open the existing concert instead, with « Voir ce concert ». Only helps for venues the group follows.
+
+### Filters on the lists
+
+**When:** a list gets long to scan. Beyond « Mes sorties », the genre filter of every list (kinds of outings included) and the venue filter of « À l'affiche », criteria to settle, e.g. the hall on « Notre liste » (hand-added concerts have no announcing venue), who goes or is interested. Filters live in the query string, like `mine=1`, `genre` and `salle`. Another answer to the long list than [a window on « À l'affiche »](#a-window-on--à-laffiche-).
 
 - Already done: genre by family (`internal/web/genre.go`), on every list, one selector since slice 29; the selected venue toggling off.
 
-## Several groups per person
+### Several groups per person
 
-Wanted: answering once for a concert present in several groups, the answer shared with all of them. Friends, colleagues: each link gives an independent member, possibly under another name, and no group sees anything of another. Beyond switching between them ([design.md, slice 13](design.md#slices)):
+**When:** a second group is active (1 of 3 on 2026-12-07; the others have one member and no event). Wanted: answering once for a concert present in several groups, the answer shared with all of them. Friends, colleagues: each link gives an independent member, possibly under another name, and no group sees anything of another. Beyond switching between them ([design.md, slice 13](design.md#slices)):
 - Shared answers: venue imports give one row per group, so this needs a person linking members, against [ADR 0002](decisions/0002-secret-link-identity.md), and a cross-group match of concerts (the import's same-bill rule works within one group); a wrong propagation would show colleagues a concert one goes to with friends.
 - A « Tous mes concerts » view across one's groups, as a personal agenda: read-only, since answering needs a group. Its length meets the same limit as « À l'affiche ».
 - The calendar feed ([ADR 0015](decisions/0015-calendar-feed.md)) is per member of one group: with a person linking members, its token moves to the person (one feed across groups), a migration, and a re-subscription if the URL changes.
@@ -85,61 +112,42 @@ Brainstorm of 2026-12-05 (privacy, UX and data-model angles); then 1 active grou
 - Rejected for now: a stored person link with automatic fan-out (`persons`, `members.person_id`, one more write in `SetStatus`): a new ADR, a person graph in a database leak, and a wrong match leaks. A shared `events` table with per-group links is worse: nearly every store query and a data migration, hard to undo; if ever wanted, do it before [event groups](#event-groups-festivals-series).
 - UX view: only members of several groups gain, one tap per concert; a read-only « Tous mes concerts » built from the browser's cookies may be worth more.
 
-## Comments on a concert
+### A window on « À l'affiche »
 
-Wanted: comments on a concert, private to the group (never on the public `/c/{token}` card). Out of scope so far ([design.md](design.md)): the group already talks in WhatsApp, so first check what a comment would add there (a note that stays with the concert: meeting place, who has the tickets). Needs moderation (delete one's own; a deleted member takes theirs) and, once [notifications](#notifications) are on, whether a comment notifies.
+**When:** its cards prove too long a list. The next 3 months, then « Afficher la suite », as `?past=all`: at 180 cards over 12 months, desktop Chromium throttled 4× scrolled it at 58 fps (59.6 with the former compact rows); a phone may differ (`make measure-scroll PAGE=affiche`). The length to scroll may matter more than the frame rate; [filters](#filters-on-the-lists) are the other answer.
 
-## A window on « À l'affiche »
+### Carpooling
 
-The next 3 months, then « Afficher la suite », as `?past=all`, if its cards prove too long a list: at 180 cards over 12 months, desktop Chromium throttled 4× scrolled it at 58 fps (59.6 with the former compact rows); a phone may differ (`make measure-scroll PAGE=affiche`). The length to scroll may matter more than the frame rate; [filters](#filters-on-the-lists) are the other answer.
+**When:** the group asks for it. Once « J'y vais » is set, an optional « Je propose / Je cherche un covoiturage » on the concert page only (`statuses.carpool CHECK IN ('offer','seek') NULL`), shown as a mark by the name; no seats or departure city, the arranging stays on WhatsApp. Same shape as tickets (slice 17): reuse their mechanism.
 
-## Carpooling
+### « Je viens avec … »: guests
 
-If the group asks for it: once « J'y vais » is set, an optional « Je propose / Je cherche un covoiturage » on the concert page only (`statuses.carpool CHECK IN ('offer','seek') NULL`), shown as a mark by the name; no seats or departure city, the arranging stays on WhatsApp. Same shape as tickets (slice 17): reuse their mechanism.
-
-## « Je viens avec … »: guests
-
-If the group asks for it: once « J'y vais » is set, an optional small count of guests, shown by the name and added to « N y vont », the public card's included. Unlikely to be kept up to date (nothing prompts it), and ambiguous next to spare tickets (three tickets: two guests, or two spare?): settle that first.
+**When:** the group asks for it. Once « J'y vais » is set, an optional small count of guests, shown by the name and added to « N y vont », the public card's included. Unlikely to be kept up to date (nothing prompts it), and ambiguous next to spare tickets (three tickets: two guests, or two spare?): settle that first.
 
 Asked 2026-12-04: name the guests who aren't in the group, « Je viens avec Amara et Kenji », rather than a bare count. Free-text names shown by mine, counted in « N y vont »; whether the public `/c/{token}` card shows the names or only the count is to settle (names of people who never joined the group).
 
-## Other kinds of events
+### Other kinds of events
 
-Done in slice 38 ([design](design.md#slices)): a member's genre makes its own filter, the wording says « sortie », the app is « Sorties ». Left:
+**When:** a private outing is added (its address goes public), or members trip on the kinds below. Done in slice 38 ([design](design.md#slices)): a member's genre makes its own filter, the wording says « sortie », the app is « Sorties ». Left:
 - Privacy: a private outing (a dinner at someone's home) puts its address on the public card, the `.ics` and the map link: no public card, or no address on it.
 - A per-group table of kinds members manage: rejected unless the kinds' chips get noisy.
 - Typo duplicates (« Randonée » beside « Randonnée ») make two chips; the form's suggestions only reduce them.
 - Imports' odd tokens (« Musique », « Arts visuels ») stay « Autres »; a venue announcing other kinds would need keywords or its own rule.
 - The picker's label « Genre » over kinds (« Randonnée » is no genre): to test with members.
 
-## Event groups (festivals, series)
+### Event groups (festivals, series)
 
-When a real festival floods « Notre liste » (10–40 cards at once). Brainstorm of 2026-12-05:
+**When:** a real festival floods « Notre liste » (10–40 cards at once). Brainstorm of 2026-12-05:
 - Smallest version: a festival is one card spanning several days, line-up in its text, a case of [other kinds](#other-kinds-of-events); answers per day only if asked.
 - A theme or series tag overlaps the genre and venue filters. If wanted anyway: `series (id, group_id → groups, name)` and `concerts.series_id NULL ON DELETE SET NULL`, per group; the public card never lists a series' other events (one shared link would reveal the group's agenda).
 
-## A public API
+### A public API
 
-When another service is to be built on this one (a bot, another front end): a documented, stable and versioned API (JSON, error format, pagination) rather than scraping the HTML. Settle first what it exposes and how it authenticates: the group secret ([ADR 0002](decisions/0002-secret-link-identity.md)) would give full access to the group, so a read-only token per group may be the start.
+**When:** another service is to be built on this one (a bot, another front end): a documented, stable and versioned API (JSON, error format, pagination) rather than scraping the HTML. Settle first what it exposes and how it authenticates: the group secret ([ADR 0002](decisions/0002-secret-link-identity.md)) would give full access to the group, so a read-only token per group may be the start.
 
-## Time zones
+### Time zones
 
-When a concert abroad or a member living in another time zone shows up: today every date and time is Paris wall clock (`validate.Paris`), the same for everyone. Limits:
+**When:** a concert abroad or a member living in another time zone shows up. Today every date and time is Paris wall clock (`validate.Paris`), the same for everyone. Limits:
 - A concert outside Paris's zone gets a wrong `.ics` export: its time is read as Paris time before the conversion to UTC. Fix: a time zone per venue or per concert.
 - A concert turns past at midnight in Paris, not the member's midnight (about 18:00 the day before in New York).
 - Revision history timestamps are Paris time, with no zone shown.
-
-## Cities and distance
-
-Asked 2026-12-07, not designed yet. Today an event's place is a free-text `address`, NULL when unknown (140 of 169 upcoming imports on 2026-12-07), and the group's events are around Grenoble: distance pays off once the events or the members spread farther. Leads:
-- Every event gets a city: from the address, else a city per venue in the compiled venue list (it holds no address yet: [the venue's address](#left-from-the-production-data-review-2026-12-04) comes first), else asked in the form.
-- Each member picks their city, kept like their other settings.
-- Filter or sort a list by distance from the member's city, in the query string like the [other filters](#filters-on-the-lists). Needs each city's coordinates: a geocoding service or a compiled table of cities is a new dependency, to approve.
-
-## Nicer URLs, in English
-
-Asked 2026-12-04, not designed yet. Today « À l'affiche » is `?affiche=1` (and `back=affiche` in the answer forms), a concert is its numeric id (`/g/{secret}/concerts/{id}`), its card anchored `#c<id>`. Leads:
-- English names for what is still French: `?affiche=1` as a path of its own (`/g/{secret}/listings`, say).
-- Readable concert URLs: artist and date after the id (`/concerts/42-artist-2026-12-12`), the id still the key, the rest ignored.
-- The secret and the `/c/{token}` share token stay as they are: they are the access keys.
-- Links already out (shared, home-screen apps, push notifications) keep working, redirected.
