@@ -62,7 +62,7 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 **Asked** 2026-12-04, not designed yet. Today « À l'affiche » is `?affiche=1` (and `back=affiche` in the answer forms), a concert is its numeric id (`/g/{secret}/concerts/{id}`), its card anchored `#c<id>`. Leads:
 - English names for what is still French: `?affiche=1` as a path of its own (`/g/{secret}/listings`, say).
 - Readable concert URLs: artist and date after the id (`/concerts/42-artist-2026-12-12`), the id still the key, the rest ignored.
-- The secret and the `/c/{token}` share token stay as they are: they are the access keys.
+- The secret and the `/c/{token}` share token stay as they are: they are the access keys. The secret leaves the URL only if and when members get real accounts (decided 2026-12-07).
 - Links already out (shared, home-screen apps, push notifications) keep working, redirected.
 
 ### Comments on a concert
