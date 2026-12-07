@@ -1113,14 +1113,18 @@ for (const s of screens) {
       ...families.flatMap((f) => [`fam-${f}-bg`, `fam-${f}-tint`]),
       ...tones,
     ]);
-    const lum = (hex) => {
+    // Linear sRGB channels of a #rgb or #rrggbb value.
+    const linear = (hex) => {
       const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex);
       if (!m) throw new Error(`colour check: « ${hex} » is not a hex colour`);
       const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
-      const [r, g, b] = [0, 2, 4].map((i) => {
+      return [0, 2, 4].map((i) => {
         const c = parseInt(h.slice(i, i + 2), 16) / 255;
         return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
       });
+    };
+    const lum = (hex) => {
+      const [r, g, b] = linear(hex);
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
     const ratio = (a, b) => {
@@ -1146,13 +1150,11 @@ for (const s of screens) {
     }
     failures += low;
     console.log(`colour check (${colorScheme}): ${pairs.length - low} of ${pairs.length} pairs pass`);
-    // A stub's fill is its genre's only cue: no two fills (nor two tints) closer in OKLab than the palette's closest
-    // pairs when this check was added (fills: rap / k0 light, pop / jazz dark; tints: électro / classique).
+    // A stub's fill is its genre's only cue: no two fills closer in OKLab than the palette's closest pairs when this
+    // check was added (rap / k0 light, pop / jazz dark). Pale tints are close by nature (électro / classique): their
+    // floor only keeps a new tint from coming closer than that, it doesn't make past stubs easy to tell apart.
     const oklab = (hex) => {
-      const [r, g, b] = [1, 3, 5].map((i) => {
-        const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-      });
+      const [r, g, b] = linear(hex);
       const [l, m, s] = [
         0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b,
         0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
