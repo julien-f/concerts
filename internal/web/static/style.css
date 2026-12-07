@@ -25,6 +25,9 @@
   --tone-4: #a3335e; --tone-5: #4d7c0f; --tone-6: #5b5f97; --tone-7: #8a5a2b; --on-tone: #fff;
   /* A card's answer strip, and a pressed answer: accent tint, accent-dark text, accent border. */
   --strip: #faf7f0; --pressed-bg: #f7e1d9; --pressed-fg: #8e2914;
+  /* Hover and press fills: ink about 7 % and 11 % into paper (5 % and 9 % in dark mode), the accent darker, the error about 9 % into paper. Hex,
+     as verify-ui checks their contrasts. */
+  --hover: #efede8; --press: #e6e4df; --accent-hover: #972d18; --danger-hover: #f7e9e4;
   /* Scales: outside :root, every length comes from these or carries a literal: comment (TestStyleLiterals). */
   --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem; --space-5: 1.5rem; --space-6: 2rem;
   --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.5rem; --text-2xl: 2rem;
@@ -34,7 +37,7 @@
   --target: 2.75rem; --target-fine: 2.25rem; --target-min: 1.5rem; --band: 2.5rem; --add-bar: 6rem;
   --page: 40rem; --page-wide: 56rem; --stub: 4rem; --notch: 1rem; --block: 3rem;
   --font-mono: ui-monospace, monospace; --focus: 3px solid var(--accent); --rule: 4px;
-  --tracking: 0.05em; --tracking-wide: 0.15em;
+  --tracking: 0.05em;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -55,6 +58,7 @@
     --tone-0: #5ec4bd; --tone-1: #f59e4b; --tone-2: #8fb3ef; --tone-3: #c79be0;
     --tone-4: #f08fb5; --tone-5: #a3d36b; --tone-6: #b0b3e6; --tone-7: #d9a873; --on-tone: #17140f;
     --strip: #1e1b15; --pressed-bg: #4a2419; --pressed-fg: #ffc4b0;
+    --hover: #2e2a24; --press: #36322c; --accent-hover: #f29570; --danger-hover: #382b24;
   }
 }
 * { box-sizing: border-box; }
@@ -133,8 +137,6 @@ button { cursor: pointer; }
 .skip { position: absolute; z-index: 3; top: var(--space-2); left: var(--space-4); padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); background: var(--paper); }
 .skip:not(:focus) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* A link led by an icon, like « Agenda de l'iPhone, Outlook… » among the facts. */
-.with-icon { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--target); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: var(--space-4) 0; }
 
 /* « Relire la billetterie »: the source's value under its field, with « Utiliser ». */
@@ -148,6 +150,9 @@ button { cursor: pointer; }
 .prefill .wait span { display: none; }
 .prefill .wait:not(.htmx-request) { margin: 0; }
 .prefill .wait.htmx-request span { display: inline; }
+/* Its button dims while the page is read (htmx marks the indicator, not the button); « Utiliser » carries the class. */
+.prefill:has(.wait.htmx-request) .button, .button.htmx-request { opacity: 0.85; cursor: progress; }
+.prefill .wait.htmx-request span::before { display: inline-block; margin-inline-end: var(--space-2); vertical-align: -0.2em; } /* literal: em, on the text's baseline */
 /* « Genre » on a concert page without one, where its line would be. */
 .genre-new { margin: var(--space-3) 0; }
 .genre-new label { display: block; font-weight: 700; }
@@ -164,10 +169,14 @@ button { cursor: pointer; }
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: var(--space-2) var(--space-4); margin: var(--space-2) 0 var(--space-1);
 }
-/* Small monospace caps in muted ink: month headings and the facts' labels. */
-.month, .facts-list dt {
-  font: 700 var(--text-xs)/1.2 var(--font-mono); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--muted);
+/* One style of small monospace caps in muted ink: a stub's weekday and month (its day and hour set apart), month
+   headings, the facts' and the diff's labels. */
+.stub-label, .month, .facts-list dt, .diff .label {
+  font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 700; letter-spacing: var(--tracking);
+  text-transform: uppercase; color: var(--muted);
 }
+.stub-label b, .stub-label .hour { letter-spacing: normal; }
+.month, .facts-list dt { line-height: 1.2; }
 .month { margin: var(--space-6) 0 var(--space-3); }
 .past summary, .about summary, .more-fields summary { display: flex; align-items: center; min-height: var(--target); cursor: pointer; list-style: none; }
 .past .more { display: flex; align-items: center; min-height: var(--target); }
@@ -194,6 +203,11 @@ button { cursor: pointer; }
 
 /* Component: .button.secondary */
 .button.secondary { background: var(--paper); color: var(--ink); border-color: var(--muted); }
+
+/* Component: .button.danger */
+/* Deleting: outlined in the error colour with its icon, at the far end of its row (.end), away from « Modifier ». */
+.button.danger { background: var(--paper); color: var(--error); border-color: var(--error); }
+.actions > .end { margin-inline-start: auto; }
 
 /* Component: .tag */
 /* Red stays on « Nouveau », an invitation; « Complet » is a fact, filled in muted ink (in ink it was a cream block in
@@ -242,7 +256,7 @@ button { cursor: pointer; }
   border-color: var(--accent); outline: 1px solid var(--accent); outline-offset: -2px;
 }
 .answer button:focus-visible { position: relative; z-index: 2; outline: var(--focus); outline-offset: 2px; }
-.htmx-request .answer button { opacity: 0.7; }
+.htmx-request .answer button { opacity: 0.85; cursor: progress; } /* 0.85: the pressed answer keeps 4.5:1 (axe, catalogue) */
 /* Spare places: the label above its four digits on phones, beside them from 48 rem. */
 .answer .legend { flex: 1 0 100%; align-self: center; margin-bottom: var(--space-1); font-size: var(--text-sm); }
 .spare .answer button { flex: 0 0 auto; min-width: var(--target); }
@@ -302,7 +316,6 @@ button { cursor: pointer; }
 /* A stub's date (stubLabel), on the card and the concert page's head. */
 .stub-label {
   display: flex; flex-direction: column; align-items: center; background: var(--paper);
-  font-family: var(--font-mono); font-size: var(--text-xs); text-transform: uppercase; color: var(--muted);
 }
 .stub-label b { color: var(--ink); }
 .stub .stub-label { padding: var(--space-1); border-radius: var(--radius-sm); }
@@ -428,7 +441,7 @@ textarea { resize: vertical; }
   color: var(--ink); font-size: var(--text-xl); text-decoration: none;
 }
 /* Component: .facts-list */
-/* A concert's facts (concert page, public card): each label in the month headings' caps (styled with them) beside
+/* A concert's facts (concert page, public card): each label in the shared caps beside
    its value; above it once the column is narrow (large text; 15em keeps a 320 px phone at 100 % beside). */
 .facts { container-type: inline-size; }
 .facts-list { display: grid; grid-template-columns: max-content 1fr; align-items: baseline; gap: var(--space-2) var(--space-4); margin: var(--space-3) 0; }
@@ -436,8 +449,10 @@ textarea { resize: vertical; }
 .facts-list dd p { margin: 0; }
 /* The map and agenda links: 44 px targets. */
 .facts-list dd > a { display: inline-flex; align-items: center; min-height: var(--target); }
-/* Several links (« Agenda »): one per line. */
-.facts-list dd.links { display: grid; justify-items: start; }
+/* Several links (« Agenda »): one per line, under their label, so a pill keeps its words on one line; ink, red being
+   for actions. */
+.facts-list dd.links { grid-column: 1 / -1; display: grid; justify-items: start; gap: var(--space-2); }
+.facts-list dd a:not(.pill) { color: var(--ink); }
 @container (width < 15em) {
   .facts-list { grid-template-columns: 1fr; row-gap: 0; }
   .facts-list dd { margin-bottom: var(--space-2); }
@@ -451,7 +466,8 @@ textarea { resize: vertical; }
 .panel > :first-child { margin-top: 0; }
 .panel > :last-child { margin-bottom: 0; }
 .panel h3 { margin: 0; font-size: var(--text-lg); overflow-wrap: anywhere; }
-.panel h3 a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--ink); }
+.panel h3 a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--ink); text-decoration: none; }
+.panel h3 a:hover { text-decoration: underline; } /* as a card's artist */
 .panel .meta { margin-top: var(--space-1); }
 /* « Billetterie » in its line: a 24 px target, as the cards' « Billets ». */
 .panel .tickets { display: inline-flex; align-items: center; min-height: var(--target-min); }
@@ -459,18 +475,48 @@ textarea { resize: vertical; }
 .panel .by { margin: 0; font-size: var(--text-md); font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 
 /* Component: .diff */
-/* An edit's changes: each field's label in the month headings' caps, the old value struck and muted, the new one
+/* An edit's changes: each field's label in the shared caps, the old value struck and muted, the new one
    bold; a link changed (ticket, listening) must not widen the page. */
 .diff { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); }
 .diff li { overflow-wrap: anywhere; }
-.diff .label {
-  display: block; color: var(--muted); font-family: var(--font-mono); font-size: var(--text-xs);
-  text-transform: uppercase; letter-spacing: var(--tracking);
-}
+.diff .label { display: block; }
 .diff del { color: var(--muted); }
 .diff ins { font-weight: 700; text-decoration: none; }
 
+/* Component: .pill */
+/* A link to elsewhere, outlined: « Écouter » per artist, the agenda links; secondary to the page's buttons. */
+.pill {
+  display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--target); padding: 0 var(--space-4);
+  border: 1px solid var(--muted); border-radius: var(--radius-pill); color: var(--ink); font-size: var(--text-sm);
+  text-decoration: none; overflow-wrap: anywhere;
+}
+.pill .icon { color: var(--muted); }
+
 /* Components end */
+
+/* Hover (pointers that hover: no fill left behind by a tap) and press, for the components above. Filled ones darken
+   (lighten in dark mode), outlined ones take a light fill; a press also sinks 1 px, but answer segments, which
+   overlap by 1 px and would show a seam. */
+@media (hover: hover) {
+  .button:not(.secondary, .danger):hover, .filter.accent[aria-current]:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .button.secondary:hover, .answer button:not([aria-pressed="true"]):hover, .pill:hover, .picker:hover,
+  .filter.accent:not([aria-current]):hover { background: var(--hover); }
+  .button.danger:hover { background: var(--danger-hover); }
+}
+.button:not(.secondary, .danger):active, .filter.accent[aria-current]:active { background: var(--accent-hover); border-color: var(--accent-hover); }
+.button.secondary:active, .answer button:not([aria-pressed="true"]):active, .pill:active, .picker:active,
+.filter.accent:not([aria-current]):active { background: var(--press); }
+.button.danger:active { background: var(--danger-hover); }
+.button:active, .pill:active, .picker:active, .filter:active { transform: translateY(1px); }
+
+/* Sending an answer or reading a ticketing page: each icon gives way to a spinning ring of its size, so nothing moves and no label is covered (the
+   tapped button is unknown to CSS). Ratings and spare places only dim: their icons are their labels. */
+.mine.htmx-request:not(.rating, .spare) .answer .icon { display: none; }
+.mine.htmx-request:not(.rating, .spare) .answer button::before, .prefill .wait.htmx-request span::before {
+  content: ""; flex: none; box-sizing: border-box; width: 1.1em; height: 1.1em; /* literal: em, an icon's size */
+  border: 2px solid var(--accent); border-inline-end-color: transparent; border-radius: 50%; animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(1turn); } }
 
 /* The concert page's ticket opens on its family's pale tint (paper for « Autres »): date stub and title, then a
    perforation with notches. */
@@ -526,11 +572,7 @@ textarea { resize: vertical; }
 .credits { margin-top: var(--space-4); }
 /* « Écouter » pills, one per artist. */
 .ticket .listen { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0; }
-.listen a {
-  display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--target); padding: 0 var(--space-4);
-  border: 1px solid var(--muted); border-radius: var(--radius-pill); color: var(--ink); font-size: var(--text-sm);
-  text-decoration: none; overflow-wrap: anywhere;
-}
+.listen .pill { gap: var(--space-1); }
 .listen .icon { width: 0.8em; height: 0.8em; fill: var(--accent); stroke: none; } /* literal: em, sized with its text */
 .listen .platform { color: var(--muted); font-size: var(--text-xs); }
 
@@ -591,7 +633,7 @@ textarea { resize: vertical; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; animation: none !important; }
+  *, ::before, ::after { transition: none !important; animation: none !important; }
 }
 
 /* Forced colors drop the tint: the pressed answer keeps its frame and the filter on its border, in the system's
@@ -600,4 +642,7 @@ textarea { resize: vertical; }
   .answer button[aria-pressed="true"] { border-color: Highlight; outline-color: Highlight; }
   .filter[aria-current] { border-color: Highlight; }
   .tab:not([aria-current="page"]) { border-bottom-color: Canvas; }
+  /* The ring's gap, which forced colors would paint. */
+  .mine.htmx-request:not(.rating, .spare) .answer button::before, .prefill .wait.htmx-request span::before { border-inline-end-color: Canvas; }
+  .filter.accent[aria-current]:is(:hover, :active) { border-color: Highlight; }
 }

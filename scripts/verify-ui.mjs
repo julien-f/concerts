@@ -21,6 +21,63 @@ const genre = '[aria-label="Genre"]';
 const venue = '[aria-label="Annoncé par"]';
 const submit = (p, selector) => Promise.all([p.waitForNavigation(), p.click(selector)]).then(([r]) => r);
 // htmx focuses an autofocus element once the swap settles, after the new content is in.
+// While an htmx request is held (at 320 px, text at 200 %): `ring`'s ::before spins, the form's buttons dim to 0.85
+// and, with `still`, the form and its buttons keep their boxes; with reduced motion the ring stays, still. `release`
+// then continues or aborts the request. Returns a problem or null.
+const sending = async (p, { click, form, ring, url, still, release }) => {
+  let hold;
+  const held = new Promise((resolve) => (hold = resolve));
+  await p.route(url, (route) => hold(route), { times: 1 });
+  await p.setViewportSize({ width: 320, height: 844 });
+  await p.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+  const boxes = () =>
+    p.$eval(form, (f) => {
+      const o = f.getBoundingClientRect();
+      return [f, ...f.querySelectorAll("button")]
+        .map((e) => {
+          const b = e.getBoundingClientRect();
+          return [b.x - o.x, b.y - o.y, b.width, b.height].map(Math.round).join(",");
+        })
+        .join(" ");
+    });
+  const ringStyle = () =>
+    p.$eval(ring, (e) => {
+      const s = getComputedStyle(e, "::before");
+      return s.content === "none" || !parseFloat(s.width) ? null : s.animationName;
+    });
+  const rest = await boxes();
+  await p.click(click);
+  const route = await Promise.race([held, new Promise((resolve) => setTimeout(resolve, 5000))]);
+  if (!route) {
+    await p.unrouteAll();
+    await p.evaluate(() => (document.documentElement.style.fontSize = ""));
+    await p.setViewportSize({ width: 390, height: 844 });
+    return `no request to ${url} within 5 s of clicking ${click}`;
+  }
+  const spin = await ringStyle();
+  const during = await boxes();
+  const dim = await p.$eval(form, (f) => getComputedStyle(f.querySelector("button")).opacity);
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  const reduced = await ringStyle();
+  await p.emulateMedia({ reducedMotion: "no-preference" });
+  // Forced colors paint transparent borders: the ring's gap is set to Canvas, unlike its other sides.
+  await p.emulateMedia({ forcedColors: "active" });
+  const gap = await p.$eval(ring, (e) => {
+    const s = getComputedStyle(e, "::before");
+    return s.borderRightColor !== s.borderTopColor;
+  });
+  await p.emulateMedia({ forcedColors: "none" });
+  await release(route);
+  await p.waitForFunction(() => !document.querySelector(".htmx-request"));
+  await p.evaluate(() => (document.documentElement.style.fontSize = ""));
+  await p.setViewportSize({ width: 390, height: 844 });
+  if (!spin || spin === "none") return `no spinning ring while sending (${click})`;
+  if (!gap) return `in forced colors the ring has no gap (${click})`;
+  if (reduced !== "none") return `with reduced motion the ring is gone or spins (${click}): ${reduced}`;
+  if (dim !== "0.85") return `sending dims to ${dim}, want 0.85 (${click})`;
+  if (still && during !== rest) return `sending moves the layout (${click}): ${rest} → ${during}`;
+  return null;
+};
 // The bell's dot, shown by push.js.
 const bellDot = (p) => p.$eval(".bell .dot", (d) => !d.hidden && d.closest(".bell").ariaLabel.endsWith("du nouveau"));
 // The bell crossed out by push.js while this phone gets no notifications, label included.
@@ -68,6 +125,7 @@ const pickerNames = async (p) => {
   }
   return null;
 };
+let statusSending; // set by the status-htmx screen's go, a problem with the card's sending state
 let catalogueStatus; // set by the catalogue screen's go, which the loop checks only for a 5xx
 let errorStatus; // set by the error screen's go, checked by its check
 const screens = [
@@ -383,12 +441,20 @@ const screens = [
   {
     name: "status-htmx",
     go: async (p) => {
-      await p.click("#c1-going");
+      statusSending = await sending(p, {
+        click: "#c1-going",
+        form: "#c1 .mine:not(.rating, .spare)",
+        ring: "#c1-going",
+        url: "**/concerts/*/status",
+        still: true,
+        release: (route) => route.continue(),
+      });
       await p.waitForSelector('#c1-going[aria-pressed="true"]');
       return null;
     },
     // The block names me « toi »; the status region, read out alone, still names the concert and the answer.
     check: async (p) => {
+      if (statusSending) return statusSending;
       const artist = await p.textContent("#c1 .artist a");
       const said = await p.textContent("#answer-status[role=status]");
       if (said !== `${artist} : J'y vais.`) return `status region says « ${said} »`;
@@ -701,8 +767,27 @@ const screens = [
     name: "concert",
     go: (p) => p.goto(`${groupURL}/concerts/1`),
     check: async (p) => {
+      // « Agenda »'s pills always sit under their label, the other values beside theirs at 100 %.
       const above = () =>
-        p.$$eval(".facts-list dt", (dts) => dts.map((dt) => dt.getBoundingClientRect().bottom <= dt.nextElementSibling.getBoundingClientRect().top));
+        p.$$eval(".facts-list dt:not(:has(+ dd.links))", (dts) =>
+          dts.map((dt) => dt.getBoundingClientRect().bottom <= dt.nextElementSibling.getBoundingClientRect().top),
+        );
+      const agenda = await p.$eval(".facts-list dt:has(+ dd.links)", (dt) => ({
+        above: dt.getBoundingClientRect().bottom <= dt.nextElementSibling.getBoundingClientRect().top,
+        // One line: every rect of the pill's words shares one top.
+        oneLine: [...dt.nextElementSibling.querySelectorAll(".pill")].every((a) => {
+          const tops = [...a.childNodes]
+            .filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim())
+            .flatMap((n) => {
+              const range = document.createRange();
+              range.selectNodeContents(n);
+              return [...range.getClientRects()].map((r) => Math.round(r.top));
+            });
+          return tops.length > 0 && new Set(tops).size === 1;
+        }),
+      }));
+      if (!agenda.above) return "« Agenda »'s pills are beside their label";
+      if (!agenda.oneLine) return "an « Agenda » pill wraps at 390 px";
       const at100 = await above();
       await p.evaluate(() => (document.documentElement.style.fontSize = "200%"));
       const at200 = await above();
@@ -723,7 +808,16 @@ const screens = [
       await p.evaluate(() => (document.documentElement.style.fontSize = ""));
       await p.setViewportSize({ width: 390, height: 844 });
       if (!(await p.$('.facts-list a:has-text("Toutes mes sorties dans mon agenda")'))) return "no link to « Mon agenda »";
-      return fit100 && fit200 ? null : `at 320 px the « Agenda » row overflows its ticket (100 %: ${fit100}, 200 %: ${fit200})`;
+      if (!(fit100 && fit200)) return `at 320 px the « Agenda » row overflows its ticket (100 %: ${fit100}, 200 %: ${fit200})`;
+      // The page's answers while sending; aborted, so the concert keeps its answers for the next screens.
+      return sending(p, {
+        click: '.ticket .mine:not(.rating, .spare) button[aria-pressed="false"] >> nth=0',
+        form: ".ticket .mine:not(.rating, .spare)",
+        ring: ".ticket .mine:not(.rating, .spare) button",
+        url: "**/concerts/*/status",
+        still: true,
+        release: (route) => route.abort(),
+      });
     },
   },
   {
@@ -769,7 +863,20 @@ const screens = [
     },
   },
   { name: "saved", go: (p) => p.goto(`${groupURL}/concerts/1?saved=2`) },
-  { name: "edit", go: (p) => p.goto(`${groupURL}/concerts/1/edit`) },
+  {
+    name: "edit",
+    go: (p) => p.goto(`${groupURL}/concerts/1/edit`),
+    // « Relire la billetterie » while the page is read: « Lecture de la page… » appears, so the layout may move.
+    check: (p) =>
+      sending(p, {
+        click: 'button:has-text("Relire la billetterie")',
+        form: ".prefill",
+        ring: ".prefill .wait span",
+        url: "**/concerts/*/refresh",
+        still: false,
+        release: (route) => route.abort(),
+      }),
+  },
   {
     name: "refresh-failed",
     go: async (p) => {
@@ -963,7 +1070,7 @@ const screens = [
       );
       if (!stubs.some((s) => s.narrow)) problems.push("no card in the narrow box");
       if (stubs.some((s) => s.narrow !== s.band)) problems.push("a stub is a band outside the narrow box, or not one inside");
-      const labels = await p.$$eval(".facts-list dt", (dts) =>
+      const labels = await p.$$eval(".facts-list dt:not(:has(+ dd.links))", (dts) =>
         dts.map((dt) => ({
           narrow: !!dt.closest(".cat-narrow"),
           above: dt.getBoundingClientRect().bottom <= dt.nextElementSibling.getBoundingClientRect().top,
@@ -1109,7 +1216,7 @@ for (const s of screens) {
       const cs = getComputedStyle(document.documentElement);
       return Object.fromEntries(names.map((n) => [n, cs.getPropertyValue(`--${n}`).trim()]));
     }, [
-      "fam-fg", "ink", "paper", "bg", "on-tone", "accent", "strip", "pressed-bg", "pressed-fg",
+      "fam-fg", "ink", "paper", "bg", "on-tone", "accent", "strip", "pressed-bg", "pressed-fg", "error", "hover", "press", "accent-hover", "danger-hover", "muted", "on-accent",
       ...families.flatMap((f) => [`fam-${f}-bg`, `fam-${f}-tint`]),
       ...tones,
     ]);
@@ -1139,6 +1246,14 @@ for (const s of screens) {
       // As link text and as the focus ring, which axe ignores.
       ["accent", "paper", 4.5],
       ["accent", "bg", 4.5],
+      // The destructive button's label and border.
+      ["error", "paper", 4.5],
+      ["error", "bg", 4.5],
+      // Hover and press fills: a filled button's label, an outlined one's text and muted icons, a resting filter's
+      // accent, the destructive label.
+      ["accent-hover", "on-accent", 4.5],
+      ...["hover", "press"].flatMap((f) => [["ink", f, 4.5], ["muted", f, 4.5], ["accent", f, 4.5]]),
+      ["error", "danger-hover", 4.5],
     ];
     let low = 0;
     for (const [a, b, min] of pairs) {
@@ -1185,6 +1300,70 @@ for (const s of screens) {
   }
   await p.emulateMedia({ colorScheme: "light" });
   await p.close();
+}
+
+// Hover, which axe never sees: with a mouse (no touch, so (hover: hover)), the catalogue's « Billetterie », « Modifier »
+// and « Supprimer la sortie » each change fill when hovered and pass axe so, light and dark. With touch, a tapped button keeps its
+// resting fill: no hover left behind.
+{
+  const mouse = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await mouse.newPage();
+  await p.goto(new URL("/catalogue", groupURL).href);
+  if (!(await p.evaluate(() => matchMedia("(hover: hover)").matches))) {
+    failures++;
+    console.log("hover check: (hover: hover) is false without touch");
+  }
+  await p.evaluate(axeSource);
+  let hovered = 0;
+  for (const colorScheme of ["light", "dark"]) {
+    await p.emulateMedia({ colorScheme });
+    for (const target of ['a.button:not(.secondary):has-text("Billetterie") >> nth=0', 'button.secondary:has-text("Modifier") >> nth=0', "button.danger"]) {
+      const el = p.locator(target);
+      const fill = () => el.evaluate((e) => getComputedStyle(e).backgroundColor);
+      await p.mouse.move(0, 0);
+      const before = await fill();
+      await el.hover();
+      if ((await fill()) === before) {
+        failures++;
+        console.log(`hover check (${colorScheme}): ${target} keeps its fill when hovered`);
+        continue;
+      }
+      const { violations } = await el.evaluate((e) => window.axe.run(e, { resultTypes: ["violations"] }));
+      for (const v of violations) {
+        failures++;
+        console.log(`axe hover ${target} (${colorScheme}): ${v.id}: ${v.help}`);
+      }
+      hovered++;
+    }
+  }
+  // Forced colors: the selected filter's Highlight border, its only cue, stays when hovered.
+  await p.emulateMedia({ colorScheme: "light", forcedColors: "active" });
+  const on = p.locator(".filter.accent[aria-current]").first();
+  const border = () => on.evaluate((e) => getComputedStyle(e).borderTopColor);
+  await p.mouse.move(0, 0);
+  const resting = await border();
+  await on.hover();
+  if ((await border()) !== resting) {
+    failures++;
+    console.log(`hover check: in forced colors a hovered selected filter loses its border (${resting} → ${await border()})`);
+  }
+  await mouse.close();
+  const touch = await context.newPage();
+  await touch.goto(new URL("/catalogue", groupURL).href);
+  const sample = touch.locator('.actions button.secondary:has-text("Modifier")').first();
+  const rest = await sample.evaluate((e) => getComputedStyle(e).backgroundColor);
+  await sample.tap();
+  // The press fill may linger a moment after the tap: wait for the resting fill, not a delay.
+  const back = await touch
+    .waitForFunction(([e, fill]) => getComputedStyle(e).backgroundColor === fill, [await sample.elementHandle(), rest], { timeout: 2000 })
+    .then(() => true, () => false);
+  const after = await sample.evaluate((e) => getComputedStyle(e).backgroundColor);
+  if (!back) {
+    failures++;
+    console.log(`hover check: a tapped button keeps a hover fill (${rest} → ${after})`);
+  }
+  await touch.close();
+  console.log(`hover check: ${hovered} of 6 hovered states change fill and pass axe`);
 }
 
 // The service worker under the real CSP (no bypassCSP): the group page loads, its manifest and worker

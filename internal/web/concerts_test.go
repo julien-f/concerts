@@ -60,7 +60,7 @@ func TestConcertLifecycle(t *testing.T) {
 	assertContains(t, body, "<title>Sortie modifiée – ", "Modifications enregistrées", "<h1>Fontaines D.C.</h1>",
 		"sam. 9 janv. 2027 · 9\u00a0h\u00a005", `datetime="2027-01-09T09:05"`, "Olympia",
 		"<span>janv.</span><span>2027</span><span class=\"hour\">9\u00a0h\u00a005</span>",
-		`/concerts/1/delete"><button class="button secondary">Supprimer la sortie</button>`)
+		`/concerts/1/delete" class="end"><button class="button danger"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>Supprimer la sortie</button>`)
 	if strings.Contains(body, "Billetterie") || strings.Contains(body, "Mise en vente") {
 		t.Errorf("cleared optional fields still shown:\n%s", body)
 	}

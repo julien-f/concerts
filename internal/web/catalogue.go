@@ -17,13 +17,13 @@ type valueGroup struct {
 
 // catalogueValues lists style.css's :root names; TestCatalogue checks none is missing.
 var catalogueValues = []valueGroup{
-	{"Couleurs", "colour", []string{"bg", "paper", "ink", "muted", "accent", "on-accent", "line", "error", "strip", "pressed-bg", "pressed-fg"}},
+	{"Couleurs", "colour", []string{"bg", "paper", "ink", "muted", "accent", "on-accent", "line", "error", "strip", "pressed-bg", "pressed-fg", "hover", "press", "accent-hover", "danger-hover"}},
 	{"Familles", "colour", []string{"fam-rock-bg", "fam-pop-bg", "fam-electro-bg", "fam-rap-bg", "fam-jazz-bg", "fam-classique-bg", "fam-scene-bg", "fam-fg",
 		"fam-rock-tint", "fam-pop-tint", "fam-electro-tint", "fam-rap-tint", "fam-jazz-tint", "fam-classique-tint", "fam-scene-tint",
 		"fam-k0-bg", "fam-k1-bg", "fam-k2-bg", "fam-k3-bg", "fam-k0-tint", "fam-k1-tint", "fam-k2-tint", "fam-k3-tint"}},
 	{"Tons", "colour", []string{"tone-0", "tone-1", "tone-2", "tone-3", "tone-4", "tone-5", "tone-6", "tone-7", "on-tone"}},
 	{"Espacements", "bar", []string{"space-1", "space-2", "space-3", "space-4", "space-5", "space-6"}},
-	{"Texte", "text", []string{"text-xs", "text-sm", "text-md", "text-lg", "text-xl", "text-2xl", "font-mono", "tracking", "tracking-wide"}},
+	{"Texte", "text", []string{"text-xs", "text-sm", "text-md", "text-lg", "text-xl", "text-2xl", "font-mono", "tracking"}},
 	{"Rayons", "radius", []string{"radius-sm", "radius-md", "radius-lg", "radius-pill"}},
 	{"Tailles", "bar", []string{"target", "target-fine", "target-min", "band", "add-bar", "stub", "notch", "block", "page", "page-wide"}},
 	{"Traits", "line", []string{"perforation", "focus", "rule"}},
