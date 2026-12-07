@@ -336,7 +336,8 @@ button { cursor: pointer; }
 .meta { color: var(--muted); font-size: var(--text-sm); margin: 0; overflow-wrap: anywhere; }
 /* Genre and « annoncée par » on one line; the dot on the genre's side, so a wrap never starts a line with it, hidden
    from screen readers where alt text is supported. */
-.card .genre, .card .announced { display: inline; }
+.card .genre { display: inline; }
+.card .announced { display: inline-block; } /* wraps as a whole after the genre */
 .card .genre:has(+ .announced)::after { content: "\a0·"; content: "\a0·" / ""; }
 /* Card: status lines share lines; answers in a foot strip, one two-half control, mine tinted once pressed (bold and
    framed too: a cue beyond colour). Picked on mockups (2026-12-05). */
