@@ -168,7 +168,7 @@ button { cursor: pointer; }
 .month, .facts-list dt {
   font: 700 var(--text-xs)/1.2 var(--font-mono); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--muted);
 }
-.month { margin: var(--space-5) 0 var(--space-2); }
+.month { margin: var(--space-6) 0 var(--space-3); }
 .past summary, .about summary, .more-fields summary { display: flex; align-items: center; min-height: var(--target); cursor: pointer; list-style: none; }
 .past .more { display: flex; align-items: center; min-height: var(--target); }
 .past summary::before, .about summary::before, .more-fields summary::before { content: "▸"; color: var(--accent); margin-right: var(--space-2); }
@@ -505,7 +505,7 @@ textarea { resize: vertical; }
 .disc {
   display: inline-grid; place-items: center; min-width: 1.35rem; height: 1.35rem; padding: 0 var(--space-1); /* literal: the disc, in a line's height */
   border: 1.5px solid var(--tone); border-radius: var(--radius-pill); background: var(--tone); color: var(--on-tone);
-  font-size: 0.6rem; font-weight: 700; line-height: 1; letter-spacing: 0.02em; /* literal: two letters in a disc */
+  font-size: 0.6875rem; font-weight: 700; line-height: 1; letter-spacing: 0.02em; /* literal: two letters in a disc */
 }
 .who-interested .disc { border-style: dashed; background: var(--paper); color: var(--tone); }
 .disc.more { --tone: var(--muted); background: none; color: var(--muted); }
