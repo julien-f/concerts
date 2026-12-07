@@ -185,7 +185,7 @@ type message struct {
 	group      int64
 	added      []store.PushEvent
 	answers    []store.PushEvent
-	affiche    int
+	affiche    []store.Concert   // new imports
 	tickets    []store.PushEvent // spare places on a concert the member is interested in
 	reminders  []store.PushEvent // « J'y vais » tomorrow
 	interested []store.PushEvent // « Ça m'intéresse » in interestedAhead days
@@ -238,7 +238,7 @@ func (m *message) collect(ctx context.Context, st *store.Store, sub store.Subscr
 		isNew := store.NewImports(cs, now)
 		for _, c := range cs {
 			if c.Date >= today && c.CreatedAt.After(from) && !c.CreatedAt.After(to) && isNew(c) {
-				m.affiche++
+				m.affiche = append(m.affiche, c)
 			}
 		}
 	}
@@ -246,7 +246,7 @@ func (m *message) collect(ctx context.Context, st *store.Store, sub store.Subscr
 }
 
 func (m *message) empty() bool {
-	return len(m.added)+len(m.answers)+m.affiche+len(m.tickets)+len(m.reminders)+len(m.interested) == 0
+	return len(m.added)+len(m.answers)+len(m.affiche)+len(m.tickets)+len(m.reminders)+len(m.interested) == 0
 }
 
 // payload merges the events into one notification: each kind's event, or its count when
@@ -261,24 +261,17 @@ func (m *message) payload(group string) Payload {
 	case n > maxNamed:
 		news = append(news, strconv.Itoa(n)+" sorties ajoutées")
 	case n > 0:
-		// A member's concerts added by hand share one line, where the first stood; a first answer
-		// to an import is worded as an answer.
-		line := map[string]int{}
-		byMember := map[string][]string{}
+		// A member's concerts added by hand share one line; a first answer to an import is worded
+		// as an answer.
+		var byMember lines
 		for _, e := range m.added {
 			if e.Status != "" {
 				news = append(news, Describe(e))
 				continue
 			}
-			if _, ok := line[e.Member]; !ok {
-				line[e.Member] = len(news)
-				news = append(news, "")
-			}
-			byMember[e.Member] = append(byMember[e.Member], e.Artist)
+			news = byMember.add(news, e.Member, e.Artist)
 		}
-		for name, i := range line {
-			news[i] = name + " a ajouté " + frList(byMember[name])
-		}
+		byMember.fill(news, " a ajouté ")
 	}
 	switch n := len(m.answers); {
 	case n > maxNamed:
@@ -288,15 +281,18 @@ func (m *message) payload(group string) Payload {
 			news = append(news, Describe(e))
 		}
 	}
-	switch m.affiche {
-	case 0:
-	case 1:
-		news = append(news, "1 nouvelle sortie à l'affiche")
-	default:
-		news = append(news, strconv.Itoa(m.affiche)+" nouvelles sorties à l'affiche")
+	switch n := len(m.affiche); {
+	case n > maxNamed:
+		news = append(news, strconv.Itoa(n)+" nouvelles sorties à l'affiche")
+	case n > 0:
+		var byVenue lines
+		for _, c := range m.affiche {
+			news = byVenue.add(news, c.Venue, c.Artist)
+		}
+		byVenue.fill(news, " a annoncé ")
 	}
 	body := strings.Join(news, ", ")
-	if n := len(m.tickets) + len(m.added) + len(m.answers) + m.affiche; len(news) > 1 {
+	if n := len(m.tickets) + len(m.added) + len(m.answers) + len(m.affiche); len(news) > 1 {
 		body = fmt.Sprintf("%d nouveautés%s: %s", n, nnbsp, body)
 	}
 	var reminders []string
@@ -328,17 +324,43 @@ func (m *message) payload(group string) Payload {
 		}
 	}
 	switch {
-	case len(tokens) == 1 && m.affiche == 0:
+	case len(tokens) == 1 && len(m.affiche) == 0:
 		for t := range tokens {
 			url = "/c/" + t
 		}
 	case len(tokens) == 0:
 		url += "?" + NewAtVenues
 	// Reminders only stay on the main screen: « Quoi de neuf » lists none of my « J'y vais ».
-	case len(m.added) > 0 || len(m.answers) > 0 || len(m.tickets) > 0 || m.affiche > 0:
+	case len(m.added) > 0 || len(m.answers) > 0 || len(m.tickets) > 0 || len(m.affiche) > 0:
 		url += "?" + News
 	}
 	return Payload{Title: group, Body: cut(body, maxBody), URL: url}
+}
+
+// lines gathers items under one line per key, placed where the key's first item came.
+type lines struct {
+	at    map[string]int
+	items map[string][]string
+}
+
+// add returns news with a placeholder line for key if it has none yet.
+func (l *lines) add(news []string, key, item string) []string {
+	if l.at == nil {
+		l.at, l.items = map[string]int{}, map[string][]string{}
+	}
+	if _, ok := l.at[key]; !ok {
+		l.at[key] = len(news)
+		news = append(news, "")
+	}
+	l.items[key] = append(l.items[key], item)
+	return news
+}
+
+// fill writes each key's line: « key verb A, B et C ».
+func (l *lines) fill(news []string, verb string) {
+	for key, i := range l.at {
+		news[i] = key + verb + frList(l.items[key])
+	}
 }
 
 // Describe phrases one added concert, answer or ticket, as notifications show it.

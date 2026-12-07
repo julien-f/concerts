@@ -365,7 +365,11 @@ func TestNotifyAffiche(t *testing.T) {
 		t.Helper()
 		var evs []store.Event
 		for _, id := range ids {
-			evs = append(evs, store.Event{SourceID: id, Concert: store.Concert{Artist: "A" + id, Date: "2027-05-01", Venue: "V"}})
+			venue := "V"
+			if id == "9" {
+				venue = "W"
+			}
+			evs = append(evs, store.Event{SourceID: id, Concert: store.Concert{Artist: "A" + id, Date: "2027-05-01", Venue: venue}})
 		}
 		if _, err := e.st.ApplyImports(e.ctx, e.group, "src", evs, validate.Today(e.now)); err != nil {
 			t.Fatal(err)
@@ -377,11 +381,20 @@ func TestNotifyAffiche(t *testing.T) {
 	e.at("2027-03-03 09:00")
 	imports("4")
 	e.at("2027-03-03 09:15")
-	want(t, "one new", e.run(), "1 nouvelle sortie à l'affiche → /n/1?affiche=1&nouveau=1")
+	want(t, "one new", e.run(), "V a annoncé A4 → /n/1?affiche=1&nouveau=1")
 	e.at("2027-03-04 09:00")
 	imports("5", "6")
 	e.at("2027-03-04 09:15")
-	want(t, "two new", e.run(), "2 nouvelles sorties à l'affiche → /n/1?affiche=1&nouveau=1")
+	want(t, "two new", e.run(), "V a annoncé A5 et A6 → /n/1?affiche=1&nouveau=1")
+	// Imports count, not venue lines.
+	e.at("2027-03-05 09:00")
+	imports("7", "9", "8")
+	e.at("2027-03-05 09:15")
+	want(t, "three new at two venues", e.run(), "3 nouveautés : V a annoncé A7 et A8, W a annoncé A9 → /n/1?affiche=1&nouveau=1")
+	e.at("2027-03-06 09:00")
+	imports("10", "11", "12", "13")
+	e.at("2027-03-06 09:15")
+	want(t, "four new", e.run(), "4 nouvelles sorties à l'affiche → /n/1?affiche=1&nouveau=1")
 }
 
 func TestNotifyReminders(t *testing.T) {
@@ -574,7 +587,7 @@ func TestNotifyTicketsMerged(t *testing.T) {
 	imports("2")
 	spare(air, "2027-03-03")
 	e.at("2027-03-03 09:15")
-	want(t, "with new imports", e.run(), "2 nouveautés : Tom a une place en trop pour Air, 1 nouvelle sortie à l'affiche → /n/1?news")
+	want(t, "with new imports", e.run(), "2 nouveautés : Tom a une place en trop pour Air, V a annoncé A2 → /n/1?news")
 }
 
 // A reminder and spare places on one concert open its card.
