@@ -64,18 +64,18 @@ func TestMigrateEventDetailsMore(t *testing.T) {
 	}
 }
 
-// TestMigrateRereadBelle: migration 0027 marks La Belle Électrique's rows without a ticket link
-// to read again, and only those.
-func TestMigrateRereadBelle(t *testing.T) {
-	t.Parallel()
+// unreadAfter applies the migrations before name, then rows (an INSERT), then name: the
+// event_details rows left unread, by source_id.
+func unreadAfter(t *testing.T, name, rows string) []string {
+	t.Helper()
 	ctx := context.Background()
 	ms, err := migrations()
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := slices.IndexFunc(ms, func(m migration) bool { return m.name == "0027_event_details_reread_belle.sql" })
+	i := slices.IndexFunc(ms, func(m migration) bool { return m.name == name })
 	if i < 0 {
-		t.Fatal("no migration 0027_event_details_reread_belle.sql")
+		t.Fatalf("no migration %s", name)
 	}
 	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "old.db"))
 	if err != nil {
@@ -85,37 +85,61 @@ func TestMigrateRereadBelle(t *testing.T) {
 	if err := migrate(ctx, db, ms[:i]); err != nil {
 		t.Fatal(err)
 	}
-	const read = "'2026-12-01T00:00:00Z'"
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO event_details (source, source_id, date, ticket_url, description, read_at) VALUES
-			('belle-electrique', 'neither', '2026-12-09', NULL, NULL, `+read+`),
-			('belle-electrique', 'empty-link', '2026-12-09', '', 'Texte', `+read+`),
-			('belle-electrique', 'no-description', '2026-12-09', 'https://billetterie.example/1', NULL, `+read+`),
-			('belle-electrique', 'both', '2026-12-09', 'https://billetterie.example/2', 'Texte', `+read+`),
-			('belle-electrique', 'unread', '2026-12-09', NULL, NULL, NULL),
-			('amperage', 'other-venue', '2026-12-09', NULL, NULL, `+read+`);`); err != nil {
+	if _, err := db.ExecContext(ctx, rows); err != nil {
 		t.Fatal(err)
 	}
 	if err := migrate(ctx, db, ms[:i+1]); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := db.QueryContext(ctx, `SELECT source_id FROM event_details WHERE read_at IS NULL ORDER BY source_id`)
+	res, err := db.QueryContext(ctx, `SELECT source_id FROM event_details WHERE read_at IS NULL ORDER BY source_id`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() { _ = res.Close() }()
 	var got []string
-	for rows.Next() {
+	for res.Next() {
 		var id string
-		if err := rows.Scan(&id); err != nil {
+		if err := res.Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		got = append(got, id)
 	}
-	if err := rows.Err(); err != nil {
+	if err := res.Err(); err != nil {
 		t.Fatal(err)
 	}
+	return got
+}
+
+const readAt = "'2026-12-01T00:00:00Z'"
+
+// TestMigrateRereadBelle: migration 0027 marks La Belle Électrique's rows without a ticket link
+// to read again, and only those.
+func TestMigrateRereadBelle(t *testing.T) {
+	t.Parallel()
+	got := unreadAfter(t, "0027_event_details_reread_belle.sql", `
+		INSERT INTO event_details (source, source_id, date, ticket_url, description, read_at) VALUES
+			('belle-electrique', 'neither', '2026-12-09', NULL, NULL, `+readAt+`),
+			('belle-electrique', 'empty-link', '2026-12-09', '', 'Texte', `+readAt+`),
+			('belle-electrique', 'no-description', '2026-12-09', 'https://billetterie.example/1', NULL, `+readAt+`),
+			('belle-electrique', 'both', '2026-12-09', 'https://billetterie.example/2', 'Texte', `+readAt+`),
+			('belle-electrique', 'unread', '2026-12-09', NULL, NULL, NULL),
+			('amperage', 'other-venue', '2026-12-09', NULL, NULL, `+readAt+`);`)
 	if want := []string{"empty-link", "neither", "unread"}; !slices.Equal(got, want) {
+		t.Errorf("unread rows = %q, want %q", got, want)
+	}
+}
+
+// TestMigrateRereadGlued: migration 0028 marks La Belle Électrique's rows whose description
+// glues a lowercase letter to a capital to read again, and only those.
+func TestMigrateRereadGlued(t *testing.T) {
+	t.Parallel()
+	got := unreadAfter(t, "0028_event_details_reread_glued.sql", `
+		INSERT INTO event_details (source, source_id, date, description, read_at) VALUES
+			('belle-electrique', 'glued', '2026-12-09', 'Léman'||char(10)||'LémanLéman sait', `+readAt+`),
+			('belle-electrique', 'spaced', '2026-12-09', 'Léman'||char(10)||'Léman sait', `+readAt+`),
+			('belle-electrique', 'no-description', '2026-12-09', NULL, `+readAt+`),
+			('amperage', 'other-venue', '2026-12-09', 'SauvageAloïse', `+readAt+`);`)
+	if want := []string{"glued"}; !slices.Equal(got, want) {
 		t.Errorf("unread rows = %q, want %q", got, want)
 	}
 }
