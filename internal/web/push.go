@@ -236,29 +236,35 @@ func (s *server) setPushKinds(w http.ResponseWriter, r *http.Request, gr *groupR
 	seeOther(w, r, gr.Base+"/news")
 }
 
-// openGroup is where a notification about the whole group leads: the server keeps only the
-// secret's hash, so the payload names the group by id and the browser's group cookie gives the link.
-func (s *server) openGroup(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("group"), 10, 64)
-	if err != nil {
-		s.notFound(w, r, nil)
-		return
-	}
-	gr, err := s.fromCookie(r, id)
-	switch {
-	case err != nil:
-		s.fail(w, r, err)
-	case gr == nil:
-		s.notFound(w, r, nil)
-	default:
-		w.Header().Set("Cache-Control", "no-store")
-		to := gr.Base
-		switch r.URL.RawQuery {
-		case push.NewAtVenues:
-			to += "?" + push.NewAtVenues
-		case push.News:
-			to += "/news"
+// openGroup is where a notification about the whole group leads, at the group page's view
+// (path: "", "/listings" or "/news"): the server keeps only the secret's hash, so the payload
+// names the group by id and the browser's group cookie gives the link.
+func (s *server) openGroup(path string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("group"), 10, 64)
+		if err != nil {
+			s.notFound(w, r, nil)
+			return
 		}
-		seeOther(w, r, to)
+		gr, err := s.fromCookie(r, id)
+		switch {
+		case err != nil:
+			s.fail(w, r, err)
+		case gr == nil:
+			s.notFound(w, r, nil)
+		default:
+			w.Header().Set("Cache-Control", "no-store")
+			to := gr.Base + path
+			switch {
+			case path == "/listings" && r.URL.Query().Get("new") == "1":
+				to = gr.Base + push.NewAtVenues
+			// The queries of notifications shown before ADR 0016, straight to the new URLs.
+			case path == "" && r.URL.RawQuery == "affiche=1&nouveau=1":
+				to += push.NewAtVenues
+			case path == "" && r.URL.RawQuery == "news":
+				to += push.News
+			}
+			seeOther(w, r, to)
+		}
 	}
 }

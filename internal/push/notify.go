@@ -44,13 +44,13 @@ const (
 	maxNamed        = 3              // added concerts or answers named one by one; more are counted
 )
 
-// NewAtVenues is the group page's query for « À l'affiche » limited to its new imports: a
-// notification of those only opens /n/<group id>?NewAtVenues, which keeps it.
-const NewAtVenues = "affiche=1&nouveau=1"
+// NewAtVenues is « À l'affiche » limited to its new imports, under the group page and /n/<group id>:
+// a notification of those only opens /n/<group id>NewAtVenues, which keeps it.
+const NewAtVenues = "/listings?new=1"
 
-// News is the query of a notification merging several events: /n/<group id>?News opens
-// « Quoi de neuf », where a swiped notification's events are found again.
-const News = "news"
+// News is « Quoi de neuf », under the group page and /n/<group id>: a notification merging several
+// events opens it, where a swiped notification's events are found again.
+const News = "/news"
 
 // nnbsp is the narrow no-break space French typography puts before « : ».
 const nnbsp = "\xe2\x80\xaf"
@@ -366,10 +366,10 @@ func (m *message) payload(group string) Payload {
 			url = "/c/" + t
 		}
 	case len(tokens) == 0:
-		url += "?" + NewAtVenues
+		url += NewAtVenues
 	// Reminders only stay on the main screen: « Quoi de neuf » lists none of my « J'y vais ».
 	case len(m.added) > 0 || len(m.answers) > 0 || len(m.tickets) > 0 || len(m.affiche) > 0:
-		url += "?" + News
+		url += News
 	}
 	return Payload{Title: group, Body: cut(body, maxBody), URL: url}
 }
