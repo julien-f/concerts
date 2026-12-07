@@ -30,8 +30,8 @@ const (
 // Sync imports the upcoming concerts of the followed venues into the groups following them,
 // venue by venue in list order (promoters last), each read within venueTimeout.
 // It returns an error when a venue failed or listed no dated item (its parser broke),
-// after applying whatever the others gave. Logs name venue keys, hosts and group ids, never
-// a URL or a concert.
+// after applying whatever the others gave, then checks the groups' data (checkData). Logs name
+// venue keys, hosts, group and concert ids, never a URL or a concert's text.
 func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Venue,
 	now func() time.Time, sleep func(context.Context, time.Duration) error, log *slog.Logger,
 ) error {
@@ -79,6 +79,7 @@ func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Ve
 	if _, err := st.PruneEventDetails(ctx, today); err != nil {
 		return err
 	}
+	checkData(ctx, st, today, log)
 	log.InfoContext(ctx, "sync done", append(f.stats.attrs(), "took", now().Sub(start), "failed", len(failed))...)
 	if len(failed) > 0 {
 		return fmt.Errorf("venues failed: %s", strings.Join(failed, ", "))

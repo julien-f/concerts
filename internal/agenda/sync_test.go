@@ -263,6 +263,9 @@ func TestSyncFailures(t *testing.T) {
 	if err == nil || !strings.HasSuffix(err.Error(), ": missing, empty, undated, invalid") {
 		t.Errorf("Sync = %v, want missing, empty, undated and invalid failed\n%s", err, logs)
 	}
+	if !strings.Contains(logs, `msg="data check"`) {
+		t.Errorf("a failed venue skipped the data check:\n%s", logs)
+	}
 	if got := env.concerts(t, g); !slices.Equal(got, []string{"ok:Les Hiboux 2026-12-01 20:00"}) {
 		t.Errorf("concerts = %q: the venue that worked is still applied", got)
 	}
