@@ -47,17 +47,32 @@ const sending = async (p, { click, form, ring, url, still, release }) => {
     });
   const rest = await boxes();
   await p.click(click);
-  const route = await held;
+  const route = await Promise.race([held, new Promise((resolve) => setTimeout(resolve, 5000))]);
+  if (!route) {
+    await p.unrouteAll();
+    await p.evaluate(() => (document.documentElement.style.fontSize = ""));
+    await p.setViewportSize({ width: 390, height: 844 });
+    return `no request to ${url} within 5 s of clicking ${click}`;
+  }
   const spin = await ringStyle();
   const during = await boxes();
   const dim = await p.$eval(form, (f) => getComputedStyle(f.querySelector("button")).opacity);
   await p.emulateMedia({ reducedMotion: "reduce" });
   const reduced = await ringStyle();
   await p.emulateMedia({ reducedMotion: "no-preference" });
+  // Forced colors paint transparent borders: the ring's gap is set to Canvas, unlike its other sides.
+  await p.emulateMedia({ forcedColors: "active" });
+  const gap = await p.$eval(ring, (e) => {
+    const s = getComputedStyle(e, "::before");
+    return s.borderRightColor !== s.borderTopColor;
+  });
+  await p.emulateMedia({ forcedColors: "none" });
   await release(route);
+  await p.waitForFunction(() => !document.querySelector(".htmx-request"));
   await p.evaluate(() => (document.documentElement.style.fontSize = ""));
   await p.setViewportSize({ width: 390, height: 844 });
   if (!spin || spin === "none") return `no spinning ring while sending (${click})`;
+  if (!gap) return `in forced colors the ring has no gap (${click})`;
   if (reduced !== "none") return `with reduced motion the ring is gone or spins (${click}): ${reduced}`;
   if (dim !== "0.85") return `sending dims to ${dim}, want 0.85 (${click})`;
   if (still && during !== rest) return `sending moves the layout (${click}): ${rest} → ${during}`;
@@ -1313,16 +1328,24 @@ for (const s of screens) {
         console.log(`hover check (${colorScheme}): ${target} keeps its fill when hovered`);
         continue;
       }
-      const { violations } = await p.evaluate((sel) => window.axe.run(sel, { resultTypes: ["violations"] }), await el.evaluate((e) => {
-        e.id ||= "hovered";
-        return `#${e.id}`;
-      }));
+      const { violations } = await el.evaluate((e) => window.axe.run(e, { resultTypes: ["violations"] }));
       for (const v of violations) {
         failures++;
         console.log(`axe hover ${target} (${colorScheme}): ${v.id}: ${v.help}`);
       }
       hovered++;
     }
+  }
+  // Forced colors: the selected filter's Highlight border, its only cue, stays when hovered.
+  await p.emulateMedia({ colorScheme: "light", forcedColors: "active" });
+  const on = p.locator(".filter.accent[aria-current]").first();
+  const border = () => on.evaluate((e) => getComputedStyle(e).borderTopColor);
+  await p.mouse.move(0, 0);
+  const resting = await border();
+  await on.hover();
+  if ((await border()) !== resting) {
+    failures++;
+    console.log(`hover check: in forced colors a hovered selected filter loses its border (${resting} → ${await border()})`);
   }
   await mouse.close();
   const touch = await context.newPage();

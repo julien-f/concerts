@@ -645,5 +645,6 @@ textarea { resize: vertical; }
   .filter[aria-current] { border-color: Highlight; }
   .tab:not([aria-current="page"]) { border-bottom-color: Canvas; }
   /* The ring's gap, which forced colors would paint. */
-  .mine.htmx-request .answer button::before, .prefill .wait.htmx-request span::before { border-inline-end-color: Canvas; }
+  .mine.htmx-request:not(.rating, .spare) .answer button::before, .prefill .wait.htmx-request span::before { border-inline-end-color: Canvas; }
+  .filter.accent[aria-current]:is(:hover, :active) { border-color: Highlight; }
 }
