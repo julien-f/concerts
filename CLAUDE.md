@@ -29,6 +29,7 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 - « Notre liste » and « À l'affiche » share one card template and should not drift apart: check a change to one (answers, banners, past handling, filters) against the other.
 - Time comes from an injected clock (`now func() time.Time`), never `time.Now()` in `internal/`.
 - The group secret never reaches logs or the database (only its SHA-256); request logs record the matched route pattern, never the raw path.
+- URLs: English paths and query names, a view is a path, a published URL or form field is redirected or still accepted, never removed ([ADR 0016](docs/decisions/0016-url-conventions.md)).
 - Every `/g/{secret}` handler goes through `inGroup` (`internal/web/identity.go`), and a `/c/{token}` handler resolves the group cookie through `fromCookie`; user input goes through `parseForm` (`internal/web/form.go`) and `internal/validate`.
 - Every slice's HTTP tests reuse `newTestServer(t)` (`internal/web/testserver_test.go`): temp DB, fake clock, real router, `t.Parallel()`; table tests for several cases.
 - One vertical slice per branch (slices in `docs/design.md`), with its migration, handlers, tests and an update of `docs/design.md`; merged with `--no-ff`.
