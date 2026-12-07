@@ -162,7 +162,7 @@ func afficheLink(cs []store.Concert, followed []string, today string) bool {
 // home is « Notre liste » (/g/{secret}); the views' former flags redirect to their paths.
 func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	if to, ok := oldView(r.URL.Query()); ok {
-		// 301 under inGroup's Cache-Control: revalidated, so a rollback strands nobody (ADR 0016).
+		// 301 under inGroup's Cache-Control: revalidated, so a rollback leaves no old URL stuck on its new path (ADR 0016).
 		http.Redirect(w, r, gr.Base+to, http.StatusMovedPermanently) //nolint:gosec // G710: Base, a fixed path, then an encoded query
 		return
 	}
