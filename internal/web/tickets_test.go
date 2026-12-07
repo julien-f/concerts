@@ -240,8 +240,8 @@ func TestTicketBlock(t *testing.T) {
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Importé", Date: "2026-07-02", Venue: "Salle A"}) // 3
 	lea.postRedirect(t, g+"/concerts/3/status", url.Values{"status": {"going"}})
 	lea.postRedirect(t, g+"/concerts/3/ticket", url.Values{"ticket": {"spare3"}})
-	_, body = lea.get(t, g+"?affiche=1")
-	assertContains(t, body, `name="back" value="affiche"`, who("Places en trop", "toi (3)"))
+	_, body = lea.get(t, g+"/listings")
+	assertContains(t, body, `name="back" value="listings"`, who("Places en trop", "toi (3)"))
 	assertLacks(t, body, `name="ticket"`)
 
 	// Spare buttons only when going; none for an interested member, one who did not answer, nor a visitor without identity.

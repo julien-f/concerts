@@ -21,7 +21,7 @@ func TestAnswerStatusRegion(t *testing.T) {
 	lea.postRedirect(t, g+"/concerts", validConcert())
 	region := `<p id="answer-status" class="visually-hidden" role="status"></p>`
 	page := ts.concertURL(t, secret, 1)
-	for _, path := range []string{g, g + "?mine=1", page} {
+	for _, path := range []string{g, g + "/mine", page} {
 		_, body := lea.get(t, path)
 		assertContains(t, body, region)
 	}

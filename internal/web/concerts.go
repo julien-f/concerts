@@ -744,7 +744,7 @@ func (s *server) restoreConcert(w http.ResponseWriter, r *http.Request, gr *grou
 		switch {
 		case err != nil || visible(c, ss):
 		case s.upcoming(c):
-			target = fmt.Sprintf("%s?affiche=1&restored=%d#c%d", gr.Base, id, id)
+			target = fmt.Sprintf("%s/listings?restored=%d#c%d", gr.Base, id, id)
 		default:
 			target = gr.Base
 		}

@@ -81,7 +81,7 @@ type statusBlock struct {
 	Base      string
 	ConcertID int64
 	Artist    string
-	Back      string // where a no-JS answer returns: "list", "mine", "concert", "affiche" or "news"
+	Back      string // where a no-JS answer returns: "list", "mine", "concert", "listings" or "news"
 	Salle     string // under « À l'affiche », the view's venue filter, kept by a no-JS answer
 	Genre     string // in a list, the view's genre filter, kept by a no-JS answer or rating
 	Lines     []statusLine
@@ -324,7 +324,7 @@ var ratingChoice = choice{field: "rating", unknown: "Avis inconnu.", labels: rat
 		case "concert":
 			return "concert", fmt.Sprintf("%s/concerts/%d", gr.Base, id)
 		case "mine":
-			return "mine", fmt.Sprintf("%s?mine=1&past=all#c%d", gr.Base, id)
+			return "mine", fmt.Sprintf("%s/mine?past=all#c%d", gr.Base, id)
 		}
 		// Past cards are folded and may be beyond the first ones rendered: past=all opens them all.
 		return "list", fmt.Sprintf("%s?past=all#c%d", gr.Base, id)
@@ -421,20 +421,20 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 	case "concert":
 		back, target = "concert", fmt.Sprintf("%s/concerts/%d", gr.Base, c.ID) // sets the group cookie on its way to /c
 	case "mine":
-		back, target = "mine", fmt.Sprintf("%s?mine=1#c%d", gr.Base, c.ID)
-	case "affiche":
-		back = "affiche"
+		back, target = "mine", fmt.Sprintf("%s/mine#c%d", gr.Base, c.ID)
+	case "listings":
+		back = "listings"
 	case "news":
 		back, target = "news", gr.Base+"/news#soon-title"
 	}
-	if back == "affiche" && !isHTMX(r) {
-		target = afficheURL(gr, r.PostForm.Get("salle"), c.ID)
+	if back == "listings" && !isHTMX(r) {
+		target = afficheURL(gr, r.PostForm.Get("venue"), c.ID)
 	}
 	genre := postedGenre(r, back) // added to the redirect once it is settled
 	// Under htmx, the answers before this one: whether the import was in the list (« À l'affiche »)
 	// and whether this answer drops my spare places.
 	var before []store.Status
-	if isHTMX(r) && (back == "affiche" || status == store.Interested && s.upcoming(c)) {
+	if isHTMX(r) && (back == "listings" || status == store.Interested && s.upcoming(c)) {
 		var err error
 		if before, err = s.store.Statuses(r.Context(), gr.Group.ID, c.ID); err != nil {
 			s.fail(w, r, err)
@@ -460,7 +460,7 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		case s.upcoming(c):
 			target = afficheURL(gr, "", c.ID) // its card left the list: follow it
 		case back == "mine":
-			target = gr.Base + "?mine=1" // past, it is in no view
+			target = gr.Base + "/mine" // past, it is in no view
 		default:
 			target = gr.Base
 		}
@@ -475,8 +475,8 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		b.Genre = genre
 		var notes []string
 		switch {
-		case back == "affiche":
-			b.Salle = r.PostForm.Get("salle")
+		case back == "listings":
+			b.Salle = r.PostForm.Get("venue")
 			notes = append(notes, listMove(c, ss, status, visible(c, before)))
 		case leaving && !visible(c, ss) && s.upcoming(c):
 			notes = append(notes, "Retirée de la liste du groupe, toujours à l'affiche.")
@@ -523,9 +523,9 @@ func withGenre(target, genre string) string {
 // afficheURL is « À l'affiche », under venue salle unless "", at concert id; the page ignores
 // a venue the group does not follow.
 func afficheURL(gr *groupRequest, salle string, id int64) string {
-	u := gr.Base + "?affiche=1"
+	u := gr.Base + "/listings"
 	if salle != "" {
-		u += "&salle=" + url.QueryEscape(salle)
+		u += "?venue=" + url.QueryEscape(salle)
 	}
 	return fmt.Sprintf("%s#c%d", u, id)
 }

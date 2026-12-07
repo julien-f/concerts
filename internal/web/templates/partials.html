@@ -40,7 +40,7 @@ of its own, since one inserted already filled is not reliably announced. A secon
 <form method="post" action="{{$.Base}}/concerts/{{$.ConcertID}}/{{.Field}}" class="mine{{with .Class}} {{.}}{{end}}"
  data-hx-post="{{$.Base}}/concerts/{{$.ConcertID}}/{{.Field}}" data-hx-target="closest .statuses" data-hx-swap="outerHTML">
 <input type="hidden" name="back" value="{{$.Back}}">
-{{if eq $.Back "affiche"}}<input type="hidden" name="salle" value="{{$.Salle}}">
+{{if eq $.Back "listings"}}<input type="hidden" name="venue" value="{{$.Salle}}">
 {{end -}}
 {{with $.Genre}}<input type="hidden" name="genre" value="{{.}}">
 {{end -}}
