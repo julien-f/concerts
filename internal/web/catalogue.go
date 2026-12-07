@@ -138,6 +138,11 @@ func (s *server) catalogue(w http.ResponseWriter, r *http.Request) {
 	longName := venueLink{"long", "Le Théâtre municipal de la Ville de Paris, grande salle"}
 	venue := (&homePage{groupRequest: gr, Affiche: true, Venues: []venueLink{{"cigale", "La Cigale"}, longName}, Salle: longName.Key}).VenuePicker()
 	venue.Open = true
+	// Its links would lead to /catalog/listings, which the demo doesn't serve: the catalogue's tabs do the same.
+	for i := range venue.Choices {
+		venue.Choices[i].URL = "#"
+	}
+	venue.Clear = "#"
 	// Members' new kinds of outings, one per kind tone (family.Class).
 	ks := kinds{}
 	for _, g := range []string{"Randonnée", "Pique-nique", "Cinéma", "Visite"} {

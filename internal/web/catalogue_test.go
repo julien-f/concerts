@@ -29,6 +29,10 @@ func TestCatalogue(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status %d, want 200:\n%s", resp.StatusCode, body)
 	}
+	// The venue sample links within the page: the demo serves no /catalog/listings.
+	for _, m := range regexp.MustCompile(`href="/catalog/listings[^"]*"`).FindAllString(body, -1) {
+		t.Errorf("link to a page the demo doesn't serve: %s", m)
+	}
 	// The French paths are gone, unredirected: demo only, never published.
 	for _, path := range []string{"/catalogue", "/catalogue/erreur"} {
 		if resp, old := ts.get(t, path); resp.StatusCode != http.StatusNotFound || !strings.Contains(old, "Page introuvable") {
