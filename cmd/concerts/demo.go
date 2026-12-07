@@ -146,6 +146,14 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 			return err
 		}
 	}
+	// Léa, verify-ui's identity, went yesterday, unrated: « Alors, Clara Ysé hier ? » atop the list.
+	yesterday, err := st.CreateConcert(ctx, g.ID, sam, store.Concert{Artist: "Clara Ysé", Date: day(-1), Time: "20:00", Venue: "La Source"}, day(0))
+	if err != nil {
+		return err
+	}
+	if err := st.SetStatus(ctx, g.ID, yesterday, lea, store.Going); err != nil {
+		return err
+	}
 	// Léa's colleagues, printed second (scripts use the first link): « Autres groupes ».
 	other, err := newGroup(ctx, st, os.Stdout, baseURL, "Les collègues")
 	if err != nil {

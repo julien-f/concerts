@@ -45,6 +45,11 @@
 {{end}}
 {{- template "answerStatus"}}
 <div id="concerts">
+{{- /* First in #concerts, so « Aller aux sorties » doesn't skip it. */}}
+{{with .Ask}}<section aria-labelledby="ask-title">
+<h2 id="ask-title" class="visually-hidden">Ton avis</h2>
+<article class="panel ask">{{template "statuses" .}}</article>
+</section>{{end}}
 {{- /* One list for every filter; « À l'affiche » has no past section (its Past is empty). */}}
 {{range .Months}}
 <h2 class="month">{{.Label}}</h2>

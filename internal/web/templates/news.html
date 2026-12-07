@@ -21,7 +21,7 @@
 {{else}}{{if not .NewCount}}<p class="empty">Rien de neuf cette semaine.</p>{{end}}
 {{end}}</section>
 {{- /* Revealed by push.js where the browser has Web Push; no JS, no notifications. Moved first while off. */}}
-<section id="push" class="push panel" hidden data-key="{{pushKey}}" data-icon="{{static "icon-192.png"}}" aria-labelledby="push-title">
+<section id="push" class="push panel" hidden aria-labelledby="push-title">
 <h2 id="push-title">Notifications sur cet appareil</h2>
 <p role="status"></p>
 {{- /* Off only: what turning them on brings, the kinds a new member starts with (CreateMember). */}}

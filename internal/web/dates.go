@@ -12,7 +12,9 @@ var (
 	weekdays = [...]string{"dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."}
 	months   = [...]string{"janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."}
 	// fullMonths name the month headings of the list.
-	fullMonths = [...]string{"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"}
+	// fullWeekdays name a recent outing's day: « Alors, Pomme samedi ? ».
+	fullWeekdays = [...]string{"dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"}
+	fullMonths   = [...]string{"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"}
 )
 
 // monthOf is the heading of a YYYY-MM-DD date's month: « mars 2027 ».
@@ -28,6 +30,21 @@ func monthOf(date string) string {
 func (s *server) today() string { return validate.Today(s.now()) }
 
 func (s *server) upcoming(c store.Concert) bool { return c.Date >= s.today() }
+
+// daysBefore is the YYYY-MM-DD date n days before date.
+func daysBefore(date string, n int) string {
+	d, _ := time.Parse(time.DateOnly, date)
+	return d.AddDate(0, 0, -n).Format(time.DateOnly)
+}
+
+// askDay names a date a few days before today, as the rating ask says it: « hier », else its weekday.
+func askDay(date, today string) string {
+	if date == daysBefore(today, 1) {
+		return "hier"
+	}
+	d, _ := time.Parse(time.DateOnly, date)
+	return fullWeekdays[d.Weekday()]
+}
 
 // stub is a YYYY-MM-DD date split for the ticket stub: « sam. », « 14 », « mars »; the concert page
 // adds Year and Time (ticketDate), the card shows them elsewhere.

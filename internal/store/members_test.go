@@ -144,6 +144,44 @@ func TestMigrateRereadGlued(t *testing.T) {
 	}
 }
 
+// TestMigrateAfterOn: migration 0029 leaves every existing member without an « Après mes sorties » date.
+func TestMigrateAfterOn(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	ms, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(ms, func(m migration) bool { return m.name == "0029_member_after_on.sql" })
+	if i < 0 {
+		t.Fatal("no migration 0029_member_after_on.sql")
+	}
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "old.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := migrate(ctx, db, ms[:i]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO groups (id, name, secret_hash, created_at) VALUES (1, 'Potes', x'00', '2026-01-01T00:00:00Z');
+		INSERT INTO members (group_id, name, name_key, reminded_on, created_at) VALUES
+			(1, 'Léa', 'lea', '2026-12-06', '2026-01-01T00:00:00Z'), (1, 'Tom', 'tom', NULL, '2026-01-01T00:00:00Z');`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, db, ms[:i+1]); err != nil {
+		t.Fatal(err)
+	}
+	var n, set int
+	if err := db.QueryRowContext(ctx, "SELECT count(*), count(after_on) FROM members").Scan(&n, &set); err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 || set != 0 {
+		t.Errorf("%d members, %d with after_on; want 2, 0", n, set)
+	}
+}
+
 // TestMigrateFromPreviousSlice builds a database as the previous slice left it,
 // with data, then checks Open migrates it and the data survives.
 func TestMigrateFromPreviousSlice(t *testing.T) {

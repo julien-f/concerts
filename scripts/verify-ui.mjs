@@ -125,6 +125,37 @@ const pickerNames = async (p) => {
   }
   return null;
 };
+// The four ratings of sel: one row, 2 × 2 or one column (never 3 + 1), each word whole, at 320 and 390 px, text at 100
+// and 200 %.
+const ratingRows = async (p, sel) => {
+  for (const width of [320, 390]) {
+    for (const size of ["", "200%"]) {
+      await p.setViewportSize({ width, height: 844 });
+      const rows = await p.$eval(sel, (g, size) => {
+        document.documentElement.style.fontSize = size;
+        const bs = [...g.querySelectorAll("button")];
+        const tops = bs.map((b) => Math.round(b.getBoundingClientRect().top));
+        const cut = bs.some((b) => b.scrollWidth > b.clientWidth);
+        document.documentElement.style.fontSize = "";
+        const counts = [...new Set(tops)].map((t) => tops.filter((u) => u === t).length);
+        return cut ? "a cut word" : counts.join(" + ");
+      }, size);
+      await p.setViewportSize({ width: 390, height: 844 });
+      if (!["4", "2 + 2", "1 + 1 + 1 + 1"].includes(rows)) return `at ${width} px${size && `, text at ${size}`}, the ratings are ${rows}`;
+    }
+  }
+  return null;
+};
+// goingAgain clears « J'y vais » on the first card, then gives it again, each time until push.js saw the swap.
+const goingAgain = async (p) => {
+  for (const pressed of ["false", "true"]) {
+    const loaded = p.evaluate(() => new Promise((r) => document.addEventListener("htmx:load", r, { once: true })));
+    await p.click("#c1-going");
+    await loaded;
+    await p.waitForSelector(`#c1-going[aria-pressed="${pressed}"]`);
+  }
+};
+let askID; // set by the rate-ask-reload screen's go: the ask's concert
 let statusSending; // set by the status-htmx screen's go, a problem with the card's sending state
 let catalogueStatus; // set by the catalogue screen's go, which the loop checks only for a 5xx
 let errorStatus; // set by the error screen's go, checked by its check
@@ -189,15 +220,22 @@ const screens = [
       });
       if (bandAxe) return `at 200 % the band stub fails axe: ${bandAxe}`;
       // Each scrolled to 30 px above the screen's bottom, where the bar is.
-      for (const sel of [".card .answer button", ".card .tickets"]) {
+      for (const sel of [".card .answer button", ".card .tickets", ".ask .answer button"]) {
         const hit = await p.$$eval(sel, (bs) => {
-          const b = bs.find((b) => b.getBoundingClientRect().top + scrollY > innerHeight);
-          if (!b) return null;
-          scrollBy(0, b.getBoundingClientRect().top - (innerHeight - 30));
-          const r = b.getBoundingClientRect();
-          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 5)?.closest(".add-bar") !== null;
-          scrollTo(0, 0);
-          return hit;
+          // The ask sits atop the list: pushed below the first screen to meet the bar.
+          const ask = bs[0]?.closest(".ask")?.parentElement;
+          if (ask) ask.style.marginTop = "100vh";
+          try {
+            const b = bs.find((b) => b.getBoundingClientRect().top + scrollY > innerHeight);
+            if (!b) return null;
+            scrollBy(0, b.getBoundingClientRect().top - (innerHeight - 30));
+            const r = b.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 5)?.closest(".add-bar") !== null;
+            scrollTo(0, 0);
+            return hit;
+          } finally {
+            if (ask) ask.style.marginTop = "";
+          }
         });
         if (hit === null) return `no ${sel} below the first screen`;
         if (!hit) return `${sel} covers the « Ajouter » bar`;
@@ -456,8 +494,10 @@ const screens = [
     check: async (p) => {
       if (statusSending) return statusSending;
       const artist = await p.textContent("#c1 .artist a");
+      // This browser is off since push-denied: the eve's reminder is offered, and the status region says so after the answer.
+      if (!(await p.waitForSelector("#c1 [data-push-offer]:visible", { timeout: 2000 }).catch(() => null))) return "no « Te rappeler la veille ? » after « J'y vais »";
       const said = await p.textContent("#answer-status[role=status]");
-      if (said !== `${artist} : J'y vais.`) return `status region says « ${said} »`;
+      if (!said.startsWith(`${artist} : J'y vais. Te rappeler la veille`)) return `status region says « ${said} »`;
       const line = await p.textContent("#c1 .who-going");
       if (!line.endsWith(", toi")) return `the going line says « ${line} »`;
       // Six going (the demo's five and me): five discs, mine the fifth, then « +1 », in the line at 320 px and with text at 200 %.
@@ -512,6 +552,48 @@ const screens = [
     },
   },
   {
+    // « Activer » in the offer: on, with the member's kinds and a link to choose them; then off again from « Quoi de neuf ».
+    name: "push-offer",
+    go: async (p) => {
+      await p.click("#c1 [data-push-offer-on]");
+      await p.waitForSelector('#c1 [data-push-offer]:has-text("Notifications activées")');
+      return null;
+    },
+    check: async (p) => {
+      if (!(await bellOff(p, false))) return "bell still crossed out once on from the offer";
+      if (!(await p.evaluate(() => document.activeElement?.matches("[data-push-offer]")))) return "focus is not on the offer";
+      if (!(await p.$('#c1 [data-push-offer] a[href$="/news#push"]'))) return "no « Choisir quoi recevoir »";
+      const said = await p.textContent("#answer-status[role=status]");
+      if (!said.startsWith("Notifications activées")) return `status region says « ${said} »`;
+      await p.goto(`${groupURL}/news`);
+      await p.click("[data-push-off]");
+      await p.waitForSelector('#push [role=status]:has-text("désactivées")');
+      // Blocked, iPhone Safari, or shown on 3 visits already: no offer.
+      for (const [stub, offers] of [["denied", null], ["ios", null], [null, "3"]]) {
+        await p.evaluate(([stub, offers]) => {
+          if (stub) localStorage.setItem("pushStub", stub);
+          if (offers) localStorage.setItem("pushOffers", offers);
+        }, [stub, offers]);
+        await p.goto(groupURL);
+        await goingAgain(p);
+        await p.evaluate(() => localStorage.removeItem("pushStub"));
+        if (await p.isVisible("#c1 [data-push-offer]")) return `an offer with ${stub ?? `${offers} showings`}`;
+      }
+      // Off and on in one visit: one showing; the status region holds the answer and the offer.
+      await p.evaluate(() => localStorage.setItem("pushOffers", "0"));
+      await p.goto(groupURL);
+      await goingAgain(p);
+      await goingAgain(p);
+      const count = await p.evaluate(() => localStorage.getItem("pushOffers"));
+      if (count !== "1") return `${count} showings counted in one visit`;
+      if (!(await p.isVisible("#c1 [data-push-offer]"))) return "no offer after « J'y vais »";
+      const both = await p.textContent("#answer-status[role=status]");
+      if (!both.includes("J'y vais.") || !both.includes("est sous tes réponses")) return `status region says « ${both} »`;
+      await p.evaluate(() => localStorage.removeItem("pushOffers"));
+      return null;
+    },
+  },
+  {
     name: "past-open",
     go: async (p) => {
       await p.click(".past summary");
@@ -551,28 +633,40 @@ const screens = [
     },
   },
   {
-    // The four ratings: one row, 2 × 2 or one column (never 3 + 1), each word whole, at 320 and 390 px, text at 100 and 200 %.
-    name: "concert-past",
-    go: (p) => p.goto(`${groupURL}/concerts/4`),
-    check: async (p) => {
-      for (const width of [320, 390]) {
-        for (const size of ["", "200%"]) {
-          await p.setViewportSize({ width, height: 844 });
-          const rows = await p.$eval(".rating .answer", (g, size) => {
-            document.documentElement.style.fontSize = size;
-            const bs = [...g.querySelectorAll("button")];
-            const tops = bs.map((b) => Math.round(b.getBoundingClientRect().top));
-            const cut = bs.some((b) => b.scrollWidth > b.clientWidth);
-            document.documentElement.style.fontSize = "";
-            const counts = [...new Set(tops)].map((t) => tops.filter((u) => u === t).length);
-            return cut ? "a cut word" : counts.join(" + ");
-          }, size);
-          await p.setViewportSize({ width: 390, height: 844 });
-          if (!["4", "2 + 2", "1 + 1 + 1 + 1"].includes(rows)) return `at ${width} px${size && `, text at ${size}`}, the ratings are ${rows}`;
-        }
-      }
+    // « Alors, Clara Ysé hier ? »: rated from the ask, worded ratings as on the concert page, the question on its own row.
+    name: "rate-ask",
+    go: async (p) => {
+      await p.click('.ask button:has-text("J\'ai aimé")');
+      await p.waitForSelector('.ask button[aria-pressed="true"]');
       return null;
     },
+    check: async (p) => {
+      const said = await p.textContent("#answer-status[role=status]");
+      if (!said.startsWith("Noté")) return `status region says « ${said} »`;
+      const legend = await p.$eval(".ask .rating .answer", (g) => g.querySelector(".legend").getBoundingClientRect().bottom <= g.querySelector("button").getBoundingClientRect().top);
+      if (!legend) return "the ask's question shares a row with its buttons";
+      return ratingRows(p, ".ask .rating .answer");
+    },
+  },
+  {
+    // Rated, the ask is gone on the next load; cleared again, so it stays for later screens and the page weight.
+    name: "rate-ask-reload",
+    go: async (p) => {
+      askID = (await p.$eval(".ask button", (b) => b.id)).match(/^a(\d+)-/)[1];
+      return p.reload();
+    },
+    check: async (p) => {
+      const gone = !(await p.$(".ask"));
+      await p.evaluate(async ([base, id]) => {
+        await fetch(`${base}/concerts/${id}/rating`, { method: "POST", body: new URLSearchParams({ rating: "" }) });
+      }, [new URL(groupURL).pathname, askID]);
+      return gone ? null : "the ask is still there after its rating";
+    },
+  },
+  {
+    name: "concert-past",
+    go: (p) => p.goto(`${groupURL}/concerts/4`),
+    check: (p) => ratingRows(p, ".rating .answer"),
   },
   {
     // A stale tab rates Air after « Ça m'intéresse » elsewhere: the refusal (once over the names) goes below the strip.
@@ -777,7 +871,7 @@ const screens = [
       if (!(await focusOn(p, `${card}-going`))) return "focus left « J'y vais » after the swap";
       const artist = await p.textContent(`#${card} .artist a`);
       const said = await p.textContent("#answer-status[role=status]");
-      if (said !== `${artist} : J'y vais. Ajoutée à la liste du groupe.`) return `status region says « ${said} »`;
+      if (!said.startsWith(`${artist} : J'y vais. Ajoutée à la liste du groupe.`)) return `status region says « ${said} »`;
       // Shown on the card too, for the eyes.
       return (await p.isVisible(`#${card} .note:text-is("Ajoutée à la liste du groupe.")`)) ? null : "no visible note on the card";
     },

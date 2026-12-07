@@ -68,6 +68,7 @@ type homePage struct {
 	Restored  *store.Concert // banner « Sortie rétablie »
 	Deleted   *store.Concert // banner « Sortie supprimée » with « Annuler la suppression »
 	Others    []otherGroup   // « Autres groupes » under the group name
+	Ask       *statusBlock   // « Alors, Pomme hier ? »: my newest unrated « J'y vais » of the last askDays days
 
 	// AfficheLink: see afficheLink.
 	AfficheLink bool
@@ -206,6 +207,19 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	}
 	today := s.today() // once, so every card of the page agrees
 	p.AfficheLink = afficheLink(cs, followed, today)
+	if !p.Affiche {
+		// About me, not the view: the genre filter doesn't hide it.
+		for _, c := range slices.Backward(cs) {
+			if c.Date < daysBefore(today, askDays) {
+				break
+			}
+			if mine := answerOf(statuses[c.ID], gr.Me.ID); c.Date < today && mine.Status == store.Going && mine.Rating == "" {
+				b := askBlock(gr, c, mine, back, today)
+				p.Ask = &b
+				break
+			}
+		}
+	}
 	isNew := store.NewImports(cs, s.now()) // likewise
 	var upcoming, past []store.Concert
 	for _, c := range cs {

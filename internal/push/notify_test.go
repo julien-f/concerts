@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,11 +35,13 @@ type notifyEnv struct {
 	lea, tom int64
 	srv      *httptest.Server
 	logs     *bytes.Buffer
+	sub      subscriber // Léa's browser
 
 	mu       sync.Mutex
 	status   int
 	received []Payload
-	hung     int // requests to /hang…, which never get an answer
+	hung     int  // requests to /hang…, which never get an answer
+	ok       bool // /busy answers like the others, instead of 503
 }
 
 func newNotifyEnv(t *testing.T) *notifyEnv {
@@ -62,6 +65,7 @@ func newNotifyEnv(t *testing.T) *notifyEnv {
 	e.lea, e.tom = lea.ID, tom.ID
 
 	sub := newSubscriber(t)
+	e.sub = sub
 	e.srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/hang"):
@@ -71,7 +75,7 @@ func newNotifyEnv(t *testing.T) *notifyEnv {
 			_, _ = io.Copy(io.Discard, r.Body) // the server notices the client leaving only once the body is read
 			<-r.Context().Done()
 			return
-		case r.URL.Path == "/busy":
+		case r.URL.Path == "/busy" && !e.isOK():
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
@@ -98,6 +102,12 @@ func newNotifyEnv(t *testing.T) *notifyEnv {
 	}
 	e.at("2027-03-01 09:00") // so what the test does next comes after the subscription
 	return e
+}
+
+func (e *notifyEnv) isOK() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.ok
 }
 
 func paris(t *testing.T, s string) time.Time {
@@ -365,7 +375,11 @@ func TestNotifyAffiche(t *testing.T) {
 		t.Helper()
 		var evs []store.Event
 		for _, id := range ids {
-			evs = append(evs, store.Event{SourceID: id, Concert: store.Concert{Artist: "A" + id, Date: "2027-05-01", Venue: "V"}})
+			venue := "V"
+			if id == "9" {
+				venue = "W"
+			}
+			evs = append(evs, store.Event{SourceID: id, Concert: store.Concert{Artist: "A" + id, Date: "2027-05-01", Venue: venue}})
 		}
 		if _, err := e.st.ApplyImports(e.ctx, e.group, "src", evs, validate.Today(e.now)); err != nil {
 			t.Fatal(err)
@@ -377,11 +391,20 @@ func TestNotifyAffiche(t *testing.T) {
 	e.at("2027-03-03 09:00")
 	imports("4")
 	e.at("2027-03-03 09:15")
-	want(t, "one new", e.run(), "1 nouvelle sortie à l'affiche → /n/1?affiche=1&nouveau=1")
+	want(t, "one new", e.run(), "V a annoncé A4 → /n/1?affiche=1&nouveau=1")
 	e.at("2027-03-04 09:00")
 	imports("5", "6")
 	e.at("2027-03-04 09:15")
-	want(t, "two new", e.run(), "2 nouvelles sorties à l'affiche → /n/1?affiche=1&nouveau=1")
+	want(t, "two new", e.run(), "V a annoncé A5 et A6 → /n/1?affiche=1&nouveau=1")
+	// Imports count, not venue lines.
+	e.at("2027-03-05 09:00")
+	imports("7", "9", "8")
+	e.at("2027-03-05 09:15")
+	want(t, "three new at two venues", e.run(), "3 nouveautés\u202f: V a annoncé A7 et A8, W a annoncé A9 → /n/1?affiche=1&nouveau=1")
+	e.at("2027-03-06 09:00")
+	imports("10", "11", "12", "13")
+	e.at("2027-03-06 09:15")
+	want(t, "four new", e.run(), "4 nouvelles sorties à l'affiche → /n/1?affiche=1&nouveau=1")
 }
 
 func TestNotifyReminders(t *testing.T) {
@@ -455,6 +478,88 @@ func TestNotifyNight(t *testing.T) {
 	want(t, "night off", e.run())
 	e.at("2027-03-02 08:00")
 	want(t, "morning", e.run(), "Tom a ajouté Yael → /c/"+e.token(yael))
+}
+
+// « Quelqu'un te rejoint »: answers on outings Léa added or goes to, upcoming.
+func TestNotifyJoins(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	nina, err := e.st.CreateMember(e.ctx, e.group, "Nina")
+	if err != nil {
+		t.Fatal(err)
+	}
+	added := e.concert(e.lea, "Pomme", "2027-04-01") // Léa added it, no answer
+	going := e.concert(nina.ID, "Air", "2027-04-02")
+	interested := e.concert(nina.ID, "Zaz", "2027-04-03")
+	other := e.concert(nina.ID, "Yael", "2027-04-04")
+	past := e.concert(e.lea, "Oete", "2027-02-01")
+	both := e.concert(nina.ID, "Iliona", "2027-04-05")
+	spare := e.concert(e.lea, "Lomepal", "2027-04-06")
+	e.answer(e.lea, going, store.Going)
+	e.answer(e.lea, interested, store.Interested)
+	e.answer(e.lea, spare, store.Interested)
+	e.kinds(KindJoins)
+	e.at("2027-03-01 09:05")
+	want(t, "own answers", e.run())
+
+	for _, tc := range []struct {
+		name    string
+		kinds   []string
+		concert int64
+		status  string
+		want    string
+	}{
+		{"on an outing I added", nil, added, store.Interested, "Pomme intéresse Tom"},
+		{"on an outing I go to", nil, going, store.Going, "Tom va à Air"},
+		{"on an outing I'm only interested in", nil, interested, store.Going, ""},
+		{"on another outing", nil, other, store.Going, ""},
+		{"on a past outing I added", nil, past, store.Going, ""},
+		{"with every answer, once", []string{KindAnswers, KindJoins}, both, store.Going, "Tom va à Iliona"},
+	} {
+		if tc.kinds != nil {
+			e.kinds(tc.kinds...)
+		}
+		e.answer(e.tom, tc.concert, tc.status)
+		if tc.concert == both {
+			e.answer(e.lea, both, store.Going) // after Tom's: Léa now goes, so his answer is a join too
+		}
+		e.now = e.now.Add(10 * time.Minute)
+		var w []string
+		if tc.want != "" {
+			w = append(w, tc.want+" → /c/"+e.token(tc.concert))
+		}
+		want(t, tc.name, e.run(), w...)
+	}
+
+	// Spare places tell their member's « J'y vais » once.
+	e.kinds(KindJoins, KindTickets)
+	e.answer(e.tom, spare, store.Going)
+	if err := e.st.SetTicket(e.ctx, e.group, spare, e.tom, store.Spare1, validate.Today(e.now)); err != nil {
+		t.Fatal(err)
+	}
+	e.now = e.now.Add(10 * time.Minute)
+	want(t, "with tickets, once", e.run(), "Tom a une place en trop pour Lomepal → /c/"+e.token(spare))
+
+	// An import's first answer, then Léa's « J'y vais » in the same window: told once, as added.
+	e.kinds(KindJoins, KindAdded)
+	if err := e.st.Follow(e.ctx, e.group, "src"); err != nil {
+		t.Fatal(err)
+	}
+	ev := store.Event{SourceID: "1", Concert: store.Concert{Artist: "Bertrand", Date: "2027-04-07", Venue: "V"}}
+	if _, err := e.st.ApplyImports(e.ctx, e.group, "src", []store.Event{ev}, validate.Today(e.now)); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := e.st.Concerts(e.ctx, e.group)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imported := cs[slices.IndexFunc(cs, func(c store.Concert) bool { return c.Artist == "Bertrand" })].ID
+	e.now = e.now.Add(time.Minute)
+	e.answer(e.tom, imported, store.Going)
+	e.now = e.now.Add(time.Minute)
+	e.answer(e.lea, imported, store.Going)
+	e.now = e.now.Add(10 * time.Minute)
+	want(t, "an import's first answer, once", e.run(), "Tom va à Bertrand → /c/"+e.token(imported))
 }
 
 func TestNotifyTickets(t *testing.T) {
@@ -574,7 +679,7 @@ func TestNotifyTicketsMerged(t *testing.T) {
 	imports("2")
 	spare(air, "2027-03-03")
 	e.at("2027-03-03 09:15")
-	want(t, "with new imports", e.run(), "2 nouveautés : Tom a une place en trop pour Air, 1 nouvelle sortie à l'affiche → /n/1?news")
+	want(t, "with new imports", e.run(), "2 nouveautés\u202f: Tom a une place en trop pour Air, V a annoncé A2 → /n/1?news")
 }
 
 // A reminder and spare places on one concert open its card.
@@ -708,8 +813,8 @@ func TestNotifyHangingHost(t *testing.T) {
 func TestNotifyReminderRetried(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
-	other := newSubscriber(t)
-	if err := e.st.Subscribe(e.ctx, e.group, e.lea, e.srv.URL+"/busy", other.p256dh(), other.auth, false); err != nil {
+	// Léa's second phone, failing while !e.ok.
+	if err := e.st.Subscribe(e.ctx, e.group, e.lea, e.srv.URL+"/busy", e.sub.p256dh(), e.sub.auth, false); err != nil {
 		t.Fatal(err)
 	}
 	pomme := e.concert(e.lea, "Pomme", "2027-03-02")
@@ -719,6 +824,99 @@ func TestNotifyReminderRetried(t *testing.T) {
 	subs, err := e.st.Subscriptions(e.ctx)
 	if err != nil || len(subs) != 2 || subs[1].RemindedOn != "" {
 		t.Fatalf("after a failed reminder: %+v, %v; want Léa not marked reminded", subs, err)
+	}
+
+	// « Après mes sorties » likewise.
+	e.kinds(KindAfter)
+	e.at("2027-03-03 10:05")
+	want(t, "after, one phone failing", e.run(), "Alors, Pomme hier\u202f? → /c/"+e.token(pomme))
+	if subs, err := e.st.Subscriptions(e.ctx); err != nil || subs[1].AfterOn != "" {
+		t.Fatalf("after a failed « Après »: %+v, %v; want Léa not marked", subs, err)
+	}
+	e.mu.Lock()
+	e.ok = true
+	e.mu.Unlock()
+	e.at("2027-03-03 10:20")
+	got := "Alors, Pomme hier\u202f? → /c/" + e.token(pomme)
+	want(t, "after, both phones", e.run(), got, got)
+	if subs, err := e.st.Subscriptions(e.ctx); err != nil || subs[0].AfterOn != "2027-03-03" {
+		t.Fatalf("after both sent: %+v, %v; want Léa marked", subs, err)
+	}
+	e.at("2027-03-03 10:35")
+	want(t, "after, once", e.run())
+}
+
+// « Après mes sorties »: the day after an unrated « J'y vais », once, from remindFrom.
+func TestNotifyAfter(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.kinds(KindAfter)
+	going := func(artist, date string) int64 {
+		t.Helper()
+		id := e.concert(e.tom, artist, date)
+		e.answer(e.lea, id, store.Going)
+		return id
+	}
+	step := func(name, at string, want_ ...string) {
+		t.Helper()
+		e.at(at)
+		want(t, name, e.run(), want_...)
+	}
+	pomme := going("Pomme", "2027-02-28")
+	rated := going("Noté", "2027-02-28")
+	if err := e.st.SetRating(e.ctx, e.group, rated, e.lea, store.Liked, "2027-03-01"); err != nil {
+		t.Fatal(err)
+	}
+	e.answer(e.lea, e.concert(e.tom, "Intéressée", "2027-02-28"), store.Interested)
+	if err := e.st.DeleteConcert(e.ctx, e.group, going("Supprimé", "2027-02-28")); err != nil {
+		t.Fatal(err)
+	}
+	going("Avant-hier", "2027-02-27")
+	step("09:50", "2027-03-01 09:50")
+	step("10:05", "2027-03-01 10:05", "Alors, Pomme hier\u202f? → /c/"+e.token(pomme))
+	step("once", "2027-03-01 10:20")
+
+	going("Zaz", "2027-03-01")
+	going("Yael", "2027-03-01")
+	step("two outings", "2027-03-02 10:05", "Alors, Zaz et Yael hier\u202f? → /n/1")
+
+	e.kinds(KindReminders, KindAfter)
+	going("Air", "2027-03-02")
+	going("Iliona", "2027-03-04")
+	step("with a reminder", "2027-03-03 10:05", "Demain\u202f: Iliona (La Source). Alors, Air hier\u202f? → /n/1")
+
+	// Its own bookkeeping: a « J'y vais » for tomorrow given later that day still gets its reminder.
+	bertrand := going("Bertrand", "2027-03-03")
+	step("after first", "2027-03-04 10:05", "Alors, Bertrand hier\u202f? → /c/"+e.token(bertrand))
+	lomepal := going("Lomepal", "2027-03-05")
+	step("reminder later that day", "2027-03-04 15:00", "Demain\u202f: Lomepal (La Source) → /c/"+e.token(lomepal))
+
+	going("Oete", "2027-03-04") // Iliona too
+	e.kinds(KindAfter, KindNight)
+	step("at night", "2027-03-05 07:00")
+	e.kinds(KindReminders)
+	step("kind off", "2027-03-05 10:05")
+	e.kinds(KindAfter, KindNight)
+	step("with night", "2027-03-05 10:10", "Alors, Iliona et Oete hier\u202f? → /n/1")
+
+	// A failed send is not marked: the next run sends it.
+	going("Feu", "2027-03-05") // Lomepal too
+	e.mu.Lock()
+	e.status = http.StatusTooManyRequests
+	e.mu.Unlock()
+	e.at("2027-03-06 10:05")
+	if err := Notify(e.ctx, e.st, e.sender, e.now, slog.New(slog.NewTextHandler(io.Discard, nil))); err == nil {
+		t.Error("refused send: want an error")
+	}
+	if subs, err := e.st.Subscriptions(e.ctx); err != nil || subs[0].AfterOn != "2027-03-05" {
+		t.Fatalf("after a failed send: %+v, %v; want after_on unchanged", subs, err)
+	}
+	e.mu.Lock()
+	e.status = http.StatusCreated
+	e.mu.Unlock()
+	step("sent again", "2027-03-06 10:20", "Alors, Lomepal et Feu hier\u202f? → /n/1")
+	if subs, err := e.st.Subscriptions(e.ctx); err != nil || subs[0].AfterOn != "2027-03-06" {
+		t.Fatalf("after the send: %+v, %v; want after_on today", subs, err)
 	}
 }
 
