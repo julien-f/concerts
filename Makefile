@@ -6,8 +6,8 @@ GOVULNCHECK_VERSION := v1.9.0
 # The main checkout's, so git worktrees (which lack ignored files) use it too.
 -include $(dir $(shell git rev-parse --path-format=absolute --git-common-dir 2>/dev/null))local.mk
 
-# The pre-commit hook is the safeguard (CI only a backstop): enable it in any clone that lacks it.
-$(shell git config core.hooksPath >/dev/null 2>&1 || git config core.hooksPath .githooks 2>/dev/null)
+# The pre-commit hook is the safeguard (CI only a backstop): enable it in any clone that lacks it or points at a missing directory (a moved checkout).
+$(shell [ -d "$$(git config core.hooksPath)" ] || git config core.hooksPath .githooks 2>/dev/null)
 
 ADDR ?= :8080
 DEMO_DB ?= demo.db
