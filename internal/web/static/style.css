@@ -239,26 +239,28 @@ button { cursor: pointer; }
 /* Component: .answer */
 /* The form around it (.mine), above the card-wide artist link. */
 .mine { position: relative; z-index: 1; margin: var(--space-2) 0 0; }
-/* One bordered control per group, its buttons as segments; the status answers as equal halves (a zero basis), so a
-   bold pressed label never shifts them, wrapping only when a word no longer fits (large text). */
-.answer { display: flex; flex-wrap: wrap; align-items: center; }
+/* One segmented control per group: a bordered track (a real border: forced colors keep it, not a shadow), its buttons
+   as segments; the status answers as equal halves (a zero basis), so a bold pressed label never shifts them, wrapping
+   only when a word no longer fits (large text). Segments' transparent borders keep sizes still when one is pressed. */
+.answer {
+  display: flex; flex-wrap: wrap; align-items: center; padding: calc(var(--space-1) / 2);
+  border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--hover);
+}
 .answer button {
   flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1);
-  min-height: var(--target); padding: 0 var(--space-2); margin-left: -1px; border: 1px solid var(--muted); border-radius: 0;
-  background: transparent; font-size: var(--text-sm);
+  min-height: var(--target); padding: 0 var(--space-2); border: 1px solid transparent;
+  border-radius: calc(var(--radius-md) - var(--space-1) / 2 - 1px); background: transparent; font-size: var(--text-sm);
 }
-.answer button:first-of-type { margin-left: 0; border-start-start-radius: var(--radius-md); border-end-start-radius: var(--radius-md); }
-.answer button:last-of-type { border-start-end-radius: var(--radius-md); border-end-end-radius: var(--radius-md); }
-/* Pressed: tint, bold, and a 2 px accent frame (border plus inset outline; forced colors keep both, not a shadow),
-   raised over its neighbours' borders; the focused one above it, so its ring shows whole. */
+/* Pressed: tint, bold, and a 2 px accent frame (border plus inset outline; forced colors keep both, not a shadow); the
+   focused one raised, so its ring shows whole over its neighbours. */
 .answer button[aria-pressed="true"] {
-  position: relative; z-index: 1; background: var(--pressed-bg); color: var(--pressed-fg); font-weight: 700;
+  background: var(--pressed-bg); color: var(--pressed-fg); font-weight: 700;
   border-color: var(--accent); outline: 1px solid var(--accent); outline-offset: -2px;
 }
 .answer button:focus-visible { position: relative; z-index: 2; outline: var(--focus); outline-offset: 2px; }
 .htmx-request .answer button { opacity: 0.85; cursor: progress; } /* 0.85: the pressed answer keeps 4.5:1 (axe, catalogue) */
 /* Spare places: the label above its four digits on phones, beside them from 48 rem. */
-.answer .legend { flex: 1 0 100%; align-self: center; margin-bottom: var(--space-1); font-size: var(--text-sm); }
+.answer .legend { flex: 1 0 100%; align-self: center; margin-bottom: var(--space-1); padding: 0 var(--space-1); font-size: var(--text-sm); }
 .spare .answer button { flex: 0 0 auto; min-width: var(--target); }
 .card .mine { margin: 0; }
 .card .mine:not(.rating) { flex: 1 1 auto; }
@@ -270,26 +272,14 @@ button { cursor: pointer; }
 .card .rating .answer button[aria-pressed="true"] { padding: 0 var(--space-3) 0 var(--space-2); }
 .card .rating .answer button:not([aria-pressed="true"]) .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Concert page and ask ratings, worded: one row when the four fit, else 2 × 2, else one column (never 3 + 1); thresholds in
-   rem follow the text size. Each layout rounds its own corners and overlaps inner borders. The container is the
-   form: a container query styles descendants only. */
+   rem follow the text size. The container is the form: a container query styles descendants only. */
 :is(.ticket, .ask) .mine.rating { container-type: inline-size; }
 :is(.ticket, .ask) .rating .answer { display: grid; grid-template-columns: minmax(0, 1fr); }
-:is(.ticket, .ask) .rating .answer button { margin: -1px 0 0; border-radius: 0; }
-:is(.ticket, .ask) .rating .answer button:first-of-type { margin: 0; border-radius: var(--radius-md) var(--radius-md) 0 0; }
-:is(.ticket, .ask) .rating .answer button:last-of-type { border-radius: 0 0 var(--radius-md) var(--radius-md); }
 @container (width >= 12rem) {
   :is(.ticket, .ask) .rating .answer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  :is(.ticket, .ask) .rating .answer button:nth-of-type(2) { margin: 0 0 0 -1px; border-radius: 0 var(--radius-md) 0 0; }
-  :is(.ticket, .ask) .rating .answer button:nth-of-type(3) { border-radius: 0 0 0 var(--radius-md); }
-  :is(.ticket, .ask) .rating .answer button:nth-of-type(4) { margin: -1px 0 0 -1px; }
-  :is(.ticket, .ask) .rating .answer button:first-of-type { border-radius: var(--radius-md) 0 0 0; }
-  :is(.ticket, .ask) .rating .answer button:last-of-type { border-radius: 0 0 var(--radius-md) 0; }
 }
 @container (width >= 32rem) {
   :is(.ticket, .ask) .rating .answer { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  :is(.ticket, .ask) .rating .answer button:not(:first-of-type) { margin: 0 0 0 -1px; border-radius: 0; }
-  :is(.ticket, .ask) .rating .answer button:first-of-type { border-radius: var(--radius-md) 0 0 var(--radius-md); }
-  :is(.ticket, .ask) .rating .answer button:last-of-type { border-radius: 0 var(--radius-md) var(--radius-md) 0; }
 }
 /* The ask atop the list: its question on its own row, above the grid; isolated like .card, so a pressed rating stays
    under the « Ajouter » bar. */
@@ -487,12 +477,12 @@ textarea { resize: vertical; }
 /* Components end */
 
 /* Hover (pointers that hover: no fill left behind by a tap) and press, for the components above. Filled ones darken
-   (lighten in dark mode), outlined ones take a light fill; a press also sinks 1 px, but answer segments, which
-   overlap by 1 px and would show a seam. */
+   (lighten in dark mode), outlined ones take a light fill, segments on their --hover track the press fill; a press
+   also sinks 1 px, but segments, which stay in their track. */
 @media (hover: hover) {
   .button:not(.secondary, .danger):hover, .filter.accent[aria-current]:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
-  .button.secondary:hover, .answer button:not([aria-pressed="true"]):hover, .pill:hover, .picker:hover,
-  .filter.accent:not([aria-current]):hover { background: var(--hover); }
+  .button.secondary:hover, .pill:hover, .picker:hover, .filter.accent:not([aria-current]):hover { background: var(--hover); }
+  .answer button:not([aria-pressed="true"]):hover { background: var(--press); }
   .button.danger:hover { background: var(--danger-hover); }
 }
 .button:not(.secondary, .danger):active, .filter.accent[aria-current]:active { background: var(--accent-hover); border-color: var(--accent-hover); }

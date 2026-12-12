@@ -146,6 +146,28 @@ const ratingRows = async (p, sel) => {
   }
   return null;
 };
+// Forced colors drop fills and shadows: in the group sel, a pressed segment keeps a solid frame (border plus outline) its
+// neighbours lack, and every unpressed segment stays outlined, unlike the Canvas behind it.
+const forcedFrames = async (p, sel) => {
+  await p.emulateMedia({ forcedColors: "active" });
+  const segments = await p.$eval(sel, (g) => {
+    const canvas = getComputedStyle(document.body).backgroundColor;
+    return [...g.querySelectorAll("button")].map((b) => {
+      const s = getComputedStyle(b);
+      const drawn = s.borderTopStyle === "solid" && s.borderTopWidth !== "0px" && ![canvas, "rgba(0, 0, 0, 0)"].includes(s.borderTopColor);
+      return { pressed: b.getAttribute("aria-pressed") === "true", frame: `${s.borderTopColor}/${s.outlineStyle}`, drawn };
+    });
+  });
+  await p.emulateMedia({ forcedColors: "none" });
+  const pressed = segments.filter((s) => s.pressed);
+  const others = segments.filter((s) => !s.pressed);
+  const frames = segments.map((s) => s.frame).join(" | ");
+  if (pressed.length !== 1) return `${sel}: ${pressed.length} pressed segments`;
+  if (!pressed[0].frame.endsWith("/solid") || others.some((s) => s.frame.endsWith("/solid") || s.frame === pressed[0].frame))
+    return `in forced colors the pressed segment of ${sel} is not framed apart: ${frames}`;
+  if (segments.some((s) => !s.drawn)) return `in forced colors a segment of ${sel} has no visible border: ${frames}`;
+  return null;
+};
 // goingAgain clears « J'y vais » on the first card, then gives it again, each time until push.js saw the swap.
 const goingAgain = async (p) => {
   for (const pressed of ["false", "true"]) {
@@ -533,19 +555,12 @@ const screens = [
         await p.setViewportSize({ width: 390, height: 844 });
         if (out) return `at ${width} px${size && `, text at ${size}`}, the discs overflow the card`;
       }
-      // Forced colors drop backgrounds and shadows: the pressed half keeps a 2 px frame unlike its neighbour.
       await p.emulateMedia({ forcedColors: "active" });
       await p.$eval("#c1", (c) => c.scrollIntoView({ block: "center" }));
       await p.screenshot({ path: `${shotsDir}/status-htmx-forced.png`, animations: "disabled" });
-      const frames = await p.$$eval("#c1 .mine:not(.rating) .answer button", (bs) =>
-        bs.map((b) => {
-          const s = getComputedStyle(b);
-          return `${s.borderTopColor}/${s.outlineStyle}`;
-        }),
-      );
       await p.emulateMedia({ forcedColors: "none" });
-      if (!frames[1].endsWith("/solid") || frames[0].endsWith("/solid") || frames[0] === frames[1])
-        return `in forced colors the pressed half is not framed apart: ${frames.join(" | ")}`;
+      const framed = await forcedFrames(p, "#c1 .mine:not(.rating) .answer");
+      if (framed) return framed;
       // Two quick taps on a slow network: the last one wins, on screen and on the server (htmx's default queued
       // it behind the first, then lost it with the form the first swapped out; aborting the first let it reach the
       // server after the second). From « J'y vais », « Ça m'intéresse » is held, then « J'y vais » clears.
@@ -665,7 +680,7 @@ const screens = [
       if (!said.startsWith("Noté")) return `status region says « ${said} »`;
       const legend = await p.$eval(".ask .rating .answer", (g) => g.querySelector(".legend").getBoundingClientRect().bottom <= g.querySelector("button").getBoundingClientRect().top);
       if (!legend) return "the ask's question shares a row with its buttons";
-      return ratingRows(p, ".ask .rating .answer");
+      return (await forcedFrames(p, ".ask .rating .answer")) ?? ratingRows(p, ".ask .rating .answer");
     },
   },
   {
@@ -686,7 +701,7 @@ const screens = [
   {
     name: "concert-past",
     go: (p) => p.goto(`${groupURL}/concerts/4`),
-    check: (p) => ratingRows(p, ".rating .answer"),
+    check: async (p) => (await forcedFrames(p, ".ticket .rating .answer")) ?? ratingRows(p, ".rating .answer"),
   },
   {
     // A stale tab rates Air after « Ça m'intéresse » elsewhere: the refusal (once over the names) goes below the strip.
@@ -975,6 +990,8 @@ const screens = [
       if (!(await focusOn(p, "c2-spare2"))) return "focus left the pressed spare button";
       const lines = await p.$$eval(".who", (ws) => ws.map((w) => w.textContent));
       if (!lines.some((l) => l.includes("toi (2)"))) return "no « toi (2) » line";
+      const framed = (await forcedFrames(p, ".ticket .mine:not(.rating, .spare) .answer")) ?? (await forcedFrames(p, ".ticket .spare .answer"));
+      if (framed) return framed;
       await p.setViewportSize({ width: 320, height: 844 });
       const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       await p.setViewportSize({ width: 390, height: 844 });
@@ -1575,8 +1592,8 @@ for (const s of screens) {
   await p.close();
 }
 
-// Hover, which axe never sees: with a mouse (no touch, so (hover: hover)), the catalogue's « Billetterie », « Modifier »
-// and « Supprimer la sortie » each change fill when hovered and pass axe so, light and dark. With touch, a tapped button keeps its
+// Hover, which axe never sees: with a mouse (no touch, so (hover: hover)), the catalogue's « Billetterie », « Modifier »,
+// « Supprimer la sortie » and an unpressed answer each change fill when hovered and pass axe so, light and dark. With touch, a tapped button keeps its
 // resting fill: no hover left behind.
 {
   const mouse = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -1588,9 +1605,15 @@ for (const s of screens) {
   }
   await p.evaluate(axeSource);
   let hovered = 0;
+  const targets = [
+    'a.button:not(.secondary):has-text("Billetterie") >> nth=0',
+    'button.secondary:has-text("Modifier") >> nth=0',
+    "button.danger",
+    '.card .answer button[aria-pressed="false"] >> nth=0',
+  ];
   for (const colorScheme of ["light", "dark"]) {
     await p.emulateMedia({ colorScheme });
-    for (const target of ['a.button:not(.secondary):has-text("Billetterie") >> nth=0', 'button.secondary:has-text("Modifier") >> nth=0', "button.danger"]) {
+    for (const target of targets) {
       const el = p.locator(target);
       const fill = () => el.evaluate((e) => getComputedStyle(e).backgroundColor);
       await p.mouse.move(0, 0);
@@ -1636,7 +1659,7 @@ for (const s of screens) {
     console.log(`hover check: a tapped button keeps a hover fill (${rest} → ${after})`);
   }
   await touch.close();
-  console.log(`hover check: ${hovered} of 6 hovered states change fill and pass axe`);
+  console.log(`hover check: ${hovered} of ${2 * targets.length} hovered states change fill and pass axe`);
 }
 
 // The service worker under the real CSP (no bypassCSP): the group page loads, its manifest and worker
