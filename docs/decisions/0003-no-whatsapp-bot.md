@@ -11,4 +11,4 @@ No bot. The app is shared as a link in the group; slice 7 adds a "Share on Whats
 ## Consequences
 
 - The official WhatsApp Business API is out of reach for a private friend group; unofficial libraries expose the phone number to a ban.
-- Members open the app themselves; there are no in-chat updates or push notifications.
+- Members open the app themselves; there are no in-chat updates or push notifications (push came later: [ADR 0013](0013-web-push.md)).

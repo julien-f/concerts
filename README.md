@@ -1,6 +1,6 @@
 # concerts
 
-A small web app where a group of friends (5–30, typically a WhatsApp group) shares concerts and sees who goes to what. Each group is reached through a secret link (`/g/<secret>`); no accounts.
+A small web app where a group of friends (5–30, typically a WhatsApp group) shares concerts and sees who goes to what. A group's secret link (`/g/<secret>`) is its invitation; joining binds the member's name to their browser, with no sign-up or password ([ADR 0017](docs/decisions/0017-accounts-bound-to-the-browser.md)).
 
 - Design: [docs/design.md](docs/design.md); decisions: [docs/decisions/](docs/decisions/).
 - Install, deploy, admin, backups, member message: [docs/operations.md](docs/operations.md).
