@@ -48,23 +48,31 @@ func (s *Store) Members(ctx context.Context, groupID int64) ([]Member, error) {
 // (case-insensitively), ErrHasMember if the account already has a member there, or ErrLimit past
 // MaxMembers.
 func (s *Store) CreateMember(ctx context.Context, groupID int64, name string, accountID int64) (Member, error) {
-	m, _, err := s.createMember(ctx, groupID, name, accountID, false)
+	m, _, err := s.createMember(ctx, groupID, name, accountID, "", false)
 	return m, err
 }
 
 // CreateMemberSignIn creates name as CreateMember does, for a new account with this browser as its
-// first device, in one transaction, and returns the device's token.
-func (s *Store) CreateMemberSignIn(ctx context.Context, groupID int64, name string) (Member, string, error) {
-	return s.createMember(ctx, groupID, name, NewAccount, true)
+// first device, in one transaction, and returns the device's token. A replay of the join value join signs
+// in to the account it made instead (replayJoin), returning its member.
+func (s *Store) CreateMemberSignIn(ctx context.Context, groupID int64, name, join string) (Member, string, error) {
+	return s.createMember(ctx, groupID, name, NewAccount, join, true)
 }
 
 // createMember is CreateMember, adding a device to the account when device is set.
-func (s *Store) createMember(ctx context.Context, groupID int64, name string, accountID int64, device bool) (Member, string, error) {
+func (s *Store) createMember(ctx context.Context, groupID int64, name string, accountID int64, join string, device bool) (Member, string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Member{}, "", err
 	}
 	defer func() { _ = tx.Rollback() }()
+	m, token, joinHash, err := s.replayJoin(ctx, tx, groupID, join)
+	if err != nil {
+		return Member{}, "", err
+	}
+	if token != "" { // a replay
+		return m, token, tx.Commit()
+	}
 
 	existing := Member{}
 	err = tx.QueryRowContext(ctx, "SELECT id, name, coalesce(account_id, 0) FROM members WHERE group_id = ? AND name_key = ?",
@@ -82,7 +90,7 @@ func (s *Store) createMember(ctx context.Context, groupID int64, name string, ac
 	if n >= MaxMembers {
 		return Member{}, "", ErrLimit
 	}
-	if accountID, err = s.account(ctx, tx, groupID, accountID); err != nil {
+	if accountID, err = s.account(ctx, tx, groupID, accountID, joinHash); err != nil {
 		return Member{}, "", err
 	}
 	id, err := s.insertID(ctx, tx, `INSERT INTO members (group_id, name, name_key, created_at, push_kinds, account_id)
@@ -91,7 +99,6 @@ func (s *Store) createMember(ctx context.Context, groupID int64, name string, ac
 	if err != nil {
 		return Member{}, "", err
 	}
-	var token string
 	if device {
 		if token, err = s.addDevice(ctx, tx, accountID); err != nil {
 			return Member{}, "", err

@@ -4,6 +4,7 @@
 <meta property="og:description" content="Qui va à quelle sortie ? Ouvre le lien pour rejoindre le groupe.">
 <meta property="og:url" content="{{abs .Base}}">
 <link rel="manifest" href="{{.Base}}/manifest.webmanifest">
+<script src="{{static "join.js"}}" defer></script>
 {{end}}
 {{define "content"}}
 <h1>Rejoindre {{.Group.Name}}</h1>
@@ -12,6 +13,7 @@
 {{if .Members}}
 <form method="post" action="{{.Base}}/join" id="pick">
 {{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
+<input type="hidden" name="join" value="{{.Join}}">
 {{- /* Names alone, the disc hidden: a « C'est moi : Léa » label was once copied as a new member's name. */}}
 <h2 id="pick-hint">Ton nom est dans la liste ? Touche-le</h2>
 <ul class="names" role="list" aria-labelledby="pick-hint">
@@ -22,6 +24,7 @@
 {{end}}
 <form method="post" action="{{.Base}}/join" class="stack">
 {{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
+<input type="hidden" name="join" value="{{.Join}}">
 <label for="name">Ton nom</label>
 <input id="name" name="name" value="{{.Name}}" maxlength="{{.MaxRunes}}" autocomplete="given-name" required
 {{- if or .Error .Taken}} aria-invalid="true" aria-describedby="name-error" autofocus{{end}}>

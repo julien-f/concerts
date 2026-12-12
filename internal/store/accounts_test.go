@@ -429,10 +429,10 @@ func TestSignInAtomic(t *testing.T) {
 	accounts := count(t, s, "SELECT count(*) FROM accounts")
 
 	s.rand = failingReader{}
-	if _, err := s.ClaimMemberSignIn(ctx, g.ID, tom.ID); err == nil {
+	if _, err := s.ClaimMemberSignIn(ctx, g.ID, tom.ID, ""); err == nil {
 		t.Error("ClaimMemberSignIn: no error")
 	}
-	if _, _, err := s.CreateMemberSignIn(ctx, g.ID, "Zoé"); err == nil {
+	if _, _, err := s.CreateMemberSignIn(ctx, g.ID, "Zoé", ""); err == nil {
 		t.Error("CreateMemberSignIn: no error")
 	}
 	if _, _, err := s.UseDeviceCode(ctx, code, g.ID, old.ID); err == nil {
@@ -462,7 +462,7 @@ func TestSignInAtomic(t *testing.T) {
 	if n := count(t, s, "SELECT count(*) FROM devices WHERE account_id = ?", old.AccountID); n != 0 {
 		t.Error("the previous device was kept")
 	}
-	token, err = s.ClaimMemberSignIn(ctx, g.ID, tom.ID)
+	token, err = s.ClaimMemberSignIn(ctx, g.ID, tom.ID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -471,7 +471,7 @@ func TestSignInAtomic(t *testing.T) {
 	} else if m, err := s.AccountMember(ctx, g.ID, d.AccountID); err != nil || m.ID != tom.ID {
 		t.Errorf("claim's device: member %+v, %v; want Tom", m, err)
 	}
-	m, token, err := s.CreateMemberSignIn(ctx, g.ID, "Zoé")
+	m, token, err := s.CreateMemberSignIn(ctx, g.ID, "Zoé", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -606,5 +606,32 @@ func TestAccountWithoutMember(t *testing.T) {
 	}
 	if n := count(t, s, "SELECT count(*) FROM devices WHERE id = ?", d.ID); n != 1 {
 		t.Errorf("%d devices, want 1", n)
+	}
+}
+
+// TestJoinValueReused: a join value already used, past its replay window or for another group, makes a new
+// account without one rather than failing on the unique index.
+func TestJoinValueReused(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := openTest(t)
+	clock := fixedNow()
+	s.now = func() time.Time { return clock }
+	g, other := mustGroup(t, s, "g", "s"), mustGroup(t, s, "other", "s2")
+	lea, _, err := s.CreateMemberSignIn(ctx, g.ID, "Léa", "v")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ana, _, err := s.CreateMemberSignIn(ctx, other.ID, "Ana", "v")
+	if err != nil || ana.AccountID == lea.AccountID {
+		t.Errorf("another group: %+v, %v; want a new account", ana, err)
+	}
+	clock = clock.Add(joinReplay)
+	tom := mustMember(t, s, g.ID, "Tom")
+	if _, err := s.ClaimMemberSignIn(ctx, g.ID, tom.ID, "v"); err != nil {
+		t.Errorf("after the window: %v", err)
+	}
+	if n := count(t, s, "SELECT count(*) FROM accounts WHERE join_hash IS NOT NULL"); n != 1 {
+		t.Errorf("%d accounts with a join value, want 1", n)
 	}
 }

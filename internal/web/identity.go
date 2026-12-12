@@ -3,6 +3,7 @@ package web
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/http"
@@ -389,6 +390,7 @@ type joinPage struct {
 	Taken     *store.Member // existing member whose name was typed again, or claimed meanwhile
 	CodeFirst bool          // the code section first: this browser's old cookie named a claimed member
 	CodeError string        // why the typed device code was refused
+	Join      string        // one-time value of this render: a join replaying it signs in again (lost response)
 }
 
 // nextPage keeps only a group page that can be opened by a link as the invitation's return target, so it cannot redirect elsewhere.
@@ -414,7 +416,7 @@ func (s *server) invitation(w http.ResponseWriter, r *http.Request, status int, 
 			p.Members = append(p.Members, pickName{m, discs[m.ID]})
 		}
 	}
-	p.MaxRunes, p.CodeFirst = maxNameRunes, p.codeFirst
+	p.MaxRunes, p.CodeFirst, p.Join = maxNameRunes, p.codeFirst, rand.Text()
 	if p.Error != "" || p.Taken != nil || p.CodeError != "" {
 		p.Notice = "Erreur"
 	}
@@ -433,12 +435,13 @@ func (s *server) join(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		return
 	}
 	p := &joinPage{groupRequest: gr, Next: next}
+	join := r.PostForm.Get("join")
 	if v := r.PostForm.Get("member_id"); v != "" {
 		id, _ := strconv.ParseInt(v, 10, 64)
 		var token string
 		var err error
 		if gr.device == nil {
-			token, err = s.store.ClaimMemberSignIn(r.Context(), gr.Group.ID, id)
+			token, err = s.store.ClaimMemberSignIn(r.Context(), gr.Group.ID, id, join)
 		} else {
 			_, err = s.store.ClaimMember(r.Context(), gr.Group.ID, id, gr.device.AccountID)
 		}
@@ -472,7 +475,7 @@ func (s *server) join(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	var token string
 	var err error
 	if gr.device == nil {
-		m, token, err = s.store.CreateMemberSignIn(r.Context(), gr.Group.ID, name)
+		m, token, err = s.store.CreateMemberSignIn(r.Context(), gr.Group.ID, name, join)
 	} else {
 		m, err = s.store.CreateMember(r.Context(), gr.Group.ID, name, gr.device.AccountID)
 	}

@@ -314,7 +314,7 @@ func TestAccountCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lea, token, err := st.CreateMemberSignIn(ctx, g.ID, "Léa")
+	lea, token, err := st.CreateMemberSignIn(ctx, g.ID, "Léa", "")
 	if err != nil {
 		t.Fatal(err)
 	}

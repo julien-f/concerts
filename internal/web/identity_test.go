@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -123,6 +124,82 @@ func TestJoinClaims(t *testing.T) {
 	assertContains(t, body, "<h1>Rejoindre g</h1>", "Ton nom est dans la liste\u202f? Touche-le", "Pas dans la liste\u202f?",
 		`aria-hidden="true">Z</span>Zoé</button>`, "Tu utilises déjà l'appli sur un autre téléphone ou ordinateur\u202f?")
 	assertLacks(t, body, ">Léa</button>", ">Sam</button>")
+}
+
+// TestJoinReplay: a join whose response was lost (a double tap on a slow network cancels the first)
+// signs the replaying browser in to the account it made, with the same render's join value, for 10 minutes.
+func TestJoinReplay(t *testing.T) {
+	t.Parallel()
+	joinValue := regexp.MustCompile(`name="join" value="([A-Z2-7]{26})"`)
+	taken := "Ce nom est pris : si c'est toi"
+	tests := []struct {
+		name    string
+		free    bool // tap an unclaimed name rather than type a new one
+		later   time.Duration
+		other   bool // replay with another render's value
+		replays bool
+	}{
+		{"new name", false, 0, false, true},
+		{"free name", true, 0, false, true},
+		{"new name after 10 minutes", false, 10*time.Minute + time.Second, false, false},
+		{"free name after 10 minutes", true, 10*time.Minute + time.Second, false, false},
+		{"another value", false, 0, true, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ts := newTestServer(t)
+			ctx := context.Background()
+			g := "/g/" + ts.newGroup(t, "g")
+			form := url.Values{"name": {"Léa"}}
+			if tt.free {
+				form = url.Values{"member_id": {fmt.Sprint(ts.addMember(t, g[3:], "Léa").ID)}}
+			}
+			fields := 1 // the names form, then the name form
+			if tt.free {
+				fields = 2
+			}
+			value := func() string {
+				_, body := ts.browser(t).get(t, g)
+				m := joinValue.FindAllStringSubmatch(body, -1)
+				if len(m) != fields {
+					t.Fatalf("join fields: %v; want one per join form", m)
+				}
+				return m[0][1]
+			}
+			form.Set("join", value())
+			first := ts.browser(t)
+			first.postRedirect(t, g+"/join", form)
+			want, err := ts.store.DeviceAccount(ctx, first.token(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			ts.clock.Advance(tt.later)
+			if tt.other {
+				form.Set("join", value())
+			}
+			replay := ts.browser(t) // the first response, with its cookie, never arrived
+			resp, body := replay.post(t, g+"/join", form)
+			if !tt.replays {
+				if resp.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, taken) || replay.token(t) != "" {
+					t.Fatalf("status = %d, token %q; want 422 « Ce nom est pris »; body:\n%s", resp.StatusCode, replay.token(t), body)
+				}
+				return
+			}
+			if resp.StatusCode != http.StatusSeeOther {
+				t.Fatalf("status = %d, want 303; body:\n%s", resp.StatusCode, body)
+			}
+			got, err := ts.store.DeviceAccount(ctx, replay.token(t))
+			if err != nil || got.AccountID != want.AccountID || got.ID == want.ID {
+				t.Errorf("replay signed in to %+v, %v; want a new device of account %d", got, err, want.AccountID)
+			}
+			ms, err := ts.store.Members(ctx, 1)
+			if err != nil || len(ms) != 1 || ms[0].AccountID != want.AccountID {
+				t.Errorf("members = %+v, %v; want Léa alone, claimed once", ms, err)
+			}
+		})
+	}
 }
 
 // Each name of the invitation follows its member's disc, hidden, so the button's name is the first name alone.

@@ -53,14 +53,15 @@ func (s *Store) insertID(ctx context.Context, q execer, query string, args ...an
 	return res.LastInsertId()
 }
 
-// account resolves accountID for a claim in groupID within tx: NewAccount creates one, 0 stays 0
-// (unclaimed), any other is refused with ErrHasMember if it already has a member there.
-func (s *Store) account(ctx context.Context, tx *sql.Tx, groupID, accountID int64) (int64, error) {
+// account resolves accountID for a claim in groupID within tx: NewAccount creates one, made by a join
+// sending joinHash (nil: none), 0 stays 0 (unclaimed), any other is refused with ErrHasMember if it already
+// has a member there.
+func (s *Store) account(ctx context.Context, tx *sql.Tx, groupID, accountID int64, joinHash []byte) (int64, error) {
 	switch accountID {
 	case 0:
 		return 0, nil
 	case NewAccount:
-		return s.insertID(ctx, tx, "INSERT INTO accounts (created_at) VALUES (?)", s.timestamp())
+		return s.insertID(ctx, tx, "INSERT INTO accounts (created_at, join_hash) VALUES (?, ?)", s.timestamp(), joinHash)
 	}
 	var has bool
 	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM members WHERE group_id = ? AND account_id = ?)",
@@ -71,6 +72,33 @@ func (s *Store) account(ctx context.Context, tx *sql.Tx, groupID, accountID int6
 		return 0, ErrHasMember
 	}
 	return accountID, nil
+}
+
+// joinReplay is how long a join's value signs in again to the account it made: on a slow network a double
+// tap cancels the first join, whose response (the account cookie) is lost while its claim committed.
+const joinReplay = 10 * time.Minute
+
+// replayJoin looks within tx for the account a join of groupID sending join (the invitation's one-time value,
+// "" if none) already made. Made less than joinReplay ago, it signs this browser in again: its member there
+// and a new device's token. Otherwise it returns the hash to store on the new account, nil if none or used.
+func (s *Store) replayJoin(ctx context.Context, tx *sql.Tx, groupID int64, join string) (Member, string, []byte, error) {
+	if join == "" {
+		return Member{}, "", nil, nil
+	}
+	h := hashSecret(join)
+	var m Member
+	var fresh bool
+	err := tx.QueryRowContext(ctx, `SELECT coalesce(m.id, 0), coalesce(m.name, ''), a.id, a.created_at > ?
+		FROM accounts a LEFT JOIN members m ON m.account_id = a.id AND m.group_id = ? WHERE a.join_hash = ?`,
+		s.now().Add(-joinReplay).UTC().Format(time.RFC3339), groupID, h).Scan(&m.ID, &m.Name, &m.AccountID, &fresh)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Member{}, "", h, nil
+	}
+	if err != nil || !fresh || m.ID == 0 {
+		return Member{}, "", nil, err
+	}
+	token, err := s.addDevice(ctx, tx, m.AccountID)
+	return m, token, nil, err
 }
 
 // addDevice adds a device to accountID and returns its cookie token, 128 random bits.
@@ -124,24 +152,32 @@ func (s *Store) ClaimMember(ctx context.Context, groupID, memberID, accountID in
 	if accountID == 0 {
 		return 0, errors.New("store: ClaimMember without an account")
 	}
-	a, _, err := s.claimMember(ctx, groupID, memberID, accountID, false)
+	a, _, err := s.claimMember(ctx, groupID, memberID, accountID, "", false)
 	return a, err
 }
 
 // ClaimMemberSignIn claims memberID as ClaimMember does, for a new account with this browser as its
-// first device, in one transaction, and returns the device's token.
-func (s *Store) ClaimMemberSignIn(ctx context.Context, groupID, memberID int64) (string, error) {
-	_, token, err := s.claimMember(ctx, groupID, memberID, NewAccount, true)
+// first device, in one transaction, and returns the device's token. A replay of the join value join signs
+// in to the account it made instead (replayJoin).
+func (s *Store) ClaimMemberSignIn(ctx context.Context, groupID, memberID int64, join string) (string, error) {
+	_, token, err := s.claimMember(ctx, groupID, memberID, NewAccount, join, true)
 	return token, err
 }
 
 // claimMember is ClaimMember, adding a device to the account when device is set.
-func (s *Store) claimMember(ctx context.Context, groupID, memberID, accountID int64, device bool) (int64, string, error) {
+func (s *Store) claimMember(ctx context.Context, groupID, memberID, accountID int64, join string, device bool) (int64, string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, "", err
 	}
 	defer func() { _ = tx.Rollback() }()
+	m, token, joinHash, err := s.replayJoin(ctx, tx, groupID, join)
+	if err != nil {
+		return 0, "", err
+	}
+	if token != "" { // a replay
+		return m.AccountID, token, tx.Commit()
+	}
 	var exists bool
 	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM members WHERE id = ? AND group_id = ?)",
 		memberID, groupID).Scan(&exists); err != nil {
@@ -150,7 +186,7 @@ func (s *Store) claimMember(ctx context.Context, groupID, memberID, accountID in
 	if !exists {
 		return 0, "", ErrNotFound
 	}
-	if accountID, err = s.account(ctx, tx, groupID, accountID); err != nil {
+	if accountID, err = s.account(ctx, tx, groupID, accountID, joinHash); err != nil {
 		return 0, "", err
 	}
 	res, err := tx.ExecContext(ctx, "UPDATE members SET account_id = ? WHERE id = ? AND account_id IS NULL", accountID, memberID)
@@ -163,7 +199,6 @@ func (s *Store) claimMember(ctx context.Context, groupID, memberID, accountID in
 		}
 		return 0, "", err
 	}
-	var token string
 	if device {
 		if token, err = s.addDevice(ctx, tx, accountID); err != nil {
 			return 0, "", err

@@ -448,7 +448,7 @@ groups   (id PK, name, secret_hash BLOB UNIQUE, created_at)
 members  (id PK, group_id → groups ON DELETE CASCADE, name, name_key,
           created_at, account_id NULL → accounts ON DELETE SET NULL,  -- NULL: free
           UNIQUE (group_id, name_key), UNIQUE INDEX (group_id, account_id))
-accounts (id PK, created_at)  -- a person; never deleted
+accounts (id PK, created_at, join_hash BLOB NULL UNIQUE)  -- a person; never deleted; join_hash: the joining render's one-time value
 devices  (id PK, account_id → accounts ON DELETE CASCADE, token_hash BLOB UNIQUE, created_at,
           seen_on NULL)  -- a browser; the account cookie's SHA-256
 device_codes (account_id PK → accounts ON DELETE CASCADE, code_hash BLOB UNIQUE, expires_at)
@@ -558,6 +558,7 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c` and push
 - **Lost cookie** (new phone, cleared browser): a code from another device of the account; with none left, the operator's `device-code`. No data is tied to a device.
 - **Stale cookie** (device signed out, member deleted, account without member here): no identity → invitation.
 - **Two concurrent claims** of one free name: one wins (`UPDATE … WHERE account_id IS NULL`), the other sees « Ce nom est pris ».
+- **Replayed join** (a double tap on a slow network cancels the first join, whose cookie is lost while its claim committed): each invitation render carries a one-time `join` value (128 bits); the join stores its SHA-256 on the new account, and a join sending it again within 10 minutes signs this browser in to that account (a new device, one transaction) instead of « Ce nom est pris ». `join.js` also disables the buttons once a form is sent. Not covered: two tabs migrating at once on deploy day (operator's `device-code`).
 - **Secret rotation**: the old link 404s; members open the new one and their account still recognizes them; data is untouched. Concert links keep working: the old group cookie no longer resolves, so they show the public card until the new link is opened.
 - **Concert without time**: card and page show the date only; `.ics` becomes an all-day event; sorting puts it before timed concerts the same day.
 - **Past concerts**: a concert moves to « Passées » the day after its date (Europe/Paris), newest first.
@@ -683,7 +684,7 @@ One slice per branch, fast-forwarded when it is one commit, else merged with `--
 41. **Short English URLs** ([ADR 0016](decisions/0016-url-conventions.md)): the views are paths, in English whatever the interface language: « Mes sorties » `…/mine`, « À l'affiche » `…/listings` with `?venue=` and `?new=1`; notifications open `/n/<id>/listings?new=1` and `/n/<id>/news`; the demo's catalogue is `/catalog`. Every former URL keeps working: `?mine=1` and `?affiche=1` answer a 301 under `private, no-cache` (revalidated: a rollback leaves no old URL stuck on a new path), the former notification URLs go straight to the new ones, the answer forms' `back=affiche` and `salle` stay accepted for good. Unchanged: the secret, `/c/<token>`, concert URLs, other parameters, Go names and `verify-ui` screen names. Picked with the user (2026-12-07): views as paths, `listings` for « À l'affiche ».
 42. **Groups on the site's root**: `/` lists « Tes groupes », the groups this browser opened (the cookies « Autres groupes » reads, same 10-cookie cap), as block buttons; with one it opens that group, with none it stays the « Page introuvable » of any unknown path, so a stranger learns nothing more. Asked by the owner (2026-12-12).
 
-43. **Accounts** ([ADR 0017](decisions/0017-accounts-bound-to-the-browser.md)): an account per person, a device per browser (`account` cookie), a claimed name locked; the picker becomes the invitation (free names, a new name, a device code); « Ce n'est pas moi » becomes « Cet appareil » (« Ajouter un appareil », « Se déconnecter de cet appareil »); push rows tied to the device; old group cookies migrated lazily, claiming only free members; a banner once on the new account; CLI `device-code`, `sign-out`, `release`, `list-members` « compte » / « libre ». Migration 0030.
+43. **Accounts** ([ADR 0017](decisions/0017-accounts-bound-to-the-browser.md)): an account per person, a device per browser (`account` cookie), a claimed name locked; the picker becomes the invitation (free names, a new name, a device code); « Ce n'est pas moi » becomes « Cet appareil » (« Ajouter un appareil », « Se déconnecter de cet appareil »); push rows tied to the device; old group cookies migrated lazily, claiming only free members; a banner once on the new account; CLI `device-code`, `sign-out`, `release`, `list-members` « compte » / « libre »; a replayed join signs in again. Migrations 0030, 0031.
    - Out of scope (slice 44): group pages under `/groups/{id}` behind the account, the group cookie dropped, rotation cutting no member off from the home-screen app; the calendar feed per account ([later.md](later.md#several-groups-per-person)).
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
