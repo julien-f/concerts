@@ -1,13 +1,13 @@
-/* Ticket-stub direction: docs/design.md, "Visual direction". */
+/* « A2 · Serré » direction: docs/design.md, "Visual direction". */
 :root {
   color-scheme: light dark;
-  --bg: #f4efe6;
-  --paper: #fffdf8;
-  --ink: #1f1a17;
-  --muted: #6b625a;
-  --accent: #b4361d;
+  --bg: #e9e7e3;
+  --paper: #fff;
+  --ink: #18181b;
+  --muted: #5c5c63;
+  --accent: #a8301a;
   --on-accent: #fff;
-  --line: #d9cfc2;
+  --line: #cfccc6;
   --error: #a3221a;
   --perforation: 2px dashed color-mix(in oklch, var(--muted) 65%, transparent);
   /* Genre families (familyClass, genre.go): a stub's fill and date, and a pale tint for past stubs and the concert
@@ -23,11 +23,12 @@
   /* Member discs (.tone-N, people.go): filled with --on-tone text, or rings drawn and lettered in the tone. */
   --tone-0: #0f6e6a; --tone-1: #b45309; --tone-2: #2f5ea8; --tone-3: #7a3e9d;
   --tone-4: #a3335e; --tone-5: #4d7c0f; --tone-6: #5b5f97; --tone-7: #8a5a2b; --on-tone: #fff;
-  /* A card's answer strip, and a pressed answer: accent tint, accent-dark text, accent border. */
-  --strip: #faf7f0; --pressed-bg: #f7e1d9; --pressed-fg: #8e2914;
-  /* Hover and press fills: ink about 7 % and 11 % into paper (5 % and 9 % in dark mode), the accent darker, the error about 9 % into paper. Hex,
-     as verify-ui checks their contrasts. */
-  --hover: #efede8; --press: #e6e4df; --accent-hover: #972d18; --danger-hover: #f7e9e4;
+  /* A card's answer strip, and a pressed answer: accent tint, accent-dark text (dark enough to keep 4.5:1 while sending,
+     at 0.85), accent border. */
+  --strip: #fff; --pressed-bg: #f7e1d9; --pressed-fg: #8f2a0c;
+  /* Hover and press fills, a shade and two below the background (above it in dark mode), the accent darker, the error
+     about 9 % into paper. Hex, as verify-ui checks their contrasts. */
+  --hover: #e4e2de; --press: #d8d6d1; --accent-hover: #8f2a0c; --danger-hover: #f7e9e4;
   /* Scales: outside :root, every length comes from these or carries a literal: comment (TestStyleLiterals). */
   --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem; --space-5: 1.5rem; --space-6: 2rem;
   --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.5rem; --text-2xl: 2rem;
@@ -41,13 +42,13 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #17140f;
-    --paper: #24201a;
-    --ink: #f1ebe1;
-    --muted: #b3a999;
-    --accent: #ef7a4c;
-    --on-accent: #17140f;
-    --line: #4a4237;
+    --bg: #09090b;
+    --paper: #19191c;
+    --ink: #f4f4f5;
+    --muted: #b4b4bc;
+    --accent: #ff7a52;
+    --on-accent: #140c09;
+    --line: #3a3a40;
     --error: #ff9a8a;
     --fam-rock-bg: #6a2a5c; --fam-pop-bg: #6e4c0c; --fam-electro-bg: #234a85; --fam-rap-bg: #22573f;
     --fam-jazz-bg: #6a421d; --fam-classique-bg: #3c4a5e; --fam-scene-bg: #4c3a85; --fam-fg: #fff;
@@ -57,8 +58,8 @@
     --fam-k0-tint: #1b2e2d; --fam-k1-tint: #182d36; --fam-k2-tint: #2a2c19; --fam-k3-tint: #35202a;
     --tone-0: #5ec4bd; --tone-1: #f59e4b; --tone-2: #8fb3ef; --tone-3: #c79be0;
     --tone-4: #f08fb5; --tone-5: #a3d36b; --tone-6: #b0b3e6; --tone-7: #d9a873; --on-tone: #17140f;
-    --strip: #1e1b15; --pressed-bg: #4a2419; --pressed-fg: #ffc4b0;
-    --hover: #2e2a24; --press: #36322c; --accent-hover: #f29570; --danger-hover: #382b24;
+    --strip: #19191c; --pressed-bg: #33241f; --pressed-fg: #ff9472;
+    --hover: #2a2a2f; --press: #34343a; --accent-hover: #ff9472; --danger-hover: #382b24;
   }
 }
 * { box-sizing: border-box; }
