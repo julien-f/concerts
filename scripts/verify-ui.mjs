@@ -234,11 +234,15 @@ const screens = [
       await p.emulateMedia({ forcedColors: "active" });
       const marks = await p.$$eval("nav.tabs .tab", (as) => {
         const canvas = getComputedStyle(document.body).backgroundColor;
-        return as.map((a) => ({ current: a.hasAttribute("aria-current"), border: getComputedStyle(a).borderTopColor, canvas }));
+        return as.map((a) => {
+          const s = getComputedStyle(a);
+          const drawn = parseFloat(s.borderTopWidth) > 0 && !["none", "hidden"].includes(s.borderTopStyle);
+          return { current: a.hasAttribute("aria-current"), border: drawn ? s.borderTopColor : "none", canvas };
+        });
       });
       await p.emulateMedia({ forcedColors: "none" });
       const current = marks.find((m) => m.current);
-      if (!current || [current.canvas, "rgba(0, 0, 0, 0)"].includes(current.border) || marks.some((m) => !m.current && m.border === current.border))
+      if (!current || [current.canvas, "rgba(0, 0, 0, 0)", "none"].includes(current.border) || marks.some((m) => !m.current && m.border === current.border))
         return `in forced colors the current view has no border of its own: ${marks.map((m) => m.border).join(" | ")}`;
       // Text at 200 %: the stub turns into a band above the body, whose words no longer break mid-word.
       const at200 = await p.evaluate(() => {
