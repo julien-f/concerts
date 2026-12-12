@@ -529,6 +529,8 @@ func TestWelcome(t *testing.T) {
 		req.Header.Set("Cookie", cookie)
 		resp, body := b.do(t, req)
 		if resp.StatusCode == http.StatusSeeOther {
+			assertLacks(t, body, "Tes groupes") // the redirect alone, no page rendered after it
+
 			_, body = b.get(t, location(t, resp))
 		}
 		assertContains(t, body, banner)
