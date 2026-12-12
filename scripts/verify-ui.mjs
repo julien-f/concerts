@@ -651,7 +651,8 @@ const screens = [
   },
   {
     // Air (4): Léa went, Sam rated; ratings never cover « J'y étais » (they once overlapped), pressed one filled and
-    // labelled, which at 390 px sends them below « J'y étais ».
+    // labelled, which at 390 px sends them below « J'y étais »; at 320 and 390 px, text at 100 and 200 %, laid out as
+    // the concert page's, and framed apart in forced colors.
     name: "rate-htmx",
     go: async (p) => {
       await p.click("#c4-liked");
@@ -667,16 +668,26 @@ const screens = [
       await p.setViewportSize({ width: 320, height: 844 });
       const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       await p.setViewportSize({ width: 390, height: 844 });
-      const layout = await p.$eval("#c4", (c) => {
-        const a = c.querySelector(".mine:not(.rating) .answer").getBoundingClientRect();
-        const b = c.querySelector(".rating .answer").getBoundingClientRect();
-        return { covered: a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top };
-      });
+      if (wide) return "at 320 px the page scrolls horizontally";
+      for (const width of [320, 390]) {
+        for (const size of ["", "200%"]) {
+          await p.setViewportSize({ width, height: 844 });
+          const covered = await p.$eval("#c4", (c, size) => {
+            document.documentElement.style.fontSize = size;
+            const a = c.querySelector(".mine:not(.rating) .answer").getBoundingClientRect();
+            const b = c.querySelector(".rating .answer").getBoundingClientRect();
+            document.documentElement.style.fontSize = "";
+            return a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top;
+          }, size);
+          await p.setViewportSize({ width: 390, height: 844 });
+          if (covered) return `at ${width} px${size && `, text at ${size}`}, the ratings cover « J'y étais »`;
+        }
+      }
+      const rows = (await forcedFrames(p, "#c4 .rating .answer")) ?? (await ratingRows(p, "#c4 .rating .answer"));
+      if (rows) return rows;
       const width = (sel) => p.$eval(sel, (l) => l.getBoundingClientRect().width);
       const label = await width("#c4-liked .label");
       const other = await width("#c4-loved .label");
-      if (wide) return "at 320 px the page scrolls horizontally";
-      if (layout.covered) return "at 390 px the ratings cover « J'y étais »";
       if (other > 1) return "an unpressed rating shows its word";
       return label > 1 ? null : "the pressed rating's word is hidden";
     },
