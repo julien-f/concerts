@@ -9,7 +9,7 @@
   --on-accent: #fff;
   --line: #e0d3c1;
   --error: #a3221a;
-  /* Genre families (familyClass, genre.go): a stub's fill and date, and a pale tint for past stubs and the concert
+  /* Genre families (familyClass, genre.go): a stub's fill and date, and a pale tint for cards and the concert
      page's head; no hue near the accent's, which reads as sold out. Contrasts checked by verify-ui. */
   --fam-rock-bg: #6d2b5e; --fam-pop-bg: #8a5a00; --fam-electro-bg: #1f4e8c; --fam-rap-bg: #2f6b4f;
   --fam-jazz-bg: #7a4a1f; --fam-classique-bg: #44546a; --fam-scene-bg: #55409a; --fam-fg: #fff;
@@ -300,15 +300,15 @@ button { cursor: pointer; }
 .ask { isolation: isolate; }
 
 /* Component: .card */
-/* Card: bordered paper, the date on an inset tile. */
+/* Card: bordered, tinted (by genre family, below), the date on a tile flush with its edge. */
 .concerts { list-style: none; margin: 0; padding: 0; }
 .card {
   position: relative; display: grid; grid-template-columns: var(--stub) 1fr;
-  margin-bottom: var(--space-3); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg);
+  margin-bottom: var(--space-3); background: var(--card-tint); border: 1px solid var(--line); border-radius: var(--radius-lg);
   /* no box-shadow: one cut scrolling from 59 to 52 fps on a Galaxy S10 (Firefox) */
   isolation: isolate; /* keeps .mine's z-index inside the card, under the « Ajouter » bar */
 }
-/* « Autres »: the background, bordered, so the tile stands out from the card's paper. */
+/* « Autres »: the background, bordered, so the tile stands out from the card's tint. */
 .stub {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   margin: var(--space-1) 0 var(--space-1) var(--space-1); padding: var(--space-2) 0;
@@ -318,8 +318,8 @@ button { cursor: pointer; }
 .stub-label { display: flex; flex-direction: column; align-items: center; }
 .stub b { font-size: var(--text-xl); line-height: 1.1; }
 
-/* A card's stub in its genre family's fill (familyClass, genre.go), the date in the fill's text colour; past, the
-   family's pale tint with ink. « Autres »: no class, the neutral stub above. Explicit fills, no filter: axe checks
+/* A card's stub in its genre family's fill (familyClass, genre.go), the date in the fill's text colour, past or
+   not. « Autres »: no class, the neutral stub above. Explicit fills, no filter: axe checks
    the date's contrast. --fam-* are set where the class is, and on its card, since a var() resolves where it is
    declared. */
 .card:has(> .fam-rock), .fam-rock { --fam-bg: var(--fam-rock-bg); --fam-tint: var(--fam-rock-tint); }
@@ -335,14 +335,12 @@ button { cursor: pointer; }
 .card:has(> .fam-k3), .fam-k3 { --fam-bg: var(--fam-k3-bg); --fam-tint: var(--fam-k3-tint); }
 .stub[class*="fam-"] { border-color: var(--fam-bg); background: var(--fam-bg); color: var(--fam-fg); }
 .stub[class*="fam-"] .stub-label { color: inherit; }
-.past .stub[class*="fam-"] { border-color: var(--fam-tint); background: var(--fam-tint); color: var(--ink); }
-/* Upcoming cards (not in <details class="past">) in their family's tint, the stub flush, the strip paper. Dark tints
+/* Cards, upcoming and past, in their family's tint, the stub flush, the strip paper. Dark tints
    are too close to paper: the family's colour is mixed in. */
-.card:not(.past .card) { background: var(--card-tint); }
-.card:has(> [class*="fam-"]):not(.past .card) { background: var(--fam-tint); border-color: color-mix(in oklch, var(--fam-bg) 35%, var(--line)); }
-.card:not(.past .card) > .stub { margin: 0; border-width: 0 1px 0 0; border-radius: calc(var(--radius-lg) - 1px) 0 0 calc(var(--radius-lg) - 1px); }
+.card:has(> [class*="fam-"]) { background: var(--fam-tint); border-color: color-mix(in oklch, var(--fam-bg) 35%, var(--line)); }
+.card > .stub { margin: 0; border-width: 0 1px 0 0; border-radius: calc(var(--radius-lg) - 1px) 0 0 calc(var(--radius-lg) - 1px); }
 @media (prefers-color-scheme: dark) {
-  .card:has(> [class*="fam-"]):not(.past .card) { background: color-mix(in oklch, var(--fam-bg) 22%, var(--paper)); }
+  .card:has(> [class*="fam-"]) { background: color-mix(in oklch, var(--fam-bg) 22%, var(--paper)); }
 }
 .card .body { padding: var(--space-2); min-width: 0; } /* .strip's margins undo it */
 .artist { font-size: 1.125rem; line-height: 1.25; margin: 0; overflow-wrap: anywhere; } /* literal: between md and lg, compact; two-line names stay tight */
@@ -384,7 +382,7 @@ button { cursor: pointer; }
 @container (width < 18em) {
   .card { grid-template-columns: 1fr; }
   .stub { flex-direction: row; justify-content: flex-start; height: var(--band); margin: var(--space-1) var(--space-1) 0; padding: 0 var(--space-3); }
-  .card:not(.past .card) > .stub { margin: 0; border-width: 0 0 1px; border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0; }
+  .card > .stub { margin: 0; border-width: 0 0 1px; border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0; }
   .stub .stub-label { flex-direction: row; align-items: baseline; gap: 0.5em; white-space: nowrap; } /* literal: em, a space's width */
   .stub b { font-size: var(--text-md); }
   .card .strip:last-child { border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px); }
