@@ -244,6 +244,28 @@ const screens = [
       const current = marks.find((m) => m.current);
       if (!current || [current.canvas, "rgba(0, 0, 0, 0)", "none"].includes(current.border) || marks.some((m) => !m.current && m.border === current.border))
         return `in forced colors the current view has no border of its own: ${marks.map((m) => m.border).join(" | ")}`;
+      // The header's band spans the viewport, its content aligned with main's column (R2), at 390 and 768 px; its
+      // bottom rule stays in forced colors, where the band's fill goes.
+      for (const width of [390, 768]) {
+        await p.setViewportSize({ width, height: 844 });
+        const off = await p.evaluate(() => {
+          const top = document.querySelector(".top").getBoundingClientRect();
+          const [brand, col] = [document.querySelector(".brand"), getComputedStyle(document.querySelector("main"))];
+          const start = document.querySelector("main").getBoundingClientRect().left + parseFloat(col.paddingLeft);
+          if (top.left !== 0 || top.right !== document.documentElement.clientWidth) return `spans ${top.left}–${top.right}`;
+          const x = brand.getBoundingClientRect().left;
+          return Math.abs(x - start) < 1 ? null : `the group's name starts at ${x}, main's column at ${start}`;
+        });
+        if (off) return `header at ${width} px: ${off}`;
+      }
+      await p.setViewportSize({ width: 390, height: 844 });
+      await p.emulateMedia({ forcedColors: "active" });
+      const rule = await p.$eval(".top", (t) => {
+        const s = getComputedStyle(t);
+        return s.borderBottomStyle === "solid" && parseFloat(s.borderBottomWidth) > 0 && s.borderBottomColor !== getComputedStyle(document.body).backgroundColor;
+      });
+      await p.emulateMedia({ forcedColors: "none" });
+      if (!rule) return "in forced colors the header has no bottom rule";
       // Text at 200 %: the stub turns into a band above the body, whose words no longer break mid-word.
       const at200 = await p.evaluate(() => {
         const band = () => {
@@ -1539,7 +1561,7 @@ for (const s of screens) {
       const cs = getComputedStyle(document.documentElement);
       return Object.fromEntries(names.map((n) => [n, cs.getPropertyValue(`--${n}`).trim()]));
     }, [
-      "fam-fg", "ink", "paper", "bg", "on-tone", "accent", "strip", "card-tint", "pressed-bg", "pressed-fg", "error", "hover", "press", "accent-hover", "danger-hover", "muted", "on-accent",
+      "fam-fg", "ink", "paper", "bg", "on-tone", "accent", "strip", "card-tint", "header-bg", "header-fg", "pressed-bg", "pressed-fg", "error", "hover", "press", "accent-hover", "danger-hover", "muted", "on-accent",
       ...families.flatMap((f) => [`fam-${f}-bg`, `fam-${f}-tint`]),
       ...tones,
     ]);
@@ -1596,6 +1618,9 @@ for (const s of screens) {
       ["accent-hover", "on-accent", 4.5],
       ...["hover", "press"].flatMap((f) => [["ink", f, 4.5], ["muted", f, 4.5], ["accent", f, 4.5]]),
       ["error", "danger-hover", 4.5],
+      // The header's band: the group's name, the bell and name switcher, the other groups; the switcher's icon and the
+      // focus ring.
+      ["header-fg", "header-bg", 4.5], ["ink", "header-bg", 4.5], ["muted", "header-bg", 4.5], ["accent", "header-bg", 3],
     ];
     let low = 0;
     for (const [a, b, min] of pairs) {

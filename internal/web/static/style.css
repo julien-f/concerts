@@ -25,8 +25,9 @@
   /* A card's answer strip, and a pressed answer: accent tint, accent-dark text (dark enough to keep 4.5:1 while sending,
      at 0.85), accent border. */
   --strip: var(--paper); --pressed-bg: #f7e1d9; --pressed-fg: #8f2a0c;
-  /* An upcoming card without a family (« Autres »): a neutral warm tint, as the others take their family's. */
+  /* An upcoming « Autres » card's fill; the header's band, rule and name. */
   --card-tint: #f8f2e9;
+  --header-bg: #f6e1d6; --header-line: #e8c9b9; --header-fg: #8f2a0c;
   /* Hover and press fills, a shade and two below the background (above it in dark mode), the accent darker, the error
      about 9 % into paper. Hex, as verify-ui checks their contrasts. */
   --hover: #ece3d6; --press: #e6dbcb; --accent-hover: #8f2a0c; --danger-hover: #f7e9e4;
@@ -62,6 +63,7 @@
     --tone-4: #f08fb5; --tone-5: #a3d36b; --tone-6: #b0b3e6; --tone-7: #d9a873; --on-tone: #17140f;
     --strip: var(--paper); --pressed-bg: #33241f; --pressed-fg: #ff9472;
     --card-tint: #29221b;
+    --header-bg: #2c1a14; --header-line: #4a2c22; --header-fg: #ffb59a;
     --hover: #2a231c; --press: #342b22; --accent-hover: #ff9472; --danger-hover: #382b24;
   }
 }
@@ -75,11 +77,13 @@ body {
   font: 100%/1.5 system-ui, sans-serif;
 }
 .top, main, .foot { max-width: var(--page); margin: 0 auto; padding: 0 var(--space-4); }
+/* Full width, its content in main's column. */
 .top {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-  gap: 0 var(--space-4); padding-top: var(--space-2);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-4);
+  max-width: none; padding: var(--space-2) max(var(--space-4), calc((100% - var(--page)) / 2 + var(--space-4)));
+  border-bottom: 1px solid var(--header-line); background: var(--header-bg);
 }
-.brand { font-size: var(--text-lg); font-weight: 700; margin: 0; color: var(--ink); text-decoration: none; }
+.brand { font-size: var(--text-lg); font-weight: 700; margin: 0; color: var(--header-fg); text-decoration: none; }
 a.brand { display: inline-flex; align-items: center; min-height: var(--target); }
 .me { display: flex; align-items: center; }
 .bell { position: relative; display: inline-flex; align-items: center; justify-content: center; width: var(--target); height: var(--target); color: var(--ink); }
@@ -89,12 +93,12 @@ a.brand { display: inline-flex; align-items: center; min-height: var(--target); 
 /* The border stays in forced colors, where the background goes. */
 .bell .dot {
   position: absolute; top: var(--space-2); right: var(--space-2); width: 0.75rem; height: 0.75rem; /* literal: the dot's size */
-  border: 2px solid var(--bg); border-radius: 50%; background: var(--accent);
+  border: 2px solid var(--header-bg); border-radius: 50%; background: var(--accent);
 }
 /* The name links to « Cet appareil »; the arrows show it can be tapped. */
 .switch {
   display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--target); padding: 0 var(--space-2);
-  color: var(--muted); text-decoration: none;
+  color: var(--ink); text-decoration: none;
 }
 .switch .icon { color: var(--accent); }
 .others { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); }
@@ -181,7 +185,7 @@ button { cursor: pointer; }
 .stub-label b, .stub-label .hour { letter-spacing: normal; }
 .month, .facts-list dt { line-height: 1.2; }
 .month { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-5) 0 var(--space-2); }
-/* Followed by a rule fading from the accent: decoration only, a pseudo-element screen readers skip. */
+/* Decoration: a pseudo-element, which screen readers skip. */
 .month::after { content: ""; flex: 1; height: 2px; background: linear-gradient(90deg, var(--accent), transparent); }
 .past summary, .about summary, .more-fields summary { display: flex; align-items: center; min-height: var(--target); cursor: pointer; list-style: none; }
 .past .more { display: flex; align-items: center; min-height: var(--target); }
@@ -316,8 +320,8 @@ button { cursor: pointer; }
 
 /* A card's stub in its genre family's fill (familyClass, genre.go), the date in the fill's text colour; past, the
    family's pale tint with ink. « Autres »: no class, the neutral stub above. Explicit fills, no filter: axe checks
-   the date's contrast. --fam-* are set where the class is, and on its card (its fill), since a var() resolves where
-   it is declared; a browser without :has() leaves the card on paper. */
+   the date's contrast. --fam-* are set where the class is, and on its card, since a var() resolves where it is
+   declared. */
 .card:has(> .fam-rock), .fam-rock { --fam-bg: var(--fam-rock-bg); --fam-tint: var(--fam-rock-tint); }
 .card:has(> .fam-pop), .fam-pop { --fam-bg: var(--fam-pop-bg); --fam-tint: var(--fam-pop-tint); }
 .card:has(> .fam-electro), .fam-electro { --fam-bg: var(--fam-electro-bg); --fam-tint: var(--fam-electro-tint); }
@@ -332,9 +336,8 @@ button { cursor: pointer; }
 .stub[class*="fam-"] { border-color: var(--fam-bg); background: var(--fam-bg); color: var(--fam-fg); }
 .stub[class*="fam-"] .stub-label { color: inherit; }
 .past .stub[class*="fam-"] { border-color: var(--fam-tint); background: var(--fam-tint); color: var(--ink); }
-/* Upcoming cards (past ones are only marked by their <details class="past">) in their family's tint, the neutral
-   --card-tint for « Autres », the border toward the stub's fill, the stub flush with the card's edge; the strip stays
-   paper, under the answers. Dark tints are too close to paper: the fill mixes in the family's colour instead. */
+/* Upcoming cards (not in <details class="past">) in their family's tint, the stub flush, the strip paper. Dark tints
+   are too close to paper: the family's colour is mixed in. */
 .card:not(.past .card) { background: var(--card-tint); }
 .card:has(> [class*="fam-"]):not(.past .card) { background: var(--fam-tint); border-color: color-mix(in oklch, var(--fam-bg) 35%, var(--line)); }
 .card:not(.past .card) > .stub { margin: 0; border-width: 0 1px 0 0; border-radius: calc(var(--radius-lg) - 1px) 0 0 calc(var(--radius-lg) - 1px); }
@@ -600,7 +603,8 @@ textarea { resize: vertical; }
 
 /* Computers and tablets: wider column, compact tickets, two-column concert page and form. */
 @media (width >= 48rem) {
-  .top, main, .foot { max-width: var(--page-wide); }
+  main, .foot { max-width: var(--page-wide); }
+  .top { padding-inline: max(var(--space-4), calc((100% - var(--page-wide)) / 2 + var(--space-4))); }
   .picker-list:popover-open { justify-content: center; align-items: center; }
   .picker-list[popover] ul { width: 24rem; border-radius: var(--radius-md); } /* literal: a column of short names */
   /* A dropdown under its button where anchors are supported, the veil clear: a click beside closes it, nothing more.
