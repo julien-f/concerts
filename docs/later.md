@@ -12,6 +12,10 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 - Without an always-on machine: restic to BorgBase or a storage box in append-only mode, pruned from a trusted machine.
 - A periodic restore test (`PRAGMA integrity_check`, `list-groups`) and an alert when the newest snapshot is over 36 h old. The app sends no mail, and its push notifications go to members, so the alert comes from the puller (its cron mail) or an outside check service.
 
+### Flaky `verify-ui`: push offer screen
+
+- `verify-ui` failed once with « bell still crossed out once on from the offer », then passed twice (2026-12-12, on the accounts branch, machine load not noted). Cause not investigated; seen once more → reproduce with a forced delay, fix at the root.
+
 ### VAPID key rotation
 
 **When:** a leaked database or off-server copy, or before handing copies to another machine. Such a copy holds the VAPID private key: its holder can push to members' phones until the key changes. No command rotates it (a new key makes every subscription re-subscribe).
