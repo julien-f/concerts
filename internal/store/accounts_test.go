@@ -3,6 +3,7 @@ package store
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/binary"
 	"errors"
@@ -67,7 +68,7 @@ func mustClaimed(t *testing.T, s *Store, groupID int64, name string, accountID i
 
 func mustDevice(t *testing.T, s *Store, accountID int64) Device {
 	t.Helper()
-	token, err := s.AddDevice(context.Background(), accountID)
+	token, err := s.addDevice(context.Background(), s.db, accountID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +229,7 @@ func TestDevices(t *testing.T) {
 	g := mustGroup(t, s, "g", "s")
 	lea := mustClaimed(t, s, g.ID, "Léa", NewAccount)
 
-	token, err := s.AddDevice(ctx, lea.AccountID)
+	token, err := s.addDevice(ctx, s.db, lea.AccountID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,15 +348,15 @@ func TestDeviceCodes(t *testing.T) {
 		t.Error("the code is stored in clear")
 	}
 	// Another group's code is refused there, and stays usable.
-	if _, err := s.UseDeviceCode(ctx, code, other.ID); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.UseDeviceCode(ctx, code, other.ID, 0); !errors.Is(err, ErrNotFound) {
 		t.Errorf("code of another group: err = %v, want ErrNotFound", err)
 	}
 	// Valid up to the second before its expiry, once.
 	now = expires.Add(-time.Second)
-	if a, err := s.UseDeviceCode(ctx, code, g.ID); err != nil || a != lea.AccountID {
+	if a, _, err := s.UseDeviceCode(ctx, code, g.ID, 0); err != nil || a != lea.AccountID {
 		t.Errorf("UseDeviceCode = %d, %v; want %d", a, err, lea.AccountID)
 	}
-	if _, err := s.UseDeviceCode(ctx, code, g.ID); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.UseDeviceCode(ctx, code, g.ID, 0); !errors.Is(err, ErrNotFound) {
 		t.Errorf("reused: err = %v, want ErrNotFound", err)
 	}
 	now = fixedNow()
@@ -364,7 +365,7 @@ func TestDeviceCodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	now = expires
-	if _, err := s.UseDeviceCode(ctx, code, g.ID); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.UseDeviceCode(ctx, code, g.ID, 0); !errors.Is(err, ErrNotFound) {
 		t.Errorf("at expiry: err = %v, want ErrNotFound", err)
 	}
 	// Making a code deletes the expired ones; a second code replaces the first.
@@ -383,11 +384,11 @@ func TestDeviceCodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if first != second {
-		if _, err := s.UseDeviceCode(ctx, first, g.ID); !errors.Is(err, ErrNotFound) {
+		if _, _, err := s.UseDeviceCode(ctx, first, g.ID, 0); !errors.Is(err, ErrNotFound) {
 			t.Errorf("replaced code: err = %v, want ErrNotFound", err)
 		}
 	}
-	if a, err := s.UseDeviceCode(ctx, second, g.ID); err != nil || a != tom.AccountID {
+	if a, _, err := s.UseDeviceCode(ctx, second, g.ID, 0); err != nil || a != tom.AccountID {
 		t.Errorf("second code: %d, %v; want %d", a, err, tom.AccountID)
 	}
 
@@ -400,8 +401,82 @@ func TestDeviceCodes(t *testing.T) {
 	if code, _, err := s.NewDeviceCode(ctx, tom.AccountID, 10*time.Minute); err != nil || code != "000042" {
 		t.Fatalf("after a collision: NewDeviceCode = %q, %v; want 000042", code, err)
 	}
-	if a, err := s.UseDeviceCode(ctx, "123456", g.ID); err != nil || a != lea.AccountID {
+	s.rand = rand.Reader
+	if a, _, err := s.UseDeviceCode(ctx, "123456", g.ID, 0); err != nil || a != lea.AccountID {
 		t.Errorf("the first code: %d, %v; want %d", a, err, lea.AccountID)
+	}
+}
+
+// failingReader makes the device token's draw fail, after a sign-in's other writes.
+type failingReader struct{}
+
+func (failingReader) Read([]byte) (int, error) { return 0, errors.New("no randomness") }
+
+// TestSignInAtomic: a sign-in that cannot add its device leaves nothing behind: no claimed or created member,
+// no account, the code unspent and the browser's previous device kept.
+func TestSignInAtomic(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := openTest(t)
+	g := mustGroup(t, s, "g", "s")
+	lea := mustClaimed(t, s, g.ID, "Léa", NewAccount)
+	tom := mustMember(t, s, g.ID, "Tom")
+	old := mustDevice(t, s, mustClaimed(t, s, mustGroup(t, s, "other", "s2").ID, "Ana", NewAccount).AccountID)
+	code, _, err := s.NewDeviceCode(ctx, lea.AccountID, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accounts := count(t, s, "SELECT count(*) FROM accounts")
+
+	s.rand = failingReader{}
+	if _, err := s.ClaimMemberSignIn(ctx, g.ID, tom.ID); err == nil {
+		t.Error("ClaimMemberSignIn: no error")
+	}
+	if _, _, err := s.CreateMemberSignIn(ctx, g.ID, "Zoé"); err == nil {
+		t.Error("CreateMemberSignIn: no error")
+	}
+	if _, _, err := s.UseDeviceCode(ctx, code, g.ID, old.ID); err == nil {
+		t.Error("UseDeviceCode: no error")
+	}
+	if m, err := s.Member(ctx, g.ID, tom.ID); err != nil || m.AccountID != 0 {
+		t.Errorf("Tom = %+v, %v; want unclaimed", m, err)
+	}
+	if _, err := s.MemberNamed(ctx, g.ID, "Zoé"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Zoé: err = %v, want ErrNotFound", err)
+	}
+	if n := count(t, s, "SELECT count(*) FROM accounts"); n != accounts {
+		t.Errorf("%d accounts, want %d", n, accounts)
+	}
+	if n := count(t, s, "SELECT count(*) FROM devices WHERE account_id = ?", old.AccountID); n != 1 {
+		t.Error("the previous device was deleted")
+	}
+
+	s.rand = rand.Reader
+	a, token, err := s.UseDeviceCode(ctx, code, g.ID, old.ID)
+	if err != nil || a != lea.AccountID {
+		t.Fatalf("the code afterwards: %d, %v; want %d", a, err, lea.AccountID)
+	}
+	if d, err := s.DeviceAccount(ctx, token); err != nil || d.AccountID != lea.AccountID {
+		t.Errorf("new device = %+v, %v; want on Léa's account", d, err)
+	}
+	if n := count(t, s, "SELECT count(*) FROM devices WHERE account_id = ?", old.AccountID); n != 0 {
+		t.Error("the previous device was kept")
+	}
+	token, err = s.ClaimMemberSignIn(ctx, g.ID, tom.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err := s.DeviceAccount(ctx, token); err != nil {
+		t.Error(err)
+	} else if m, err := s.AccountMember(ctx, g.ID, d.AccountID); err != nil || m.ID != tom.ID {
+		t.Errorf("claim's device: member %+v, %v; want Tom", m, err)
+	}
+	m, token, err := s.CreateMemberSignIn(ctx, g.ID, "Zoé")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err := s.DeviceAccount(ctx, token); err != nil || d.AccountID != m.AccountID || m.AccountID == 0 {
+		t.Errorf("create's device = %+v, %v; want on Zoé's new account %d", d, err, m.AccountID)
 	}
 }
 

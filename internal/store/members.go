@@ -48,9 +48,21 @@ func (s *Store) Members(ctx context.Context, groupID int64) ([]Member, error) {
 // (case-insensitively), ErrHasMember if the account already has a member there, or ErrLimit past
 // MaxMembers.
 func (s *Store) CreateMember(ctx context.Context, groupID int64, name string, accountID int64) (Member, error) {
+	m, _, err := s.createMember(ctx, groupID, name, accountID, false)
+	return m, err
+}
+
+// CreateMemberSignIn creates name as CreateMember does, for a new account with this browser as its
+// first device, in one transaction, and returns the device's token.
+func (s *Store) CreateMemberSignIn(ctx context.Context, groupID int64, name string) (Member, string, error) {
+	return s.createMember(ctx, groupID, name, NewAccount, true)
+}
+
+// createMember is CreateMember, adding a device to the account when device is set.
+func (s *Store) createMember(ctx context.Context, groupID int64, name string, accountID int64, device bool) (Member, string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return Member{}, err
+		return Member{}, "", err
 	}
 	defer func() { _ = tx.Rollback() }()
 
@@ -58,28 +70,34 @@ func (s *Store) CreateMember(ctx context.Context, groupID int64, name string, ac
 	err = tx.QueryRowContext(ctx, "SELECT id, name, coalesce(account_id, 0) FROM members WHERE group_id = ? AND name_key = ?",
 		groupID, nameKey(name)).Scan(&existing.ID, &existing.Name, &existing.AccountID)
 	if err == nil {
-		return existing, ErrDuplicate
+		return existing, "", ErrDuplicate
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
-		return Member{}, err
+		return Member{}, "", err
 	}
 	var n int
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM members WHERE group_id = ?", groupID).Scan(&n); err != nil {
-		return Member{}, err
+		return Member{}, "", err
 	}
 	if n >= MaxMembers {
-		return Member{}, ErrLimit
+		return Member{}, "", ErrLimit
 	}
 	if accountID, err = s.account(ctx, tx, groupID, accountID); err != nil {
-		return Member{}, err
+		return Member{}, "", err
 	}
 	id, err := s.insertID(ctx, tx, `INSERT INTO members (group_id, name, name_key, created_at, push_kinds, account_id)
 		VALUES (?, ?, ?, ?, 'added reminders tickets', nullif(?, 0))`,
 		groupID, name, nameKey(name), s.timestamp(), accountID)
 	if err != nil {
-		return Member{}, err
+		return Member{}, "", err
 	}
-	return Member{ID: id, Name: name, AccountID: accountID}, tx.Commit()
+	var token string
+	if device {
+		if token, err = s.addDevice(ctx, tx, accountID); err != nil {
+			return Member{}, "", err
+		}
+	}
+	return Member{ID: id, Name: name, AccountID: accountID}, token, tx.Commit()
 }
 
 // Member returns the group's member id, or ErrNotFound.

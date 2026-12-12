@@ -432,14 +432,16 @@ func (s *server) join(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		seeOther(w, r, gr.Base+next)
 		return
 	}
-	account := store.NewAccount
-	if gr.device != nil {
-		account = gr.device.AccountID
-	}
 	p := &joinPage{groupRequest: gr, Next: next}
 	if v := r.PostForm.Get("member_id"); v != "" {
 		id, _ := strconv.ParseInt(v, 10, 64)
-		claimed, err := s.store.ClaimMember(r.Context(), gr.Group.ID, id, account)
+		var token string
+		var err error
+		if gr.device == nil {
+			token, err = s.store.ClaimMemberSignIn(r.Context(), gr.Group.ID, id)
+		} else {
+			_, err = s.store.ClaimMember(r.Context(), gr.Group.ID, id, gr.device.AccountID)
+		}
 		switch {
 		case errors.Is(err, store.ErrTaken):
 			m, err := s.store.Member(r.Context(), gr.Group.ID, id)
@@ -454,7 +456,7 @@ func (s *server) join(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		case err != nil:
 			s.fail(w, r, err)
 		default:
-			s.signIn(w, r, gr, claimed, next)
+			s.signIn(w, r, gr, token, next)
 		}
 		return
 	}
@@ -466,7 +468,14 @@ func (s *server) join(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		s.invitation(w, r, http.StatusUnprocessableEntity, p)
 		return
 	}
-	m, err := s.store.CreateMember(r.Context(), gr.Group.ID, name, account)
+	var m store.Member
+	var token string
+	var err error
+	if gr.device == nil {
+		m, token, err = s.store.CreateMemberSignIn(r.Context(), gr.Group.ID, name)
+	} else {
+		m, err = s.store.CreateMember(r.Context(), gr.Group.ID, name, gr.device.AccountID)
+	}
 	switch {
 	case errors.Is(err, store.ErrDuplicate):
 		p.Taken, p.Name = &m, suggestion(m.Name)
@@ -479,7 +488,7 @@ func (s *server) join(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	case err != nil:
 		s.fail(w, r, err)
 	default:
-		s.signIn(w, r, gr, m.AccountID, next)
+		s.signIn(w, r, gr, token, next)
 	}
 }
 
@@ -491,16 +500,11 @@ func suggestion(name string) string {
 	return name
 }
 
-// signIn ends a join: a browser without device gets one on accountID, then goes to the page asked for, with the
-// Welcome banner when the join created the account.
-func (s *server) signIn(w http.ResponseWriter, r *http.Request, gr *groupRequest, accountID int64, next string) {
+// signIn ends a join: a browser without device gets token, its new account's device, then goes to the page
+// asked for, with the Welcome banner since the join created the account.
+func (s *server) signIn(w http.ResponseWriter, r *http.Request, gr *groupRequest, token, next string) {
 	target := gr.Base + next
-	if gr.device == nil {
-		token, err := s.store.AddDevice(r.Context(), accountID)
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
+	if token != "" {
 		s.setAccountCookie(w, token, cookieMaxAge)
 		target = withWelcome(target)
 	}

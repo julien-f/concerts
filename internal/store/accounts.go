@@ -84,11 +84,6 @@ func (s *Store) addDevice(ctx context.Context, q execer, accountID int64) (strin
 	return token, err
 }
 
-// AddDevice signs a new browser in to accountID and returns its cookie token.
-func (s *Store) AddDevice(ctx context.Context, accountID int64) (string, error) {
-	return s.addDevice(ctx, s.db, accountID)
-}
-
 // DeviceAccount returns the device whose cookie token is token, or ErrNotFound.
 func (s *Store) DeviceAccount(ctx context.Context, token string) (Device, error) {
 	var d Device
@@ -129,33 +124,52 @@ func (s *Store) ClaimMember(ctx context.Context, groupID, memberID, accountID in
 	if accountID == 0 {
 		return 0, errors.New("store: ClaimMember without an account")
 	}
+	a, _, err := s.claimMember(ctx, groupID, memberID, accountID, false)
+	return a, err
+}
+
+// ClaimMemberSignIn claims memberID as ClaimMember does, for a new account with this browser as its
+// first device, in one transaction, and returns the device's token.
+func (s *Store) ClaimMemberSignIn(ctx context.Context, groupID, memberID int64) (string, error) {
+	_, token, err := s.claimMember(ctx, groupID, memberID, NewAccount, true)
+	return token, err
+}
+
+// claimMember is ClaimMember, adding a device to the account when device is set.
+func (s *Store) claimMember(ctx context.Context, groupID, memberID, accountID int64, device bool) (int64, string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	defer func() { _ = tx.Rollback() }()
 	var exists bool
 	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM members WHERE id = ? AND group_id = ?)",
 		memberID, groupID).Scan(&exists); err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	if !exists {
-		return 0, ErrNotFound
+		return 0, "", ErrNotFound
 	}
 	if accountID, err = s.account(ctx, tx, groupID, accountID); err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	res, err := tx.ExecContext(ctx, "UPDATE members SET account_id = ? WHERE id = ? AND account_id IS NULL", accountID, memberID)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	if err := mustAffect(res); err != nil {
 		if errors.Is(err, ErrNotFound) {
 			err = ErrTaken
 		}
-		return 0, err
+		return 0, "", err
 	}
-	return accountID, tx.Commit()
+	var token string
+	if device {
+		if token, err = s.addDevice(ctx, tx, accountID); err != nil {
+			return 0, "", err
+		}
+	}
+	return accountID, token, tx.Commit()
 }
 
 // MigrateMembers claims, for a new account with a new device, the members among memberIDs that are
@@ -348,13 +362,14 @@ func (s *Store) NewDeviceCode(ctx context.Context, accountID int64, ttl time.Dur
 	return "", time.Time{}, errors.New("store: no free device code")
 }
 
-// UseDeviceCode spends code, typed in the group's invitation, and returns its account. ErrNotFound if
-// the code is unknown, expired or belongs to an account without a member in the group; such a code
-// stays as it was.
-func (s *Store) UseDeviceCode(ctx context.Context, code string, groupID int64) (int64, error) {
+// UseDeviceCode spends code, typed in the group's invitation, deletes the browser's previous device
+// oldDevice (0: none) and adds its new device on the code's account, in one transaction; it returns the
+// account and the device's token. ErrNotFound if the code is unknown, expired or belongs to an account
+// without a member in the group; such a code stays as it was.
+func (s *Store) UseDeviceCode(ctx context.Context, code string, groupID, oldDevice int64) (int64, string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	defer func() { _ = tx.Rollback() }()
 	var accountID int64
@@ -362,13 +377,20 @@ func (s *Store) UseDeviceCode(ctx context.Context, code string, groupID int64) (
 		AND EXISTS (SELECT 1 FROM members m WHERE m.group_id = ? AND m.account_id = d.account_id)`,
 		hashSecret(code), s.timestamp(), groupID).Scan(&accountID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, ErrNotFound
+		return 0, "", ErrNotFound
 	}
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM device_codes WHERE account_id = ?", accountID); err != nil {
-		return 0, err
+		return 0, "", err
 	}
-	return accountID, tx.Commit()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM devices WHERE id = ?", oldDevice); err != nil {
+		return 0, "", err
+	}
+	token, err := s.addDevice(ctx, tx, accountID)
+	if err != nil {
+		return 0, "", err
+	}
+	return accountID, token, tx.Commit()
 }

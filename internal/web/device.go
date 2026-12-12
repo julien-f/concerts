@@ -106,7 +106,11 @@ func (s *server) joinCode(w http.ResponseWriter, r *http.Request, gr *groupReque
 		}
 		return c
 	}, r.PostForm.Get("code"))
-	accountID, err := s.store.UseDeviceCode(r.Context(), code, gr.Group.ID)
+	var oldDevice int64
+	if gr.device != nil {
+		oldDevice = gr.device.ID
+	}
+	_, token, err := s.store.UseDeviceCode(r.Context(), code, gr.Group.ID, oldDevice)
 	if errors.Is(err, store.ErrNotFound) {
 		s.codes.fail(gr.Group.ID, s.now())
 		p.CodeError = "Ce code ne marche pas\u202f: il est faux, expiré ou déjà utilisé. Demandes-en un nouveau."
@@ -118,17 +122,6 @@ func (s *server) joinCode(w http.ResponseWriter, r *http.Request, gr *groupReque
 		return
 	}
 	s.codes.release(gr.Group.ID, at)
-	if gr.device != nil {
-		if err := s.store.DeleteDevice(r.Context(), gr.device.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
-			s.fail(w, r, err)
-			return
-		}
-	}
-	token, err := s.store.AddDevice(r.Context(), accountID)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
 	s.setAccountCookie(w, token, cookieMaxAge)
 	seeOther(w, r, gr.Base+next)
 }

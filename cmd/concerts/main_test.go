@@ -314,15 +314,11 @@ func TestAccountCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lea, err := st.CreateMember(ctx, g.ID, "Léa", store.NewAccount)
+	lea, token, err := st.CreateMemberSignIn(ctx, g.ID, "Léa")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.CreateMember(ctx, other.ID, "Léa B.", lea.AccountID); err != nil {
-		t.Fatal(err)
-	}
-	token, err := st.AddDevice(ctx, lea.AccountID)
-	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -346,7 +342,7 @@ func TestAccountCommands(t *testing.T) {
 	if m == nil || digits.ReplaceAllString(out.String(), "code ddd ddd,") != want {
 		t.Fatalf("device-code output:\n%s\nwant:\n%s", out.String(), want)
 	}
-	if got, err := st.UseDeviceCode(ctx, m[1]+m[2], g.ID); err != nil || got != lea.AccountID {
+	if got, _, err := st.UseDeviceCode(ctx, m[1]+m[2], g.ID, 0); err != nil || got != lea.AccountID {
 		t.Errorf("UseDeviceCode = %d, %v; want Léa's account %d", got, err, lea.AccountID)
 	}
 
