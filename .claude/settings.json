@@ -8,7 +8,32 @@
       "Bash(git log*)",
       "Bash(git add *)",
       "Bash(git commit *)",
-      "Bash(curl -s http://localhost*)"
+      "Bash(curl -s http://localhost*)",
+      "Bash(node scripts/worktree/worktree.mjs *)"
+    ]
+  },
+  "hooks": {
+    "WorktreeCreate": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/scripts/worktree/worktree.mjs hook",
+            "timeout": 600
+          }
+        ]
+      }
+    ],
+    "WorktreeRemove": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/scripts/worktree/worktree.mjs unhook",
+            "timeout": 60
+          }
+        ]
+      }
     ]
   }
 }

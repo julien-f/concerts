@@ -1,3 +1,4 @@
 {
-  "regenerable": ["shots"]
+  "check": "make check",
+  "regenerable": ["bin", "shots", ".playwright-mcp", "demo.db", "demo.db-wal", "demo.db-shm"]
 }
