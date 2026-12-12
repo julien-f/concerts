@@ -397,8 +397,8 @@ func mergeMembers(ctx context.Context, st *store.Store, w io.Writer, groupID, na
 		return fmt.Errorf("group %d: %w", id, err)
 	}
 	_, err = fmt.Fprintf(w, "%q merged into %q: %d answers, %d concerts, %d devices moved (notifications: %s);\n"+
-		"browsers that used %q pick %q again\n",
-		name, into, m.Answers, m.Concerts, m.Devices, cmp.Or(m.PushKinds, "off"), name, into)
+		"browsers signed in as %q are now %q, unless %q had an account: then they get the invitation\n",
+		name, into, m.Answers, m.Concerts, m.Devices, cmp.Or(m.PushKinds, "off"), name, into, into)
 	return err
 }
 

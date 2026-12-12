@@ -264,7 +264,7 @@ func TestMergeMembersCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	if want := "\"Lea\" merged into \"Zoé\": 0 answers, 1 concerts, 0 devices moved (notifications: added reminders tickets);\n" +
-		"browsers that used \"Lea\" pick \"Zoé\" again\n"; out.String() != want {
+		"browsers signed in as \"Lea\" are now \"Zoé\", unless \"Zoé\" had an account: then they get the invitation\n"; out.String() != want {
 		t.Errorf("output %q, want %q", out.String(), want)
 	}
 }
