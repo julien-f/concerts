@@ -125,7 +125,7 @@ func subscriptionForm(r *http.Request) (endpoint string, p256dh, auth []byte, er
 }
 
 // subscribe records this browser's subscription for the current member. push.js posts it on
-// each load with refresh=1, which moves the group's row to the member picked on this phone and
+// each load with refresh=1, which moves the group's row to this device's member and
 // creates none.
 func (s *server) subscribe(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	if !parseForm(w, r) {
@@ -136,7 +136,7 @@ func (s *server) subscribe(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		http.Error(w, "Abonnement invalide.", http.StatusBadRequest)
 		return
 	}
-	err = s.store.Subscribe(r.Context(), gr.Group.ID, gr.Me.ID, endpoint, p256dh, auth, r.PostForm.Get("refresh") == "1")
+	err = s.store.Subscribe(r.Context(), gr.Group.ID, gr.Me.ID, gr.device.ID, endpoint, p256dh, auth, r.PostForm.Get("refresh") == "1")
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		http.Error(w, "Pas de notifications pour ce groupe sur cet appareil.", http.StatusNotFound)
@@ -149,20 +149,19 @@ func (s *server) subscribe(w http.ResponseWriter, r *http.Request, gr *groupRequ
 	}
 }
 
-// unsubscribe deletes this group's row for the endpoint and tells push.js whether there was one
-// (« Ce n'est pas moi » then resumes for the next member) and whether another group still uses
-// it: only if none may the browser drop its subscription.
+// unsubscribe deletes this group's row for the endpoint and tells push.js whether another group
+// still uses it: only if none may the browser drop its subscription.
 func (s *server) unsubscribe(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	if !parseForm(w, r) {
 		return
 	}
-	deleted, elsewhere, err := s.store.Unsubscribe(r.Context(), gr.Group.ID, r.PostForm.Get("endpoint"))
+	elsewhere, err := s.store.Unsubscribe(r.Context(), gr.Group.ID, r.PostForm.Get("endpoint"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]bool{"deleted": deleted, "elsewhere": elsewhere})
+	_ = json.NewEncoder(w).Encode(map[string]bool{"elsewhere": elsewhere})
 }
 
 // notSubscribed answers a test for a subscription the group no longer has.
@@ -246,7 +245,7 @@ func (s *server) openGroup(path string) http.HandlerFunc {
 			s.notFound(w, r, nil)
 			return
 		}
-		gr, err := s.fromCookie(r, id)
+		gr, err := s.fromCookie(w, r, id)
 		switch {
 		case err != nil:
 			s.fail(w, r, err)
@@ -263,6 +262,9 @@ func (s *server) openGroup(path string) http.HandlerFunc {
 				to += push.NewAtVenues
 			case path == "" && r.URL.RawQuery == "news":
 				to += push.News
+			}
+			if gr.Welcome { // migrated by this request: the banner goes with it
+				to = withWelcome(to)
 			}
 			seeOther(w, r, to)
 		}

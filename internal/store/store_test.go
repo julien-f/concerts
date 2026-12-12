@@ -34,7 +34,7 @@ func mustGroup(t *testing.T, s *Store, name, secret string) Group {
 
 func mustMember(t *testing.T, s *Store, groupID int64, name string) Member {
 	t.Helper()
-	m, err := s.CreateMember(context.Background(), groupID, name)
+	m, err := s.CreateMember(context.Background(), groupID, name, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

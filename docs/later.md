@@ -12,6 +12,10 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 - Without an always-on machine: restic to BorgBase or a storage box in append-only mode, pruned from a trusted machine.
 - A periodic restore test (`PRAGMA integrity_check`, `list-groups`) and an alert when the newest snapshot is over 36 h old. The app sends no mail, and its push notifications go to members, so the alert comes from the puller (its cron mail) or an outside check service.
 
+### Flaky `verify-ui`: push offer screen
+
+- `verify-ui` failed once with « bell still crossed out once on from the offer », then passed twice (2026-12-12, on the accounts branch, machine load not noted). Cause not investigated; seen once more → reproduce with a forced delay, fix at the root.
+
 ### VAPID key rotation
 
 **When:** a leaked database or off-server copy, or before handing copies to another machine. Such a copy holds the VAPID private key: its holder can push to members' phones until the key changes. No command rotates it (a new key makes every subscription re-subscribe).
@@ -38,16 +42,12 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 ### Accounts, the group link as an invitation
 
-**Asked** 2026-12-12, the direction and signing in on a new device agreed. Would supersede [ADR 0002](decisions/0002-secret-link-identity.md). Aims: one account holding a person's groups and settings; no acting as someone else, on purpose or by mistake (the picker lets anyone tap any name). Leads:
-- No sign-up form: the account is created silently on the first visit, bound to the browser; the group link becomes an invitation (« Rejoindre <groupe> : ton prénom »), and a claimed name is locked.
-- Rotating an invitation then cuts no member off, and the secret can leave the URL ([Readable concert URLs](#readable-concert-urls)).
-- Unlocks [Several groups per person](#several-groups-per-person) and per-person settings ([Cities and distance](#cities-and-distance)); the calendar feed and push subscriptions move to the account.
-- Signing in on a new device (decided 2026-12-12): « Ajouter un appareil » on a signed-in device shows a short code, single use, valid 10 minutes, a few tries per code (the invitation circulates, so guessing must be bounded); the new device types it. Works in every case: phone to computer (WhatsApp Web opens the link in a new browser), phone to phone, Safari to the iPhone home-screen app (own cookies; reportedly copied once at install, unverified on iOS 18). The signed-in device shows the code, not the new one: else anyone could ask a member to type « their » code and link their own device. Rejected: a QR code (a computer cannot scan, nor a phone itself) and a single-use link (WhatsApp's preview fetch would spend it; at least a POST button). A lost device: the member asks the operator, who checks who they are outside the app and prints such a code from the CLI; no member vouches. Rejected: passkeys (a dependency, an unfamiliar word, tied to the domain), email links (sending mail, storing addresses).
-- The invitation page asks first « Nouveau dans le groupe ? » or « Déjà membre sur un autre appareil ? » (the code), since re-tapping the group link on a new device is today's habit and would meet a locked name; an account is created on joining, never on a mere visit, else every browser leaves an orphan.
-- Accepted limit: a tablet shared by two members needs a code from the other's phone at each switch, where « Ce n'est pas moi » sufficed; no several accounts per browser.
-- Costs: the account cookie opens every group of its holder (rewrite the threat model); a lost device waits for the operator, who must check who is asking.
-- Migration: a browser with existing group cookies gets an account holding them all; names never claimed stay free until someone takes them.
-- Check first: has a wrong pick or impersonation happened (`scripts/prod-query`)? Then, 1 group of 3 active and 16 members (2026-12-07).
+**Slice 43 shipped** ([ADR 0017](decisions/0017-accounts-bound-to-the-browser.md)). Left for slice 44 ([plan](plans/accounts.md) while it lasts), deployed about two weeks after 43:
+- Group pages move to `/groups/{id}`, behind the account; `/g/{secret}` becomes the invitation only, a member's GET redirected (303), POST served in place, htmx GET answered `HX-Redirect`; ADR 0016 amended.
+- `/c` and `/n` resolve the group from the account alone; the `g<id>` cookie is dropped.
+- The manifest's `start_url` becomes `/groups/<id>`: a rotation no longer strands a home-screen app.
+- `rotate-secret` then cuts no member off, the leaker's own member included: `delete-member` removes it.
+- The calendar feed moves to the account with [Several groups per person](#several-groups-per-person).
 
 ### Groups created by members
 
@@ -56,7 +56,7 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 - Members pick the venues their group follows; every compiled venue is in Grenoble, so elsewhere « À l'affiche » stays empty until [cities](#cities-and-distance) or more venues.
 - Per-group caps (prefill, rows) stop bounding abuse once groups are free: add per-account caps; the global prefill limit protects the server, not members.
 - The public `/c/{token}` card would show anyone's text and ticket link under the operator's domain: a way to spread dubious links.
-- A lost device in a group of strangers: the operator cannot vouch for them; the group's creator would, which reopens the « a member vouches » option rejected above.
+- A lost device in a group of strangers: the operator cannot vouch for them; the group's creator would, which reopens the « a member vouches » option ADR 0017 rejected.
 - Legal notice, privacy policy and deleting one's group or account, once strangers' data is held on a shared personal server.
 
 ### Lists: public, per group, per person, dynamic
@@ -125,15 +125,15 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 ### Several groups per person
 
 **When:** a second group is active (1 of 3 on 2026-12-07; the others have one member and no event). Wanted: answering once for a concert present in several groups, the answer shared with all of them. Friends, colleagues: each link gives an independent member, possibly under another name, and no group sees anything of another. Beyond switching between them ([design.md, slice 13](design.md#slices)):
-- Shared answers: venue imports give one row per group, so this needs a person linking members, against [ADR 0002](decisions/0002-secret-link-identity.md), and a cross-group match of concerts (the import's same-bill rule works within one group); a wrong propagation would show colleagues a concert one goes to with friends.
+- Shared answers: venue imports give one row per group, so this needs the account linking members ([ADR 0017](decisions/0017-accounts-bound-to-the-browser.md)) and a cross-group match of concerts (the import's same-bill rule works within one group); a wrong propagation would show colleagues a concert one goes to with friends.
 - A « Tous mes concerts » view across one's groups, as a personal agenda: read-only, since answering needs a group. Its length meets the same limit as « À l'affiche ».
-- The calendar feed ([ADR 0015](decisions/0015-calendar-feed.md)) is per member of one group: with a person linking members, its token moves to the person (one feed across groups), a migration, and a re-subscription if the URL changes.
+- The calendar feed ([ADR 0015](decisions/0015-calendar-feed.md)) is per member of one group: with the account linking members, its token moves to the account (one feed across groups), a migration, and a re-subscription if the URL changes.
 - Concerts shared between groups: one row seen by every group instead of one per group, so an import or an edit is done once. Each group keeps its own answers; the shared fields (date, links, price) then change for all groups at once, so who may edit them needs deciding.
 - My other groups see which concerts I go to: the same person link as shared answers, plus a per-member choice of which groups may see it, off by default (it breaks « no group sees anything of another »).
 
 Brainstorm of 2026-12-05 (privacy, UX and data-model angles); then 1 active group in production, so no demand yet:
 - « No other leak » cannot be fully kept against someone in both groups: two answers at the same instant (`answered_at`, « Quoi de neuf », pushes) and « N y vont » moving on both public cards show the two members are one person. The UI must say so.
-- Recommended smallest version, nothing stored: on an imported concert's page, « Répondre aussi dans <groupe> » when the browser sends that group's cookie and that group has a live row with the same `(source, source_id)`; one tap answers there as that group's own member. Never a fuzzy match (`sameBill` stays within one group), never a row created in the other group (it would expose this group's agenda), status and rating copied but never `ticket` (spare tickets are offered to one group). ADR 0002 unchanged.
+- Recommended smallest version, nothing stored: on an imported concert's page, « Répondre aussi dans <groupe> » when the browser sends that group's cookie and that group has a live row with the same `(source, source_id)`; one tap answers there as that group's own member. Never a fuzzy match (`sameBill` stays within one group), never a row created in the other group (it would expose this group's agenda), status and rating copied but never `ticket` (spare tickets are offered to one group). No new link between members.
 - Rejected for now: a stored person link with automatic fan-out (`persons`, `members.person_id`, one more write in `SetStatus`): a new ADR, a person graph in a database leak, and a wrong match leaks. A shared `events` table with per-group links is worse: nearly every store query and a data migration, hard to undo; if ever wanted, do it before [event groups](#event-groups-festivals-series).
 - UX view: only members of several groups gain, one tap per concert; a read-only « Tous mes concerts » built from the browser's cookies may be worth more.
 

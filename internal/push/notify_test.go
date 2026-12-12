@@ -60,8 +60,8 @@ func newNotifyEnv(t *testing.T) *notifyEnv {
 		t.Fatal(err)
 	}
 	e.group = g.ID
-	lea, _ := st.CreateMember(e.ctx, g.ID, "Léa")
-	tom, _ := st.CreateMember(e.ctx, g.ID, "Tom")
+	lea, _ := st.CreateMember(e.ctx, g.ID, "Léa", 0)
+	tom, _ := st.CreateMember(e.ctx, g.ID, "Tom", 0)
 	e.lea, e.tom = lea.ID, tom.ID
 
 	sub := newSubscriber(t)
@@ -97,7 +97,7 @@ func newNotifyEnv(t *testing.T) *notifyEnv {
 	}))
 	t.Cleanup(e.srv.Close)
 	e.sender = testSender(t, e.srv.Client())
-	if err := st.Subscribe(e.ctx, g.ID, lea.ID, e.srv.URL+"/lea", sub.p256dh(), sub.auth, false); err != nil {
+	if err := st.Subscribe(e.ctx, g.ID, lea.ID, 0, e.srv.URL+"/lea", sub.p256dh(), sub.auth, false); err != nil {
 		t.Fatal(err)
 	}
 	e.at("2027-03-01 09:00") // so what the test does next comes after the subscription
@@ -213,7 +213,7 @@ func TestNotifyAdded(t *testing.T) {
 	e.at("2027-03-01 09:30")
 	want(t, "several, past and deleted left out", e.run(), "Tom a ajouté Zaz et Yael → /n/1/news")
 
-	ana, err := e.st.CreateMember(e.ctx, e.group, "Ana")
+	ana, err := e.st.CreateMember(e.ctx, e.group, "Ana", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func TestNotifyAddedImport(t *testing.T) {
 	if err := e.st.Follow(e.ctx, e.group, "src"); err != nil {
 		t.Fatal(err)
 	}
-	ana, err := e.st.CreateMember(e.ctx, e.group, "Ana")
+	ana, err := e.st.CreateMember(e.ctx, e.group, "Ana", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -484,7 +484,7 @@ func TestNotifyNight(t *testing.T) {
 func TestNotifyJoins(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
-	nina, err := e.st.CreateMember(e.ctx, e.group, "Nina")
+	nina, err := e.st.CreateMember(e.ctx, e.group, "Nina", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -792,7 +792,7 @@ func TestNotifyHangingHost(t *testing.T) {
 	e.sender.Client.Timeout = 200 * time.Millisecond
 	other := newSubscriber(t)
 	for _, p := range []string{"/hang1", "/hang2"} {
-		if err := e.st.Subscribe(e.ctx, e.group, e.lea, e.srv.URL+p, other.p256dh(), other.auth, false); err != nil {
+		if err := e.st.Subscribe(e.ctx, e.group, e.lea, 0, e.srv.URL+p, other.p256dh(), other.auth, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -814,7 +814,7 @@ func TestNotifyReminderRetried(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
 	// Léa's second phone, failing while !e.ok.
-	if err := e.st.Subscribe(e.ctx, e.group, e.lea, e.srv.URL+"/busy", e.sub.p256dh(), e.sub.auth, false); err != nil {
+	if err := e.st.Subscribe(e.ctx, e.group, e.lea, 0, e.srv.URL+"/busy", e.sub.p256dh(), e.sub.auth, false); err != nil {
 		t.Fatal(err)
 	}
 	pomme := e.concert(e.lea, "Pomme", "2027-03-02")

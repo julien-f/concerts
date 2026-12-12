@@ -26,7 +26,7 @@ func mustExec(t *testing.T, s *Store, query string, args ...any) {
 
 func mustSubscribe(t *testing.T, s *Store, groupID, memberID int64, endpoint string) {
 	t.Helper()
-	if err := s.Subscribe(context.Background(), groupID, memberID, endpoint, []byte("key"), []byte("auth"), false); err != nil {
+	if err := s.Subscribe(context.Background(), groupID, memberID, 0, endpoint, []byte("key"), []byte("auth"), false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -287,6 +287,64 @@ func TestMergeMembers(t *testing.T) {
 		}
 		if n := count(t, f.s, "SELECT count(*) FROM push_subscriptions WHERE member_id = ?", f.from.ID); n != 1 {
 			t.Error("refused merge moved a device")
+		}
+	})
+
+	t.Run("accounts", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name                 string
+			fromClaimed, claimed bool // claimed: into
+			want                 error
+		}{
+			{"none", false, false, nil},
+			{"from only", true, false, nil},
+			{"into only", false, true, nil},
+			{"both", true, true, ErrBothClaimed},
+		} {
+			f := setup(t)
+			accounts := map[bool]int64{false: 0}
+			for _, m := range []struct {
+				id      int64
+				claimed bool
+			}{{f.from.ID, tc.fromClaimed}, {f.into.ID, tc.claimed}} {
+				if m.claimed {
+					a, err := f.s.ClaimMember(ctx, f.g, m.id, NewAccount)
+					if err != nil {
+						t.Fatal(err)
+					}
+					accounts[m.id == f.from.ID] = a
+				}
+			}
+			want := accounts[false] // into keeps its account, else takes from's
+			if want == 0 {
+				want = accounts[true]
+			}
+			_, err := f.s.MergeMembers(ctx, f.g, "Lea", "Léa B.")
+			if !errors.Is(err, tc.want) {
+				t.Errorf("%s: err = %v, want %v", tc.name, err, tc.want)
+				continue
+			}
+			if err != nil {
+				if n := count(t, f.s, "SELECT count(*) FROM members WHERE account_id IS NOT NULL"); n != 2 {
+					t.Errorf("%s: refused merge left %d claimed members, want 2", tc.name, n)
+				}
+				continue
+			}
+			if m, err := f.s.Member(ctx, f.g, f.into.ID); err != nil || m.AccountID != want {
+				t.Errorf("%s: kept member = %+v, %v; want account %d", tc.name, m, err, want)
+			}
+		}
+	})
+	t.Run("same account twice", func(t *testing.T) {
+		t.Parallel()
+		f := setup(t)
+		a, err := f.s.ClaimMember(ctx, f.g, f.from.ID, NewAccount)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.s.db.ExecContext(ctx, "UPDATE members SET account_id = ? WHERE id = ?", a, f.into.ID); err == nil {
+			t.Error("two members of one account in a group: want the index to refuse it")
 		}
 	})
 }

@@ -259,7 +259,7 @@ func TestNewsIdentity(t *testing.T) {
 	if resp, _ := b.get(t, g+"/news"); location(t, resp) != g+"?next=/news" {
 		t.Errorf("without identity: to %s", resp.Header.Get("Location"))
 	}
-	if resp, _ := b.post(t, g+"/me", url.Values{"name": {"Léa"}, "next": {"/news"}}); location(t, resp) != g+"/news" {
+	if resp, _ := b.post(t, g+"/me", url.Values{"name": {"Léa"}, "next": {"/news"}}); location(t, resp) != g+"/news?account=new" {
 		t.Errorf("after joining: to %s", resp.Header.Get("Location"))
 	}
 	if resp, _ := b.get(t, "/g/"+NewSecret()+"/news"); resp.StatusCode != http.StatusNotFound {
@@ -319,10 +319,10 @@ func TestBell(t *testing.T) {
 	_, card := lea.get(t, ts.concertURL(t, secret, 1))
 	assertContains(t, card, bell+`><svg`)
 	visitor := ts.browser(t)
-	_, picker := visitor.get(t, g)
+	_, invitation := visitor.get(t, g)
 	_, public := visitor.get(t, ts.concertURL(t, secret, 1))
 	_, stranger := ts.get(t, ts.concertURL(t, secret, 1))
-	for name, body := range map[string]string{"picker": picker, "cookie without a member": public, "visitor": stranger} {
+	for name, body := range map[string]string{"invitation": invitation, "cookie without a member": public, "visitor": stranger} {
 		if strings.Contains(body, `class="bell"`) {
 			t.Errorf("%s: bell shown", name)
 		}

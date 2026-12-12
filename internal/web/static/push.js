@@ -3,13 +3,10 @@
 // offer after « J'y vais ». The service worker is registered on the tap that enables them, never on load.
 "use strict";
 
-const script = document.currentScript; // carries the VAPID key and the first notification's icon
+const script = document.currentScript; // carries the group's base path, the VAPID key and the first notification's icon
 const box = document.getElementById("push");
-const logout = document.querySelector("form.me");
-const base = logout && logout.getAttribute("action").replace(/\/logout$/, "");
+const base = script.dataset.base;
 const supported = "serviceWorker" in navigator && "PushManager" in window;
-// Set by « Ce n'est pas moi » on a phone getting this group's notifications: the next member picked gets them.
-const resume = "pushResume:" + base;
 
 const messages = {
   denied: "Notifications bloquées : réactive-les dans les réglages de l'appareil ou du navigateur (iPhone : Réglages → Notifications → cette appli).",
@@ -39,30 +36,17 @@ async function current() {
   return reg && reg.pushManager.getSubscription();
 }
 
-// post sends the subscription; a member no longer recognised gets redirected to the picker (200).
+// post sends the subscription; a member no longer recognised gets redirected to the invitation (200).
 function post(path, sub, extra = {}) {
   return fetch(base + path, { method: "POST", body: new URLSearchParams({ endpoint: sub.endpoint, ...sub.toJSON().keys, ...extra }) });
 }
 
 // forget deletes this group's row, and the browser's subscription once no other group uses it.
-// suspend keeps the browser's subscription where the row existed, for the next member to resume.
-async function forget(sub, suspend = false) {
+async function forget(sub) {
   const res = await post("/push/delete", sub);
   if (!res.ok || res.redirected) return;
-  const { deleted, elsewhere } = await res.json();
-  if (suspend && deleted) localStorage.setItem(resume, "1");
-  else if (!elsewhere) await sub.unsubscribe();
-}
-
-// resuming reads and clears the mark « Ce n'est pas moi » left; no storage: no resume.
-function resuming() {
-  try {
-    const r = localStorage.getItem(resume) === "1";
-    localStorage.removeItem(resume);
-    return r;
-  } catch {
-    return false;
-  }
+  const { elsewhere } = await res.json();
+  if (!elsewhere) await sub.unsubscribe();
 }
 
 function serverKey() {
@@ -213,12 +197,11 @@ function status(state) {
 if (navigator.standalone === false) {
   status("ios"); // iPhone Safari: push only works in the home-screen app
 } else if (supported) {
-  // Re-posted on each member page, settings shown or not: moves this group's row to whoever is now
-  // picked on this phone. Only refreshed: a subscription made for another group, or turned off here, stays off here;
-  // unless « Ce n'est pas moi » suspended it here: then it is created again for this member.
+  // Re-posted on each member page, settings shown or not: only refreshed, so a subscription made for another group,
+  // or turned off here, stays off here.
   current()
     .then(async (sub) => {
-      const on = sub && (await post("/push", sub, resuming() ? {} : { refresh: "1" })).status === 204;
+      const on = sub && (await post("/push", sub, { refresh: "1" })).status === 204;
       status(on ? "on" : Notification.permission === "denied" ? "denied" : "off");
     })
     .catch(() => status("off"));
@@ -241,14 +224,16 @@ if (box) {
   });
 }
 
-// « Ce n'est pas moi »: the previous member's notifications stop here; the next member picked gets them.
-if (supported && logout) {
-  logout.addEventListener("submit", (event) => {
+// « Me déconnecter »: the server deletes this device's rows of every group; the browser drops its subscription too,
+// so whoever signs in here next starts with notifications off.
+const signOut = document.querySelector("form[data-sign-out]");
+if (supported && signOut) {
+  signOut.addEventListener("submit", (event) => {
     event.preventDefault();
     current()
-      .then((sub) => sub && forget(sub, true))
+      .then((sub) => sub && sub.unsubscribe())
       .catch(() => {})
-      .finally(() => logout.submit());
+      .finally(() => signOut.submit());
   });
 }
 

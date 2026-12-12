@@ -12,20 +12,25 @@
 <link rel="stylesheet" href="{{static "style.css"}}">
 <script src="{{static "htmx-2.0.11.min.js"}}" defer></script>
 {{- /* The VAPID key and the first notification's icon: every member page may subscribe (the offer after « J'y vais »). */}}
-{{if .Me}}<script src="{{static "push.js"}}" data-key="{{pushKey}}" data-icon="{{static "icon-192.png"}}" defer></script>{{end}}
+{{if .Me}}<script src="{{static "push.js"}}" data-base="{{.Base}}" data-key="{{pushKey}}" data-icon="{{static "icon-192.png"}}" defer></script>{{end}}
 </head>
 <body>
 {{block "skip" .}}{{end}}
 {{template "icons"}}
 <header class="top">
 {{block "brand" .}}<a class="brand" href="{{.Base}}">{{.Group.Name}}</a>{{end}}
-{{with .Me}}<form method="post" action="{{$.Base}}/logout" class="me">
+{{with .Me}}<div class="me">
 {{- /* The main screen and « Quoi de neuf » give data-latest, data-group and data-member, for push.js's dot. */}}
 <a class="bell" href="{{$.Base}}/news" aria-label="Quoi de neuf"{{block "bell" $}}{{end}}><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span class="dot" aria-hidden="true" hidden></span></a>
-<button class="switch">{{.Name}}<svg class="icon" aria-hidden="true"><use href="#i-switch"/></svg><span class="visually-hidden">, ce n'est pas moi</span></button>
-</form>{{end}}
+<a class="switch" href="{{$.Base}}/device"{{block "device" $}}{{end}}>{{.Name}}<svg class="icon" aria-hidden="true"><use href="#i-switch"/></svg><span class="visually-hidden">, cet appareil</span></a>
+</div>{{end}}
 </header>
 <main>
+{{- /* After the migration or join that created the account; see Welcome. */}}
+{{if .Welcome}}<div class="banner" role="status">
+<p>Ton nom est maintenant réservé à cet appareil : personne d'autre ne peut répondre à ta place. Pour ouvrir l'appli ailleurs (ordinateur, app sur l'écran d'accueil), touche ton nom en haut puis « Ajouter un appareil ».</p>
+<a class="button secondary" href="{{.Base}}/device">Cet appareil</a>
+</div>{{end}}
 {{template "content" .}}
 </main>
 {{- /* Members only: the public concert page must not hand out the maintainer's contact. */}}

@@ -58,7 +58,7 @@ func TestConcertNotFoundPage(t *testing.T) {
 				resp, body = b.post(t, tt.path, url.Values{"artist": {"A"}, "date": {"2026-07-01"}, "venue": {"V"}, "status": {"going"}})
 			}
 			check(t, resp, body)
-			assertContains(t, body, "ce n'est pas moi")
+			assertContains(t, body, ", cet appareil")
 		})
 	}
 
@@ -71,8 +71,8 @@ func TestConcertNotFoundPage(t *testing.T) {
 	t.Run("without identity", func(t *testing.T) {
 		resp, body := ts.browser(t).get(t, g+"/concerts/1")
 		check(t, resp, body)
-		if strings.Contains(body, "ce n'est pas moi") {
-			t.Errorf("« Ce n'est pas moi » shown without identity")
+		if strings.Contains(body, ", cet appareil") {
+			t.Errorf("« Cet appareil » shown without identity")
 		}
 	})
 

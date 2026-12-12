@@ -63,6 +63,7 @@ type server struct {
 	now       func() time.Time
 	fetch     *http.Client // ticketing pages, for prefill
 	fetches   *fetchLimiter
+	codes     *codeLimiter // device codes typed on invitations
 	venueName func(key string) string
 	pushKey   string       // VAPID public key, for push.js
 	pusher    *push.Sender // the « M'envoyer un essai » notification
@@ -149,7 +150,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	s := &server{pushKey: key.Public(), pusher: &push.Sender{Client: cfg.Push, Key: key, Subject: strings.TrimSuffix(cfg.BaseURL, "/"), Now: cfg.Now}, sw: strings.NewReplacer("@BADGE@", badge, "@ICON@", icon).Replace(serviceWorkerJS),
 		store: st, log: log, static: static,
 		secure: u.Scheme == "https", baseURL: strings.TrimSuffix(cfg.BaseURL, "/"), contact: cfg.ContactURL, now: cfg.Now,
-		fetch: cfg.Fetch, fetches: newFetchLimiter(), venueName: cfg.VenueName}
+		fetch: cfg.Fetch, fetches: newFetchLimiter(), codes: newCodeLimiter(), venueName: cfg.VenueName}
 	s.pages, err = parsePages(template.FuncMap{
 		"static":       static.url,
 		"abs":          s.abs,
@@ -188,8 +189,14 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	mux.HandleFunc("GET /g/{secret}/listings", s.inGroup(s.listings))
 	mux.HandleFunc("GET /g/{secret}/news", s.inGroup(requireMe(s.news)))
 	mux.HandleFunc("POST /g/{secret}/agenda", s.inGroup(requireMe(s.newFeed)))
-	mux.HandleFunc("POST /g/{secret}/me", s.inGroup(s.join))
-	mux.HandleFunc("POST /g/{secret}/logout", s.inGroup(s.logout))
+	mux.HandleFunc("POST /g/{secret}/join", s.inGroup(s.join))
+	mux.HandleFunc("POST /g/{secret}/me", s.inGroup(s.join)) // the picker's form, before accounts (ADR 0016)
+	mux.HandleFunc("POST /g/{secret}/join/code", s.inGroup(s.joinCode))
+	mux.HandleFunc("POST /g/{secret}/logout", s.inGroup(requireMe(s.device))) // « Ce n'est pas moi », before accounts: stale tabs
+	mux.HandleFunc("GET /g/{secret}/device", s.inGroup(requireMe(s.device)))
+	mux.HandleFunc("POST /g/{secret}/device/code", s.inGroup(requireMe(s.deviceCode)))
+	mux.HandleFunc("GET /g/{secret}/device/sign-out", s.inGroup(requireMe(s.signOutPage)))
+	mux.HandleFunc("POST /g/{secret}/device/sign-out", s.inGroup(requireMe(s.signOut)))
 	mux.HandleFunc("GET /g/{secret}/concerts/new", s.inGroup(requireMe(s.newConcert)))
 	mux.HandleFunc("GET /g/{secret}/concerts/listen", s.inGroup(requireMe(s.listenFields)))
 	mux.HandleFunc("POST /g/{secret}/concerts", s.inGroup(requireMe(s.createConcert)))

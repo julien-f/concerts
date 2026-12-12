@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// MaxMembers bounds a group's size, so a leaked link cannot flood the picker.
+// MaxMembers bounds a group's size, so a leaked link cannot flood the invitation.
 const MaxMembers = 100
 
 // Member is a first name within a group.
@@ -18,66 +18,105 @@ type Member struct {
 	PushKinds []string // the push event kinds they want (set by Member only)
 	SeenOn    string   // Paris date of their last visit, "" if none recorded (set by Member only)
 	FeedToken string   // of their calendar feed, "" if none (set by Member only)
+	AccountID int64    // the account that claimed them, 0 if none
+}
+
+const memberColumns = "id, name, push_kinds, coalesce(seen_on, ''), coalesce(feed_token, ''), coalesce(account_id, 0)"
+
+// scanMember scans a row of memberColumns; ErrNotFound if none.
+func scanMember(row *sql.Row) (Member, error) {
+	var m Member
+	var kinds string
+	err := row.Scan(&m.ID, &m.Name, &kinds, &m.SeenOn, &m.FeedToken, &m.AccountID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Member{}, ErrNotFound
+	}
+	m.PushKinds = strings.Fields(kinds)
+	return m, err
 }
 
 func nameKey(name string) string { return strings.ToLower(name) }
 
 // Members returns the group's members in alphabetical order.
 func (s *Store) Members(ctx context.Context, groupID int64) ([]Member, error) {
-	return queryAll(ctx, s.db, func(m *Member) []any { return []any{&m.ID, &m.Name} },
-		"SELECT id, name FROM members WHERE group_id = ? ORDER BY name_key", groupID)
+	return queryAll(ctx, s.db, func(m *Member) []any { return []any{&m.ID, &m.Name, &m.AccountID} },
+		"SELECT id, name, coalesce(account_id, 0) FROM members WHERE group_id = ? ORDER BY name_key", groupID)
 }
 
-// CreateMember adds name to the group. It returns ErrDuplicate with the existing
-// member if the name is taken (case-insensitively), or ErrLimit past MaxMembers.
-func (s *Store) CreateMember(ctx context.Context, groupID int64, name string) (Member, error) {
+// CreateMember adds name to the group, claimed by accountID (0: unclaimed; NewAccount: a new
+// account). It returns ErrDuplicate with the existing member if the name is taken
+// (case-insensitively), ErrHasMember if the account already has a member there, or ErrLimit past
+// MaxMembers.
+func (s *Store) CreateMember(ctx context.Context, groupID int64, name string, accountID int64) (Member, error) {
+	m, _, err := s.createMember(ctx, groupID, name, accountID, "", false)
+	return m, err
+}
+
+// CreateMemberSignIn creates name as CreateMember does, for a new account with this browser as its
+// first device, in one transaction, and returns the device's token. A replay of the join value join signs
+// in to the account it made instead (replayJoin), returning its member.
+func (s *Store) CreateMemberSignIn(ctx context.Context, groupID int64, name, join string) (Member, string, error) {
+	return s.createMember(ctx, groupID, name, NewAccount, join, true)
+}
+
+// createMember is CreateMember, adding a device to the account when device is set.
+func (s *Store) createMember(ctx context.Context, groupID int64, name string, accountID int64, join string, device bool) (Member, string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return Member{}, err
+		return Member{}, "", err
 	}
 	defer func() { _ = tx.Rollback() }()
+	m, token, joinHash, err := s.replayJoin(ctx, tx, groupID, join)
+	if err != nil {
+		return Member{}, "", err
+	}
+	if token != "" { // a replay
+		return m, token, tx.Commit()
+	}
 
 	existing := Member{}
-	err = tx.QueryRowContext(ctx, "SELECT id, name FROM members WHERE group_id = ? AND name_key = ?",
-		groupID, nameKey(name)).Scan(&existing.ID, &existing.Name)
+	err = tx.QueryRowContext(ctx, "SELECT id, name, coalesce(account_id, 0) FROM members WHERE group_id = ? AND name_key = ?",
+		groupID, nameKey(name)).Scan(&existing.ID, &existing.Name, &existing.AccountID)
 	if err == nil {
-		return existing, ErrDuplicate
+		return existing, "", ErrDuplicate
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
-		return Member{}, err
+		return Member{}, "", err
 	}
 	var n int
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM members WHERE group_id = ?", groupID).Scan(&n); err != nil {
-		return Member{}, err
+		return Member{}, "", err
 	}
 	if n >= MaxMembers {
-		return Member{}, ErrLimit
+		return Member{}, "", ErrLimit
 	}
-	res, err := tx.ExecContext(ctx,
-		"INSERT INTO members (group_id, name, name_key, created_at, push_kinds) VALUES (?, ?, ?, ?, 'added reminders tickets')",
-		groupID, name, nameKey(name), s.timestamp())
+	if accountID, err = s.account(ctx, tx, groupID, accountID, joinHash); err != nil {
+		return Member{}, "", err
+	}
+	id, err := s.insertID(ctx, tx, `INSERT INTO members (group_id, name, name_key, created_at, push_kinds, account_id)
+		VALUES (?, ?, ?, ?, 'added reminders tickets', nullif(?, 0))`,
+		groupID, name, nameKey(name), s.timestamp(), accountID)
 	if err != nil {
-		return Member{}, err
+		return Member{}, "", err
 	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return Member{}, err
+	if device {
+		if token, err = s.addDevice(ctx, tx, accountID); err != nil {
+			return Member{}, "", err
+		}
 	}
-	return Member{ID: id, Name: name}, tx.Commit()
+	return Member{ID: id, Name: name, AccountID: accountID}, token, tx.Commit()
 }
 
 // Member returns the group's member id, or ErrNotFound.
 func (s *Store) Member(ctx context.Context, groupID, id int64) (Member, error) {
-	m := Member{ID: id}
-	var kinds string
-	err := s.db.QueryRowContext(ctx,
-		"SELECT name, push_kinds, coalesce(seen_on, ''), coalesce(feed_token, '') FROM members WHERE id = ? AND group_id = ?", id, groupID).
-		Scan(&m.Name, &kinds, &m.SeenOn, &m.FeedToken)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Member{}, ErrNotFound
-	}
-	m.PushKinds = strings.Fields(kinds)
-	return m, err
+	return scanMember(s.db.QueryRowContext(ctx,
+		"SELECT "+memberColumns+" FROM members WHERE id = ? AND group_id = ?", id, groupID))
+}
+
+// MemberNamed returns the group's member called name (case-insensitively), or ErrNotFound.
+func (s *Store) MemberNamed(ctx context.Context, groupID int64, name string) (Member, error) {
+	return scanMember(s.db.QueryRowContext(ctx,
+		"SELECT "+memberColumns+" FROM members WHERE group_id = ? AND name_key = ?", groupID, nameKey(name)))
 }
 
 // SetSeen records date (Paris) as memberID's last visit.
@@ -95,19 +134,20 @@ type MemberSummary struct {
 	Added     int    // live concerts they added
 	Devices   int    // push subscriptions
 	PushKinds string // space-separated
+	Claimed   bool   // by an account
 }
 
 // MemberSummaries returns the group's members in alphabetical order, with their activity.
 func (s *Store) MemberSummaries(ctx context.Context, groupID int64) ([]MemberSummary, error) {
 	return queryAll(ctx, s.db, func(m *MemberSummary) []any {
-		return []any{&m.Name, &m.CreatedAt, &m.SeenOn, &m.Answers, &m.Added, &m.Devices, &m.PushKinds}
+		return []any{&m.Name, &m.CreatedAt, &m.SeenOn, &m.Answers, &m.Added, &m.Devices, &m.PushKinds, &m.Claimed}
 	}, `
 		SELECT m.name, m.created_at, coalesce(m.seen_on, ''),
 			(SELECT count(*) FROM statuses st JOIN concerts c ON c.id = st.concert_id
 				WHERE st.member_id = m.id AND c.deleted_at IS NULL),
 			(SELECT count(*) FROM concerts c WHERE c.created_by = m.id AND c.deleted_at IS NULL),
 			(SELECT count(*) FROM push_subscriptions p WHERE p.member_id = m.id),
-			m.push_kinds
+			m.push_kinds, m.account_id IS NOT NULL
 		FROM members m WHERE m.group_id = ? ORDER BY m.name_key`, groupID)
 }
 
@@ -166,15 +206,19 @@ func (e *ConflictError) Error() string {
 	return fmt.Sprintf("both names answered %d concerts differently", len(e.Concerts))
 }
 
-// ErrSameMember is MergeMembers given two spellings of one member.
-var ErrSameMember = errors.New("the same member")
+var (
+	// ErrSameMember is MergeMembers given two spellings of one member.
+	ErrSameMember = errors.New("the same member")
+	// ErrBothClaimed refuses a merge of two members claimed by different accounts: one would lose theirs.
+	ErrBothClaimed = errors.New("both names are claimed by different accounts")
+)
 
 // MergeMembers moves the group's member called name (case-insensitively) into the one called into:
-// their answers, the concerts and edits they made, their push devices, their calendar feed if into has
-// none; then deletes them. Their
-// answer to a concert into also answered is dropped when identical or the concert is deleted; any
-// other such concert makes it a *ConflictError, changing nothing. ErrLimit if into would hold more
-// than MaxSubscriptions devices; ErrNotFound naming the missing name.
+// their answers, the concerts and edits they made, their push devices, their calendar feed and account
+// if into has none; then deletes them. Their answer to a concert into also answered is dropped when
+// identical or the concert is deleted; any other such concert makes it a *ConflictError, changing
+// nothing. ErrBothClaimed if both have an account, ErrLimit if into would hold more than
+// MaxSubscriptions devices; ErrNotFound naming the missing name.
 func (s *Store) MergeMembers(ctx context.Context, groupID int64, name, into string) (Merged, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -182,15 +226,16 @@ func (s *Store) MergeMembers(ctx context.Context, groupID int64, name, into stri
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var from, to int64
+	var from, to, fromAccount, toAccount int64
 	var m Merged
 	for _, x := range []struct {
-		name  string
-		id    *int64
-		kinds *string
-	}{{name, &from, new(string)}, {into, &to, &m.PushKinds}} {
-		err := tx.QueryRowContext(ctx, "SELECT id, push_kinds FROM members WHERE group_id = ? AND name_key = ?",
-			groupID, nameKey(x.name)).Scan(x.id, x.kinds)
+		name    string
+		id      *int64
+		kinds   *string
+		account *int64
+	}{{name, &from, new(string), &fromAccount}, {into, &to, &m.PushKinds, &toAccount}} {
+		err := tx.QueryRowContext(ctx, "SELECT id, push_kinds, coalesce(account_id, 0) FROM members WHERE group_id = ? AND name_key = ?",
+			groupID, nameKey(x.name)).Scan(x.id, x.kinds, x.account)
 		if errors.Is(err, sql.ErrNoRows) {
 			return Merged{}, fmt.Errorf("%q: %w", x.name, ErrNotFound)
 		}
@@ -200,6 +245,9 @@ func (s *Store) MergeMembers(ctx context.Context, groupID int64, name, into stri
 	}
 	if from == to {
 		return Merged{}, ErrSameMember
+	}
+	if fromAccount != 0 && toAccount != 0 {
+		return Merged{}, ErrBothClaimed
 	}
 
 	if _, err := tx.ExecContext(ctx, `
@@ -268,6 +316,14 @@ func (s *Store) MergeMembers(ctx context.Context, groupID int64, name, into stri
 		return Merged{}, err
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE members SET feed_token = ? WHERE id = ? AND feed_token IS NULL", token, to); err != nil {
+		return Merged{}, err
+	}
+	// The kept member takes the merged one's account if it has none; cleared first: one member per
+	// account per group.
+	if _, err := tx.ExecContext(ctx, "UPDATE members SET account_id = NULL WHERE id = ?", from); err != nil {
+		return Merged{}, err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE members SET account_id = nullif(?, 0) WHERE id = ? AND account_id IS NULL", fromAccount, to); err != nil {
 		return Merged{}, err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM members WHERE id = ?", from); err != nil {

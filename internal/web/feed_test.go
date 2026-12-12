@@ -205,7 +205,7 @@ func TestAgendaSection(t *testing.T) {
 		`<form method="post" action="`+g+`/agenda"><button class="button" aria-describedby="agenda-what">Mettre mes sorties dans mon agenda</button></form>`)
 	assertLacks(t, section, "/agenda/", "Nouvelle adresse")
 
-	// Without a chosen name, requireMe's answer: back to the picker.
+	// Without a chosen name, requireMe's answer: back to the invitation.
 	if resp, _ := ts.browser(t).post(t, g+"/agenda", nil); location(t, resp) != g {
 		t.Errorf("without a name: Location = %q", resp.Header.Get("Location"))
 	}

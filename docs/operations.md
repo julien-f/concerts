@@ -50,19 +50,28 @@ To send with the link (in a code block here so the narrow no-break spaces paste 
 
 ```
 Notre appli concerts : <lien>
-Touche ton nom ou tape-le, pas besoin de compte.
-Ce lien est la clé : ne le transfère pas hors du groupe, même dans une autre messagerie (elle lit le lien pour en faire un aperçu). Avec lui, n'importe qui peut répondre sous ton nom.
+Touche ton nom ou tape-le : il sera réservé à ce téléphone, sans compte ni mot de passe.
+Ce lien est une invitation : ne le transfère pas hors du groupe, même dans une autre messagerie (elle lit le lien pour en faire un aperçu). Avec lui, n'importe qui peut rejoindre le groupe.
 Tout le monde peut ajouter, modifier ou supprimer un concert. Des notifs ? « Notifications » en bas de la page du groupe (iPhone : d'abord ⋯ → Partager → Sur l'écran d'accueil, puis ouvre l'appli).
-Nouveau téléphone ou navigateur : rouvre le lien et touche ton nom.
-Lien partagé par erreur, nom à corriger ou à retirer : écris à <opérateur>.
+Autre téléphone, ordinateur ou appli de l'écran d'accueil : sur ton téléphone, touche ton nom en haut, puis « Ajouter un appareil », et tape le code sur l'autre.
+Téléphone perdu, lien partagé par erreur, nom pris ou à corriger : écris à <opérateur>.
 ```
 
-After `rotate-secret`, replace the first line with: `Nouveau lien, l'ancien ne marche plus : <lien> (rechoisis ton nom). iPhone avec l'appli sur l'écran d'accueil : supprime-la et rajoute-la depuis ce lien. Sorties dans ton agenda : supprime l'ancien agenda, puis « Quoi de neuf » → « Mon agenda » → « Mettre mes sorties dans mon agenda ».` (the rotation clears every member's calendar feed, [ADR 0015](decisions/0015-calendar-feed.md)).
+After `rotate-secret`, replace the first line with: `Nouveau lien, l'ancien ne marche plus : <lien>. iPhone avec l'appli sur l'écran d'accueil : supprime-la et rajoute-la depuis ce lien. Sorties dans ton agenda : supprime l'ancien agenda, puis « Quoi de neuf » → « Mon agenda » → « Mettre mes sorties dans mon agenda ».` (the rotation clears every member's calendar feed, [ADR 0015](decisions/0015-calendar-feed.md)).
+
+On the day slice 43 (accounts) is deployed, to the group:
+
+```
+Mise à jour de l'appli concerts : ton nom est maintenant réservé à ton appareil, personne d'autre ne peut répondre à ta place.
+Ouvre l'appli d'abord là où tu t'en sers le plus (téléphone, ou appli de l'écran d'accueil) : rien à faire, tu restes connecté.
+Ailleurs (ordinateur, autre téléphone, appli de l'écran d'accueil) : sur le premier, touche ton nom en haut, puis « Ajouter un appareil », et tape le code sur l'autre (valable 10 minutes).
+L'appli te demande un code alors que tu n'as pas d'autre appareil, ou ton nom est pris : écris-moi.
+```
 
 To members who joined before notifications (slice 22):
 
 ```
-Nouveau : des notifs. Android : « Notifications » en bas de la page du groupe. iPhone : ouvre le lien du groupe dans Safari, ⋯ → Partager → Sur l'écran d'accueil, ouvre l'appli et retouche ton nom.
+Nouveau : des notifs. Android : « Notifications » en bas de la page du groupe. iPhone : ouvre le lien du groupe dans Safari, ⋯ → Partager → Sur l'écran d'accueil, ouvre l'appli et tape le code que Safari donne (« Ajouter un appareil », sous ton nom en haut).
 ```
 
 ## Update and roll back
@@ -91,10 +100,33 @@ scripts/admin logs          # last 200 lines, backup, sync and notify runs inclu
 - `scripts/prod-copy` replaces the git-ignored `prod.db` with a fresh snapshot (through `scripts/backup-pull`): run the app, a migration or a page on real data. Its push subscriptions are deleted, so a local `notify` reaches no phone. On it, `CONCERTS_DB=prod.db bin/concerts rotate-secret <id>` gives a local group link without touching production; then `CONCERTS_DB=prod.db CONCERTS_BASE_URL=http://localhost:8080 bin/concerts serve`. Delete it once done.
 - `logs week` asks sudo for a password (« il est nécessaire de saisir un mot de passe »): its grant comes from `make install`, rerun it.
 - `serve`, `serve-demo` and `demo` are refused: the units run `serve` themselves, and `demo` would add a sample group to the live database.
-- A member asks to change their name: `scripts/admin rename-member <id> "<name>" "<new-name>"` (`list-groups` gives the id). Answers and « ajouté par » follow; the picker's rules apply and an existing name is refused.
-- A member signed up under two names: `scripts/admin list-members <id>` to see each one's answers and concerts, then `scripts/admin merge-members <id> "<name>" "<into-name>"`: `<name>`'s answers, concerts, edits and devices go to `<into-name>`, then `<name>` is deleted; browsers that used it pick `<into-name>` again. Refused, changing nothing, while both names answered a concert differently: it lists those concerts; have the member clear one of the two answers in the app (on a past concert, « J'y étais » clears when tapped while pressed), then rerun.
+- A member asks to change their name: `scripts/admin rename-member <id> "<name>" "<new-name>"` (`list-groups` gives the id). Answers and « ajouté par » follow; the invitation's rules apply and an existing name is refused.
+- A member signed up under two names: `scripts/admin list-members <id>` to see each one's answers and concerts, then `scripts/admin merge-members <id> "<name>" "<into-name>"`: `<name>`'s answers, concerts, edits and devices go to `<into-name>`, then `<name>` is deleted; its browsers become `<into-name>` if that name was free, else get the invitation; refused if both names hold different accounts. Refused, changing nothing, while both names answered a concert differently: it lists those concerts; have the member clear one of the two answers in the app (on a past concert, « J'y étais » clears when tapped while pressed), then rerun.
+- `scripts/admin list-members <id>` says « compte » for a claimed name, « libre » for one anyone holding the link can still take.
+- Before acting on a member's account, check who is asking outside the app: a call, in person, or their usual WhatsApp number, never a message from an unknown number. `device-code` and `sign-out` print the members the account holds: check they are that person's.
+- A member whose name was taken by someone else: `scripts/admin release <id> "<name>"` frees it (that account's push rows for it go, its calendar feed is renewed), then `device-code` for the member, or they tap it on the invitation.
+- A member who cleared their browser or has no other device: `scripts/admin device-code <id> "<name>"` prints a code valid 1 h (claiming the name for a new account if it was free); send it as in [Lost phone](#lost-phone), without the sign-out.
 - Rename a group: `scripts/admin rename-group <id> "<new-name>"` (the header members see).
 - Delete a group: `scripts/admin list-groups` (its members and concerts), then `scripts/admin delete-group <id> "<name>"`, the name as listed: everything it holds goes. Like `merge-members`, it first writes `backups/concerts-pre-<command>-<id>-<time>.db` and prints its path: `scripts/admin restore` on it undoes the command, losing what was written since. These snapshots are pruned with the nightly ones after 14 days.
+
+## Lost phone
+
+A member's phone is lost or stolen: cut it off, then give them a way back in.
+
+```sh
+scripts/admin list-groups                      # the group id
+scripts/admin sign-out <id> "<name>"           # every device of that account, its live code; feeds renewed
+scripts/admin device-code <id> "<name>"        # a code valid 1 h; prints the members it opens
+```
+
+- Check who is asking first (Admin commands), then that the members printed are theirs.
+- Send them, with the printed code and time:
+
+```
+Ouvre le lien du groupe sur ton nouveau téléphone, puis sous « Tu utilises déjà l'appli sur un autre téléphone ou ordinateur ? », tape le code 482 913 (valable jusqu'à 15 h 00). Pour tes autres groupes, ouvre leur lien une fois. Si tes sorties étaient dans ton agenda, l'adresse a changé : « Quoi de neuf » → « Mon agenda ».
+```
+
+- `sign-out` also cuts their other devices: each needs a code from the new phone (« Ajouter un appareil »).
 
 ## Monitoring
 
@@ -180,9 +212,9 @@ scripts/admin list-groups         # find the group id
 scripts/admin rotate-secret <id>  # prints the new link; the old one returns 404 at once, data is kept
 ```
 
-- Share the new link only where the leaker cannot see it; everyone picks their name again. What the leaker already saw stays disclosed.
+- Share the new link only where the leaker cannot see it; members open it and are still recognized (their account). A home-screen app keeps the old link: remove it and add it again from the new one (the message above). What the leaker already saw stays disclosed.
 - Review every concert, ticket links included: the intruder may have added or edited them under any name, an existing one too, and nothing tells such a change from the real person's. Fix or delete them in the app.
-- Then remove a name nobody in the group claims (`scripts/admin list-members <id>` shows each name's join date, last visit and activity): `scripts/admin delete-member <id> "<name>"`. Its answers go with it, whoever used it is sent back to the picker, and its concerts lose « ajouté par », so review those first.
+- Then remove a name nobody in the group claims (`scripts/admin list-members <id>` shows each name's join date, last visit and activity): `scripts/admin delete-member <id> "<name>"`. Its answers go with it, whoever used it is sent back to the invitation, and its concerts lose « ajouté par », so review those first. Claimed names were out of the leaker's reach; free ones were not.
 - Restoring a backup or `make rollback` brings the old secret back: run `rotate-secret` again afterwards.
 - A lost database copy (see [A copy off the server](#a-copy-off-the-server)) holds no working group link, but its names and answers are disclosed, its VAPID key lets its holder notify members' phones, with no rotation yet, and its calendar feed addresses keep showing members' future answers: run `rotate-secret` on every group, which clears the feeds.
 - `rotate-secret` clears the group's calendar feeds, which the old link let its holder read or create: members recreate theirs (the message above).

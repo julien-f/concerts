@@ -1,10 +1,12 @@
 package web
 
 import (
+	"context"
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +14,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"concerts/internal/store"
 )
 
 func TestManifest(t *testing.T) {
@@ -131,7 +135,7 @@ func TestSubscribe(t *testing.T) {
 	}
 	resp, _ := ts.browser(t).post(t, g+"/push", subscription(t, ep+"b"))
 	if location(t, resp) != g {
-		t.Errorf("no identity: to %s, want the picker", resp.Header.Get("Location"))
+		t.Errorf("no identity: to %s, want the invitation", resp.Header.Get("Location"))
 	}
 
 	// Deleting tells whether another group of this browser still uses the endpoint.
@@ -150,7 +154,7 @@ func TestSubscribe(t *testing.T) {
 	if resp, _ := b.post(t, "/g/"+other+"/push", refresh); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("refresh without a row: %d, want 404", resp.StatusCode)
 	}
-	for i, want := range []string{`{"deleted":true,"elsewhere":true}`, `{"deleted":true,"elsewhere":false}`, `{"deleted":false,"elsewhere":false}`} {
+	for i, want := range []string{`{"elsewhere":true}`, `{"elsewhere":false}`, `{"elsewhere":false}`} {
 		if i > 0 {
 			g = "/g/" + other
 		}
@@ -158,6 +162,19 @@ func TestSubscribe(t *testing.T) {
 		if strings.TrimSpace(body) != want {
 			t.Errorf("delete: %s, want %s", body, want)
 		}
+	}
+
+	// A subscription belongs to the browser's device: signing the device out deletes it.
+	ctx := context.Background()
+	d, err := ts.store.DeviceAccount(ctx, b.token(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ts.store.DeleteDevice(ctx, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ts.store.GroupSubscription(ctx, 1, ep+"0"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("subscription after its device was deleted: err = %v, want ErrNotFound", err)
 	}
 }
 
@@ -177,7 +194,7 @@ func TestTestPush(t *testing.T) {
 	form := subscription(t, service.URL+"/sub")
 	p256dh, _ := base64.RawURLEncoding.DecodeString(form.Get("p256dh"))
 	// Stored directly: the form's check accepts only the real push services' hosts.
-	if err := ts.store.Subscribe(t.Context(), 1, 1, form.Get("endpoint"), p256dh, make([]byte, 16), false); err != nil {
+	if err := ts.store.Subscribe(t.Context(), 1, 1, 0, form.Get("endpoint"), p256dh, make([]byte, 16), false); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -205,7 +222,7 @@ func TestTestPush(t *testing.T) {
 		}
 	}
 	if resp, _ := ts.browser(t).post(t, g+"/push/test", url.Values{"endpoint": {form.Get("endpoint")}}); location(t, resp) != g {
-		t.Errorf("no identity: to %s, want the picker", resp.Header.Get("Location"))
+		t.Errorf("no identity: to %s, want the invitation", resp.Header.Get("Location"))
 	}
 }
 

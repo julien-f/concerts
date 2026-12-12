@@ -116,7 +116,7 @@ const cssNames = (p) =>
 // The picker's names: each button named by the first name alone (its disc hidden), the disc left of the name.
 const pickerNames = async (p) => {
   const names = await p.$$eval(".names button", (bs) => bs.map((b) => b.textContent.replace(b.querySelector(".disc")?.textContent ?? "", "")));
-  if (names.length < 2) return "fewer than two names in the picker";
+  if (names.length < 1) return "no name in the invitation";
   for (const name of names) {
     const button = p.getByRole("button", { name, exact: true });
     if ((await button.count()) !== 1) return `no button named exactly « ${name} »`;
@@ -159,22 +159,49 @@ let askID; // set by the rate-ask-reload screen's go: the ask's concert
 let statusSending; // set by the status-htmx screen's go, a problem with the card's sending state
 let catalogueStatus; // set by the catalogue screen's go, which the loop checks only for a 5xx
 let errorStatus; // set by the error screen's go, checked by its check
+// Set by the group screen's go: Léa's account cookie, signed in to both groups, for the contexts below (a name, once
+// claimed, cannot be tapped again).
+let leaCookies;
+let deviceCode; // set by the device-code screen: the code shown, for the invitation's screens
+let codeCache; // set by the device-code screen's go: the code page's Cache-Control
 const screens = [
-  // The second group's picker first, so the list shows « Autres groupes ».
-  { name: "picker", go: (p) => p.goto(otherURL).then(() => p.goto(groupURL)), check: (p) => pickerNames(p) },
+  // Léa joins the second group first, so the list shows « Autres groupes »: the join creates her account, the banner
+  // says so once.
+  {
+    name: "welcome",
+    go: async (p) => {
+      await p.goto(otherURL);
+      return submit(p, 'button:has-text("Léa")');
+    },
+    check: async (p) =>
+      (await p.isVisible('.banner:has-text("réservé à cet appareil") a[href$="/device"]')) ? null : "no banner after the join",
+  },
+  // Then this group's invitation.
+  {
+    name: "picker",
+    go: (p) => p.goto(groupURL),
+    check: (p) => pickerNames(p),
+  },
+  // Marc holds an account (the demo's members but Léa): his name typed again is locked.
   {
     name: "picker-duplicate",
     go: async (p) => {
       await p.fill("#name", "marc");
       return submit(p, 'button:has-text("Rejoindre")');
     },
-    check: (p) => pickerNames(p),
+    check: async (p) => ((await p.isVisible('#name-error:has-text("Ce nom est pris")')) ? pickerNames(p) : "no « Ce nom est pris »"),
   },
   {
     name: "group",
-    go: (p) => submit(p, 'button:has-text("Léa")'),
+    go: async (p) => {
+      const r = await submit(p, 'button:has-text("Léa")');
+      leaCookies = await p.context().cookies();
+      return r;
+    },
     // A card's answer buttons and « Billets » once could paint over the fixed « Ajouter » bar and take its clicks.
     check: async (p) => {
+      // Léa's account was created on the other group: no banner here.
+      if (await p.$(".banner")) return "a banner after joining from an existing account";
       if (!(await p.$(`.others a[href="${new URL(otherURL).pathname}"]`))) return "no link to the other group";
       // The three main filters on one row, so the first card shows higher.
       const rows = await p.$$eval("nav.tabs .tab", (as) => new Set(as.map((a) => a.getBoundingClientRect().top)).size);
@@ -328,31 +355,33 @@ const screens = [
       // Another member answers an upcoming concert, in a browser of their own: the dot is back.
       const id = await p.$$eval(".card", (cs) => cs.find((c) => !c.closest(".past"))?.id.slice(1));
       if (!id) return "no upcoming card on the main screen";
-      const marc = await browser.newContext();
-      const mp = await marc.newPage();
+      const paul = await browser.newContext();
+      const mp = await paul.newPage();
       await mp.goto(groupURL);
-      await submit(mp, 'button:has-text("Marc")');
+      // A newcomer: the demo's other members hold accounts of their own.
+      await mp.fill("#name", "Paul");
+      await submit(mp, 'button:has-text("Rejoindre")');
       const path = `${new URL(groupURL).pathname}/concerts/${id}/status`;
       const answered = await mp.evaluate(
         (path) => fetch(path, { method: "POST", body: new URLSearchParams({ status: "interested" }) }).then((r) => r.ok),
         path,
       );
-      await marc.close();
-      if (!answered) return `Marc's answer to concert ${id} failed`;
+      const paulCookies = await paul.cookies();
+      await paul.close();
+      if (!answered) return `Paul's answer to concert ${id} failed`;
       await p.goto(groupURL);
       const back = await bellDot(p);
       await p.goto(`${groupURL}/news`);
       if (!back) return "no dot after another member answered";
-      // What Léa saw says nothing of Marc's news (his own answer, the newest, is not one of them).
-      const pick = async (name) => {
-        await submit(p, "form.me button");
-        await submit(p, `button:has-text("${name}")`);
-      };
-      await pick("Marc");
-      const marcDot = await bellDot(p);
-      await pick("Léa");
+      // What Léa saw says nothing of Paul's news (his own answer, the newest, is not one of them): Paul signed in
+      // on this phone, its storage kept, sees the dot.
+      const phone = await browser.newContext({ storageState: { cookies: paulCookies, origins: (await p.context().storageState()).origins } });
+      const pp = await phone.newPage();
+      await pp.goto(groupURL);
+      const paulDot = await bellDot(pp);
+      await phone.close();
       await p.goto(`${groupURL}/news`);
-      return marcDot ? null : "no dot for the next member on this phone";
+      return paulDot ? null : "no dot for the next member on this phone";
     },
   },
   // « Mon agenda » on « Quoi de neuf »: off on the news screen (the demo seeds no feed), on here; the feed answers,
@@ -429,17 +458,6 @@ const screens = [
       await p.goto(groupURL);
       if (!(await refresh)) return "the main screen does not re-post the subscription";
       if (!(await bellOff(p, false))) return "bell crossed out on the main screen while on";
-      // « Ce n'est pas moi », then a name: still on without a tap, with that member's kinds; back to Léa after.
-      for (const name of ["Marc", "Léa"]) {
-        await submit(p, "form.me button");
-        const resumed = p
-          .waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/push"), { timeout: 5000 })
-          .catch(() => null);
-        await submit(p, `button:has-text("${name}")`);
-        const r = await resumed;
-        if (!r) return `no subscription posted for ${name}: the phone dropped it`;
-        if (r.status() !== 204 || r.request().postData()?.includes("refresh=1")) return `not resumed for ${name}: ${r.status()}`;
-      }
       await p.goto(`${groupURL}/news`);
       await p.waitForSelector("[data-push-off]:visible");
       if (await p.isChecked('#push input[value="added"]')) return "Léa's kinds were lost on the way";
@@ -1223,10 +1241,138 @@ const screens = [
       return (await p.isVisible('.side .hint:has-text("des places reviennent parfois")')) ? null : "no sold-out line";
     },
   },
+  // « Cet appareil », from the header's name.
+  {
+    name: "device",
+    go: async (p) => {
+      await p.goto(groupURL);
+      return submit(p, "a.switch");
+    },
+    check: async (p) => ((await p.$('h1:text-is("Cet appareil")')) ? null : "the name does not lead to « Cet appareil »"),
+  },
+  // The sign-out's confirmation on Léa's only device (every context so far shares its cookie): the warning.
+  {
+    name: "device-sign-out",
+    go: (p) => submit(p, 'a:has-text("Se déconnecter de cet appareil")'),
+    check: async (p) => ((await p.isVisible('p:has-text("C\'est ton seul appareil")')) ? null : "no last-device warning"),
+  },
+  // « Ajouter un appareil »: the code, its expiry and where to type it, never cached.
+  {
+    name: "device-code",
+    go: async (p) => {
+      await p.goto(`${groupURL}/device`);
+      const r = await submit(p, 'button:has-text("Ajouter un appareil")');
+      codeCache = r.headers()["cache-control"];
+      return r;
+    },
+    check: async (p) => {
+      if (codeCache !== "no-store") return `the code page is sent with Cache-Control: ${codeCache}`;
+      deviceCode = (await p.textContent(".code")).trim();
+      if (!/^\d{3}\u202f\d{3}$/.test(deviceCode)) return `the code reads « ${deviceCode} »`;
+      if (!(await p.isVisible('p:has-text("Valable jusqu")'))) return "no expiry";
+      return (await p.isVisible('p:has-text("aussi sur ce téléphone")')) ? null : "no word of this phone's home-screen app";
+    },
+  },
+  // Another browser (cookies cleared; « public » puts Léa's back) types a wrong code: the error, tied to the field.
+  {
+    name: "join-code-error",
+    go: async (p) => {
+      await p.context().clearCookies();
+      await p.goto(groupURL);
+      await p.fill("#code", deviceCode.replace(/\d$/, (d) => (Number(d) + 1) % 10));
+      return submit(p, 'button:has-text("Valider le code")');
+    },
+    check: async (p) => {
+      if (!(await p.isVisible("#code-error"))) return "no error under the code field";
+      return (await p.getAttribute("#code", "aria-describedby"))?.includes("code-error") ? null : "the error is not tied to the code field";
+    },
+  },
+  // The right code, its space typed too: this browser is Léa's second device.
+  {
+    name: "join-code",
+    go: async (p) => {
+      await p.fill("#code", deviceCode);
+      return submit(p, 'button:has-text("Valider le code")');
+    },
+    check: async (p) => {
+      if (await p.$('.banner:has-text("réservé à cet appareil")')) return "the account banner after a code sign-in";
+      return (await p.textContent("a.switch")).startsWith("Léa") ? null : "not signed in as Léa after the code";
+    },
+  },
+  // Signing this second device out: the invitation again, the browser's push subscription dropped by push.js, and
+  // Léa's first device still signed in.
+  {
+    name: "signed-out",
+    go: async (p) => {
+      await p.goto(`${groupURL}/news`);
+      await p.waitForSelector("[data-push-on]:visible, [data-push-off]:visible");
+      if (await p.isVisible("[data-push-on]")) {
+        await p.click("[data-push-on]");
+        await p.waitForSelector('#push [role=status]:has-text("Notifications activées")');
+      }
+      if (!(await p.evaluate(() => localStorage.getItem("pushSub")))) throw new Error("signed-out: no subscription to drop");
+      await p.goto(`${groupURL}/device/sign-out`);
+      if (await p.isVisible('p:has-text("seul appareil")')) throw new Error("signed-out: last-device warning with two devices");
+      return submit(p, 'button:has-text("Me déconnecter")');
+    },
+    check: async (p) => {
+      if (!(await p.$('h1:has-text("Rejoindre")'))) return "not the invitation after signing out";
+      if (await p.evaluate(() => localStorage.getItem("pushSub"))) return "the browser kept its push subscription";
+      const first = await browser.newContext({ storageState: { cookies: leaCookies, origins: [] } });
+      const fp = await first.newPage();
+      await fp.goto(groupURL);
+      const still = await fp.$("a.switch");
+      await first.close();
+      return still ? null : "Léa's first device was signed out too";
+    },
+  },
+  // 20 wrong codes close code entry for that group, the second one: no later screen types a code there.
+  {
+    name: "join-code-locked",
+    go: async (p) => {
+      await p.context().clearCookies();
+      await p.goto(otherURL);
+      const statuses = await p.evaluate(async (path) => {
+        const s = [];
+        for (let i = 0; i < 20; i++) s.push((await fetch(path, { method: "POST", body: new URLSearchParams({ code: "000000" }) })).status);
+        return s;
+      }, `${new URL(otherURL).pathname}/join/code`);
+      if (statuses.some((s) => s !== 422)) throw new Error(`join-code-locked: wrong codes answered ${statuses}`);
+      await p.fill("#code", "000000");
+      return submit(p, 'button:has-text("Valider le code")');
+    },
+    check: async (p) => ((await p.textContent("#code-error")).includes("Trop d'essais") ? null : "no « Trop d'essais »"),
+  },
+  // The second group's invitation once Léa, its only member, claimed her name: no list, no « Pas dans la liste ? ».
+  {
+    name: "invitation-no-names",
+    go: async (p) => {
+      await p.context().clearCookies();
+      return p.goto(otherURL);
+    },
+    check: async (p) => ((await p.$(".names, h2:has-text(\"Pas dans la liste\")")) ? "a names list where none is free" : null),
+  },
+  // A browser from before accounts whose old cookie names Marc (demo group 1, member 2), claimed: no account, the code
+  // section first (no names list: Léa took the last free one).
+  {
+    name: "invitation-code-first",
+    go: async (p) => {
+      await p.context().clearCookies();
+      const secret = new URL(groupURL).pathname.split("/")[2];
+      await p.context().addCookies([{ name: "g1", value: `${secret}.2`, url: groupURL }]);
+      return p.goto(groupURL);
+    },
+    check: async (p) => {
+      if (!(await p.isVisible('p:has-text("depuis la mise à jour")'))) return "no word of the update";
+      const [code, name] = await Promise.all(["#code", "#name"].map((s) => p.$eval(s, (e) => e.getBoundingClientRect().top)));
+      return code < name ? null : "the code section is not first";
+    },
+  },
   // A live concert's public link opened by an outsider (last: it drops the cookies).
   {
     name: "public",
     go: async (p) => {
+      await p.context().addCookies(leaCookies);
       await p.goto(groupURL);
       const href = await p.getAttribute(".card h3 a", "href");
       await p.context().clearCookies();
@@ -1487,7 +1633,7 @@ for (const s of screens) {
 // The service worker under the real CSP (no bypassCSP): the group page loads, its manifest and worker
 // register without a violation, and pushed messages, readable or not, each show a notification.
 {
-  const ctx = await browser.newContext();
+  const ctx = await browser.newContext({ storageState: { cookies: leaCookies, origins: [] } });
   const p = await ctx.newPage();
   const errors = [];
   p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
@@ -1497,9 +1643,7 @@ for (const s of screens) {
   );
   const origin = new URL(groupURL).origin;
   await ctx.grantPermissions(["notifications"], { origin });
-  await p.goto(otherURL);
   await p.goto(groupURL);
-  await submit(p, 'button:has-text("Léa")');
   const cdp = await ctx.newCDPSession(p);
   const registered = new Promise((resolve) =>
     cdp.on("ServiceWorker.workerRegistrationUpdated", ({ registrations }) => {
@@ -1546,7 +1690,7 @@ for (const s of screens) {
 
 // Storage that throws (blocked cookies): no dot, no error, and the bell and push settings still work.
 {
-  const ctx = await browser.newContext();
+  const ctx = await browser.newContext({ storageState: { cookies: leaCookies, origins: [] } });
   await ctx.addInitScript(() =>
     Object.defineProperty(window, "localStorage", {
       get() {
@@ -1558,7 +1702,6 @@ for (const s of screens) {
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
   await p.goto(groupURL);
-  await submit(p, 'button:has-text("Léa")');
   const dot = await p.$eval(".bell .dot", (d) => !d.hidden);
   await submit(p, "a.bell");
   await p.waitForSelector("#push:not([hidden])");
@@ -1572,11 +1715,10 @@ for (const s of screens) {
 
 // No Push API (an old browser): the notifications section stays hidden, « Activer » included.
 {
-  const ctx = await browser.newContext();
+  const ctx = await browser.newContext({ storageState: { cookies: leaCookies, origins: [] } });
   await ctx.addInitScript(() => delete window.PushManager);
   const p = await ctx.newPage();
   await p.goto(groupURL);
-  await submit(p, 'button:has-text("Léa")');
   await p.goto(`${groupURL}/news`);
   await p.waitForLoadState("load");
   const shown = await p.evaluate(() => [...document.querySelectorAll("#push, #push [data-push-on]")].some((e) => e.checkVisibility()));
@@ -1590,13 +1732,7 @@ for (const s of screens) {
 // Page weight: everything a list loads with an empty cache, each body gzip -9'd, for a member picked in a context
 // of its own (the screens above may have dropped cookies): the group page, and its longest views (past all open,
 // « À l'affiche » with every import).
-const login = await browser.newContext();
-const loginPage = await login.newPage();
-await loginPage.goto(otherURL);
-await loginPage.goto(groupURL);
-await submit(loginPage, 'button:has-text("Léa")');
-const state = await login.storageState();
-await login.close();
+const state = { cookies: leaCookies, origins: [] };
 for (const [name, url] of [["group page", groupURL], ["past=all", `${groupURL}?past=all`], ["affiche", `${groupURL}/listings`]]) {
   const fresh = await browser.newContext({ storageState: state });
   const weightPage = await fresh.newPage();
