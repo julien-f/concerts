@@ -18,7 +18,7 @@ Status: accepted (2026-12-12). Supersedes [0002](0002-secret-link-identity.md).
 - **Sign-out** (« Se déconnecter de cet appareil ») deletes this device and its push subscriptions; the last device is warned it will need the operator.
 - **The operator** is the way back: `device-code` (1 h, prints the members the account holds), `sign-out` (every device, feeds renewed), `release` (a name taken by the wrong person).
 - **Migration, lazy**: on a top-level page load without account, the old group cookies (`<secret>.<member id>`, at most 10) claim the members they name that are still free, for one new account; a claimed one is never joined (anyone holding the link can forge such a cookie). The cookies are then rewritten to `<secret>.`. Removed 400 days after deploy.
-- Slice 43 keeps `/g/{secret}` URLs; slice 44 moves group pages to `/groups/{id}`, behind the account.
+- Slice 43 keeps `/g/{secret}` URLs; slice 44 moves group pages to `/g/{id}-{slug}`, behind the account ([ADR 0016](0016-url-conventions.md)).
 
 ## Consequences
 

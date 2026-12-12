@@ -12,6 +12,11 @@ Two of the group page's three views were query flags with French names (`?mine=1
 - A published URL or form field is never removed: a URL is redirected, a form field still accepted. The redirect keeps every other query parameter; the browser keeps the fragment.
 - A redirect of a page under `/g/` is a 301 carrying `inGroup`'s `Cache-Control: private, no-cache`: the browser revalidates it, so a rollback leaves no old URL stuck on a new path (the new URLs themselves, in links or notifications sent since, then get the 404 page).
 - The one-letter prefixes (`/g`, `/c`, `/n`) stay: shared links are rarely typed or read.
+- URLs are as short as possible yet recognizable: an object behind the account is named by `<id>-<slug>` (decided 2026-12-12, for slice 44's group pages):
+  - The id: 8 random characters of lowercase base 32 without ambiguous letters, unique per server (the database refuses a duplicate, another is drawn); lengthened later if needed, earlier ids staying valid. It names, never grants: access comes from the account.
+  - The slug: the name lowercased, accents dropped, anything else a `-`, cut at a word near 30 characters. Ignored on lookup: a missing, wrong or stale one (a renamed group) redirects to the exact URL, so a link cut short or a rename breaks nothing.
+  - Id first: an id holds no `-`, so it is read up to the first one, whatever its length; a link truncated at its end still resolves.
+  - Group pages share `/g/` with the secret links, told apart by shape (a segment that resolves as an id, else as a secret); a secret link of a member redirects to the id URL.
 
 ## Consequences
 

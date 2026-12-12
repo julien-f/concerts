@@ -43,9 +43,9 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 ### Accounts, the group link as an invitation
 
 **Slice 43 shipped** ([ADR 0017](decisions/0017-accounts-bound-to-the-browser.md)). Left for slice 44 ([plan](plans/accounts.md) while it lasts), deployed about two weeks after 43:
-- Group pages move to `/groups/{id}`, behind the account; `/g/{secret}` becomes the invitation only, a member's GET redirected (303), POST served in place, htmx GET answered `HX-Redirect`; ADR 0016 amended.
+- Group pages move to `/g/{id}-{slug}` ([ADR 0016](decisions/0016-url-conventions.md)), behind the account; `/g/{secret}` becomes the invitation only, a member's GET redirected (303), POST served in place, htmx GET answered `HX-Redirect`; ADR 0016 amended.
 - `/c` and `/n` resolve the group from the account alone; the `g<id>` cookie is dropped.
-- The manifest's `start_url` becomes `/groups/<id>`: a rotation no longer strands a home-screen app.
+- The manifest's `start_url` becomes `/g/<id>-<slug>`: a rotation no longer strands a home-screen app.
 - `rotate-secret` then cuts no member off, the leaker's own member included: `delete-member` removes it.
 - The calendar feed moves to the account with [Several groups per person](#several-groups-per-person).
 
