@@ -5,12 +5,13 @@ How a palette is built, so a new theme or colour fits the others. Values and his
 ## Work in OKLCH
 
 - Pick and compare colours as OKLCH (lightness L 0–1, chroma C, hue h): unlike HSL, equal L looks equally light whatever the hue, so the rules below can be numbers. `style.css` keeps hex (verify-ui reads it); derive at design time.
+- Numbers here are starting points measured on palettes that worked, not limits.
 - L carries hierarchy (surfaces, text levels), C intensity, h identity. Change one at a time.
 
 ## Neutrals
 
-- Background, paper, lines, muted and ink share one hue, at low chroma (C ≤ 0.02; 0 for pure grey): the same hue as the accent (warm, analogous) or its opposite (contrasting, e.g. navy with coral). A neutral hue halfway between reads muddy.
-- Surfaces step evenly in L: dark mode bg ≈ 0.16–0.20, paper +0.03–0.05, hover +0.03, press +0.06, line ≈ 0.12 above paper; light mode mirrored. Higher surfaces are lighter in dark mode, never shadowed.
+- Background, paper, lines, muted and ink share one hue, at low chroma (C ≤ ~0.04, the more tinted the theme; 0 for pure grey): the same hue as the accent (warm, analogous) or its opposite (contrasting, e.g. navy with coral). A neutral hue halfway between reads muddy.
+- Surfaces step evenly in L: dark mode bg ≈ 0.16–0.20, paper +0.03–0.05, hover +0.03, press +0.06, line ≈ 0.08–0.10 above paper; light mode mirrored. Higher surfaces are lighter in dark mode, never shadowed.
 - No pure black under paper (except a deliberate OLED theme) and no pure white ink: ink L ≈ 0.93–0.96 dark, ≤ 0.25 light; muted about 0.2 L from ink, still 4.5:1 on paper.
 
 ## Accent
