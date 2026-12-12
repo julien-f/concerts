@@ -180,7 +180,9 @@ button { cursor: pointer; }
 }
 .stub-label b, .stub-label .hour { letter-spacing: normal; }
 .month, .facts-list dt { line-height: 1.2; }
-.month { margin: var(--space-5) 0 var(--space-2); }
+.month { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-5) 0 var(--space-2); }
+/* Followed by a rule fading from the accent: decoration only, a pseudo-element screen readers skip. */
+.month::after { content: ""; flex: 1; height: 2px; background: linear-gradient(90deg, var(--accent), transparent); }
 .past summary, .about summary, .more-fields summary { display: flex; align-items: center; min-height: var(--target); cursor: pointer; list-style: none; }
 .past .more { display: flex; align-items: center; min-height: var(--target); }
 .past summary::before, .about summary::before, .more-fields summary::before { content: "▸"; color: var(--accent); margin-right: var(--space-2); }
