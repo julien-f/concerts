@@ -214,6 +214,7 @@ const concertHead = async (p) => {
       };
       const date = head.querySelector(".date");
       const [h, d] = [getComputedStyle(head), getComputedStyle(date)];
+      if (!/^rgb\(/.test(d.backgroundColor)) return `the date column has no opaque fill (${d.backgroundColor})`;
       for (const e of [date.querySelector(".stub-label"), date.querySelector(".hour")].filter(Boolean)) {
         const r = ratio(getComputedStyle(e).color, d.backgroundColor);
         if (r < 4.5) return `.head ${e.className} is ${r.toFixed(2)}:1 on its column (${getComputedStyle(e).color} on ${d.backgroundColor}), want 4.5:1`;
@@ -1678,6 +1679,13 @@ for (const s of screens) {
       // name switcher, the other groups.
       ["accent", "header-bg", 4.5], ["ink", "header-bg", 4.5], ["muted", "header-bg", 4.5],
     ];
+    // A chosen answer's fill sits beyond hover and press (darker in light, lighter in dark): a hovered segment never
+    // looks chosen.
+    const steps = ["hover", "press", "pressed-bg"].map((n) => lum(v[n]));
+    if (!(colorScheme === "light" ? steps[0] > steps[1] && steps[1] > steps[2] : steps[0] < steps[1] && steps[1] < steps[2])) {
+      failures++;
+      console.log(`colour check (${colorScheme}): --pressed-bg ${v["pressed-bg"]} is not beyond --hover ${v.hover} and --press ${v.press}`);
+    }
     let low = 0;
     for (const [a, b, min] of pairs) {
       const r = ratio(a, b);
