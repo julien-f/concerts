@@ -61,4 +61,4 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 
 - Test expects « Qui es-tu ? » but the body has it: French templates put U+202F (narrow no-break space) before `? : ;` and inside « »; write `\u202f` in test strings and Playwright selectors, or match the words only.
 
-- `verify-ui` fails « check push-offer: bell still crossed out once on from the offer », then passes on a rerun: a flake, seen once in 2 runs (2026-12-12, during a style change), cause not found yet; rerun once to tell it from a regression, and note each sighting here.
+- `verify-ui` fails « check push-offer: bell still crossed out once on from the offer », then passes on a rerun: a flake, seen once in 2 runs, then once in 7 (2026-12-12, during style changes), cause not found yet; rerun once to tell it from a regression, and note each sighting here.
