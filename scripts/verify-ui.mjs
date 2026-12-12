@@ -1505,7 +1505,8 @@ for (const s of screens) {
 
 // Colours axe cannot reach (an aria-hidden stub's fill, a ring, a border), from the served custom properties, light
 // and dark: each family's date on its fill and ink on its pale tint (past stubs, the concert head), each member tone
-// against its disc text and as a ring lettered on paper, the pressed answer's text and its border on the strip.
+// against its disc text and as a ring lettered on paper, the pressed answer's text on its tint and its frame on the
+// strip (paper), and text on the hover and press fills (outlined components, segments on their track).
 {
   const p = await context.newPage();
   await p.goto(groupURL);
