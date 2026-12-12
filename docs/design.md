@@ -553,7 +553,7 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c` and push
 
 ## Slices
 
-One slice per branch, merged with `--no-ff`. 0–11 shipped as v1.
+One slice per branch, fast-forwarded when it is one commit, else merged with `--no-ff`. 0–11 shipped as v1.
 
 0. Skeleton: groups, `new-group`, `/g/<secret>`, `/healthz`.
 1. **Members and identity**: names as buttons plus a « Ton nom » field; a taken name offers « C'est moi » or an initial; « Ce n'est pas moi » on every page; `list-groups`, `rotate-secret <group-id>` (prints the new link; everyone picks their name again), `delete-member <group-id> <name>`, `rename-member <group-id> <name> <new-name>`; later `merge-members <group-id> <name> <into-name>` (refused on differing answers), `rename-group`, `delete-group <group-id> <name>` (the exact name, admin backs up first), all in one command table that is also the usage text.

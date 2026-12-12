@@ -32,7 +32,7 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 - URLs: English paths and query names, a view is a path, a published URL or form field is redirected or still accepted, never removed ([ADR 0016](docs/decisions/0016-url-conventions.md)).
 - Every `/g/{secret}` handler goes through `inGroup` (`internal/web/identity.go`), and a `/c/{token}` handler resolves the group cookie through `fromCookie`; user input goes through `parseForm` (`internal/web/form.go`) and `internal/validate`.
 - Every slice's HTTP tests reuse `newTestServer(t)` (`internal/web/testserver_test.go`): temp DB, fake clock, real router, `t.Parallel()`; table tests for several cases.
-- One vertical slice per branch (slices in `docs/design.md`), with its migration, handlers, tests and an update of `docs/design.md`; merged with `--no-ff`.
+- One vertical slice per branch (slices in `docs/design.md`), with its migration, handlers, tests and an update of `docs/design.md`; a one-commit branch is rebased and fast-forwarded, a longer one merged with `--no-ff` (decided 2026-12-12).
 - New schema change = new migration file; never edit a committed one. Before merging it, apply it to real data: `scripts/prod-copy`, then `CONCERTS_DB=prod.db bin/concerts list-groups` (any subcommand migrates), and check the rows it rewrites with `sqlite3 prod.db`.
 - A bug or limit seen in production: look at the data (`scripts/prod-query`) and `scripts/admin logs week` before guessing; reproduce on `prod.db` ([operations](docs/operations.md#admin-commands)).
 - Templates link static files with `{{static "name"}}`, which returns a content-hashed URL served with `Cache-Control: immutable`.
