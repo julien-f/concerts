@@ -33,6 +33,7 @@
 .v-space-4 { width: var(--space-4); } .v-space-5 { width: var(--space-5); } .v-space-6 { width: var(--space-6); }
 .v-target { width: var(--target); } .v-target-fine { width: var(--target-fine); } .v-target-min { width: var(--target-min); }
 .v-band { width: var(--band); } .v-add-bar { width: var(--add-bar); } .v-stub { width: var(--stub); }
+.v-stub-head { width: var(--stub-head); }
 .v-block { width: var(--block); } .v-page { width: var(--page); }
 .v-page-wide { width: var(--page-wide); }
 

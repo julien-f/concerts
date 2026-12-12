@@ -168,6 +168,72 @@ const forcedFrames = async (p, sel) => {
   if (segments.some((s) => !s.drawn)) return `in forced colors a segment of ${sel} has no visible border: ${frames}`;
   return null;
 };
+// Text at 200 %: the date box `band` (a card's stub, the concert head's date) is no band at 100 % and turns into one,
+// wider than tall, at 200 %, so that no word of root's text inside `within` breaks mid-word. Returns a problem or null.
+const bandAt200 = (p, band, root, within) =>
+  p.evaluate(([band, root, within]) => {
+    const isBand = () => {
+      const r = document.querySelector(band).getBoundingClientRect();
+      return r.width > r.height;
+    };
+    if (isBand()) return `at 100 % ${band} is a band`;
+    document.documentElement.style.fontSize = "200%";
+    try {
+      if (!isBand()) return `at 200 % ${band} is not a band`;
+      const walk = document.createTreeWalker(document.querySelector(root), NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      for (let n; (n = walk.nextNode()); ) {
+        if (!n.parentElement.closest(within)) continue;
+        for (const m of n.data.matchAll(/\S+/g)) {
+          range.setStart(n, m.index);
+          range.setEnd(n, m.index + m[0].length);
+          if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) return `at 200 % « ${m[0]} » breaks mid-word`;
+        }
+      }
+      return null;
+    } finally {
+      document.documentElement.style.fontSize = "";
+    }
+  }, [band, root, within]);
+// The concert page's head, a card like the list's, light and dark: its date and hour at 4.5:1 on the date column's
+// fill (axe skips them: aria-hidden); the column set apart from the head's paper by a fill or a solid border, « Autres »
+// included; in forced colors, where fills go, the column keeps its border. Returns a problem or null.
+const concertHead = async (p) => {
+  for (const colorScheme of ["light", "dark"]) {
+    await p.emulateMedia({ colorScheme });
+    const problem = await p.$eval(".head", (head) => {
+      const lum = (c) => {
+        const m = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(c);
+        if (!m) throw new Error(`head check: « ${c} » is not an opaque rgb() colour`);
+        const [r, g, b] = m.slice(1).map((x) => (x / 255 <= 0.04045 ? x / 255 / 12.92 : ((x / 255 + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const ratio = (a, b) => {
+        const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+        return (x + 0.05) / (y + 0.05);
+      };
+      const date = head.querySelector(".date");
+      const [h, d] = [getComputedStyle(head), getComputedStyle(date)];
+      for (const e of [date.querySelector(".stub-label"), date.querySelector(".hour")].filter(Boolean)) {
+        const r = ratio(getComputedStyle(e).color, d.backgroundColor);
+        if (r < 4.5) return `.head ${e.className} is ${r.toFixed(2)}:1 on its column (${getComputedStyle(e).color} on ${d.backgroundColor}), want 4.5:1`;
+      }
+      const border = d.borderRightStyle === "solid" && parseFloat(d.borderRightWidth) > 0 && d.borderRightColor !== h.backgroundColor;
+      return d.backgroundColor === h.backgroundColor && !border ? "the date column has the head's fill and no border of another colour" : null;
+    });
+    if (problem) {
+      await p.emulateMedia({ colorScheme: "light" });
+      return `${problem} (${colorScheme})`;
+    }
+  }
+  await p.emulateMedia({ colorScheme: "light", forcedColors: "active" });
+  const kept = await p.$eval(".head .date", (d) => {
+    const s = getComputedStyle(d);
+    return s.borderRightStyle === "solid" && parseFloat(s.borderRightWidth) > 0 && s.borderRightColor !== getComputedStyle(document.body).backgroundColor;
+  });
+  await p.emulateMedia({ forcedColors: "none" });
+  return kept ? null : "in forced colors the head's date column has no border";
+};
 // goingAgain clears « J'y vais » on the first card, then gives it again, each time until push.js saw the swap.
 const goingAgain = async (p) => {
   for (const pressed of ["false", "true"]) {
@@ -274,30 +340,7 @@ const screens = [
       await p.emulateMedia({ forcedColors: "none" });
       if (!rule) return "in forced colors the header has no bottom rule";
       // Text at 200 %: the stub turns into a band above the body, whose words no longer break mid-word.
-      const at200 = await p.evaluate(() => {
-        const band = () => {
-          const r = document.querySelector(".card .stub").getBoundingClientRect();
-          return r.width > r.height;
-        };
-        if (band()) return "at 100 % the stub is a band";
-        document.documentElement.style.fontSize = "200%";
-        try {
-          if (!band()) return "at 200 % the stub is not a band";
-          const walk = document.createTreeWalker(document.querySelector("#concerts"), NodeFilter.SHOW_TEXT);
-          const range = document.createRange();
-          for (let n; (n = walk.nextNode()); ) {
-            if (!n.parentElement.closest(".card .body")) continue;
-            for (const m of n.data.matchAll(/\S+/g)) {
-              range.setStart(n, m.index);
-              range.setEnd(n, m.index + m[0].length);
-              if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) return `at 200 % « ${m[0]} » breaks mid-word`;
-            }
-          }
-          return null;
-        } finally {
-          document.documentElement.style.fontSize = "";
-        }
-      });
+      const at200 = await bandAt200(p, ".card .stub", "#concerts", ".card .body");
       if (at200) return at200;
       // The band's date on its family fill, through axe at 200 %, which the screen loop runs at 100 % only.
       await p.evaluate(axeSource);
@@ -965,11 +1008,14 @@ const screens = [
       return (await p.isVisible(`#${card} .note:text-is("Ajoutée à la liste du groupe.")`)) ? null : "no visible note on the card";
     },
   },
-  // The facts: each label beside its value, above it with text at 200 % (the screen loop checks the overflow).
+  // The head, in a genre family (concertHead), its date a band at 200 %; the facts: each label beside its value, above
+  // it with text at 200 % (the screen loop checks the overflow).
   {
     name: "concert",
     go: (p) => p.goto(`${groupURL}/concerts/1`),
     check: async (p) => {
+      const head = (await concertHead(p)) ?? (await bandAt200(p, ".head .date", ".head", ".head h1"));
+      if (head) return head;
       // « Agenda »'s pills always sit under their label, the other values beside theirs at 100 %.
       const above = () =>
         p.$$eval(".facts-list dt:not(:has(+ dd.links))", (dts) =>
@@ -1046,6 +1092,9 @@ const screens = [
       if (!lines.some((l) => l.includes("toi (2)"))) return "no « toi (2) » line";
       const framed = (await forcedFrames(p, ".ticket .mine:not(.rating, .spare) .answer")) ?? (await forcedFrames(p, ".ticket .spare .answer"));
       if (framed) return framed;
+      // Yuksek has no genre: the « Autres » head.
+      const head = await concertHead(p);
+      if (head) return head;
       await p.setViewportSize({ width: 320, height: 844 });
       const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       await p.setViewportSize({ width: 390, height: 844 });
