@@ -346,3 +346,26 @@ func TestOtherGroups(t *testing.T) {
 		t.Fatalf("another group's cookie gave an identity:\n%s", body)
 	}
 }
+
+// The site's root lists the groups this browser opened, opens the only one, and without any is a 404.
+func TestStart(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	a := ts.newGroup(t, "Les copains")
+	b := ts.newGroup(t, "Les collègues")
+
+	lea := ts.browser(t)
+	lea.get(t, "/g/"+a)
+	resp, _ := lea.get(t, "/")
+	if loc := resp.Header.Get("Location"); resp.StatusCode != http.StatusSeeOther || loc != "/g/"+a {
+		t.Errorf("one group: status = %d, Location = %q; want 303 to /g/%s", resp.StatusCode, loc, a)
+	}
+
+	lea.get(t, "/g/"+b)
+	resp, body := lea.get(t, "/")
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Vary") != "Cookie" {
+		t.Errorf("two groups: status = %d, Vary = %q; want 200 and Cookie", resp.StatusCode, resp.Header.Get("Vary"))
+	}
+	assertContains(t, body, "<h1>Tes groupes</h1>",
+		`<a class="button block" href="/g/`+a+`">Les copains</a>`, `<a class="button block" href="/g/`+b+`">Les collègues</a>`)
+}

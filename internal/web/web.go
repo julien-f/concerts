@@ -216,6 +216,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 			s.fail(w, r, errors.New("catalogue: sample error"))
 		})
 	}
+	mux.HandleFunc("GET /{$}", s.start)
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) { s.notFound(w, r, nil) })
 	return s.logRequests(securityHeaders(http.NewCrossOriginProtection().Handler(mux))), nil
 }

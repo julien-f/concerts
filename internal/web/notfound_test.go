@@ -94,7 +94,7 @@ func TestConcertNotFoundPage(t *testing.T) {
 	})
 }
 
-// Outside a group (unknown secret or path, the site's root), a French page with an h1, the same for
+// Outside a group (unknown secret or path, the site's root without group cookies), a French page with an h1, the same for
 // every miss, so it reveals nothing; no group header, no way into a group.
 func TestPageNotFound(t *testing.T) {
 	t.Parallel()

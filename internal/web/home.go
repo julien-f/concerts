@@ -67,7 +67,7 @@ type homePage struct {
 	Share     shareLink
 	Restored  *store.Concert // banner « Sortie rétablie »
 	Deleted   *store.Concert // banner « Sortie supprimée » with « Annuler la suppression »
-	Others    []otherGroup   // « Autres groupes » under the group name
+	Others    []knownGroup   // « Autres groupes » under the group name
 	Ask       *statusBlock   // « Alors, Pomme hier ? »: my newest unrated « J'y vais » of the last askDays days
 
 	// AfficheLink: see afficheLink.
@@ -232,7 +232,7 @@ func (s *server) view(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 		s.fail(w, r, err)
 		return
 	}
-	others, err := s.otherGroups(r, gr)
+	others, err := s.knownGroups(r, gr.Group.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
