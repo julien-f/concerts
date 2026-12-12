@@ -270,7 +270,7 @@ func (s *server) join(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		s.picker(w, r, http.StatusUnprocessableEntity, p)
 		return
 	}
-	m, err := s.store.CreateMember(r.Context(), gr.Group.ID, name)
+	m, err := s.store.CreateMember(r.Context(), gr.Group.ID, name, 0)
 	switch {
 	case errors.Is(err, store.ErrDuplicate):
 		p.Taken = &m

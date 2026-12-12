@@ -136,7 +136,7 @@ func (s *server) subscribe(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		http.Error(w, "Abonnement invalide.", http.StatusBadRequest)
 		return
 	}
-	err = s.store.Subscribe(r.Context(), gr.Group.ID, gr.Me.ID, endpoint, p256dh, auth, r.PostForm.Get("refresh") == "1")
+	err = s.store.Subscribe(r.Context(), gr.Group.ID, gr.Me.ID, 0, endpoint, p256dh, auth, r.PostForm.Get("refresh") == "1")
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		http.Error(w, "Pas de notifications pour ce groupe sur cet appareil.", http.StatusNotFound)

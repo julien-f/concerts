@@ -32,10 +32,10 @@ func TestSubscriptions(t *testing.T) {
 	}
 
 	// Upsert: subscribing twice keeps one row, with the new keys.
-	if err := s.Subscribe(ctx, g1.ID, lea.ID, ep, key, auth, false); err != nil {
+	if err := s.Subscribe(ctx, g1.ID, lea.ID, 0, ep, key, auth, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Subscribe(ctx, g1.ID, lea.ID, ep, []byte("key2"), auth, false); err != nil {
+	if err := s.Subscribe(ctx, g1.ID, lea.ID, 0, ep, []byte("key2"), auth, false); err != nil {
 		t.Fatal(err)
 	}
 	subs := list()
@@ -45,7 +45,7 @@ func TestSubscriptions(t *testing.T) {
 	}
 
 	// Moved within the group: the phone changed hands.
-	if err := s.Subscribe(ctx, g1.ID, tom.ID, ep, key, auth, false); err != nil {
+	if err := s.Subscribe(ctx, g1.ID, tom.ID, 0, ep, key, auth, false); err != nil {
 		t.Fatal(err)
 	}
 	if subs := list(); len(subs) != 1 || subs[0].MemberID != tom.ID {
@@ -53,21 +53,21 @@ func TestSubscriptions(t *testing.T) {
 	}
 
 	// A refresh only updates a row the group has.
-	if err := s.Subscribe(ctx, g2.ID, lea2.ID, ep, key, auth, true); !errors.Is(err, ErrNotFound) {
+	if err := s.Subscribe(ctx, g2.ID, lea2.ID, 0, ep, key, auth, true); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("refresh without a row: %v, want ErrNotFound", err)
 	}
-	if err := s.Subscribe(ctx, g1.ID, lea.ID, ep, key, auth, true); err != nil {
+	if err := s.Subscribe(ctx, g1.ID, lea.ID, 0, ep, key, auth, true); err != nil {
 		t.Fatalf("refresh: %v", err)
 	}
 	if subs := list(); len(subs) != 1 || subs[0].MemberID != lea.ID {
 		t.Fatalf("after refresh: %+v", subs)
 	}
-	if err := s.Subscribe(ctx, g1.ID, tom.ID, ep, key, auth, false); err != nil {
+	if err := s.Subscribe(ctx, g1.ID, tom.ID, 0, ep, key, auth, false); err != nil {
 		t.Fatal(err)
 	}
 
 	// The same endpoint in another group is another row.
-	if err := s.Subscribe(ctx, g2.ID, lea2.ID, ep, key, auth, false); err != nil {
+	if err := s.Subscribe(ctx, g2.ID, lea2.ID, 0, ep, key, auth, false); err != nil {
 		t.Fatal(err)
 	}
 	if subs := list(); len(subs) != 2 {
@@ -87,7 +87,7 @@ func TestSubscriptions(t *testing.T) {
 	}
 
 	// Deleting a member deletes their subscriptions.
-	if err := s.Subscribe(ctx, g1.ID, lea.ID, ep, key, auth, false); err != nil {
+	if err := s.Subscribe(ctx, g1.ID, lea.ID, 0, ep, key, auth, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.DeleteMember(ctx, g1.ID, "léa"); err != nil {
@@ -99,14 +99,14 @@ func TestSubscriptions(t *testing.T) {
 
 	// At most MaxSubscriptions per member; re-subscribing an existing one still works.
 	for i := range MaxSubscriptions {
-		if err := s.Subscribe(ctx, g1.ID, tom.ID, fmt.Sprint(ep, i), key, auth, false); err != nil {
+		if err := s.Subscribe(ctx, g1.ID, tom.ID, 0, fmt.Sprint(ep, i), key, auth, false); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := s.Subscribe(ctx, g1.ID, tom.ID, ep+"x", key, auth, false); !errors.Is(err, ErrLimit) {
+	if err := s.Subscribe(ctx, g1.ID, tom.ID, 0, ep+"x", key, auth, false); !errors.Is(err, ErrLimit) {
 		t.Fatalf("subscription %d: %v, want ErrLimit", MaxSubscriptions+1, err)
 	}
-	if err := s.Subscribe(ctx, g1.ID, tom.ID, ep+"0", key, auth, false); err != nil {
+	if err := s.Subscribe(ctx, g1.ID, tom.ID, 0, ep+"0", key, auth, false); err != nil {
 		t.Fatalf("re-subscribing at the limit: %v", err)
 	}
 }

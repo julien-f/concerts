@@ -238,7 +238,7 @@ func TestMemberLimitMessage(t *testing.T) {
 	secret := ts.newGroup(t, "g")
 	g, _ := ts.store.GroupBySecret(context.Background(), secret)
 	for i := range store.MaxMembers {
-		if _, err := ts.store.CreateMember(context.Background(), g.ID, fmt.Sprint("m", i)); err != nil {
+		if _, err := ts.store.CreateMember(context.Background(), g.ID, fmt.Sprint("m", i), 0); err != nil {
 			t.Fatal(err)
 		}
 	}

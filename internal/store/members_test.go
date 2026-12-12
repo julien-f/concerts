@@ -299,18 +299,18 @@ func TestMembers(t *testing.T) {
 	other := mustGroup(t, s, "other", "s2")
 
 	for _, name := range []string{"Zoé", "élodie", "Marc"} {
-		if _, err := s.CreateMember(ctx, g.ID, name); err != nil {
+		if _, err := s.CreateMember(ctx, g.ID, name, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
-	marc, err := s.CreateMember(ctx, g.ID, "MARC")
+	marc, err := s.CreateMember(ctx, g.ID, "MARC", 0)
 	if !errors.Is(err, ErrDuplicate) || marc.Name != "Marc" {
 		t.Fatalf("CreateMember(MARC) = %v, %v; want ErrDuplicate with the existing Marc", marc, err)
 	}
-	if _, err := s.CreateMember(ctx, g.ID, "Élodie"); !errors.Is(err, ErrDuplicate) {
+	if _, err := s.CreateMember(ctx, g.ID, "Élodie", 0); !errors.Is(err, ErrDuplicate) {
 		t.Fatalf("CreateMember(Élodie) err = %v; want ErrDuplicate (Unicode case folding)", err)
 	}
-	if _, err := s.CreateMember(ctx, other.ID, "Marc"); err != nil {
+	if _, err := s.CreateMember(ctx, other.ID, "Marc", 0); err != nil {
 		t.Fatalf("same name in another group: %v", err)
 	}
 
@@ -318,7 +318,7 @@ func TestMembers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprint(ms); got != fmt.Sprintf("[{%d Marc []  } {%d Zoé []  } {%d élodie []  }]", marc.ID, ms[1].ID, ms[2].ID) {
+	if got := fmt.Sprint(ms); got != fmt.Sprintf("[{%d Marc []   0} {%d Zoé []   0} {%d élodie []   0}]", marc.ID, ms[1].ID, ms[2].ID) {
 		t.Fatalf("Members = %s", got)
 	}
 	if _, err := s.Member(ctx, other.ID, marc.ID); !errors.Is(err, ErrNotFound) {
@@ -350,7 +350,7 @@ func TestMemberSummaries(t *testing.T) {
 	if err := s.DeleteConcert(ctx, g.ID, c2); err != nil { // neither its answer nor its creation count
 		t.Fatal(err)
 	}
-	if err := s.Subscribe(ctx, g.ID, zoe.ID, "https://push.example/1", []byte("k"), []byte("a"), false); err != nil {
+	if err := s.Subscribe(ctx, g.ID, zoe.ID, 0, "https://push.example/1", []byte("k"), []byte("a"), false); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetSeen(ctx, zoe.ID, "2026-01-03"); err != nil {
@@ -399,7 +399,7 @@ func TestRenameMember(t *testing.T) {
 	if m, _ := s.Member(ctx, g.ID, lea.ID); m.Name != "LÉA" {
 		t.Errorf("renamed member = %q, want LÉA", m.Name)
 	}
-	if _, err := s.CreateMember(ctx, g.ID, "léa"); !errors.Is(err, ErrDuplicate) {
+	if _, err := s.CreateMember(ctx, g.ID, "léa", 0); !errors.Is(err, ErrDuplicate) {
 		t.Errorf("CreateMember(léa) after rename: err = %v, want ErrDuplicate (name_key updated)", err)
 	}
 	if m, _ := s.Member(ctx, other.ID, elsewhere.ID); m.Name != "lea" {
@@ -412,7 +412,7 @@ func TestGroupsAndRotateSecret(t *testing.T) {
 	ctx := context.Background()
 	s := openTest(t)
 	g := mustGroup(t, s, "g", "old")
-	lea, err := s.CreateMember(ctx, g.ID, "Léa")
+	lea, err := s.CreateMember(ctx, g.ID, "Léa", 0)
 	if err != nil {
 		t.Fatal(err)
 	}

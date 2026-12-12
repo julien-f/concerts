@@ -910,7 +910,7 @@ func TestSyncDescription(t *testing.T) {
 		t.Fatalf("concerts = %d, %v; want a's description cut", len(cs), err)
 	}
 	// b is edited by a member, then its page gains a description, read again.
-	m, err := env.st.CreateMember(ctx, g, "Léa")
+	m, err := env.st.CreateMember(ctx, g, "Léa", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -952,7 +952,7 @@ func TestSyncVenueAddress(t *testing.T) {
 	if err != nil || len(cs) != 3 || cs[0].Address != "" {
 		t.Fatalf("concerts = %+v, %v; want 3 without address", cs, err)
 	}
-	m, err := env.st.CreateMember(ctx, g, "Léa")
+	m, err := env.st.CreateMember(ctx, g, "Léa", 0)
 	if err != nil {
 		t.Fatal(err)
 	}

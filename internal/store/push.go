@@ -43,12 +43,12 @@ func (s *Store) PushKey(ctx context.Context, candidate []byte) ([]byte, error) {
 	return key, err
 }
 
-// Subscribe records a browser's push subscription for memberID in the group, replacing that
+// Subscribe records a browser's push subscription for memberID and deviceID (0: none) in the group, replacing that
 // endpoint's row in the group, even another member's (the phone changed hands). A new or moved
 // row gets no past events. It returns ErrLimit past MaxSubscriptions for the member. With
 // existing, it only refreshes a row the group already has, else returns ErrNotFound: a
 // browser's subscription for another group, or one turned off here, must not sign it up.
-func (s *Store) Subscribe(ctx context.Context, groupID, memberID int64, endpoint string, p256dh, auth []byte, existing bool) error {
+func (s *Store) Subscribe(ctx context.Context, groupID, memberID, deviceID int64, endpoint string, p256dh, auth []byte, existing bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -72,12 +72,12 @@ func (s *Store) Subscribe(ctx context.Context, groupID, memberID int64, endpoint
 		}
 	}
 	now := s.timestamp()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO push_subscriptions (group_id, member_id, endpoint, p256dh, auth, created_at, notified_until)
-		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO push_subscriptions (group_id, member_id, endpoint, p256dh, auth, created_at, notified_until, device_id)
+		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, nullif(?7, 0))
 		ON CONFLICT (group_id, endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth,
 			notified_until = CASE WHEN member_id = excluded.member_id THEN notified_until ELSE excluded.notified_until END,
-			member_id = excluded.member_id`,
-		groupID, memberID, endpoint, p256dh, auth, now); err != nil {
+			member_id = excluded.member_id, device_id = excluded.device_id`,
+		groupID, memberID, endpoint, p256dh, auth, now, deviceID); err != nil {
 		return err
 	}
 	return tx.Commit()

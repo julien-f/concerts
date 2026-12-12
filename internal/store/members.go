@@ -18,19 +18,36 @@ type Member struct {
 	PushKinds []string // the push event kinds they want (set by Member only)
 	SeenOn    string   // Paris date of their last visit, "" if none recorded (set by Member only)
 	FeedToken string   // of their calendar feed, "" if none (set by Member only)
+	AccountID int64    // the account that claimed them, 0 if none
+}
+
+const memberColumns = "id, name, push_kinds, coalesce(seen_on, ''), coalesce(feed_token, ''), coalesce(account_id, 0)"
+
+// scanMember scans a row of memberColumns; ErrNotFound if none.
+func scanMember(row *sql.Row) (Member, error) {
+	var m Member
+	var kinds string
+	err := row.Scan(&m.ID, &m.Name, &kinds, &m.SeenOn, &m.FeedToken, &m.AccountID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Member{}, ErrNotFound
+	}
+	m.PushKinds = strings.Fields(kinds)
+	return m, err
 }
 
 func nameKey(name string) string { return strings.ToLower(name) }
 
 // Members returns the group's members in alphabetical order.
 func (s *Store) Members(ctx context.Context, groupID int64) ([]Member, error) {
-	return queryAll(ctx, s.db, func(m *Member) []any { return []any{&m.ID, &m.Name} },
-		"SELECT id, name FROM members WHERE group_id = ? ORDER BY name_key", groupID)
+	return queryAll(ctx, s.db, func(m *Member) []any { return []any{&m.ID, &m.Name, &m.AccountID} },
+		"SELECT id, name, coalesce(account_id, 0) FROM members WHERE group_id = ? ORDER BY name_key", groupID)
 }
 
-// CreateMember adds name to the group. It returns ErrDuplicate with the existing
-// member if the name is taken (case-insensitively), or ErrLimit past MaxMembers.
-func (s *Store) CreateMember(ctx context.Context, groupID int64, name string) (Member, error) {
+// CreateMember adds name to the group, claimed by accountID (0: unclaimed; NewAccount: a new
+// account). It returns ErrDuplicate with the existing member if the name is taken
+// (case-insensitively), ErrHasMember if the account already has a member there, or ErrLimit past
+// MaxMembers.
+func (s *Store) CreateMember(ctx context.Context, groupID int64, name string, accountID int64) (Member, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Member{}, err
@@ -53,31 +70,22 @@ func (s *Store) CreateMember(ctx context.Context, groupID int64, name string) (M
 	if n >= MaxMembers {
 		return Member{}, ErrLimit
 	}
-	res, err := tx.ExecContext(ctx,
-		"INSERT INTO members (group_id, name, name_key, created_at, push_kinds) VALUES (?, ?, ?, ?, 'added reminders tickets')",
-		groupID, name, nameKey(name), s.timestamp())
+	if accountID, err = s.account(ctx, tx, groupID, accountID); err != nil {
+		return Member{}, err
+	}
+	id, err := s.insertID(ctx, tx, `INSERT INTO members (group_id, name, name_key, created_at, push_kinds, account_id)
+		VALUES (?, ?, ?, ?, 'added reminders tickets', nullif(?, 0))`,
+		groupID, name, nameKey(name), s.timestamp(), accountID)
 	if err != nil {
 		return Member{}, err
 	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return Member{}, err
-	}
-	return Member{ID: id, Name: name}, tx.Commit()
+	return Member{ID: id, Name: name, AccountID: accountID}, tx.Commit()
 }
 
 // Member returns the group's member id, or ErrNotFound.
 func (s *Store) Member(ctx context.Context, groupID, id int64) (Member, error) {
-	m := Member{ID: id}
-	var kinds string
-	err := s.db.QueryRowContext(ctx,
-		"SELECT name, push_kinds, coalesce(seen_on, ''), coalesce(feed_token, '') FROM members WHERE id = ? AND group_id = ?", id, groupID).
-		Scan(&m.Name, &kinds, &m.SeenOn, &m.FeedToken)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Member{}, ErrNotFound
-	}
-	m.PushKinds = strings.Fields(kinds)
-	return m, err
+	return scanMember(s.db.QueryRowContext(ctx,
+		"SELECT "+memberColumns+" FROM members WHERE id = ? AND group_id = ?", id, groupID))
 }
 
 // SetSeen records date (Paris) as memberID's last visit.

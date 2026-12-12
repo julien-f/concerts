@@ -3,11 +3,13 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"embed"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/url"
 	"os"
@@ -31,10 +33,12 @@ var (
 	ErrLimit = errors.New("limit reached")
 )
 
-// Store wraps the database and the clock used for timestamps.
+// Store wraps the database, the clock used for timestamps and the random source of device tokens
+// and codes (tests replace it to force a collision).
 type Store struct {
-	db  *sql.DB
-	now func() time.Time
+	db   *sql.DB
+	now  func() time.Time
+	rand io.Reader
 }
 
 // Open opens (creating if needed) the database at path and applies pending migrations.
@@ -54,7 +58,7 @@ func Open(ctx context.Context, path string, now func() time.Time) (*Store, error
 		_ = db.Close()
 		return nil, err
 	}
-	return &Store{db: db, now: now}, nil
+	return &Store{db: db, now: now, rand: rand.Reader}, nil
 }
 
 // Close closes the database.

@@ -97,7 +97,7 @@ func TestSyncDataCheck(t *testing.T) {
 	const today = "2026-11-18"
 	seed := func(t *testing.T, env *syncEnv, g int64, byHand []store.Concert, imported []store.Concert) []int64 {
 		t.Helper()
-		m, err := env.st.CreateMember(ctx, g, "Léa")
+		m, err := env.st.CreateMember(ctx, g, "Léa", 0)
 		if err != nil {
 			t.Fatal(err)
 		}

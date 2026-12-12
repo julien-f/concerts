@@ -177,7 +177,7 @@ func TestTestPush(t *testing.T) {
 	form := subscription(t, service.URL+"/sub")
 	p256dh, _ := base64.RawURLEncoding.DecodeString(form.Get("p256dh"))
 	// Stored directly: the form's check accepts only the real push services' hosts.
-	if err := ts.store.Subscribe(t.Context(), 1, 1, form.Get("endpoint"), p256dh, make([]byte, 16), false); err != nil {
+	if err := ts.store.Subscribe(t.Context(), 1, 1, 0, form.Get("endpoint"), p256dh, make([]byte, 16), false); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {

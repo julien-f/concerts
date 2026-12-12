@@ -133,7 +133,7 @@ func TestRenameMember(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := st.CreateMember(ctx, g.ID, "Lea")
+	m, err := st.CreateMember(ctx, g.ID, "Lea", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestGroupCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.CreateMember(ctx, g.ID, "Lea"); err != nil {
+	if _, err := st.CreateMember(ctx, g.ID, "Lea", 0); err != nil {
 		t.Fatal(err)
 	}
 	id := strconv.FormatInt(g.ID, 10)
@@ -234,7 +234,7 @@ func TestMergeMembersCommand(t *testing.T) {
 	id := strconv.FormatInt(g.ID, 10)
 	var ms []store.Member
 	for _, name := range []string{"Lea", "Zoé"} {
-		m, err := st.CreateMember(ctx, g.ID, name)
+		m, err := st.CreateMember(ctx, g.ID, name, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -278,7 +278,7 @@ func TestListMembers(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"Zoé", "léa"} {
-		if _, err := st.CreateMember(ctx, g.ID, name); err != nil {
+		if _, err := st.CreateMember(ctx, g.ID, name, 0); err != nil {
 			t.Fatal(err)
 		}
 	}

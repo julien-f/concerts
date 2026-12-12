@@ -26,7 +26,7 @@ func mustExec(t *testing.T, s *Store, query string, args ...any) {
 
 func mustSubscribe(t *testing.T, s *Store, groupID, memberID int64, endpoint string) {
 	t.Helper()
-	if err := s.Subscribe(context.Background(), groupID, memberID, endpoint, []byte("key"), []byte("auth"), false); err != nil {
+	if err := s.Subscribe(context.Background(), groupID, memberID, 0, endpoint, []byte("key"), []byte("auth"), false); err != nil {
 		t.Fatal(err)
 	}
 }

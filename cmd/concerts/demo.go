@@ -32,7 +32,7 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 	}
 	var ids []int64
 	for _, name := range []string{"Léa", "Marc", "Sam"} {
-		m, err := st.CreateMember(ctx, g.ID, name)
+		m, err := st.CreateMember(ctx, g.ID, name, 0)
 		if err != nil {
 			return err
 		}
@@ -60,7 +60,7 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 	}
 	lea, marc, sam := ids[0], ids[1], ids[2]
 	// Tom only answers Yuksek: kept out of ids, which spread the other concerts and answers.
-	tom, err := st.CreateMember(ctx, g.ID, "Tom")
+	tom, err := st.CreateMember(ctx, g.ID, "Tom", 0)
 	if err != nil {
 		return err
 	}
@@ -79,7 +79,7 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 	// Martin shares Marc's first letter (discs « MC », « MT »); with Inès and Nina, Fontaines has five going, six
 	// once verify-ui answers as Léa: five discs, then « +1 ».
 	for _, name := range []string{"Martin", "Inès", "Nina"} {
-		m, err := st.CreateMember(ctx, g.ID, name)
+		m, err := st.CreateMember(ctx, g.ID, name, 0)
 		if err != nil {
 			return err
 		}
@@ -159,7 +159,7 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 	if err != nil {
 		return err
 	}
-	_, err = st.CreateMember(ctx, other.ID, "Léa")
+	_, err = st.CreateMember(ctx, other.ID, "Léa", 0)
 	return err
 }
 

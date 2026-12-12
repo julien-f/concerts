@@ -1,0 +1,354 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"time"
+)
+
+var (
+	// ErrTaken is returned when a member is already claimed by an account.
+	ErrTaken = errors.New("member already claimed")
+	// ErrHasMember is returned when the account already has a member in the group.
+	ErrHasMember = errors.New("account already in the group")
+	// ErrNotClaimed is returned when a member has no account.
+	ErrNotClaimed = errors.New("member not claimed")
+)
+
+// NewAccount, as an accountID, asks CreateMember or ClaimMember for a new account, created in the
+// same transaction as the claim.
+const NewAccount int64 = -1
+
+// Device is a browser signed in to an account.
+type Device struct {
+	ID, AccountID int64
+	SeenOn        string // Paris date of the cookie's last refresh, "" if none
+}
+
+// randomHex returns n bytes of s.rand in hex.
+func (s *Store) randomHex(n int) (string, error) {
+	b := make([]byte, n)
+	if _, err := io.ReadFull(s.rand, b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// execer is a *sql.DB or a *sql.Tx.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func (s *Store) insertID(ctx context.Context, q execer, query string, args ...any) (int64, error) {
+	res, err := q.ExecContext(ctx, query, args...)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// account resolves accountID for a claim in groupID within tx: NewAccount creates one, 0 stays 0
+// (unclaimed), any other is refused with ErrHasMember if it already has a member there.
+func (s *Store) account(ctx context.Context, tx *sql.Tx, groupID, accountID int64) (int64, error) {
+	switch accountID {
+	case 0:
+		return 0, nil
+	case NewAccount:
+		return s.insertID(ctx, tx, "INSERT INTO accounts (created_at) VALUES (?)", s.timestamp())
+	}
+	var has bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM members WHERE group_id = ? AND account_id = ?)",
+		groupID, accountID).Scan(&has); err != nil {
+		return 0, err
+	}
+	if has {
+		return 0, ErrHasMember
+	}
+	return accountID, nil
+}
+
+// addDevice adds a device to accountID and returns its cookie token, 128 random bits.
+func (s *Store) addDevice(ctx context.Context, q execer, accountID int64) (string, error) {
+	token, err := s.randomHex(16)
+	if err != nil {
+		return "", err
+	}
+	_, err = q.ExecContext(ctx, "INSERT INTO devices (account_id, token_hash, created_at) VALUES (?, ?, ?)",
+		accountID, hashSecret(token), s.timestamp())
+	return token, err
+}
+
+// AddDevice signs a new browser in to accountID and returns its cookie token.
+func (s *Store) AddDevice(ctx context.Context, accountID int64) (string, error) {
+	return s.addDevice(ctx, s.db, accountID)
+}
+
+// DeviceAccount returns the device whose cookie token is token, or ErrNotFound.
+func (s *Store) DeviceAccount(ctx context.Context, token string) (Device, error) {
+	var d Device
+	err := s.db.QueryRowContext(ctx, "SELECT id, account_id, coalesce(seen_on, '') FROM devices WHERE token_hash = ?",
+		hashSecret(token)).Scan(&d.ID, &d.AccountID, &d.SeenOn)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return d, err
+}
+
+// SetDeviceSeen records date (Paris) as the device cookie's last refresh.
+func (s *Store) SetDeviceSeen(ctx context.Context, deviceID int64, date string) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE devices SET seen_on = ? WHERE id = ?", date, deviceID)
+	return err
+}
+
+// DeleteDevice signs the device out, with its push subscriptions (cascade); ErrNotFound if none.
+func (s *Store) DeleteDevice(ctx context.Context, deviceID int64) error {
+	res, err := s.db.ExecContext(ctx, "DELETE FROM devices WHERE id = ?", deviceID)
+	if err != nil {
+		return err
+	}
+	return mustAffect(res)
+}
+
+// ClaimMember gives the group's unclaimed member memberID to accountID (NewAccount: a new one) and
+// returns the account. ErrNotFound if no such member, ErrHasMember if the account already has a
+// member in the group, ErrTaken if the member is claimed.
+func (s *Store) ClaimMember(ctx context.Context, groupID, memberID, accountID int64) (int64, error) {
+	if accountID == 0 {
+		return 0, errors.New("store: ClaimMember without an account")
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var exists bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM members WHERE id = ? AND group_id = ?)",
+		memberID, groupID).Scan(&exists); err != nil {
+		return 0, err
+	}
+	if !exists {
+		return 0, ErrNotFound
+	}
+	if accountID, err = s.account(ctx, tx, groupID, accountID); err != nil {
+		return 0, err
+	}
+	res, err := tx.ExecContext(ctx, "UPDATE members SET account_id = ? WHERE id = ? AND account_id IS NULL", accountID, memberID)
+	if err != nil {
+		return 0, err
+	}
+	if err := mustAffect(res); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			err = ErrTaken
+		}
+		return 0, err
+	}
+	return accountID, tx.Commit()
+}
+
+// MigrateMembers claims, for a new account with a new device, the members among memberIDs that are
+// still unclaimed (the first per group), and returns the device's token; "" and no account when none is
+// left. Claimed members are skipped: an old cookie naming one may be forged.
+func (s *Store) MigrateMembers(ctx context.Context, memberIDs []int64) (string, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var free []int64
+	groups := map[int64]bool{}
+	for _, id := range memberIDs {
+		var g int64
+		err := tx.QueryRowContext(ctx, "SELECT group_id FROM members WHERE id = ? AND account_id IS NULL", id).Scan(&g)
+		if errors.Is(err, sql.ErrNoRows) || groups[g] {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		groups[g] = true
+		free = append(free, id)
+	}
+	if len(free) == 0 {
+		return "", nil
+	}
+	accountID, err := s.insertID(ctx, tx, "INSERT INTO accounts (created_at) VALUES (?)", s.timestamp())
+	if err != nil {
+		return "", err
+	}
+	for _, id := range free {
+		if _, err := tx.ExecContext(ctx, "UPDATE members SET account_id = ? WHERE id = ?", accountID, id); err != nil {
+			return "", err
+		}
+	}
+	token, err := s.addDevice(ctx, tx, accountID)
+	if err != nil {
+		return "", err
+	}
+	return token, tx.Commit()
+}
+
+// renewFeeds gives a new token to each feed of the members where cond holds: whoever read the old
+// address loses it.
+func renewFeeds(ctx context.Context, tx *sql.Tx, cond string, args ...any) error {
+	ids, err := queryAll(ctx, tx, func(id *int64) []any { return []any{id} },
+		"SELECT id FROM members WHERE feed_token IS NOT NULL AND "+cond, args...)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if _, err := tx.ExecContext(ctx, "UPDATE members SET feed_token = ? WHERE id = ?", newToken(), id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// SignOut signs every device of accountID out (their push subscriptions go with them), deletes its
+// live code and its members' subscriptions without device (from before accounts), and renews their
+// feeds. ErrNotFound if no such account.
+func (s *Store) SignOut(ctx context.Context, accountID int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var exists bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ?)", accountID).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return ErrNotFound
+	}
+	for _, q := range []string{
+		"DELETE FROM devices WHERE account_id = ?",
+		"DELETE FROM device_codes WHERE account_id = ?",
+		"DELETE FROM push_subscriptions WHERE device_id IS NULL AND member_id IN (SELECT id FROM members WHERE account_id = ?)",
+	} {
+		if _, err := tx.ExecContext(ctx, q, accountID); err != nil {
+			return err
+		}
+	}
+	if err := renewFeeds(ctx, tx, "account_id = ?", accountID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// ReleaseMember unclaims the group's member called name (case-insensitively), taken by the wrong
+// person: their push subscriptions are deleted (all come from that account's devices or from before
+// accounts) and their feed renewed. ErrNotFound, or ErrNotClaimed if the member has no account.
+func (s *Store) ReleaseMember(ctx context.Context, groupID int64, name string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var id, accountID int64
+	err = tx.QueryRowContext(ctx, "SELECT id, coalesce(account_id, 0) FROM members WHERE group_id = ? AND name_key = ?",
+		groupID, nameKey(name)).Scan(&id, &accountID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if accountID == 0 {
+		return ErrNotClaimed
+	}
+	for _, q := range []string{
+		"DELETE FROM push_subscriptions WHERE member_id = ?",
+		"UPDATE members SET account_id = NULL WHERE id = ?",
+	} {
+		if _, err := tx.ExecContext(ctx, q, id); err != nil {
+			return err
+		}
+	}
+	if err := renewFeeds(ctx, tx, "id = ?", id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// AccountMember returns accountID's member in the group, or ErrNotFound.
+func (s *Store) AccountMember(ctx context.Context, groupID, accountID int64) (Member, error) {
+	return scanMember(s.db.QueryRowContext(ctx,
+		"SELECT "+memberColumns+" FROM members WHERE group_id = ? AND account_id = ?", groupID, accountID))
+}
+
+// AccountGroups returns the groups where accountID has a member, oldest first.
+func (s *Store) AccountGroups(ctx context.Context, accountID int64) ([]Group, error) {
+	return queryAll(ctx, s.db, func(g *Group) []any { return []any{&g.ID, &g.Name} },
+		"SELECT g.id, g.name FROM groups g JOIN members m ON m.group_id = g.id WHERE m.account_id = ? ORDER BY g.id", accountID)
+}
+
+// codeAttempts bounds NewDeviceCode's draws when codes collide.
+const codeAttempts = 10
+
+// NewDeviceCode makes accountID's code for adding a device, 6 digits valid for ttl, replacing any
+// live one, and returns it with its expiry. Expired codes of every account are deleted.
+func (s *Store) NewDeviceCode(ctx context.Context, accountID int64, ttl time.Duration) (string, time.Time, error) {
+	now := s.now().UTC().Truncate(time.Second)
+	expires := now.Add(ttl)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM device_codes WHERE account_id = ? OR expires_at <= ?",
+		accountID, now.Format(time.RFC3339)); err != nil {
+		return "", time.Time{}, err
+	}
+	for range codeAttempts {
+		var b [8]byte
+		if _, err := io.ReadFull(s.rand, b[:]); err != nil {
+			return "", time.Time{}, err
+		}
+		// A 64-bit draw makes the modulo's bias negligible.
+		code := fmt.Sprintf("%06d", binary.BigEndian.Uint64(b[:])%1_000_000)
+		var taken bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM device_codes WHERE code_hash = ?)",
+			hashSecret(code)).Scan(&taken); err != nil {
+			return "", time.Time{}, err
+		}
+		if taken {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO device_codes (account_id, code_hash, expires_at) VALUES (?, ?, ?)",
+			accountID, hashSecret(code), expires.Format(time.RFC3339)); err != nil {
+			return "", time.Time{}, err
+		}
+		return code, expires, tx.Commit()
+	}
+	return "", time.Time{}, errors.New("store: no free device code")
+}
+
+// UseDeviceCode spends code, typed in the group's invitation, and returns its account. ErrNotFound if
+// the code is unknown, expired or belongs to an account without a member in the group; such a code
+// stays as it was.
+func (s *Store) UseDeviceCode(ctx context.Context, code string, groupID int64) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var accountID int64
+	err = tx.QueryRowContext(ctx, `SELECT account_id FROM device_codes d WHERE code_hash = ? AND expires_at > ?
+		AND EXISTS (SELECT 1 FROM members m WHERE m.group_id = ? AND m.account_id = d.account_id)`,
+		hashSecret(code), s.timestamp(), groupID).Scan(&accountID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM device_codes WHERE account_id = ?", accountID); err != nil {
+		return 0, err
+	}
+	return accountID, tx.Commit()
+}
