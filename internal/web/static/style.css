@@ -32,11 +32,11 @@
   /* Scales: outside :root, every length comes from these or carries a literal: comment (TestStyleLiterals). */
   --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem; --space-5: 1.5rem; --space-6: 2rem;
   --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.5rem; --text-2xl: 2rem;
-  --radius-sm: 0.25rem; --radius-md: 0.5rem; --radius-lg: 0.75rem; --radius-pill: 999px;
+  --radius-sm: 0.25rem; --radius-md: 0.375rem; --radius-lg: 0.625rem; --radius-pill: 999px;
   /* Sizes, not snapped: touch targets (44 px, 36 px with a mouse, 24 px for links in text), the narrow card's band
      (34 px needed), the space the « Ajouter » bar keeps, columns, the stub and its notches, a block button. */
   --target: 2.75rem; --target-fine: 2.25rem; --target-min: 1.5rem; --band: 2.5rem; --add-bar: 6rem;
-  --page: 40rem; --page-wide: 56rem; --stub: 4rem; --notch: 1rem; --block: 3rem;
+  --page: 40rem; --page-wide: 56rem; --stub: 3.75rem; --notch: 1rem; --block: 3rem;
   --font-mono: ui-monospace, monospace; --focus: 3px solid var(--accent); --rule: 4px;
   --tracking: 0.05em;
 }
@@ -178,7 +178,7 @@ button { cursor: pointer; }
 }
 .stub-label b, .stub-label .hour { letter-spacing: normal; }
 .month, .facts-list dt { line-height: 1.2; }
-.month { margin: var(--space-6) 0 var(--space-3); }
+.month { margin: var(--space-5) 0 var(--space-2); }
 .past summary, .about summary, .more-fields summary { display: flex; align-items: center; min-height: var(--target); cursor: pointer; list-style: none; }
 .past .more { display: flex; align-items: center; min-height: var(--target); }
 .past summary::before, .about summary::before, .more-fields summary::before { content: "▸"; color: var(--accent); margin-right: var(--space-2); }
@@ -315,7 +315,7 @@ button { cursor: pointer; }
 .card::after { bottom: calc(var(--notch) / -2); }
 .stub {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  padding: var(--space-3) var(--space-1); border-right: var(--perforation);
+  padding: var(--space-2) var(--space-1); border-right: var(--perforation);
   border-radius: calc(var(--radius-lg) - 1px) 0 0 calc(var(--radius-lg) - 1px);
 }
 /* A stub's date (stubLabel), on the card and the concert page's head. */
@@ -345,7 +345,7 @@ button { cursor: pointer; }
 .past .stub[class*="fam-"] { background: var(--fam-tint); color: var(--ink); }
 /* Muted dashes vanish on a fill: an upcoming stub draws them in its date colour (right edge, or the band's bottom). */
 .stub[class*="fam-"]:not(.past .stub) { border-color: color-mix(in oklch, var(--fam-fg) 75%, transparent); }
-.card .body { padding: var(--space-3); min-width: 0; } /* .strip's margins undo it */
+.card .body { padding: var(--space-2); min-width: 0; } /* .strip's margins undo it */
 .artist { font-size: var(--text-lg); line-height: 1.25; margin: 0; overflow-wrap: anywhere; } /* two-line names stay tight */
 .artist a { color: var(--ink); text-decoration: none; }
 /* The artist link covers the whole ticket, a large touch target. */
@@ -364,7 +364,7 @@ button { cursor: pointer; }
 .card .strip {
   position: relative; z-index: 1; /* above the card-wide artist link, gaps included */
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2);
-  margin: var(--space-2) calc(-1 * var(--space-3)) calc(-1 * var(--space-3)); padding: var(--space-1);
+  margin: var(--space-1) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)); padding: var(--space-1);
   border-top: var(--perforation); border-radius: 0 0 calc(var(--radius-lg) - 1px) 0;
   background: var(--strip);
 }
@@ -449,7 +449,7 @@ textarea { resize: vertical; }
 /* A concert's facts (concert page, public card): each label in the shared caps beside
    its value; above it once the column is narrow (large text; 15em keeps a 320 px phone at 100 % beside). */
 .facts { container-type: inline-size; }
-.facts-list { display: grid; grid-template-columns: max-content 1fr; align-items: baseline; gap: var(--space-2) var(--space-4); margin: var(--space-3) 0; }
+.facts-list { display: grid; grid-template-columns: max-content 1fr; align-items: baseline; gap: var(--space-1) var(--space-4); margin: var(--space-3) 0; }
 .facts-list dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .facts-list dd p { margin: 0; }
 /* The map and agenda links: 44 px targets. */
@@ -572,7 +572,7 @@ textarea { resize: vertical; }
 .statuses .note { position: relative; z-index: 1; margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-sm); }
 
 /* Sub-filters: the « nouveaux » toggle, then the genre and venue selectors. */
-.sub-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: var(--space-2) 0; }
+.sub-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: var(--space-1) 0; }
 /* The stubs' legend; « Autres » keeps the neutral stub's paper. */
 .swatch { flex: none; width: 1rem; height: 1rem; border: 1px solid var(--muted); border-radius: var(--radius-sm); background: var(--fam-bg, var(--paper)); } /* literal: a stub in miniature */
 
@@ -581,7 +581,7 @@ textarea { resize: vertical; }
 .ticket > .statuses { margin-bottom: var(--space-4); }
 .credits { margin-top: var(--space-4); }
 /* « Écouter » pills, one per artist. */
-.ticket .listen { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0; }
+.ticket .listen { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; }
 .listen .pill { gap: var(--space-1); }
 .listen .icon { width: 0.8em; height: 0.8em; fill: var(--accent); stroke: none; } /* literal: em, sized with its text */
 .listen .platform { color: var(--muted); font-size: var(--text-xs); }
@@ -624,7 +624,7 @@ textarea { resize: vertical; }
     }
   }
 
-  .card .stub { padding-block: var(--space-2); }
+  .card .stub { padding-block: var(--space-1); }
   .card { margin-bottom: var(--space-2); }
   .answer .legend { flex: none; margin: 0 var(--space-2) 0 0; }
 
