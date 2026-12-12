@@ -1,0 +1,9 @@
+{{define "title"}}Cet appareil · {{.Group.Name}} · Sorties{{end}}
+{{define "content"}}
+<p><a class="back" href="{{.Base}}">← Notre liste</a></p>
+<h1>Cet appareil</h1>
+<p>Sur ce téléphone ou cet ordinateur, tu es {{.Me.Name}}.</p>
+<h2>Ajouter un appareil</h2>
+<p id="add-hint">Pour retrouver tes groupes sur un autre téléphone ou ordinateur, ou dans l'appli de l'écran d'accueil de ce téléphone : demande un code ici, puis tape-le là-bas.</p>
+<form method="post" action="{{.Base}}/device/code" class="stack"><button class="button block" aria-describedby="add-hint">Ajouter un appareil</button></form>
+{{end}}

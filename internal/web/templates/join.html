@@ -42,6 +42,13 @@ Sinon, ajoute une initiale (ex. « {{.Name}} D. »).</p>{{end}}{{end}}
 cookie named a member it could not claim. */}}
 {{define "code"}}<h2>Tu utilises déjà l'appli sur un autre téléphone ou ordinateur ?</h2>
 {{if .CodeFirst}}<p>Tu as déjà ouvert l'appli sur un autre appareil depuis la mise à jour : demande-lui un code.</p>{{end}}
-<p class="hint">Sur ton téléphone, touche ton nom en haut, puis « Ajouter un appareil ».</p>
-{{- /* TODO(plan item 5): the code field, inputmode="numeric" autocomplete="one-time-code", posting to {{.Base}}/join/code. */}}
+<form method="post" action="{{.Base}}/join/code" class="stack">
+{{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
+<label for="code">Code à 6 chiffres</label>
+<p id="code-hint" class="hint">Sur ton téléphone, touche ton nom en haut, puis « Ajouter un appareil ».</p>
+<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required
+{{- if .CodeError}} aria-invalid="true" aria-describedby="code-hint code-error" autofocus{{else}} aria-describedby="code-hint"{{end}}>
+{{with .CodeError}}<p id="code-error" class="error">{{.}}</p>{{end}}
+<button class="button secondary block">Valider le code</button>
+</form>
 {{end}}

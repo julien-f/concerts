@@ -359,6 +359,7 @@ type joinPage struct {
 	Error     string        // validation error on Name
 	Taken     *store.Member // existing member whose name was typed again, or claimed meanwhile
 	CodeFirst bool          // the code section first: this browser's old cookie named a claimed member
+	CodeError string        // why the typed device code was refused
 }
 
 // nextPage keeps only a group page that can be opened by a link as the invitation's return target, so it cannot redirect elsewhere.
@@ -371,7 +372,7 @@ func validNext(v string) string {
 	return ""
 }
 
-// invitation renders the group's invitation: its unclaimed names, a new name and (plan item 5) a code.
+// invitation renders the group's invitation: its unclaimed names, a new name and a device code.
 func (s *server) invitation(w http.ResponseWriter, r *http.Request, status int, p *joinPage) {
 	ms, err := s.store.Members(r.Context(), p.Group.ID)
 	if err != nil {
@@ -385,7 +386,7 @@ func (s *server) invitation(w http.ResponseWriter, r *http.Request, status int, 
 		}
 	}
 	p.MaxRunes, p.CodeFirst = maxNameRunes, p.codeFirst
-	if p.Error != "" || p.Taken != nil {
+	if p.Error != "" || p.Taken != nil || p.CodeError != "" {
 		p.Notice = "Erreur"
 	}
 	s.render(w, r, status, "join", p)

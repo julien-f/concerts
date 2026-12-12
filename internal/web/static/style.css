@@ -496,6 +496,10 @@ textarea { resize: vertical; }
 }
 .pill .icon { color: var(--muted); }
 
+/* Component: .code */
+/* A device code, read on one screen and typed on another: large digits of equal width. */
+.code { margin: var(--space-2) 0 var(--space-4); font-family: var(--font-mono); font-size: var(--text-2xl); font-weight: 700; letter-spacing: var(--tracking); }
+
 /* Components end */
 
 /* Hover (pointers that hover: no fill left behind by a tap) and press, for the components above. Filled ones darken

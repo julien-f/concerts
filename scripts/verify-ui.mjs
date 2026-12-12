@@ -162,6 +162,8 @@ let errorStatus; // set by the error screen's go, checked by its check
 // Set by the group screen's go: Léa's account cookie, signed in to both groups, for the contexts below (a name, once
 // claimed, cannot be tapped again).
 let leaCookies;
+let deviceCode; // set by the device-code screen: the code shown, for the invitation's screens
+let codeCache; // set by the device-code screen's go: the code page's Cache-Control
 const screens = [
   // Léa joins the second group first, so the list shows « Autres groupes »; then this group's invitation.
   {
@@ -1229,10 +1231,70 @@ const screens = [
       return (await p.isVisible('.side .hint:has-text("des places reviennent parfois")')) ? null : "no sold-out line";
     },
   },
+  // « Cet appareil ».
+  { name: "device", go: (p) => p.goto(`${groupURL}/device`) },
+  // « Ajouter un appareil »: the code, its expiry and where to type it, never cached.
+  {
+    name: "device-code",
+    go: async (p) => {
+      await p.goto(`${groupURL}/device`);
+      const r = await submit(p, 'button:has-text("Ajouter un appareil")');
+      codeCache = r.headers()["cache-control"];
+      return r;
+    },
+    check: async (p) => {
+      if (codeCache !== "no-store") return `the code page is sent with Cache-Control: ${codeCache}`;
+      deviceCode = (await p.textContent(".code")).trim();
+      if (!/^\d{3}\u202f\d{3}$/.test(deviceCode)) return `the code reads « ${deviceCode} »`;
+      if (!(await p.isVisible('p:has-text("Valable jusqu")'))) return "no expiry";
+      return (await p.isVisible('p:has-text("aussi sur ce téléphone")')) ? null : "no word of this phone's home-screen app";
+    },
+  },
+  // Another browser (cookies cleared; « public » puts Léa's back) types a wrong code: the error, tied to the field.
+  {
+    name: "join-code-error",
+    go: async (p) => {
+      await p.context().clearCookies();
+      await p.goto(groupURL);
+      await p.fill("#code", deviceCode.replace(/\d$/, (d) => (Number(d) + 1) % 10));
+      return submit(p, 'button:has-text("Valider le code")');
+    },
+    check: async (p) => {
+      if (!(await p.isVisible("#code-error"))) return "no error under the code field";
+      return (await p.getAttribute("#code", "aria-describedby"))?.includes("code-error") ? null : "the error is not tied to the code field";
+    },
+  },
+  // The right code, its space typed too: this browser is Léa's second device.
+  {
+    name: "join-code",
+    go: async (p) => {
+      await p.fill("#code", deviceCode);
+      return submit(p, 'button:has-text("Valider le code")');
+    },
+    check: async (p) => ((await p.textContent(".switch")).startsWith("Léa") ? null : "not signed in as Léa after the code"),
+  },
+  // 20 wrong codes close code entry for that group, the second one: no later screen types a code there.
+  {
+    name: "join-code-locked",
+    go: async (p) => {
+      await p.context().clearCookies();
+      await p.goto(otherURL);
+      const statuses = await p.evaluate(async (path) => {
+        const s = [];
+        for (let i = 0; i < 20; i++) s.push((await fetch(path, { method: "POST", body: new URLSearchParams({ code: "000000" }) })).status);
+        return s;
+      }, `${new URL(otherURL).pathname}/join/code`);
+      if (statuses.some((s) => s !== 422)) throw new Error(`join-code-locked: wrong codes answered ${statuses}`);
+      await p.fill("#code", "000000");
+      return submit(p, 'button:has-text("Valider le code")');
+    },
+    check: async (p) => ((await p.textContent("#code-error")).includes("Trop d'essais") ? null : "no « Trop d'essais »"),
+  },
   // A live concert's public link opened by an outsider (last: it drops the cookies).
   {
     name: "public",
     go: async (p) => {
+      await p.context().addCookies(leaCookies);
       await p.goto(groupURL);
       const href = await p.getAttribute(".card h3 a", "href");
       await p.context().clearCookies();

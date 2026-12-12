@@ -1,0 +1,15 @@
+{{define "title"}}Ajouter un appareil · {{.Group.Name}} · Sorties{{end}}
+{{define "content"}}
+<p><a class="back" href="{{.Base}}/device">← Cet appareil</a></p>
+<h1>Ajouter un appareil</h1>
+<p>Ton code :</p>
+<p class="code">{{.Code}}</p>
+<p>Valable jusqu'à {{.Until}}, une seule fois.</p>
+<h2>Sur l'autre appareil</h2>
+<ol>
+<li>Ouvre le lien du groupe.</li>
+<li>Sous « Tu utilises déjà l'appli sur un autre téléphone ou ordinateur ? », tape ce code.</li>
+</ol>
+<p>Ça marche aussi sur ce téléphone : dans l'appli de l'écran d'accueil, qui ne partage pas ta connexion avec le navigateur, ouvre le groupe et tape ce code.</p>
+<p class="hint">Recharger cette page donne un nouveau code et annule celui-ci.</p>
+{{end}}
