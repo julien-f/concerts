@@ -527,12 +527,11 @@ textarea { resize: vertical; }
 .who { display: flex; flex-wrap: wrap; gap: 0 var(--space-1); align-items: baseline; margin: var(--space-1) 0 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
 .who .icon { align-self: center; }
 .who-going { font-weight: 700; }
-/* Who goes as discs, in the line's height: filled for going, dashed rings for interested, each ringed in paper (an
-   outline, not a shadow); the names follow. */
+/* Who goes as discs, in the line's height: filled for going, dashed rings for interested; the names follow. */
 .discs { display: inline-flex; gap: var(--space-1); align-self: center; }
 .disc {
   display: inline-grid; place-items: center; min-width: 1.35rem; height: 1.35rem; padding: 0 var(--space-1); /* literal: the disc, in a line's height */
-  border: 1.5px solid var(--tone); border-radius: var(--radius-pill); outline: 2px solid var(--paper); background: var(--tone); color: var(--on-tone);
+  border: 1.5px solid var(--tone); border-radius: var(--radius-pill); background: var(--tone); color: var(--on-tone);
   font-size: 0.6875rem; font-weight: 700; line-height: 1; letter-spacing: 0.02em; /* literal: two letters in a disc */
 }
 .who-interested .disc { border-style: dashed; background: var(--paper); color: var(--tone); }
