@@ -21,7 +21,7 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 - `internal/push/`: Web Push encryption and VAPID (standard library), sending, and `Notify` (`concerts notify`).
 - `deploy/`: templates of the systemd units (app, backup, sync and notify) and Caddy site (`@NAME@`, `@PROXY_USER@`, `@HOST@`: nothing server-specific), `install.sh`/`uninstall.sh` (root) with `lib.sh`, and `admin` (run on the server as the service user).
 - `docs/`: design, later ideas, operations and ADRs.
-- `scripts/`: dev and ops tooling (`mockup`: phone mockup boards from the demo; `admin`: runs `bin/admin` on `DEPLOY_HOST`; `prod-query`: read-only SQL on the production database; `later-figures`: the production figures `docs/later.md` cites; `prod-copy`: fresh snapshot to `prod.db`; `backup-pull`/`backup-restore`: an off-server copy, compressed, into or from `backups/` by default; all sourcing `prod-lib.sh`; `verify-ui` and `measure-scroll`, sharing `ui-lib.sh`; `measure`, `og-image` for the preview PNGs).
+- `scripts/`: dev and ops tooling (`mockup`: phone mockup boards from the demo; `admin`: runs `bin/admin` on `DEPLOY_HOST`; `prod-query`: read-only SQL on the production database; `later-figures`: the production figures `docs/later.md` cites; `prod-copy`: fresh snapshot to `prod.db`; `backup-pull`/`backup-restore`: an off-server copy, compressed, into or from `backups/` by default; all sourcing `prod-lib.sh`; `demo-phone`: the demo on a phone of the same network; `verify-ui` and `measure-scroll`, sharing `ui-lib.sh`; `measure`, `og-image` for the preview PNGs).
 - No interface without a second implementation, no speculative layers.
 
 ## Conventions
@@ -63,4 +63,4 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 
 - `verify-ui` fails « check push-offer: bell still crossed out once on from the offer », then passes on a rerun: a flake, seen once in 2 runs, then once in 7 (2026-12-12, during style changes), cause not found yet; rerun once to tell it from a regression, and note each sighting here.
 
-- A phone testing `make demo` over the LAN (`http://<ip>:8080`) gets 403 on every POST (« cross-origin »): on plain HTTP the browser sends no `Sec-Fetch-Site`, and `Referrer-Policy: no-referrer` makes it send `Origin: null`, which `http.CrossOriginProtection` refuses. Serve the demo through HTTPS instead: `caddy` with `tls internal` and `reverse_proxy localhost:8080`, accepting the certificate warning on the phone.
+- A phone testing `make demo` over the LAN (`http://<ip>:8080`) gets 403 on every POST (« cross-origin »): on plain HTTP the browser sends no `Sec-Fetch-Site`, and `Referrer-Policy: no-referrer` makes it send `Origin: null`, which `http.CrossOriginProtection` refuses. Use `scripts/demo-phone start` (HTTPS through `caddy`, accept the certificate warning on the phone), then `scripts/demo-phone stop`.

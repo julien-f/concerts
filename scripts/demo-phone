@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# The demo on a phone of the same network: scripts/demo-phone start|stop (PORT=8081, HTTPS_PORT=8443).
+# Served through caddy with its own certificate: over plain HTTP on a LAN address every POST gets 403 (CLAUDE.md, Pitfalls).
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+state=${XDG_RUNTIME_DIR:-/tmp}/concerts-demo-phone-$(printf %s "$repo" | sha256sum | cut -c1-8)
+port=${PORT:-8081}
+https=${HTTPS_PORT:-8443}
+
+stop() {
+	[[ -s $state/pids ]] || { echo "demo-phone: not running"; return 0; }
+	while read -r pid; do kill -- "-$pid" 2>/dev/null || true; done <"$state/pids"
+	rm -rf "$state"
+	echo "demo-phone: stopped"
+}
+
+case ${1:-} in
+start)
+	command -v caddy >/dev/null || { echo "demo-phone: caddy is not installed" >&2; exit 1; }
+	[[ -s $state/pids ]] && { echo "demo-phone: already running (scripts/demo-phone stop)" >&2; exit 1; }
+	ip=$(hostname -I | cut -d' ' -f1)
+	mkdir -p "$state"
+	cat >"$state/Caddyfile" <<-EOF
+		{
+			skip_install_trust
+			auto_https disable_redirects
+			admin off
+		}
+		https://$ip:$https {
+			tls internal
+			reverse_proxy localhost:$port
+		}
+	EOF
+	# Each in its own process group (setsid execs in place: a script's background job leads no group), so stop ends make's server too.
+	setsid make -C "$repo" --no-print-directory demo ADDR=":$port" >"$state/demo.log" 2>&1 &
+	echo $! >>"$state/pids"
+	setsid caddy run --config "$state/Caddyfile" --adapter caddyfile >"$state/caddy.log" 2>&1 &
+	echo $! >>"$state/pids"
+	for _ in $(seq 1200); do
+		grep -q 'msg=listening' "$state/demo.log" && break
+		sleep 0.1
+	done
+	link=$(grep -o '/g/[A-Za-z0-9_-]*' "$state/demo.log" | sed -n 1p || true)
+	[[ -n $link ]] || { cat "$state/demo.log" >&2; stop; exit 1; }
+	echo "demo-phone: https://$ip:$https$link (accept the certificate warning); logs in $state"
+	;;
+stop) stop ;;
+*) echo "usage: scripts/demo-phone start|stop" >&2; exit 2 ;;
+esac
