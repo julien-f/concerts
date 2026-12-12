@@ -24,7 +24,7 @@
   --tone-4: #a3335e; --tone-5: #4d7c0f; --tone-6: #5b5f97; --tone-7: #8a5a2b; --on-tone: #fff;
   /* A card's answer strip, and a pressed answer: accent tint, accent-dark text (dark enough to keep 4.5:1 while sending,
      at 0.85), accent border. */
-  --strip: #fff; --pressed-bg: #f7e1d9; --pressed-fg: #8f2a0c;
+  --strip: var(--paper); --pressed-bg: #f7e1d9; --pressed-fg: #8f2a0c;
   /* Hover and press fills, a shade and two below the background (above it in dark mode), the accent darker, the error
      about 9 % into paper. Hex, as verify-ui checks their contrasts. */
   --hover: #e4e2de; --press: #d8d6d1; --accent-hover: #8f2a0c; --danger-hover: #f7e9e4;
@@ -58,7 +58,7 @@
     --fam-k0-tint: #1b2e2d; --fam-k1-tint: #182d36; --fam-k2-tint: #2a2c19; --fam-k3-tint: #35202a;
     --tone-0: #5ec4bd; --tone-1: #f59e4b; --tone-2: #8fb3ef; --tone-3: #c79be0;
     --tone-4: #f08fb5; --tone-5: #a3d36b; --tone-6: #b0b3e6; --tone-7: #d9a873; --on-tone: #17140f;
-    --strip: #19191c; --pressed-bg: #33241f; --pressed-fg: #ff9472;
+    --strip: var(--paper); --pressed-bg: #33241f; --pressed-fg: #ff9472;
     --hover: #2a2a2f; --press: #34343a; --accent-hover: #ff9472; --danger-hover: #382b24;
   }
 }
