@@ -60,3 +60,5 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 - `make vuln` says « No vulnerabilities found » locally while CI lists standard-library ones: govulncheck v1.9.0 skips the standard library when the Go version has a suffix, as Fedora's `go1.26.11-X:nodwarf5` does. Check with `GOTOOLCHAIN=go1.26.N make vuln`; keep `go.mod`'s `go` line at a fixed release so a local build cannot fall below it.
 
 - Test expects « Qui es-tu ? » but the body has it: French templates put U+202F (narrow no-break space) before `? : ;` and inside « »; write `\u202f` in test strings and Playwright selectors, or match the words only.
+
+- `verify-ui` fails « check push-offer: bell still crossed out once on from the offer », then passes on a rerun: a flake, seen once in 2 runs (2026-12-12, during a style change), cause not found yet; rerun once to tell it from a regression, and note each sighting here.
