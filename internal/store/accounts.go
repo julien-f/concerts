@@ -294,6 +294,19 @@ func (s *Store) AccountGroups(ctx context.Context, accountID int64) ([]Group, er
 		"SELECT g.id, g.name FROM groups g JOIN members m ON m.group_id = g.id WHERE m.account_id = ? ORDER BY g.id", accountID)
 }
 
+// Membership is an account's member in one group.
+type Membership struct {
+	Group Group
+	Name  string
+}
+
+// AccountMembers returns accountID's members, oldest group first: the operator sees whose account a code opens.
+func (s *Store) AccountMembers(ctx context.Context, accountID int64) ([]Membership, error) {
+	return queryAll(ctx, s.db, func(m *Membership) []any { return []any{&m.Group.ID, &m.Group.Name, &m.Name} },
+		"SELECT g.id, g.name, m.name FROM groups g JOIN members m ON m.group_id = g.id WHERE m.account_id = ? ORDER BY g.id",
+		accountID)
+}
+
 // codeAttempts bounds NewDeviceCode's draws when codes collide.
 const codeAttempts = 10
 

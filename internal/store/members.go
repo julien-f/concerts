@@ -88,6 +88,12 @@ func (s *Store) Member(ctx context.Context, groupID, id int64) (Member, error) {
 		"SELECT "+memberColumns+" FROM members WHERE id = ? AND group_id = ?", id, groupID))
 }
 
+// MemberNamed returns the group's member called name (case-insensitively), or ErrNotFound.
+func (s *Store) MemberNamed(ctx context.Context, groupID int64, name string) (Member, error) {
+	return scanMember(s.db.QueryRowContext(ctx,
+		"SELECT "+memberColumns+" FROM members WHERE group_id = ? AND name_key = ?", groupID, nameKey(name)))
+}
+
 // SetSeen records date (Paris) as memberID's last visit.
 func (s *Store) SetSeen(ctx context.Context, memberID int64, date string) error {
 	_, err := s.db.ExecContext(ctx, "UPDATE members SET seen_on = ? WHERE id = ?", date, memberID)
@@ -103,19 +109,20 @@ type MemberSummary struct {
 	Added     int    // live concerts they added
 	Devices   int    // push subscriptions
 	PushKinds string // space-separated
+	Claimed   bool   // by an account
 }
 
 // MemberSummaries returns the group's members in alphabetical order, with their activity.
 func (s *Store) MemberSummaries(ctx context.Context, groupID int64) ([]MemberSummary, error) {
 	return queryAll(ctx, s.db, func(m *MemberSummary) []any {
-		return []any{&m.Name, &m.CreatedAt, &m.SeenOn, &m.Answers, &m.Added, &m.Devices, &m.PushKinds}
+		return []any{&m.Name, &m.CreatedAt, &m.SeenOn, &m.Answers, &m.Added, &m.Devices, &m.PushKinds, &m.Claimed}
 	}, `
 		SELECT m.name, m.created_at, coalesce(m.seen_on, ''),
 			(SELECT count(*) FROM statuses st JOIN concerts c ON c.id = st.concert_id
 				WHERE st.member_id = m.id AND c.deleted_at IS NULL),
 			(SELECT count(*) FROM concerts c WHERE c.created_by = m.id AND c.deleted_at IS NULL),
 			(SELECT count(*) FROM push_subscriptions p WHERE p.member_id = m.id),
-			m.push_kinds
+			m.push_kinds, m.account_id IS NOT NULL
 		FROM members m WHERE m.group_id = ? ORDER BY m.name_key`, groupID)
 }
 

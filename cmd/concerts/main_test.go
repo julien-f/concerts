@@ -277,8 +277,8 @@ func TestListMembers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"Zoé", "léa"} {
-		if _, err := st.CreateMember(ctx, g.ID, name, 0); err != nil {
+	for name, account := range map[string]int64{"Zoé": 0, "léa": store.NewAccount} {
+		if _, err := st.CreateMember(ctx, g.ID, name, account); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -288,12 +288,99 @@ func TestListMembers(t *testing.T) {
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
 	if len(lines) != 3 || !strings.HasPrefix(lines[0], "NAME") ||
-		strings.Join(strings.Fields(lines[1]), " ") != "léa 2026-06-01 - 0 0 0 added reminders tickets" ||
-		!strings.HasPrefix(lines[2], "Zoé ") {
+		strings.Join(strings.Fields(lines[1]), " ") != "léa compte 2026-06-01 - 0 0 0 added reminders tickets" ||
+		!strings.HasPrefix(lines[2], "Zoé  ") || strings.Fields(lines[2])[1] != "libre" {
 		t.Errorf("list-members output:\n%s", out.String())
 	}
 	if err := listMembers(ctx, st, &out, "x"); err == nil {
 		t.Error("non-numeric group id accepted")
+	}
+}
+
+func TestAccountCommands(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openStore(t)
+	g, err := st.CreateGroup(ctx, "Les copains", "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := st.CreateGroup(ctx, "Boulot", "s2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := strconv.FormatInt(g.ID, 10)
+	zoe, err := st.CreateMember(ctx, g.ID, "Zoé", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lea, err := st.CreateMember(ctx, g.ID, "Léa", store.NewAccount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateMember(ctx, other.ID, "Léa B.", lea.AccountID); err != nil {
+		t.Fatal(err)
+	}
+	token, err := st.AddDevice(ctx, lea.AccountID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, cmd := range []func(context.Context, *store.Store, io.Writer, string, string) error{signOut, release} {
+		if err := cmd(ctx, st, io.Discard, id, "zoé"); err == nil || !strings.Contains(err.Error(), "free") && !strings.Contains(err.Error(), "not claimed") {
+			t.Errorf("on a free member: err = %v, want one saying it is free", err)
+		}
+	}
+	if err := deviceCode(ctx, st, io.Discard, id, "Nobody"); err == nil {
+		t.Error("device-code for an unknown member succeeded")
+	}
+
+	var out bytes.Buffer
+	if err := deviceCode(ctx, st, &out, id, "léa"); err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("account holding:\n  \"Léa\" in group %d \"Les copains\"\n  \"Léa B.\" in group %d \"Boulot\"\n"+
+		"code ddd ddd, valid until 15:00 (Paris), once, typed on group %d's invitation\n", g.ID, other.ID, g.ID)
+	digits := regexp.MustCompile(`code (\d{3}) (\d{3}),`)
+	m := digits.FindStringSubmatch(out.String())
+	if m == nil || digits.ReplaceAllString(out.String(), "code ddd ddd,") != want {
+		t.Fatalf("device-code output:\n%s\nwant:\n%s", out.String(), want)
+	}
+	if got, err := st.UseDeviceCode(ctx, m[1]+m[2], g.ID); err != nil || got != lea.AccountID {
+		t.Errorf("UseDeviceCode = %d, %v; want Léa's account %d", got, err, lea.AccountID)
+	}
+
+	out.Reset()
+	if err := deviceCode(ctx, st, &out, id, "Zoé"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(out.String(), "\"Zoé\" was free: claimed for a new account\naccount holding:\n  \"Zoé\"") {
+		t.Errorf("device-code on a free member:\n%s", out.String())
+	}
+	if got, err := st.Member(ctx, g.ID, zoe.ID); err != nil || got.AccountID == 0 || got.AccountID == lea.AccountID {
+		t.Errorf("Zoé = %+v, %v; want claimed by a new account", got, err)
+	}
+
+	out.Reset()
+	if err := signOut(ctx, st, &out, id, "Léa"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "\"Léa B.\" in group") || !strings.Contains(out.String(), "every device signed out") {
+		t.Errorf("sign-out output:\n%s", out.String())
+	}
+	if _, err := st.DeviceAccount(ctx, token); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("Léa's device after sign-out: %v, want ErrNotFound", err)
+	}
+
+	out.Reset()
+	if err := release(ctx, st, &out, id, "léa"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.Member(ctx, g.ID, lea.ID); err != nil || got.AccountID != 0 {
+		t.Errorf("Léa after release = %+v, %v; want free", got, err)
+	}
+	if err := release(ctx, st, io.Discard, id, "léa"); err == nil {
+		t.Error("released twice")
 	}
 }
 

@@ -72,8 +72,9 @@ var commands = []command{
 		run:  func(ctx context.Context, c cli, a []string) error { return deleteGroup(ctx, c.st, c.out, a[0], a[1]) }},
 
 	{name: "list-members", args: "<group-id>", section: "members",
-		help: "names, join and last-visit dates, answers, concerts added, push devices and kinds",
-		run:  func(ctx context.Context, c cli, a []string) error { return listMembers(ctx, c.st, c.out, a[0]) }},
+		help: "names, « compte » (claimed) or « libre », join and last-visit dates, answers,\n" +
+			"concerts added, push devices and kinds",
+		run: func(ctx context.Context, c cli, a []string) error { return listMembers(ctx, c.st, c.out, a[0]) }},
 	{name: "rename-member", args: `<group-id> "<name>" "<new-name>"`, help: "keeps their answers and concerts",
 		section: "members",
 		run: func(ctx context.Context, c cli, a []string) error {
@@ -87,6 +88,18 @@ var commands = []command{
 		}},
 	{name: "delete-member", args: `<group-id> "<name>"`, help: "their answers go too", section: "members",
 		run: func(ctx context.Context, c cli, a []string) error { return deleteMember(ctx, c.st, c.out, a[0], a[1]) }},
+
+	{name: "device-code", args: `<group-id> "<name>"`, section: "accounts",
+		help: "print a code valid 1 h that signs a browser in to <name>'s account, and the members\n" +
+			"that account holds; claims <name> for a new account if free",
+		run: func(ctx context.Context, c cli, a []string) error { return deviceCode(ctx, c.st, c.out, a[0], a[1]) }},
+	{name: "sign-out", args: `<group-id> "<name>"`, section: "accounts",
+		help: "sign every device of <name>'s account out (a lost phone) and renew its calendar feeds",
+		run:  func(ctx context.Context, c cli, a []string) error { return signOut(ctx, c.st, c.out, a[0], a[1]) }},
+	{name: "release", args: `<group-id> "<name>"`, section: "accounts",
+		help: "free <name>, taken by the wrong person, for its owner to claim; deletes its push\n" +
+			"devices and renews its calendar feed",
+		run: func(ctx context.Context, c cli, a []string) error { return release(ctx, c.st, c.out, a[0], a[1]) }},
 
 	{name: "list-venues", help: "venues groups can follow, with the ids of the groups following each", section: "venues",
 		run: func(ctx context.Context, c cli, _ []string) error { return listVenues(ctx, c.st, c.out) }},
@@ -297,14 +310,18 @@ func listMembers(ctx context.Context, st *store.Store, w io.Writer, groupID stri
 		return err
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "NAME\tJOINED\tSEEN\tANSWERS\tADDED\tDEVICES\tKINDS")
+	_, _ = fmt.Fprintln(tw, "NAME\tACCOUNT\tJOINED\tSEEN\tANSWERS\tADDED\tDEVICES\tKINDS")
 	for _, m := range ms {
 		joined := m.CreatedAt
 		if t, err := time.Parse(time.RFC3339, m.CreatedAt); err == nil {
 			joined = validate.Today(t)
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%d\t%d\t%s\n",
-			m.Name, joined, cmp.Or(m.SeenOn, "-"), m.Answers, m.Added, m.Devices, m.PushKinds)
+		account := "libre" // as the invitation lists it: anyone holding the link can take it
+		if m.Claimed {
+			account = "compte"
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%d\t%d\t%s\n",
+			m.Name, account, joined, cmp.Or(m.SeenOn, "-"), m.Answers, m.Added, m.Devices, m.PushKinds)
 	}
 	return tw.Flush()
 }
@@ -328,7 +345,7 @@ func rotateSecret(ctx context.Context, st *store.Store, w, notes io.Writer, base
 		return fmt.Errorf("group %d: %w", id, err)
 	}
 	_, _ = fmt.Fprintln(w, web.GroupURL(baseURL, secret))
-	_, _ = fmt.Fprintln(notes, "The old link no longer works; members pick their name again from the list.\n"+
+	_, _ = fmt.Fprintln(notes, "The old link no longer works; members open the new one, their account still recognized.\n"+
 		"Their calendar feeds stopped too: each recreates it (« Mon agenda » on « Quoi de neuf ») and subscribes again.")
 	return nil
 }
@@ -382,6 +399,93 @@ func mergeMembers(ctx context.Context, st *store.Store, w io.Writer, groupID, na
 	_, err = fmt.Fprintf(w, "%q merged into %q: %d answers, %d concerts, %d devices moved (notifications: %s);\n"+
 		"browsers that used %q pick %q again\n",
 		name, into, m.Answers, m.Concerts, m.Devices, cmp.Or(m.PushKinds, "off"), name, into)
+	return err
+}
+
+// operatorCodeTTL: the operator's code goes through a message the member may read late (U7).
+const operatorCodeTTL = time.Hour
+
+func deviceCode(ctx context.Context, st *store.Store, w io.Writer, groupID, name string) error {
+	id, err := parseGroupID(groupID)
+	if err != nil {
+		return err
+	}
+	m, err := st.MemberNamed(ctx, id, name)
+	if err != nil {
+		return fmt.Errorf("member %q of group %d: %w", name, id, err)
+	}
+	if m.AccountID == 0 {
+		if m.AccountID, err = st.ClaimMember(ctx, id, m.ID, store.NewAccount); err != nil {
+			return fmt.Errorf("member %q of group %d: %w", name, id, err)
+		}
+		_, _ = fmt.Fprintf(w, "%q was free: claimed for a new account\n", m.Name)
+	}
+	code, expires, err := st.NewDeviceCode(ctx, m.AccountID, operatorCodeTTL)
+	if err != nil {
+		return err
+	}
+	if err := printAccount(ctx, st, w, m.AccountID); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(w, "code %s %s, valid until %s (Paris), once, typed on group %d's invitation\n",
+		code[:3], code[3:], expires.In(validate.Paris).Format("15:04"), id)
+	return err
+}
+
+// printAccount lists the members accountID holds, so the operator sees whose account they act on (S5).
+func printAccount(ctx context.Context, st *store.Store, w io.Writer, accountID int64) error {
+	ms, err := st.AccountMembers(ctx, accountID)
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintln(w, "account holding:")
+	for _, m := range ms {
+		_, _ = fmt.Fprintf(w, "  %q in group %d %q\n", m.Name, m.Group.ID, m.Group.Name)
+	}
+	return nil
+}
+
+// claimedMember returns the account holding the group's member called name; an error if free.
+func claimedMember(ctx context.Context, st *store.Store, groupID, name string) (int64, error) {
+	id, err := parseGroupID(groupID)
+	if err != nil {
+		return 0, err
+	}
+	m, err := st.MemberNamed(ctx, id, name)
+	if err != nil {
+		return 0, fmt.Errorf("member %q of group %d: %w", name, id, err)
+	}
+	if m.AccountID == 0 {
+		return 0, fmt.Errorf("member %q of group %d: free, no account: nothing to do", name, id)
+	}
+	return m.AccountID, nil
+}
+
+func signOut(ctx context.Context, st *store.Store, w io.Writer, groupID, name string) error {
+	accountID, err := claimedMember(ctx, st, groupID, name)
+	if err != nil {
+		return err
+	}
+	if err := printAccount(ctx, st, w, accountID); err != nil {
+		return err
+	}
+	if err := st.SignOut(ctx, accountID); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(w, "every device signed out, live code deleted, calendar feeds renewed;\n"+
+		"device-code gives the member a way back in")
+	return err
+}
+
+func release(ctx context.Context, st *store.Store, w io.Writer, groupID, name string) error {
+	id, err := parseGroupID(groupID)
+	if err != nil {
+		return err
+	}
+	if err := st.ReleaseMember(ctx, id, name); err != nil {
+		return fmt.Errorf("member %q of group %d: %w", name, id, err)
+	}
+	_, err = fmt.Fprintf(w, "member %q of group %d is free: its owner claims it from the invitation, or device-code\n", name, id)
 	return err
 }
 
