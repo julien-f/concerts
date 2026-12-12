@@ -370,6 +370,10 @@ button { cursor: pointer; }
   .stub b { font-size: var(--text-md); }
   .card .strip:last-child { border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px); }
 }
+/* A card's ratings two by two once the four no longer fit on one line (a 320 px phone at 100 %): never 3 + 1. */
+@container (width < 21em) {
+  .card .rating .answer { display: grid; grid-template-columns: repeat(2, auto); align-items: stretch; }
+}
 /* The card just added, where the redirect lands: an outline and its « Ajouté » tag, not colour alone. */
 .card.added { outline: 2px solid var(--accent); outline-offset: 2px; }
 
