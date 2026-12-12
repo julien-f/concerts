@@ -57,4 +57,6 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 
 - A plain `go test -race` run takes 1 s longer than its tests: every `-race` binary sleeps 1 s at exit (`atexit_sleep_ms`) so goroutines still running can report races. `make test` and the children in `backup_fail_test.go` and `cmd/concerts/main_test.go` set `GORACE=atexit_sleep_ms=0`; the cost: a race in a goroutine that outlives every test goes unreported (one a test waits for is still caught).
 
+- `make vuln` says « No vulnerabilities found » locally while CI lists standard-library ones: govulncheck v1.9.0 skips the standard library when the Go version has a suffix, as Fedora's `go1.26.11-X:nodwarf5` does. Check with `GOTOOLCHAIN=go1.26.N make vuln`; keep `go.mod`'s `go` line at a fixed release so a local build cannot fall below it.
+
 - Test expects « Qui es-tu ? » but the body has it: French templates put U+202F (narrow no-break space) before `? : ;` and inside « »; write `\u202f` in test strings and Playwright selectors, or match the words only.

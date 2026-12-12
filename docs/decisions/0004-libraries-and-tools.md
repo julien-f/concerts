@@ -11,6 +11,7 @@ Adopted (the slice is when the tool first gets used):
 | What | When | Notes |
 |---|---|---|
 | `govulncheck` v1.9.0 | now | Pinned in `make check` (`make vuln`). Reports only reachable vulnerabilities. Needs network. |
+| Dependabot (Go modules) | now | `.github/dependabot.yml`: one grouped PR a week for Go modules, merged by hand after `make check`. |
 | `http.CrossOriginProtection` (stdlib) | slice 1 | Wraps the mux. CSRF protection without tokens. Every state change is a POST. |
 | `http.MaxBytesReader`, length/UTF-8 checks, server timeouts (stdlib) | slice 1 | Hand-written `parseForm` instead of validation libraries. |
 | `time/tzdata` + `Europe/Paris` (stdlib) | slice 2 | Times stored as UTC, displayed in local time. |
