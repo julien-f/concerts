@@ -193,7 +193,8 @@ const screens = [
     name: "welcome",
     go: async (p) => {
       await p.goto(otherURL);
-      return submit(p, 'button:has-text("Léa")');
+      await submit(p, '.names button:has-text("Léa")');
+      return submit(p, 'button:has-text("Oui, je suis Léa")');
     },
     check: async (p) =>
       (await p.isVisible('.banner:has-text("réservé à cet appareil") a[href$="/device"]')) ? null : "no banner after the join",
@@ -213,10 +214,16 @@ const screens = [
     },
     check: async (p) => ((await p.isVisible('#name-error:has-text("Ce nom est pris")')) ? pickerNames(p) : "no « Ce nom est pris »"),
   },
+  // A tapped name is asked again before it is locked to this browser.
+  {
+    name: "picker-confirm",
+    go: (p) => submit(p, '.names button:has-text("Léa")'),
+    check: async (p) => ((await p.isVisible('h2:has-text("Tu es bien Léa")')) ? null : "no « Tu es bien Léa ? »"),
+  },
   {
     name: "group",
     go: async (p) => {
-      const r = await submit(p, 'button:has-text("Léa")');
+      const r = await submit(p, 'button:has-text("Oui, je suis Léa")');
       leaCookies = await p.context().cookies();
       return r;
     },

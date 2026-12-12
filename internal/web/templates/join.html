@@ -8,6 +8,16 @@
 {{end}}
 {{define "content"}}
 <h1>Rejoindre {{.Group.Name}}</h1>
+{{- with .Confirm}}
+<form method="post" action="{{$.Base}}/join" class="stack">
+{{with $.Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
+<input type="hidden" name="join" value="{{$.Join}}">
+<h2><span class="disc tone-{{.Tone}}" aria-hidden="true">{{.Initials}}</span> Tu es bien {{.Name}} ?</h2>
+<p class="hint">Ce nom sera réservé à cet appareil : personne d'autre ne pourra répondre à ta place.</p>
+<button class="button block" name="member_id" value="{{.ID}}">Oui, je suis {{.Name}}</button>
+<a class="button secondary block" href="{{$.Base}}{{with $.Next}}?next={{.}}{{end}}">Non, revenir à la liste</a>
+</form>
+{{- else}}
 <p class="hint">Ce lien est une invitation : garde-le entre vous.</p>
 {{if .CodeFirst}}{{template "code" .}}{{end}}
 {{if .Members}}
@@ -17,7 +27,7 @@
 {{- /* Names alone, the disc hidden: a « C'est moi : Léa » label was once copied as a new member's name. */}}
 <h2 id="pick-hint">Ton nom est dans la liste ? Touche-le</h2>
 <ul class="names" role="list" aria-labelledby="pick-hint">
-{{range .Members}}<li><button class="button secondary block" name="member_id" value="{{.ID}}"><span class="disc tone-{{.Tone}}" aria-hidden="true">{{.Initials}}</span>{{.Name}}</button></li>
+{{range .Members}}<li><button class="button secondary block" name="pick" value="{{.ID}}"><span class="disc tone-{{.Tone}}" aria-hidden="true">{{.Initials}}</span>{{.Name}}</button></li>
 {{end}}</ul>
 </form>
 <h2>Pas dans la liste ?</h2>
@@ -40,6 +50,7 @@ Sinon, ajoute une initiale (ex. « {{.Name}} D. »).</p>{{end}}{{end}}
 <button class="button block">Rejoindre</button>
 </form>
 {{if not .CodeFirst}}{{template "code" .}}{{end}}
+{{- end}}
 {{end}}
 {{- /* code is the way in for a member already using the app elsewhere; first when this browser's old
 cookie named a member it could not claim. */}}

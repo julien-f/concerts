@@ -35,7 +35,13 @@ func TestJoin(t *testing.T) {
 		{"new name, extra spaces collapsed", url.Values{"name": {"  Léa \u00a0 B. "}}, http.StatusSeeOther, nil},
 		{"unclaimed member", url.Values{"member_id": {fmt.Sprint(free.ID)}}, http.StatusSeeOther, nil},
 		{"unknown member", url.Values{"member_id": {"99"}}, http.StatusSeeOther, nil},
-		{"claimed member tapped", url.Values{"member_id": {"1"}}, http.StatusUnprocessableEntity,
+		// A tapped name claims nothing yet: a wrong tap would lock someone else's name.
+		{"unclaimed name tapped asks again", url.Values{"pick": {"4"}, "next": {"/mine"}}, http.StatusOK,
+			[]string{"Tu es bien Libre ?", `name="member_id" value="4">Oui, je suis Libre</button>`,
+				`name="next" value="/mine"`, `href="/g/` + secret + `?next=%2fmine">Non, revenir à la liste</a>`}},
+		{"unknown member tapped", url.Values{"pick": {"99"}}, http.StatusSeeOther, nil},
+		{"claimed name tapped", url.Values{"pick": {"1"}}, http.StatusUnprocessableEntity, []string{code, `value="Marc "`}},
+		{"claimed member confirmed", url.Values{"member_id": {"1"}}, http.StatusUnprocessableEntity,
 			[]string{"<title>Erreur – ", code, `value="Marc "`, `aria-invalid="true"`}},
 		{"claimed name typed: a code and an initial", url.Values{"name": {"marc"}}, http.StatusUnprocessableEntity,
 			[]string{"<title>Erreur – ", code, "ajoute une initiale (ex. «\u202fMarc D.\u202f»)", `value="Marc "`, `aria-invalid="true"`, "autofocus"}},
@@ -65,7 +71,7 @@ func TestJoin(t *testing.T) {
 			}
 			assertContains(t, body, tt.contains...)
 			// Only a join that took a member signs the browser in.
-			if signedIn := b.token(t) != ""; signedIn != (tt.status == http.StatusSeeOther && tt.name != "unknown member") {
+			if signedIn := b.token(t) != ""; signedIn != (tt.status == http.StatusSeeOther && !strings.HasPrefix(tt.name, "unknown member")) {
 				t.Errorf("signed in = %v", signedIn)
 			}
 		})
@@ -211,8 +217,8 @@ func TestInvitationDiscs(t *testing.T) {
 	ts.addMember(t, secret, "Martin")
 	_, body := ts.browser(t).get(t, "/g/"+secret)
 	assertContains(t, body,
-		`<button class="button secondary block" name="member_id" value="1"><span class="disc tone-0" aria-hidden="true">MC</span>Marc</button>`,
-		`<button class="button secondary block" name="member_id" value="2"><span class="disc tone-1" aria-hidden="true">MT</span>Martin</button>`)
+		`<button class="button secondary block" name="pick" value="1"><span class="disc tone-0" aria-hidden="true">MC</span>Marc</button>`,
+		`<button class="button secondary block" name="pick" value="2"><span class="disc tone-1" aria-hidden="true">MT</span>Martin</button>`)
 }
 
 // TestSeenOn: a member's visit records the Paris date, which list-members shows.

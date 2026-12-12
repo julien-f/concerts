@@ -391,6 +391,8 @@ type joinPage struct {
 	CodeFirst bool          // the code section first: this browser's old cookie named a claimed member
 	CodeError string        // why the typed device code was refused
 	Join      string        // one-time value of this render: a join replaying it signs in again (lost response)
+	Confirm   *pickName     // the free name tapped in the list, asked again before claiming it
+	pick      int64
 }
 
 // nextPage keeps only a group page that can be opened by a link as the invitation's return target, so it cannot redirect elsewhere.
@@ -413,7 +415,11 @@ func (s *server) invitation(w http.ResponseWriter, r *http.Request, status int, 
 	discs := newRoster(ms)
 	for _, m := range ms {
 		if m.AccountID == 0 {
-			p.Members = append(p.Members, pickName{m, discs[m.ID]})
+			n := pickName{m, discs[m.ID]}
+			p.Members = append(p.Members, n)
+			if m.ID == p.pick {
+				p.Confirm = &n
+			}
 		}
 	}
 	p.MaxRunes, p.CodeFirst, p.Join = maxNameRunes, p.codeFirst, rand.Text()
@@ -423,8 +429,9 @@ func (s *server) invitation(w http.ResponseWriter, r *http.Request, status int, 
 	s.render(w, r, status, "join", p)
 }
 
-// join handles the invitation: name buttons send member_id (an unclaimed member), the name form sends
-// name. The browser's account, or a new one with this browser as its device, takes the member.
+// join handles the invitation: name buttons send pick (a free member, asked again), its confirmation and
+// « C'est moi » send member_id, the name form sends name. The browser's account, or a new one with this
+// browser as its device, takes the member.
 func (s *server) join(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	if !parseForm(w, r) {
 		return
@@ -436,6 +443,23 @@ func (s *server) join(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	}
 	p := &joinPage{groupRequest: gr, Next: next}
 	join := r.PostForm.Get("join")
+	// A tapped name only asks « Tu es bien … ? »: a claimed name is locked, so a wrong tap needs the operator.
+	if v := r.PostForm.Get("pick"); v != "" {
+		id, _ := strconv.ParseInt(v, 10, 64)
+		m, err := s.store.Member(r.Context(), gr.Group.ID, id)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			seeOther(w, r, gr.Base+next)
+		case err != nil:
+			s.fail(w, r, err)
+		case m.AccountID != 0:
+			s.taken(w, r, p, m)
+		default:
+			p.pick = id
+			s.invitation(w, r, http.StatusOK, p)
+		}
+		return
+	}
 	if v := r.PostForm.Get("member_id"); v != "" {
 		id, _ := strconv.ParseInt(v, 10, 64)
 		var token string
@@ -452,8 +476,7 @@ func (s *server) join(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 				s.fail(w, r, err)
 				return
 			}
-			p.Taken, p.Name = &m, suggestion(m.Name)
-			s.invitation(w, r, http.StatusUnprocessableEntity, p)
+			s.taken(w, r, p, m)
 		case errors.Is(err, store.ErrNotFound), errors.Is(err, store.ErrHasMember):
 			seeOther(w, r, gr.Base+next)
 		case err != nil:
@@ -493,6 +516,12 @@ func (s *server) join(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	default:
 		s.signIn(w, r, gr, token, next)
 	}
+}
+
+// taken shows the invitation for a tapped name claimed meanwhile.
+func (s *server) taken(w http.ResponseWriter, r *http.Request, p *joinPage, m store.Member) {
+	p.Taken, p.Name = &m, suggestion(m.Name)
+	s.invitation(w, r, http.StatusUnprocessableEntity, p)
 }
 
 // suggestion refills the name field with a taken name, ready for an initial.

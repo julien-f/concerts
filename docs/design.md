@@ -93,7 +93,7 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 └──────────────────────────────┘
 ```
 
-- Each name follows its member's disc (initials and tone, as on the status lines; 24 px), `aria-hidden`, so a button's name is the first name alone (slice 35). A typed free name offers « C'est moi », which claims it.
+- Each name follows its member's disc (initials and tone, as on the status lines; 24 px), `aria-hidden`, so a button's name is the first name alone (slice 35). A typed free name offers « C'est moi », which claims it. A tapped name claims nothing yet: « Tu es bien Léa ? » (her disc), « Ce nom sera réservé à cet appareil… », « Oui, je suis Léa » (claims it) and « Non, revenir à la liste »; a claimed name is locked, so a wrong tap would need the operator's `release` (slice 45).
 - Code field `inputmode="numeric" autocomplete="one-time-code"`, spaces accepted, its hint « Sur ton téléphone, touche ton nom en haut, puis « Ajouter un appareil » », its error (« Ce code ne marche pas : … », « Trop d'essais, réessaie dans 10 minutes. ») tied with `aria-describedby`.
 
 ### Cet appareil (`/g/<secret>/device`)
@@ -514,7 +514,7 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c` and push
 | GET | `…` | invitation (no identity, optional `next`; the group link's preview) or « Notre liste »; `?genre=<key>` on any view, `?past=all` every past concert, `?added=<id>` / `?restored=<id>` / `?deleted=<id>` banner on any view, `?account=new` the account banner on any member page; the former `?mine=1` and `?affiche=1` (`&salle=`, `&nouveau=`) redirect to their paths, every other parameter kept ([ADR 0016](decisions/0016-url-conventions.md)) | page; 301 (`private, no-cache`) for a former query |
 | GET | `…/mine` | invitation (`next` `/mine`) or « Mes sorties »: concerts I answered; same parameters | page |
 | GET | `…/listings` | invitation (`next` `/listings`) or « À l'affiche »: upcoming imports and the list; `?venue=<key>`, `?new=1`, `?genre=<key>`, banners | page |
-| POST | `…/join` | claim a free `member_id` or create `name`, for the browser's account (a new one, with this device, without); `…/me`, the picker's, still accepted | 303 `next` (a concert, edit or add-form path, `/news`, `/mine` or `/listings`) or `…`, with `?account=new` when the account is new; 422 invitation (claimed name, invalid, group full) |
+| POST | `…/join` | `pick` (a tapped name) renders its confirmation (200; a claimed one 422), which sends `member_id`; claim a free `member_id` or create `name`, for the browser's account (a new one, with this device, without); `…/me`, the picker's, still accepted | 303 `next` (a concert, edit or add-form path, `/news`, `/mine` or `/listings`) or `…`, with `?account=new` when the account is new; 422 invitation (claimed name, invalid, group full) |
 | POST | `…/join/code` | a device `code` from another device of an account in this group: this browser becomes its device (leaving its own account) | 303 `next` or `…`; 422 invitation; 429 while code entry is closed |
 | GET | `…/device` | « Cet appareil » | page |
 | POST | `…/device/code` | a new code for adding a device, replacing the live one | page, `no-store` |
@@ -687,6 +687,7 @@ One slice per branch, fast-forwarded when it is one commit, else merged with `--
 
 43. **Accounts** ([ADR 0017](decisions/0017-accounts-bound-to-the-browser.md)): an account per person, a device per browser (`account` cookie), a claimed name locked; the picker becomes the invitation (free names, a new name, a device code); « Ce n'est pas moi » becomes « Cet appareil » (« Ajouter un appareil », « Se déconnecter de cet appareil »); push rows tied to the device; old group cookies migrated lazily, claiming only free members; a banner once on the new account; CLI `device-code`, `sign-out`, `release`, `list-members` « compte » / « libre »; a replayed join signs in again. Migrations 0030, 0031.
    - Out of scope (slice 44): group pages under `/groups/{id}` behind the account, the group cookie dropped, rotation cutting no member off from the home-screen app; the calendar feed per account ([later.md](later.md#several-groups-per-person)).
+45. **A tapped name is confirmed** (asked 2026-12-12): tapping a free name in the invitation asks « Tu es bien … ? » before claiming it, since a claimed name is locked and a wrong tap left two people needing the operator (`release`). A typed name's « C'est moi » already takes two steps and claims at once; the old field `member_id` still claims, `pick` asks.
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
 
