@@ -1,5 +1,6 @@
 #!/bin/sh
-scripts/code-changed --cached || exit 0
+# A branch older than scripts/code-changed lacks it: run the checks rather than skip them.
+if [ -x scripts/code-changed ] && ! scripts/code-changed --cached; then exit 0; fi
 # govulncheck takes most of the time and needs network: only on dependency changes here; make deploy always runs it.
 if git diff --cached --quiet -- go.mod go.sum; then
 	exec make lint test
