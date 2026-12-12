@@ -17,7 +17,7 @@ type valueGroup struct {
 
 // catalogueValues lists style.css's :root names; TestCatalogue checks none is missing.
 var catalogueValues = []valueGroup{
-	{"Couleurs", "colour", []string{"bg", "paper", "ink", "muted", "accent", "on-accent", "line", "error", "strip", "pressed-bg", "pressed-fg", "hover", "press", "accent-hover", "danger-hover"}},
+	{"Couleurs", "colour", []string{"bg", "paper", "ink", "muted", "accent", "on-accent", "line", "error", "strip", "card-tint", "pressed-bg", "pressed-fg", "hover", "press", "accent-hover", "danger-hover"}},
 	{"Familles", "colour", []string{"fam-rock-bg", "fam-pop-bg", "fam-electro-bg", "fam-rap-bg", "fam-jazz-bg", "fam-classique-bg", "fam-scene-bg", "fam-fg",
 		"fam-rock-tint", "fam-pop-tint", "fam-electro-tint", "fam-rap-tint", "fam-jazz-tint", "fam-classique-tint", "fam-scene-tint",
 		"fam-k0-bg", "fam-k1-bg", "fam-k2-bg", "fam-k3-bg", "fam-k0-tint", "fam-k1-tint", "fam-k2-tint", "fam-k3-tint"}},
@@ -35,7 +35,8 @@ type cataloguePage struct {
 	*groupRequest
 	Values  []valueGroup
 	Cards   []card      // upcoming, one per state
-	Past    card        // past, my rating pressed
+	Past    []card      // past: my rating pressed; « Autres », on the neutral tile
+	Sending card        // upcoming, an answer on its way (htmx-request)
 	Long    card        // long names
 	Band    card        // drawn in a narrow box, where the stub becomes a band
 	Ticket  ticketCut   // a concert page's ticket
@@ -109,9 +110,11 @@ func (s *server) catalogue(w http.ResponseWriter, r *http.Request) {
 		groupRequest: gr,
 		Values:       catalogueValues,
 		Cards:        cards,
-		Past:         newCard(jazz, false, answers(5, [3]string{store.Going, store.Loved}, going)),
-		Long:         newCard(long, true, answers(6, interested)),
-		Band:         newCard(band, true, answers(7, going)),
+		Past: []card{newCard(jazz, false, answers(5, [3]string{store.Going, store.Loved}, going)),
+			newCard(concert(13, "Sortie passée sans genre", "", 1, 22), false, answers(13, going))},
+		Sending: newCard(concert(14, "Kneecap", "Rap", 12, 24), true, answers(14, going)),
+		Long:    newCard(long, true, answers(6, interested)),
+		Band:    newCard(band, true, answers(7, going)),
 		Ticket: ticketCut{
 			concertFacts: s.facts(head),
 			Statuses:     newStatusBlock(gr, roster, head, answers(8, [3]string{store.Going, "", store.Spare2}), "concert", true),

@@ -55,11 +55,12 @@ mockups reuse as they are. Its samples come from the real partials where markup 
 <div class="cat-narrow"><ol class="concerts" role="list">{{template "card" .Band}}</ol></div>
 <details class="past" open>
 <summary>Afficher les sorties passées</summary>
-<ol class="concerts" role="list">{{template "card" .Past}}</ol>
+<ol class="concerts" role="list">{{range .Past}}{{template "card" .}}{{end}}</ol>
 </details>
 
 <h3>Envoi en cours</h3>
 <p>Une réponse partie, en attente du serveur : les icônes tournent.</p>
+<ol class="concerts htmx-request" role="list">{{template "card" .Sending}}</ol>
 <div class="mine htmx-request"><div class="answer" role="group" aria-label="Ma réponse (exemple)"><button type="button" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-interested"/></svg>Ça m'intéresse</button><button type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-going"/></svg>J'y vais</button></div></div>
 
 <h3>Bloc</h3>

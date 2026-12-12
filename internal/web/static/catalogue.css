@@ -15,6 +15,7 @@
 .v-bg { background: var(--bg); } .v-paper { background: var(--paper); } .v-ink { background: var(--ink); }
 .v-muted { background: var(--muted); } .v-accent { background: var(--accent); } .v-on-accent { background: var(--on-accent); }
 .v-line { background: var(--line); } .v-error { background: var(--error); } .v-strip { background: var(--strip); }
+.v-card-tint { background: var(--card-tint); }
 .v-pressed-bg { background: var(--pressed-bg); } .v-pressed-fg { background: var(--pressed-fg); }
 .v-hover { background: var(--hover); } .v-press { background: var(--press); } .v-accent-hover { background: var(--accent-hover); }
 .v-danger-hover { background: var(--danger-hover); }

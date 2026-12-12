@@ -1248,16 +1248,21 @@ const screens = [
       );
       if (!stubs.some((s) => s.narrow)) problems.push("no card in the narrow box");
       if (stubs.some((s) => s.narrow !== s.band)) problems.push("a stub is a band outside the narrow box, or not one inside");
-      // « Autres »: a tile in the card's paper, fill and border, would vanish (U5). With no border, the border colour
-      // computes to the text colour: only a solid, non-zero border counts.
+      // Every tile, upcoming and past, « Autres » included: one in its card's fill, fill and border, would vanish (U5).
+      // With no border, the border colour computes to the text colour: only a solid, non-zero border counts.
       for (const colorScheme of ["light", "dark"]) {
         await p.emulateMedia({ colorScheme });
-        const paper = await p.$eval(".card .stub:not([class*='fam-'])", (s) => {
-          const [card, tile] = [getComputedStyle(s.closest(".card")), getComputedStyle(s)];
-          const border = tile.borderTopStyle === "solid" && parseFloat(tile.borderTopWidth) > 0 && tile.borderTopColor !== card.backgroundColor;
-          return tile.backgroundColor === card.backgroundColor && !border;
-        });
-        if (paper) problems.push(`the « Autres » tile has the card's paper fill and border (${colorScheme})`);
+        const lost = await p.$$eval(".card .stub", (ss) =>
+          ss.filter((s) => {
+            const [card, tile] = [getComputedStyle(s.closest(".card")), getComputedStyle(s)];
+            const border = ["Top", "Right", "Bottom", "Left"].some(
+              (e) => tile[`border${e}Style`] === "solid" && parseFloat(tile[`border${e}Width`]) > 0 && tile[`border${e}Color`] !== card.backgroundColor,
+            );
+            return tile.backgroundColor === card.backgroundColor && !border;
+          }).map((s) => s.closest(".card").querySelector(".artist").textContent.trim()),
+        );
+        if (!lost.length) continue;
+        problems.push(`a tile has its card's fill and border (${colorScheme}): ${lost.join(" | ")}`);
       }
       const labels = await p.$$eval(".facts-list dt:not(:has(+ dd.links))", (dts) =>
         dts.map((dt) => ({
@@ -1534,7 +1539,7 @@ for (const s of screens) {
       const cs = getComputedStyle(document.documentElement);
       return Object.fromEntries(names.map((n) => [n, cs.getPropertyValue(`--${n}`).trim()]));
     }, [
-      "fam-fg", "ink", "paper", "bg", "on-tone", "accent", "strip", "pressed-bg", "pressed-fg", "error", "hover", "press", "accent-hover", "danger-hover", "muted", "on-accent",
+      "fam-fg", "ink", "paper", "bg", "on-tone", "accent", "strip", "card-tint", "pressed-bg", "pressed-fg", "error", "hover", "press", "accent-hover", "danger-hover", "muted", "on-accent",
       ...families.flatMap((f) => [`fam-${f}-bg`, `fam-${f}-tint`]),
       ...tones,
     ]);
@@ -1556,8 +1561,27 @@ for (const s of screens) {
       const [x, y] = [lum(v[a]), lum(v[b])].sort((p, q) => q - p);
       return (x + 0.05) / (y + 0.05);
     };
+    // Upcoming cards' fills, as the browser computes them (a dark one mixes in its family's colour), read back as hex
+    // through a canvas: one probe card per family, and one without.
+    Object.assign(v, await p.evaluate((families) => {
+      const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+      const list = document.body.appendChild(document.createElement("ol"));
+      list.className = "concerts";
+      const fills = {};
+      for (const f of [null, ...families]) {
+        list.innerHTML = `<li><article class="card"><div class="stub${f ? ` fam-${f}` : ""}"></div></article></li>`;
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = getComputedStyle(list.querySelector(".card")).backgroundColor;
+        ctx.fillRect(0, 0, 1, 1);
+        fills[f ? `card-${f}` : "card"] = "#" + [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((c) => c.toString(16).padStart(2, "0")).join("");
+      }
+      list.remove();
+      return fills;
+    }, families));
     const pairs = [
       ...families.flatMap((f) => [[`fam-${f}-bg`, "fam-fg", 4.5], [`fam-${f}-tint`, "ink", 4.5]]),
+      // Text on an upcoming card: its title, details and « Nouvelle » tag; « card » is the one without a family.
+      ...["card", ...families.map((f) => `card-${f}`)].flatMap((c) => [["ink", c, 4.5], ["muted", c, 4.5], ["accent", c, 4.5]]),
       ...tones.flatMap((t) => [[t, "on-tone", 4.5], [t, "paper", 4.5]]),
       ["pressed-bg", "pressed-fg", 4.5],
       ["accent", "strip", 3],

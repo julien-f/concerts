@@ -25,6 +25,8 @@
   /* A card's answer strip, and a pressed answer: accent tint, accent-dark text (dark enough to keep 4.5:1 while sending,
      at 0.85), accent border. */
   --strip: var(--paper); --pressed-bg: #f7e1d9; --pressed-fg: #8f2a0c;
+  /* An upcoming card without a family (« Autres »): a neutral warm tint, as the others take their family's. */
+  --card-tint: #f8f2e9;
   /* Hover and press fills, a shade and two below the background (above it in dark mode), the accent darker, the error
      about 9 % into paper. Hex, as verify-ui checks their contrasts. */
   --hover: #ece3d6; --press: #e6dbcb; --accent-hover: #8f2a0c; --danger-hover: #f7e9e4;
@@ -59,6 +61,7 @@
     --tone-0: #5ec4bd; --tone-1: #f59e4b; --tone-2: #8fb3ef; --tone-3: #c79be0;
     --tone-4: #f08fb5; --tone-5: #a3d36b; --tone-6: #b0b3e6; --tone-7: #d9a873; --on-tone: #17140f;
     --strip: var(--paper); --pressed-bg: #33241f; --pressed-fg: #ff9472;
+    --card-tint: #29221b;
     --hover: #2a231c; --press: #342b22; --accent-hover: #ff9472; --danger-hover: #382b24;
   }
 }
@@ -311,21 +314,31 @@ button { cursor: pointer; }
 
 /* A card's stub in its genre family's fill (familyClass, genre.go), the date in the fill's text colour; past, the
    family's pale tint with ink. « Autres »: no class, the neutral stub above. Explicit fills, no filter: axe checks
-   the date's contrast. --fam-* are set here, where the class is, since a var() resolves where it is declared. */
-.fam-rock { --fam-bg: var(--fam-rock-bg); --fam-tint: var(--fam-rock-tint); }
-.fam-pop { --fam-bg: var(--fam-pop-bg); --fam-tint: var(--fam-pop-tint); }
-.fam-electro { --fam-bg: var(--fam-electro-bg); --fam-tint: var(--fam-electro-tint); }
-.fam-rap { --fam-bg: var(--fam-rap-bg); --fam-tint: var(--fam-rap-tint); }
-.fam-jazz { --fam-bg: var(--fam-jazz-bg); --fam-tint: var(--fam-jazz-tint); }
-.fam-classique { --fam-bg: var(--fam-classique-bg); --fam-tint: var(--fam-classique-tint); }
-.fam-scene { --fam-bg: var(--fam-scene-bg); --fam-tint: var(--fam-scene-tint); }
-.fam-k0 { --fam-bg: var(--fam-k0-bg); --fam-tint: var(--fam-k0-tint); }
-.fam-k1 { --fam-bg: var(--fam-k1-bg); --fam-tint: var(--fam-k1-tint); }
-.fam-k2 { --fam-bg: var(--fam-k2-bg); --fam-tint: var(--fam-k2-tint); }
-.fam-k3 { --fam-bg: var(--fam-k3-bg); --fam-tint: var(--fam-k3-tint); }
+   the date's contrast. --fam-* are set where the class is, and on its card (its fill), since a var() resolves where
+   it is declared; a browser without :has() leaves the card on paper. */
+.card:has(> .fam-rock), .fam-rock { --fam-bg: var(--fam-rock-bg); --fam-tint: var(--fam-rock-tint); }
+.card:has(> .fam-pop), .fam-pop { --fam-bg: var(--fam-pop-bg); --fam-tint: var(--fam-pop-tint); }
+.card:has(> .fam-electro), .fam-electro { --fam-bg: var(--fam-electro-bg); --fam-tint: var(--fam-electro-tint); }
+.card:has(> .fam-rap), .fam-rap { --fam-bg: var(--fam-rap-bg); --fam-tint: var(--fam-rap-tint); }
+.card:has(> .fam-jazz), .fam-jazz { --fam-bg: var(--fam-jazz-bg); --fam-tint: var(--fam-jazz-tint); }
+.card:has(> .fam-classique), .fam-classique { --fam-bg: var(--fam-classique-bg); --fam-tint: var(--fam-classique-tint); }
+.card:has(> .fam-scene), .fam-scene { --fam-bg: var(--fam-scene-bg); --fam-tint: var(--fam-scene-tint); }
+.card:has(> .fam-k0), .fam-k0 { --fam-bg: var(--fam-k0-bg); --fam-tint: var(--fam-k0-tint); }
+.card:has(> .fam-k1), .fam-k1 { --fam-bg: var(--fam-k1-bg); --fam-tint: var(--fam-k1-tint); }
+.card:has(> .fam-k2), .fam-k2 { --fam-bg: var(--fam-k2-bg); --fam-tint: var(--fam-k2-tint); }
+.card:has(> .fam-k3), .fam-k3 { --fam-bg: var(--fam-k3-bg); --fam-tint: var(--fam-k3-tint); }
 .stub[class*="fam-"] { border-color: var(--fam-bg); background: var(--fam-bg); color: var(--fam-fg); }
 .stub[class*="fam-"] .stub-label { color: inherit; }
 .past .stub[class*="fam-"] { border-color: var(--fam-tint); background: var(--fam-tint); color: var(--ink); }
+/* Upcoming cards (past ones are only marked by their <details class="past">) in their family's tint, the neutral
+   --card-tint for « Autres », the border toward the stub's fill, the stub flush with the card's edge; the strip stays
+   paper, under the answers. Dark tints are too close to paper: the fill mixes in the family's colour instead. */
+.card:not(.past .card) { background: var(--card-tint); }
+.card:has(> [class*="fam-"]):not(.past .card) { background: var(--fam-tint); border-color: color-mix(in oklch, var(--fam-bg) 35%, var(--line)); }
+.card:not(.past .card) > .stub { margin: 0; border-width: 0 1px 0 0; border-radius: calc(var(--radius-lg) - 1px) 0 0 calc(var(--radius-lg) - 1px); }
+@media (prefers-color-scheme: dark) {
+  .card:has(> [class*="fam-"]):not(.past .card) { background: color-mix(in oklch, var(--fam-bg) 22%, var(--paper)); }
+}
 .card .body { padding: var(--space-2); min-width: 0; } /* .strip's margins undo it */
 .artist { font-size: 1.125rem; line-height: 1.25; margin: 0; overflow-wrap: anywhere; } /* literal: between md and lg, compact; two-line names stay tight */
 .artist a { color: var(--ink); text-decoration: none; }
@@ -366,6 +379,7 @@ button { cursor: pointer; }
 @container (width < 18em) {
   .card { grid-template-columns: 1fr; }
   .stub { flex-direction: row; justify-content: flex-start; height: var(--band); margin: var(--space-1) var(--space-1) 0; padding: 0 var(--space-3); }
+  .card:not(.past .card) > .stub { margin: 0; border-width: 0 0 1px; border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0; }
   .stub .stub-label { flex-direction: row; align-items: baseline; gap: 0.5em; white-space: nowrap; } /* literal: em, a space's width */
   .stub b { font-size: var(--text-md); }
   .card .strip:last-child { border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px); }
