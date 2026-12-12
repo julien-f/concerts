@@ -19,6 +19,7 @@ How a palette is built, so a new theme or colour fits the others. Values and his
 - One accent hue, the only saturated colour among the neutrals, on ≤ ~10 % of a screen (60-30-10: background, paper, accent): main buttons, pressed answers, links, focus. A second accent dilutes « this is an action ».
 - Dark mode: same hue, higher L (≈ 0.72–0.82) and somewhat lower C than light mode, so it doesn't glow; text on it is near-black (`--on-accent`).
 - Hovers, pressed fills, header band and tints come from the accent and neutrals by mixing in OKLCH (`color-mix(in oklch, …)`), not picked by hand.
+- A pure grey mixed in OKLCH must have hue `none` (`oklch(0.2 0 none)`): a hex grey counts as hue 0, so the mix turns towards red (a lime pressed fill came out brown).
 
 ## Categorical colours (genre families, kind and member tones)
 
