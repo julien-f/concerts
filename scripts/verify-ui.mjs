@@ -1233,12 +1233,14 @@ const screens = [
       );
       if (!stubs.some((s) => s.narrow)) problems.push("no card in the narrow box");
       if (stubs.some((s) => s.narrow !== s.band)) problems.push("a stub is a band outside the narrow box, or not one inside");
-      // « Autres »: a tile in the card's paper, fill and border, would vanish (U5).
+      // « Autres »: a tile in the card's paper, fill and border, would vanish (U5). With no border, the border colour
+      // computes to the text colour: only a solid, non-zero border counts.
       for (const colorScheme of ["light", "dark"]) {
         await p.emulateMedia({ colorScheme });
         const paper = await p.$eval(".card .stub:not([class*='fam-'])", (s) => {
           const [card, tile] = [getComputedStyle(s.closest(".card")), getComputedStyle(s)];
-          return tile.backgroundColor === card.backgroundColor && tile.borderTopColor === card.backgroundColor;
+          const border = tile.borderTopStyle === "solid" && parseFloat(tile.borderTopWidth) > 0 && tile.borderTopColor !== card.backgroundColor;
+          return tile.backgroundColor === card.backgroundColor && !border;
         });
         if (paper) problems.push(`the « Autres » tile has the card's paper fill and border (${colorScheme})`);
       }
