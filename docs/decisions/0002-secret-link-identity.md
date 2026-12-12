@@ -1,5 +1,7 @@
 # 0002: Identity through a secret link, no accounts
 
+Superseded by [0017](0017-accounts-bound-to-the-browser.md): accounts bound to the browser, the link an invitation.
+
 ## Context
 
 Members join from a WhatsApp group on their phones; signing up would lose most of them. The data (who goes to which concert) is low-stakes.
