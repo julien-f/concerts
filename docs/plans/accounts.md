@@ -28,27 +28,29 @@ Two slices, one branch each, merged in order with `--no-ff`: `accounts` (43) the
 - **Threat model**: the `account` cookie opens every group of its holder; a stolen device acts until `sign-out`; the invitation link lets a stranger join under a new name (as today) but no longer act as an existing member; unclaimed names stay open to anyone holding the link until claimed.
 - Rejected (with why, in ADR 0017): passkeys, email links, QR codes, single-use links (`docs/later.md`); a member vouching for a lost device; several accounts per browser; eager migration at deploy (the server cannot tell which browser holds which member).
 
-## Slice 43: accounts (branch `accounts`)
+## Items
 
-1. **Migration 0030**: `accounts (id PK, created_at)`; `devices (id PK, account_id → accounts ON DELETE CASCADE, token_hash BLOB UNIQUE, created_at, seen_on)`; `device_codes (account_id PK → accounts ON DELETE CASCADE, code_hash BLOB UNIQUE, expires_at)`; `members.account_id NULL → accounts ON DELETE SET NULL` with `UNIQUE (group_id, account_id)`. Check: store tests; applied to `prod.db` (`scripts/prod-copy`, `list-groups`), no row rewritten.
-2. **Store**: `CreateAccount`, `AddDevice(accountID) (token)`, `DeviceAccount(token)`, `DeleteDevice`, `DeleteDevices(accountID)`, `ClaimMember(groupID, memberID, accountID)` (refuses a claimed member: `ErrTaken`), `AccountMember(groupID, accountID)`, `AccountGroups(accountID)`, `NewDeviceCode(accountID, now)`, `UseDeviceCode(code, now) (accountID)` (deletes it; expired = not found). Check: table tests incl. claim race (two claims, one wins), expiry with the fake clock, single use, cascade on account and member delete.
-3. **Identity**: `inGroup` resolves `account` → device → account → member of this group (`AccountMember`); `fromCookie` (`/c`, `/n`) does the same once the `g<id>` cookie gave the group; `knownGroups` and the site root list `AccountGroups` (with the secret from `g<id>` cookies until slice 44: a group without its cookie is listed without link). Check: `newTestServer` tests: no cookie → invitation; account of another group → invitation; deleted device → invitation; `/c` card vs member page; root lists the account's groups.
-4. **Invitation page** replacing the picker (`picker.html` → `join.html`), `POST …/join` (new name or unclaimed member), `POST …/me` kept as an alias (ADR 0016: published form field), `next` kept. Claimed names absent from the buttons; a typed claimed name gets the « code » message. Check: tests for new name, unclaimed claim, claimed name refused, duplicate unclaimed name, group full, `next`; `verify-ui` screens.
-5. **Device code**: `POST …/devices` (shows the code page, with expiry time, no JS), `GET/POST /device` (entry, also linked from the invitation page and the 404 page « Déjà membre ? »), limiter (`internal/web/codes.go`, fake clock). Check: tests for success (device added, cookie set, redirect to the account's group), wrong code, expired, reused, lockout after 20 failures and reset after 10 minutes.
-6. **Sign-out**: « Se déconnecter de cet appareil » (`POST …/logout`, kept path) deletes the device and expires the cookie; push handling as today's logout. Check: test.
-7. **Migration of old cookies**: in one middleware before routing; cases tested: one group cookie, three groups' cookies, one already claimed by another device's account, conflicting accounts, rotated secret (ignored), malformed.
-8. **CLI**: `device-code`, `sign-out` in the command table (usage text); `list-members` shows « compte » / « libre ». Check: `cmd/concerts/main_test.go` cases.
-9. **Demo**: demo members claimed by demo accounts except one free name; `verify-ui` covers invitation, code entry, code display, lockout message.
-10. **Docs**: ADR 0017 « Accounts bound to the browser, the group link as an invitation » (supersedes 0002; 0002 marked superseded); `design.md` (no-account lines, threat model: identity cookie, other groups, shared phone, accepted risks; data model; routes; picker → invitation screen; edge cases: duplicate name, lost cookie, secret rotation; slice 43); `operations.md` (`device-code`, `sign-out`, checking who asks); `later.md` entry reduced to what is left (slice 44 points, then removed).
+### Slice 43: accounts (branch `accounts`)
 
-## Slice 44: group pages by id (branch `group-urls`)
+1. **Migration 0030**: `accounts (id PK, created_at)`; `devices (id PK, account_id → accounts ON DELETE CASCADE, token_hash BLOB UNIQUE, created_at, seen_on)`; `device_codes (account_id PK → accounts ON DELETE CASCADE, code_hash BLOB UNIQUE, expires_at)`; `members.account_id NULL → accounts ON DELETE SET NULL` with `UNIQUE (group_id, account_id)`. Proven by: store tests; applied to `prod.db` (`scripts/prod-copy`, `list-groups`), no row rewritten.
+2. **Store**: `CreateAccount`, `AddDevice(accountID) (token)`, `DeviceAccount(token)`, `DeleteDevice`, `DeleteDevices(accountID)`, `ClaimMember(groupID, memberID, accountID)` (refuses a claimed member: `ErrTaken`), `AccountMember(groupID, accountID)`, `AccountGroups(accountID)`, `NewDeviceCode(accountID, now)`, `UseDeviceCode(code, now) (accountID)` (deletes it; expired = not found). Proven by: table tests incl. claim race (two claims, one wins), expiry with the fake clock, single use, cascade on account and member delete.
+3. **Identity**: `inGroup` resolves `account` → device → account → member of this group (`AccountMember`); `fromCookie` (`/c`, `/n`) does the same once the `g<id>` cookie gave the group; `knownGroups` and the site root list `AccountGroups` (with the secret from `g<id>` cookies until slice 44: a group without its cookie is listed without link). Proven by: `newTestServer` tests: no cookie → invitation; account of another group → invitation; deleted device → invitation; `/c` card vs member page; root lists the account's groups.
+4. **Invitation page** replacing the picker (`picker.html` → `join.html`), `POST …/join` (new name or unclaimed member), `POST …/me` kept as an alias (ADR 0016: published form field), `next` kept. Claimed names absent from the buttons; a typed claimed name gets the « code » message. Proven by: tests for new name, unclaimed claim, claimed name refused, duplicate unclaimed name, group full, `next`; `verify-ui` screens.
+5. **Device code**: `POST …/devices` (shows the code page, with expiry time, no JS), `GET/POST /device` (entry, also linked from the invitation page and the 404 page « Déjà membre ? »), limiter (`internal/web/codes.go`, fake clock). Proven by: tests for success (device added, cookie set, redirect to the account's group), wrong code, expired, reused, lockout after 20 failures and reset after 10 minutes.
+6. **Sign-out**: « Se déconnecter de cet appareil » (`POST …/logout`, kept path) deletes the device and expires the cookie; push handling as today's logout. Proven by: test.
+7. **Migration of old cookies**: in one middleware before routing. Proven by: `newTestServer` tests for each case: one group cookie, three groups' cookies, one already claimed by another device's account, conflicting accounts, rotated secret (ignored), malformed.
+8. **CLI**: `device-code`, `sign-out` in the command table (usage text); `list-members` shows « compte » / « libre ». Proven by: `cmd/concerts/main_test.go` cases.
+9. **Demo**: demo members claimed by demo accounts except one free name. Proven by: `make verify-ui` covering invitation, code entry, code display, lockout message.
+10. **Docs**: ADR 0017 « Accounts bound to the browser, the group link as an invitation » (supersedes 0002; 0002 marked superseded); `design.md` (no-account lines, threat model: identity cookie, other groups, shared phone, accepted risks; data model; routes; picker → invitation screen; edge cases: duplicate name, lost cookie, secret rotation; slice 43); `operations.md` (`device-code`, `sign-out`, checking who asks); `later.md` entry reduced to what is left (slice 44 points, then removed). Proven by: `make check` (doc links), a read of the threat model against items 3–7 in the implementation review.
 
-1. Every group page moves from `/g/{secret}/…` to `/groups/{id}/…`, behind account membership (non-member: the 404 page, as an unknown secret); `groupRequest.Base` becomes `/groups/<id>`.
-2. `/g/{secret}/…` becomes the invitation only: a member is redirected (303, path and query kept) to the same page under `/groups/{id}`; the rest get the invitation. ADR 0016 updated (published URLs keep working).
-3. `/c` and `/n` resolve the group from the account alone; the `g<id>` cookie is no longer set, expired on sight (removal: 400 days after deploy), `knownGroups`' cookie scan deleted.
-4. Manifest: `start_url` `/groups/<id>` (`id` unchanged, so installs stay the same app). Home-screen apps that keep the old `start_url` (iOS does not refresh manifests) go through the redirect while the invitation link is unchanged.
-5. Rotation: `rotate-secret` prints the new invitation, cuts no member off; `operations.md` says so; feeds are no longer cleared on rotation (the link no longer grants a member's feed).
-6. Check: route tests (member redirect, non-member invitation, old query paths, `/groups/{id}` of another group → 404), every existing handler test moved to the new base, `verify-ui`, `make measure` in the merge body.
+### Slice 44: group pages by id (branch `group-urls`)
+
+11. Every group page moves from `/g/{secret}/…` to `/groups/{id}/…`, behind account membership (non-member: the 404 page, as an unknown secret); `groupRequest.Base` becomes `/groups/<id>`. Proven by: every existing handler test passing on the new base; a test that `/groups/{id}` of another group and without account → 404 page.
+12. `/g/{secret}/…` becomes the invitation only: a member is redirected (303, path and query kept) to the same page under `/groups/{id}`; the rest get the invitation. ADR 0016 updated (published URLs keep working). Proven by: table test over every former `/g/{secret}/…` route and old query (`?mine=1`, `?affiche=1`): member → 303 to the same page and query, non-member → invitation.
+13. `/c` and `/n` resolve the group from the account alone; the `g<id>` cookie is no longer set, expired on sight (removal: 400 days after deploy), `knownGroups`' cookie scan deleted. Proven by: tests that `/c` shows the member page and `/n/{group}` redirects with only the `account` cookie, and that a `g<id>` cookie is expired.
+14. Manifest: `start_url` `/groups/<id>` (`id` unchanged, so installs stay the same app). Home-screen apps that keep the old `start_url` (iOS does not refresh manifests) go through the redirect while the invitation link is unchanged. Proven by: `push_test.go` manifest test updated; an installed iPhone app opened after deploy (manual).
+15. Rotation: `rotate-secret` prints the new invitation, cuts no member off; `operations.md` says so; feeds are no longer cleared on rotation (the link no longer grants a member's feed). Proven by: CLI test that after `rotate-secret` a member's `/groups/{id}` still answers and the old link 404s; feed kept.
+16. **Checks before merge**: `verify-ui` on every screen, `make measure` in the merge body. Proven by: their output.
 
 ## Risks
 
@@ -57,3 +59,15 @@ Two slices, one branch each, merged in order with `--no-ff`: `accounts` (43) the
 - **Old cookies as credentials**: a cookie obtained by picking someone's name before the deploy claims that name. Same trust as today; the window closes as members claim their names.
 - **Migration merges wrongly**: a browser shared before (tablet) holds `g` cookies of two people in different groups → one account for both. Rare (only the operator is in several groups); `sign-out` plus `device-code` fix it, members reassigned by the operator.
 - **Code brute force**: bounded above; a deliberate flood delays sign-ins by 10 minutes, accepted.
+
+## Dropped
+
+- Eager migration at deploy: the server cannot tell which browser holds which member.
+- Moving feed and push to the account now: nothing breaks if they stay per member; they move with several groups per person.
+- Group pages under `/g/{id}` (same prefix as secrets, told apart by shape): surprising routing; `/groups/{id}` instead (ADR 0016: English paths).
+- Per-IP limit on code entry: no IP is kept anywhere (threat model); a server-wide limit is enough for this size.
+
+## Open questions
+
+- Slice 44 in the same deploy as 43, or later?
+- iOS home-screen app cookies: test on a real iPhone before deploy (needs the user).
