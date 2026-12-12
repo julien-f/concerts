@@ -139,6 +139,8 @@ try {
   const page = await context.newPage();
   await page.goto(groupURL);
   await Promise.all([page.waitForNavigation(), page.click('button:has-text("Léa")')]);
+  // Tapping a name asks « Tu es bien … ? » first.
+  await Promise.all([page.waitForNavigation(), page.click('button:has-text("Oui, je suis Léa")')]);
   for (const b of boards) {
     let row = "";
     for (const ph of phones) {

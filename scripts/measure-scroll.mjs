@@ -30,6 +30,8 @@ async function snapshot(tools, groupURL, dir, view) {
   const page = await browser.newPage();
   await page.goto(groupURL);
   await Promise.all([page.waitForNavigation(), page.click('button:has-text("Léa")')]);
+  // Tapping a name asks « Tu es bien … ? » first.
+  await Promise.all([page.waitForNavigation(), page.click('button:has-text("Oui, je suis Léa")')]);
   if (view) await page.goto(groupURL + view);
   const html = await page.evaluate(() => {
     document.querySelectorAll('script, link[rel="icon"], link[rel="apple-touch-icon"]').forEach((e) => e.remove());
