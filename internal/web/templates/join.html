@@ -8,6 +8,7 @@
 {{define "content"}}
 <h1>Rejoindre {{.Group.Name}}</h1>
 <p class="hint">Ce lien est une invitation : garde-le entre vous.</p>
+{{if .CodeFirst}}{{template "code" .}}{{end}}
 {{if .Members}}
 <form method="post" action="{{.Base}}/join" id="pick">
 {{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
@@ -35,10 +36,12 @@ Sinon, ajoute une initiale (ex. « {{.Name}} D. »).</p>
 Sinon, ajoute une initiale (ex. « {{.Name}} D. »).</p>{{end}}{{end}}
 <button class="button block">Rejoindre</button>
 </form>
-{{template "code" .}}
+{{if not .CodeFirst}}{{template "code" .}}{{end}}
 {{end}}
-{{- /* code is the way in for a member already using the app elsewhere. */}}
+{{- /* code is the way in for a member already using the app elsewhere; first when this browser's old
+cookie named a member it could not claim. */}}
 {{define "code"}}<h2>Tu utilises déjà l'appli sur un autre téléphone ou ordinateur ?</h2>
+{{if .CodeFirst}}<p>Tu as déjà ouvert l'appli sur un autre appareil depuis la mise à jour : demande-lui un code.</p>{{end}}
 <p class="hint">Sur ton téléphone, touche ton nom en haut, puis « Ajouter un appareil ».</p>
 {{- /* TODO(plan item 5): the code field, inputmode="numeric" autocomplete="one-time-code", posting to {{.Base}}/join/code. */}}
 {{end}}

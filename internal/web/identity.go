@@ -37,19 +37,25 @@ type groupRequest struct {
 	Me     *store.Member
 	Notice string // <title> prefix (banner or « Erreur »), heard after a no-JS redirect
 
-	device *store.Device // the browser's, nil if none or signed out
+	device    *store.Device // the browser's, nil if none or signed out
+	codeFirst bool          // this request's migration could not claim the member this group's old cookie named
 }
 
 // identity is what the browser's account cookie proves.
 type identity struct {
-	device *store.Device // nil without a valid account cookie
+	device *store.Device  // nil without a valid account cookie
+	named  map[int64]bool // groups whose old cookie named a member, on the request that migrated them
 }
 
-// identify reads the account cookie; a GET refreshes it at most once a day per device.
+// identify reads the account cookie; a GET refreshes it at most once a day per device. A top-level
+// navigation without one migrates the browser's old group cookies.
 func (s *server) identify(w http.ResponseWriter, r *http.Request) (identity, error) {
 	c, err := r.Cookie(accountCookie)
 	if err != nil {
-		return identity{}, nil
+		if !isNavigation(r) {
+			return identity{}, nil
+		}
+		return s.migrate(w, r)
 	}
 	d, err := s.store.DeviceAccount(r.Context(), c.Value)
 	if errors.Is(err, store.ErrNotFound) {
@@ -123,6 +129,7 @@ func (s *server) inGroup(h groupHandler) http.HandlerFunc {
 			s.fail(w, r, err)
 			return
 		}
+		gr.codeFirst = gr.Me == nil && id.named[g.ID]
 		w.Header().Set("Cache-Control", "private, no-cache")
 		w.Header().Set("Vary", "Cookie")
 		if r.Method == http.MethodGet {
@@ -154,6 +161,99 @@ func (s *server) setGroupCookie(w http.ResponseWriter, groupID int64, secret str
 }
 
 func groupCookie(groupID int64) string { return "g" + strconv.FormatInt(groupID, 10) }
+
+// groupCookieName matches a group cookie's name, capturing the group id.
+var groupCookieName = regexp.MustCompile(`^g([0-9]+)$`)
+
+// maxOldCookies bounds the queries the client-controlled cookies of one request can cause.
+const maxOldCookies = 10
+
+// isNavigation tells a top-level page load from a sub-request (htmx fragment, manifest, script).
+func isNavigation(r *http.Request) bool {
+	dest := r.Header.Get("Sec-Fetch-Dest")
+	return r.Method == http.MethodGet && !isHTMX(r) && (dest == "" || dest == "document")
+}
+
+// migrate moves a browser from before accounts: its group cookies then held "<secret>.<member id>".
+// The members they name that are still unclaimed become a new account's, with this browser as its
+// device, in one transaction; a claimed member is never joined, since anyone holding the link can forge
+// such a cookie. Each such cookie is then rewritten to "<secret>.", so this runs once. The first
+// maxOldCookies group cookies are looked at, invalid ones included. Remove 400 days (their Max-Age)
+// after accounts deploy, with the member id in groupCookieValue.
+func (s *server) migrate(w http.ResponseWriter, r *http.Request) (identity, error) {
+	ctx := r.Context()
+	type old struct {
+		groupID, memberID int64
+		secret            string
+	}
+	var olds []old
+	seen := map[string]bool{}
+	for _, c := range r.Cookies() {
+		n := groupCookieName.FindStringSubmatch(c.Name)
+		if n == nil || seen[c.Name] {
+			continue
+		}
+		if seen[c.Name] = true; len(seen) > maxOldCookies {
+			break
+		}
+		v := groupCookieValue.FindStringSubmatch(c.Value)
+		if v == nil || v[2] == "" {
+			continue
+		}
+		groupID, err := strconv.ParseInt(n[1], 10, 64)
+		if err != nil {
+			continue
+		}
+		memberID, err := strconv.ParseInt(v[2], 10, 64)
+		if err != nil {
+			continue
+		}
+		g, err := s.store.GroupBySecret(ctx, v[1])
+		if errors.Is(err, store.ErrNotFound) || (err == nil && g.ID != groupID) {
+			continue
+		}
+		if err != nil {
+			return identity{}, err
+		}
+		// MigrateMembers takes member ids alone: one of another group would be claimed without its secret.
+		if _, err := s.store.Member(ctx, groupID, memberID); errors.Is(err, store.ErrNotFound) {
+			continue
+		} else if err != nil {
+			return identity{}, err
+		}
+		olds = append(olds, old{groupID, memberID, v[1]})
+	}
+	if len(olds) == 0 {
+		return identity{}, nil
+	}
+	ids := make([]int64, len(olds))
+	id := identity{named: map[int64]bool{}}
+	for i, o := range olds {
+		ids[i] = o.memberID
+		id.named[o.groupID] = true
+	}
+	token, err := s.store.MigrateMembers(ctx, ids)
+	if err != nil {
+		return identity{}, err
+	}
+	for _, o := range olds {
+		s.setGroupCookie(w, o.groupID, o.secret)
+	}
+	if token == "" {
+		return id, nil
+	}
+	d, err := s.store.DeviceAccount(ctx, token)
+	if err != nil {
+		return identity{}, err
+	}
+	d.SeenOn = s.today()
+	if err := s.store.SetDeviceSeen(ctx, d.ID, d.SeenOn); err != nil {
+		return identity{}, err
+	}
+	s.setAccountCookie(w, token, cookieMaxAge)
+	id.device = &d
+	return id, nil
+}
 
 // groupCookieValue matches a well-formed group cookie: a secret as NewSecret makes it, then an optional
 // member id (before accounts).
@@ -215,12 +315,13 @@ func (s *server) knownGroups(r *http.Request, d *store.Device, except int64) ([]
 // fromCookie resolves groupID through its group cookie, for the browser's account; nil if the cookie
 // is absent, malformed, rotated or another group's.
 func (s *server) fromCookie(w http.ResponseWriter, r *http.Request, groupID int64) (*groupRequest, error) {
-	g, secret, err := s.cookieGroup(r, groupID)
-	if secret == "" || err != nil {
-		return nil, err
-	}
+	// First: a navigation migrates even without this group's cookie.
 	id, err := s.identify(w, r)
 	if err != nil {
+		return nil, err
+	}
+	g, secret, err := s.cookieGroup(r, groupID)
+	if secret == "" || err != nil {
 		return nil, err
 	}
 	return s.resolve(r.Context(), g, secret, id.device)
@@ -251,12 +352,13 @@ type pickName struct {
 
 type joinPage struct {
 	*groupRequest
-	Next     string // group-relative page to return to after joining
-	Members  []pickName
-	MaxRunes int
-	Name     string        // refilled first-name field
-	Error    string        // validation error on Name
-	Taken    *store.Member // existing member whose name was typed again, or claimed meanwhile
+	Next      string // group-relative page to return to after joining
+	Members   []pickName
+	MaxRunes  int
+	Name      string        // refilled first-name field
+	Error     string        // validation error on Name
+	Taken     *store.Member // existing member whose name was typed again, or claimed meanwhile
+	CodeFirst bool          // the code section first: this browser's old cookie named a claimed member
 }
 
 // nextPage keeps only a group page that can be opened by a link as the invitation's return target, so it cannot redirect elsewhere.
@@ -282,7 +384,7 @@ func (s *server) invitation(w http.ResponseWriter, r *http.Request, status int, 
 			p.Members = append(p.Members, pickName{m, discs[m.ID]})
 		}
 	}
-	p.MaxRunes = maxNameRunes
+	p.MaxRunes, p.CodeFirst = maxNameRunes, p.codeFirst
 	if p.Error != "" || p.Taken != nil {
 		p.Notice = "Erreur"
 	}
