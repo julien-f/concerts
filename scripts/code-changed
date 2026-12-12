@@ -1,0 +1,4 @@
+#!/bin/sh
+# Succeeds when the change (git diff arguments, e.g. --cached or main...HEAD) touches a non-Markdown file: no check reads Markdown, so the pre-commit hook and land skip lint and tests otherwise.
+set -eu
+git diff --name-only --no-renames "$@" | grep -qv '\.md$'

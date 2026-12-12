@@ -1,4 +1,5 @@
 #!/bin/sh
+scripts/code-changed --cached || exit 0
 # govulncheck takes most of the time and needs network: only on dependency changes here; make deploy always runs it.
 if git diff --cached --quiet -- go.mod go.sum; then
 	exec make lint test

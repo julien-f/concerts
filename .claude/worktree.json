@@ -1,4 +1,4 @@
 {
-  "check": "make check",
+  "check": "if scripts/code-changed main...HEAD; then make check; fi",
   "regenerable": ["bin", "shots", ".playwright-mcp", "demo.db", "demo.db-wal", "demo.db-shm"]
 }

@@ -41,7 +41,7 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 
 ## Commands
 
-- `make fmt` after editing Go files. `make run`, `make test` (`go test -race ./...`), `make lint`, `make vuln` (needs network), `make check` (lint + vuln + test; the pre-commit hook runs it when `go.mod`/`go.sum` are staged, else lint + test; `make deploy` runs vuln), `make build`.
+- `make fmt` after editing Go files. `make run`, `make test` (`go test -race ./...`), `make lint`, `make vuln` (needs network), `make check` (lint + vuln + test; the pre-commit hook runs it when `go.mod`/`go.sum` are staged, else lint + test, and nothing when only Markdown changed (`scripts/code-changed`, also for `land`); `make deploy` runs vuln), `make build`.
 - CI (`.github/workflows/check.yml`) only reruns `make check`: the repository's quality never depends on it. A new check goes into `make check` or the pre-commit hook first, never into CI alone.
 - Single test: `go test -race -run TestName ./internal/web`.
 - Landing a finished branch, from any checkout: `node scripts/worktree/worktree.mjs land <branch> [-m why]` (rebases, runs `make check`, fast-forwards one commit or makes a merge commit, prints the undo; Bash timeout 300000); `node scripts/worktree/worktree.mjs gc` then removes merged worktrees and branches. Config and what may be deleted with a worktree: `.claude/worktree.json` (the scripts in `scripts/worktree/` are copies, updated by their source's `adopt.sh`, never edited here).
