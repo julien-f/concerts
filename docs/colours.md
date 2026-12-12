@@ -8,9 +8,13 @@ How a palette is built, so a new theme or colour fits the others. Values and his
 - Numbers here are starting points measured on palettes that worked, not limits.
 - L carries hierarchy (surfaces, text levels), C intensity, h identity. Change one at a time.
 
+## Franc or grey
+
+- Every colour is either clearly saturated or a pure grey (C 0), never a faint tint (user's choice, 2026-12-12): a faint tint leaves you unsure whether there is colour at all, and it skews how the colours next to it look.
+
 ## Neutrals
 
-- Background, paper, lines, muted and ink share one hue, at low chroma (C ≤ ~0.04, the more tinted the theme; 0 for pure grey): the same hue as the accent (warm, analogous) or its opposite (contrasting, e.g. navy with coral). A neutral hue halfway between reads muddy.
+- Background, paper, lines, muted and ink are pure greys.
 - Surfaces step evenly in L: dark mode bg ≈ 0.16–0.20, paper +0.03–0.05, hover +0.03, press +0.06, line ≈ 0.08–0.10 above paper; light mode mirrored. Higher surfaces are lighter in dark mode, never shadowed.
 - No pure black under paper (except a deliberate OLED theme) and no pure white ink: ink L ≈ 0.93–0.96 dark, ≤ 0.25 light; muted about 0.2 L from ink, still 4.5:1 on paper.
 
@@ -18,14 +22,14 @@ How a palette is built, so a new theme or colour fits the others. Values and his
 
 - One accent hue, the only saturated colour among the neutrals, on ≤ ~10 % of a screen (60-30-10: background, paper, accent): main buttons, pressed answers, links, focus. A second accent dilutes « this is an action ».
 - Dark mode: same hue, higher L (≈ 0.72–0.82) and somewhat lower C than light mode, so it doesn't glow; text on it is near-black (`--on-accent`).
-- Hovers, pressed fills, header band and tints come from the accent and neutrals by mixing in OKLCH (`color-mix(in oklch, …)`), not picked by hand.
+- Hovers and pressed fills come from the accent and neutrals by mixing in OKLCH (`color-mix(in oklch, …)`), not picked by hand.
 - A pure grey mixed in OKLCH must have hue `none` (`oklch(0.2 0 none)`): a hex grey counts as hue 0, so the mix turns towards red (a lime pressed fill came out brown).
 
 ## Categorical colours (genre families, kind and member tones)
 
 - Same L and C within ±0.03 per scheme, hues spread as evenly as possible: then no category looks more important, and they read as a set.
 - No hue within ~30° of the accent's or of red (h ≈ 20–40): a red fill reads as an action or as sold out.
-- Tints for card fills: the category's own hue at one low L and C for all (`oklch(from <fill> 0.24 0.035 h)` in dark mode), never hand-picked. Not a mix into a tinted paper: in OKLCH the hue is interpolated too, so a 22 % mix keeps mostly the paper's hue and the card no longer matches its date.
+- A category shows on its own solid fill (the stub), never as a pale tint of a card: pale tints of different hues look alike (électro and classique were 0.009 apart in OKLab) and don't visibly match their fill (a plum stub's tint reads pink).
 
 ## Both schemes
 
