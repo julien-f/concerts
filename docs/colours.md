@@ -25,7 +25,7 @@ How a palette is built, so a new theme or colour fits the others. Values and his
 
 - Same L and C within ±0.03 per scheme, hues spread as evenly as possible: then no category looks more important, and they read as a set.
 - No hue within ~30° of the accent's or of red (h ≈ 20–40): a red fill reads as an action or as sold out.
-- Tints for card fills: the category mixed into paper (22 % in dark mode), never hand-picked.
+- Tints for card fills: the category's own hue at one low L and C for all (`oklch(from <fill> 0.24 0.035 h)` in dark mode), never hand-picked. Not a mix into a tinted paper: in OKLCH the hue is interpolated too, so a 22 % mix keeps mostly the paper's hue and the card no longer matches its date.
 
 ## Both schemes
 
