@@ -109,6 +109,14 @@ Brainstorm of 2026-12-05 (privacy, UX and data-model angles); then 1 active grou
 
 **When:** its cards prove too long a list. The next 3 months, then « Afficher la suite », as `?past=all`: at 180 cards over 12 months, desktop Chromium throttled 4× scrolled it at 58 fps (59.6 with the former compact rows); a phone may differ (`make measure-scroll PAGE=listings`). The length to scroll may matter more than the frame rate; [filters](#filters-on-the-lists) are the other answer.
 
+### Calendar subscriptions: more feeds, other formats
+
+**When:** members ask for it, or subscriptions stay rare. On 2026-12-12, 6 days after launch, 1 member of 16 had a feed ([ADR 0015](decisions/0015-calendar-feed.md)). Ideas reviewed then, none recommended yet:
+- « Dernière lecture par ton agenda : il y a 3 h » under « Mon agenda »: a `members.feed_read_at` written on each fetch. It tells a member their subscription works (Google on a phone needs sync turned on), and tells us how many feeds are live; the logs show fetches, not whose.
+- A feed of « Notre liste »: 180 upcoming concerts then, too many for a calendar; and ADR 0015 dropped giving every member's answers to each subscriber's provider. Without answers, only the clutter remains.
+- A feed of « À l'affiche »: longer still, and venues often publish their own; worth it filtered (a venue, a genre), as [filters](#filters-on-the-lists).
+- Other formats: `.ics` is the one every calendar reads; CalDAV is heavy for a read-only feed. RSS or Atom would fit « Quoi de neuf », which Web Push covers already.
+
 ### Carpooling
 
 **When:** the group asks for it. Once « J'y vais » is set, an optional « Je propose / Je cherche un covoiturage » on the concert page only (`statuses.carpool CHECK IN ('offer','seek') NULL`), shown as a mark by the name; no seats or departure city, the arranging stays on WhatsApp. Same shape as tickets (slice 17): reuse their mechanism.
