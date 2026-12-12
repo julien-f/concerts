@@ -168,6 +168,73 @@ const forcedFrames = async (p, sel) => {
   if (segments.some((s) => !s.drawn)) return `in forced colors a segment of ${sel} has no visible border: ${frames}`;
   return null;
 };
+// Text at 200 %: the date box `band` (a card's stub, the concert head's date) is no band at 100 % and turns into one,
+// wider than tall, at 200 %, so that no word of root's text inside `within` breaks mid-word. Returns a problem or null.
+const bandAt200 = (p, band, root, within) =>
+  p.evaluate(([band, root, within]) => {
+    const isBand = () => {
+      const r = document.querySelector(band).getBoundingClientRect();
+      return r.width > r.height;
+    };
+    if (isBand()) return `at 100 % ${band} is a band`;
+    document.documentElement.style.fontSize = "200%";
+    try {
+      if (!isBand()) return `at 200 % ${band} is not a band`;
+      const walk = document.createTreeWalker(document.querySelector(root), NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      for (let n; (n = walk.nextNode()); ) {
+        if (!n.parentElement.closest(within)) continue;
+        for (const m of n.data.matchAll(/\S+/g)) {
+          range.setStart(n, m.index);
+          range.setEnd(n, m.index + m[0].length);
+          if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) return `at 200 % « ${m[0]} » breaks mid-word`;
+        }
+      }
+      return null;
+    } finally {
+      document.documentElement.style.fontSize = "";
+    }
+  }, [band, root, within]);
+// The concert page's head, a card like the list's, light and dark: its date and hour at 4.5:1 on the date column's
+// fill (axe skips them: aria-hidden); the column set apart from the head's paper by a fill or a solid border, « Autres »
+// included; in forced colors, where fills go, the column keeps its border. Returns a problem or null.
+const concertHead = async (p) => {
+  for (const colorScheme of ["light", "dark"]) {
+    await p.emulateMedia({ colorScheme });
+    const problem = await p.$eval(".head", (head) => {
+      const lum = (c) => {
+        const m = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(c);
+        if (!m) throw new Error(`head check: « ${c} » is not an opaque rgb() colour`);
+        const [r, g, b] = m.slice(1).map((x) => (x / 255 <= 0.04045 ? x / 255 / 12.92 : ((x / 255 + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const ratio = (a, b) => {
+        const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+        return (x + 0.05) / (y + 0.05);
+      };
+      const date = head.querySelector(".date");
+      const [h, d] = [getComputedStyle(head), getComputedStyle(date)];
+      if (!/^rgb\(/.test(d.backgroundColor)) return `the date column has no opaque fill (${d.backgroundColor})`;
+      for (const e of [date.querySelector(".stub-label"), date.querySelector(".hour")].filter(Boolean)) {
+        const r = ratio(getComputedStyle(e).color, d.backgroundColor);
+        if (r < 4.5) return `.head ${e.className} is ${r.toFixed(2)}:1 on its column (${getComputedStyle(e).color} on ${d.backgroundColor}), want 4.5:1`;
+      }
+      const border = d.borderRightStyle === "solid" && parseFloat(d.borderRightWidth) > 0 && d.borderRightColor !== h.backgroundColor;
+      return d.backgroundColor === h.backgroundColor && !border ? "the date column has the head's fill and no border of another colour" : null;
+    });
+    if (problem) {
+      await p.emulateMedia({ colorScheme: "light" });
+      return `${problem} (${colorScheme})`;
+    }
+  }
+  await p.emulateMedia({ colorScheme: "light", forcedColors: "active" });
+  const kept = await p.$eval(".head .date", (d) => {
+    const s = getComputedStyle(d);
+    return s.borderRightStyle === "solid" && parseFloat(s.borderRightWidth) > 0 && s.borderRightColor !== getComputedStyle(document.body).backgroundColor;
+  });
+  await p.emulateMedia({ forcedColors: "none" });
+  return kept ? null : "in forced colors the head's date column has no border";
+};
 // goingAgain clears « J'y vais » on the first card, then gives it again, each time until push.js saw the swap.
 const goingAgain = async (p) => {
   for (const pressed of ["false", "true"]) {
@@ -274,30 +341,7 @@ const screens = [
       await p.emulateMedia({ forcedColors: "none" });
       if (!rule) return "in forced colors the header has no bottom rule";
       // Text at 200 %: the stub turns into a band above the body, whose words no longer break mid-word.
-      const at200 = await p.evaluate(() => {
-        const band = () => {
-          const r = document.querySelector(".card .stub").getBoundingClientRect();
-          return r.width > r.height;
-        };
-        if (band()) return "at 100 % the stub is a band";
-        document.documentElement.style.fontSize = "200%";
-        try {
-          if (!band()) return "at 200 % the stub is not a band";
-          const walk = document.createTreeWalker(document.querySelector("#concerts"), NodeFilter.SHOW_TEXT);
-          const range = document.createRange();
-          for (let n; (n = walk.nextNode()); ) {
-            if (!n.parentElement.closest(".card .body")) continue;
-            for (const m of n.data.matchAll(/\S+/g)) {
-              range.setStart(n, m.index);
-              range.setEnd(n, m.index + m[0].length);
-              if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) return `at 200 % « ${m[0]} » breaks mid-word`;
-            }
-          }
-          return null;
-        } finally {
-          document.documentElement.style.fontSize = "";
-        }
-      });
+      const at200 = await bandAt200(p, ".card .stub", "#concerts", ".card .body");
       if (at200) return at200;
       // The band's date on its family fill, through axe at 200 %, which the screen loop runs at 100 % only.
       await p.evaluate(axeSource);
@@ -965,11 +1009,14 @@ const screens = [
       return (await p.isVisible(`#${card} .note:text-is("Ajoutée à la liste du groupe.")`)) ? null : "no visible note on the card";
     },
   },
-  // The facts: each label beside its value, above it with text at 200 % (the screen loop checks the overflow).
+  // The head, in a genre family (concertHead), its date a band at 200 %; the facts: each label beside its value, above
+  // it with text at 200 % (the screen loop checks the overflow).
   {
     name: "concert",
     go: (p) => p.goto(`${groupURL}/concerts/1`),
     check: async (p) => {
+      const head = (await concertHead(p)) ?? (await bandAt200(p, ".head .date", ".head", ".head h1"));
+      if (head) return head;
       // « Agenda »'s pills always sit under their label, the other values beside theirs at 100 %.
       const above = () =>
         p.$$eval(".facts-list dt:not(:has(+ dd.links))", (dts) =>
@@ -1046,6 +1093,9 @@ const screens = [
       if (!lines.some((l) => l.includes("toi (2)"))) return "no « toi (2) » line";
       const framed = (await forcedFrames(p, ".ticket .mine:not(.rating, .spare) .answer")) ?? (await forcedFrames(p, ".ticket .spare .answer"));
       if (framed) return framed;
+      // Yuksek has no genre: the « Autres » head.
+      const head = await concertHead(p);
+      if (head) return head;
       await p.setViewportSize({ width: 320, height: 844 });
       const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       await p.setViewportSize({ width: 390, height: 844 });
@@ -1555,9 +1605,9 @@ for (const s of screens) {
 }
 
 // Colours axe cannot reach (an aria-hidden stub's fill, a ring, a border), from the served custom properties, light
-// and dark: each family's date on its fill and ink on its pale tint (the concert head), each member tone
-// against its disc text and as a ring lettered on paper, the pressed answer's text on its tint and its frame on the
-// strip (paper), and text on the hover and press fills (outlined components, segments on their track).
+// and dark: each family's date on its fill, each member tone against its disc text and as a ring lettered on paper,
+// the pressed answer's text on its grey fill and its frame on the strip (paper), and text on the hover and press
+// fills (outlined components, segments on their track).
 {
   const p = await context.newPage();
   await p.goto(groupURL);
@@ -1568,8 +1618,8 @@ for (const s of screens) {
       const cs = getComputedStyle(document.documentElement);
       return Object.fromEntries(names.map((n) => [n, cs.getPropertyValue(`--${n}`).trim()]));
     }, [
-      "fam-fg", "ink", "paper", "bg", "on-tone", "accent", "strip", "card-tint", "header-bg", "header-fg", "pressed-bg", "pressed-fg", "error", "hover", "press", "accent-hover", "danger-hover", "muted", "on-accent",
-      ...families.flatMap((f) => [`fam-${f}-bg`, `fam-${f}-tint`]),
+      "fam-fg", "ink", "paper", "bg", "on-tone", "accent", "strip", "header-bg", "pressed-bg", "pressed-fg", "error", "hover", "press", "accent-hover", "danger-hover", "muted", "on-accent",
+      ...families.map((f) => `fam-${f}-bg`),
       ...tones,
     ]);
     // Linear sRGB channels of a #rgb or #rrggbb value.
@@ -1590,8 +1640,8 @@ for (const s of screens) {
       const [x, y] = [lum(v[a]), lum(v[b])].sort((p, q) => q - p);
       return (x + 0.05) / (y + 0.05);
     };
-    // Upcoming cards' fills, as the browser computes them (a dark one mixes in its family's colour), read back as hex
-    // through a canvas: one probe card per family, and one without.
+    // Upcoming cards' fills, as the browser computes them (paper, whatever the family), read back as hex through a
+    // canvas: one probe card per family, and one without, so a fill given back to a family is checked.
     Object.assign(v, await p.evaluate((families) => {
       const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
       const list = document.body.appendChild(document.createElement("ol"));
@@ -1608,7 +1658,7 @@ for (const s of screens) {
       return fills;
     }, families));
     const pairs = [
-      ...families.flatMap((f) => [[`fam-${f}-bg`, "fam-fg", 4.5], [`fam-${f}-tint`, "ink", 4.5]]),
+      ...families.map((f) => [`fam-${f}-bg`, "fam-fg", 4.5]),
       // Text on an upcoming card: its title, details and « Nouvelle » tag; « card » is the one without a family.
       ...["card", ...families.map((f) => `card-${f}`)].flatMap((c) => [["ink", c, 4.5], ["muted", c, 4.5], ["accent", c, 4.5]]),
       ...tones.flatMap((t) => [[t, "on-tone", 4.5], [t, "paper", 4.5]]),
@@ -1625,10 +1675,17 @@ for (const s of screens) {
       ["accent-hover", "on-accent", 4.5],
       ...["hover", "press"].flatMap((f) => [["ink", f, 4.5], ["muted", f, 4.5], ["accent", f, 4.5]]),
       ["error", "danger-hover", 4.5],
-      // The header's band: the group's name, the bell and name switcher, the other groups; the switcher's icon and the
-      // focus ring.
-      ["header-fg", "header-bg", 4.5], ["ink", "header-bg", 4.5], ["muted", "header-bg", 4.5], ["accent", "header-bg", 3],
+      // The header's band: the group's name (accent text, also the switcher's icon and the focus ring), the bell and
+      // name switcher, the other groups.
+      ["accent", "header-bg", 4.5], ["ink", "header-bg", 4.5], ["muted", "header-bg", 4.5],
     ];
+    // A chosen answer's fill sits beyond hover and press (darker in light, lighter in dark): a hovered segment never
+    // looks chosen.
+    const steps = ["hover", "press", "pressed-bg"].map((n) => lum(v[n]));
+    if (!(colorScheme === "light" ? steps[0] > steps[1] && steps[1] > steps[2] : steps[0] < steps[1] && steps[1] < steps[2])) {
+      failures++;
+      console.log(`colour check (${colorScheme}): --pressed-bg ${v["pressed-bg"]} is not beyond --hover ${v.hover} and --press ${v.press}`);
+    }
     let low = 0;
     for (const [a, b, min] of pairs) {
       const r = ratio(a, b);
@@ -1640,8 +1697,7 @@ for (const s of screens) {
     failures += low;
     console.log(`colour check (${colorScheme}): ${pairs.length - low} of ${pairs.length} pairs pass`);
     // A stub's fill is its genre's only cue: no two fills closer in OKLab than the palette's closest pairs when this
-    // check was added (rap / k0 light, pop / jazz dark). Pale tints are close by nature (électro / classique): their
-    // floor only keeps a new tint from coming closer than that, it doesn't make past stubs easy to tell apart.
+    // check was added (rap / k0 light, pop / jazz dark).
     const oklab = (hex) => {
       const [r, g, b] = linear(hex);
       const [l, m, s] = [
@@ -1655,22 +1711,20 @@ for (const s of screens) {
         0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
       ];
     };
-    const floors = { bg: colorScheme === "light" ? 0.045 : 0.035, tint: 0.009 };
+    const floor = colorScheme === "light" ? 0.045 : 0.035;
     let close = 0;
-    for (const [kind, floor] of Object.entries(floors)) {
-      const names = families.map((f) => `fam-${f}-${kind}`);
-      names.forEach((a, i) =>
-        names.slice(i + 1).forEach((b) => {
-          const d = Math.hypot(...oklab(v[a]).map((x, k) => x - oklab(v[b])[k]));
-          if (d < floor) {
-            close++;
-            console.log(`colour check (${colorScheme}): --${a} and --${b} are ${d.toFixed(3)} apart in OKLab, want ${floor}`);
-          }
-        }),
-      );
-    }
+    const names = families.map((f) => `fam-${f}-bg`);
+    names.forEach((a, i) =>
+      names.slice(i + 1).forEach((b) => {
+        const d = Math.hypot(...oklab(v[a]).map((x, k) => x - oklab(v[b])[k]));
+        if (d < floor) {
+          close++;
+          console.log(`colour check (${colorScheme}): --${a} and --${b} are ${d.toFixed(3)} apart in OKLab, want ${floor}`);
+        }
+      }),
+    );
     failures += close;
-    console.log(`colour check (${colorScheme}): fills and tints ${close ? close + " pairs too close" : "distinct"}`);
+    console.log(`colour check (${colorScheme}): fills ${close ? close + " pairs too close" : "distinct"}`);
   }
   await p.emulateMedia({ colorScheme: "light" });
   await p.close();
