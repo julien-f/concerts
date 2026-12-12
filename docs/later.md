@@ -36,6 +36,17 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 ## Asked, to design
 
+### Accounts, the group link as an invitation
+
+**Asked** 2026-12-12, the direction agreed; authentication and signing in on a new device still to discuss. Would supersede [ADR 0002](decisions/0002-secret-link-identity.md). Aims: one account holding a person's groups and settings; no acting as someone else, on purpose or by mistake (the picker lets anyone tap any name). Leads:
+- No sign-up form: the account is created silently on the first visit, bound to the browser; the group link becomes an invitation (« Rejoindre <groupe> : ton prénom »), and a claimed name is locked.
+- Rotating an invitation then cuts no member off, and the secret can leave the URL ([Readable concert URLs](#readable-concert-urls)).
+- Unlocks [Several groups per person](#several-groups-per-person) and per-person settings ([Cities and distance](#cities-and-distance)); the calendar feed and push subscriptions move to the account.
+- Signing in on a new device: a passkey offered after joining (a new dependency, to approve), rather than an email link (sending mail, storing addresses).
+- Costs: the account cookie opens every group of its holder (rewrite the threat model); an account lost without a passkey means re-joining, and reclaiming one's old name reopens impersonation unless a member or the operator confirms.
+- Migration: a browser with existing group cookies gets an account holding them all; names never claimed stay free until someone takes them.
+- Check first: has a wrong pick or impersonation happened (`scripts/prod-query`)? Then, 1 group of 3 active and 16 members (2026-12-07).
+
 ### Cities and distance
 
 **Asked** 2026-12-07, not designed yet. Today an event's place is a free-text `address`, NULL when unknown (16 of 161 upcoming imports on 2026-12-07, after the compiled venue addresses: 140 of 157 before), and the group's events are around Grenoble: distance pays off once the events or the members spread farther. Leads:
