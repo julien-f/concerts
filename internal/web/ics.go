@@ -52,10 +52,13 @@ func eventTimes(c store.Concert) (start, end string, allDay bool) {
 	return day.Format("20060102"), day.AddDate(0, 0, 1).Format("20060102"), true
 }
 
-// vevent is c's VEVENT, unfolded. It holds no link to the group: the secret must not reach a calendar
-// provider. Times are UTC, so it needs no VTIMEZONE. summaryPrefix starts the SUMMARY; transparent
-// marks the event as free time.
-func vevent(groupID int64, c store.Concert, stamp time.Time, summaryPrefix string, transparent bool) []string {
+// eventPage is c's public page under base, the site's URL: a link that never opens the group (ADR 0009).
+func eventPage(base string, c store.Concert) string { return base + "/c/" + c.Token }
+
+// vevent is c's VEVENT, unfolded. Its only link to the site is c's public page under base: the secret
+// must not reach a calendar provider. Times are UTC, so it needs no VTIMEZONE. summaryPrefix starts the
+// SUMMARY; transparent marks the event as free time.
+func vevent(groupID int64, base string, c store.Concert, stamp time.Time, summaryPrefix string, transparent bool) []string {
 	lines := []string{
 		"BEGIN:VEVENT",
 		// Stable, so importing twice does not duplicate; no host, per RFC 7986 §5.3.
@@ -68,10 +71,9 @@ func vevent(groupID int64, c store.Concert, stamp time.Time, summaryPrefix strin
 	} else {
 		lines = append(lines, "DTSTART:"+start, "DTEND:"+end)
 	}
-	lines = append(lines, "SUMMARY:"+icsEscape.Replace(summaryPrefix+c.Artist), "LOCATION:"+icsEscape.Replace(eventLocation(c)))
-	if c.TicketURL != "" {
-		lines = append(lines, "DESCRIPTION:"+icsEscape.Replace(eventDetails(c)))
-	}
+	// URL for Apple's calendars, which show it; DESCRIPTION repeats it for the others.
+	lines = append(lines, "SUMMARY:"+icsEscape.Replace(summaryPrefix+c.Artist), "LOCATION:"+icsEscape.Replace(eventLocation(c)),
+		"URL:"+eventPage(base, c), "DESCRIPTION:"+icsEscape.Replace(eventDetails(base, c)))
 	if transparent {
 		lines = append(lines, "TRANSP:TRANSPARENT")
 	}
@@ -86,12 +88,13 @@ func eventLocation(c store.Concert) string {
 	return c.Venue + ", " + c.Address
 }
 
-// eventDetails is the event's description: its ticket link, "" without one.
-func eventDetails(c store.Concert) string {
-	if c.TicketURL == "" {
-		return ""
+// eventDetails is the event's description: its page under base, then its ticket link if any.
+func eventDetails(base string, c store.Concert) string {
+	d := "Sur le site : " + eventPage(base, c)
+	if c.TicketURL != "" {
+		d += "\nBillets : " + c.TicketURL
 	}
-	return "Billets : " + c.TicketURL
+	return d
 }
 
 // icsHead starts every calendar.
@@ -106,19 +109,17 @@ func icsJoin(lines []string) string {
 	return b.String()
 }
 
-// ics is a one-event calendar for c.
-func ics(groupID int64, c store.Concert, stamp time.Time) string {
-	return icsJoin(slices.Concat(icsHead, vevent(groupID, c, stamp, "", false), []string{"END:VCALENDAR"}))
+// ics is a one-event calendar for c, linking its page under base.
+func ics(groupID int64, base string, c store.Concert, stamp time.Time) string {
+	return icsJoin(slices.Concat(icsHead, vevent(groupID, base, c, stamp, "", false), []string{"END:VCALENDAR"}))
 }
 
 // googleAgenda is Google Agenda's form adding c, filled as the .ics is: Google receives what the
 // event holds, never a group link.
-func googleAgenda(c store.Concert) string {
+func googleAgenda(base string, c store.Concert) string {
 	start, end, _ := eventTimes(c)
-	v := url.Values{"action": {"TEMPLATE"}, "text": {c.Artist}, "dates": {start + "/" + end}, "location": {eventLocation(c)}}
-	if d := eventDetails(c); d != "" {
-		v.Set("details", d)
-	}
+	v := url.Values{"action": {"TEMPLATE"}, "text": {c.Artist}, "dates": {start + "/" + end}, "location": {eventLocation(c)},
+		"details": {eventDetails(base, c)}}
 	return "https://calendar.google.com/calendar/render?" + v.Encode()
 }
 
@@ -131,5 +132,5 @@ func (s *server) agenda(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="concert.ics"`)
-	_, _ = w.Write([]byte(ics(groupID, c, s.now())))
+	_, _ = w.Write([]byte(ics(groupID, s.baseURL, c, s.now())))
 }

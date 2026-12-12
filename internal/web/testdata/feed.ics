@@ -30,7 +30,9 @@ DTSTART:20270312T193000Z
 DTEND:20270312T223000Z
 SUMMARY:Zaz
 LOCATION:L’Olympia\, 28 bd des Capucines\; Paris
-DESCRIPTION:Billets : https://tickets.example/zaz?a=1&b=2
+URL:https://sorties.example/c/t3
+DESCRIPTION:Sur le site : https://sorties.example/c/t3\nBillets : https://t
+ ickets.example/zaz?a=1&b=2
 END:VEVENT
 BEGIN:VEVENT
 UID:concert-7-5
@@ -39,6 +41,8 @@ DTSTART:20270704T190000Z
 DTEND:20270704T220000Z
 SUMMARY:Peut-être · Pomme
 LOCATION:La Cigale
+URL:https://sorties.example/c/t5
+DESCRIPTION:Sur le site : https://sorties.example/c/t5
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -48,6 +52,8 @@ DTSTART;VALUE=DATE:20271231
 DTEND;VALUE=DATE:20280101
 SUMMARY:Peut-être · Les Négresses Vertes 🎸
 LOCATION:Plein air
+URL:https://sorties.example/c/t4
+DESCRIPTION:Sur le site : https://sorties.example/c/t4
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -58,5 +64,7 @@ DTEND:20280115T220000Z
 SUMMARY:Orchestre national de Lille\, Chœur régional\; « Requiem » de F
  auré
 LOCATION:Philharmonie
+URL:https://sorties.example/c/t6
+DESCRIPTION:Sur le site : https://sorties.example/c/t6
 END:VEVENT
 END:VCALENDAR

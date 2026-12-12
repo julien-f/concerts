@@ -8,6 +8,8 @@ DTSTART:20270312T193000Z
 DTEND:20270312T223000Z
 SUMMARY:Zaz
 LOCATION:L’Olympia\, 28 bd des Capucines\; Paris
-DESCRIPTION:Billets : https://tickets.example/zaz?a=1&b=2
+URL:https://sorties.example/c/t3
+DESCRIPTION:Sur le site : https://sorties.example/c/t3\nBillets : https://t
+ ickets.example/zaz?a=1&b=2
 END:VEVENT
 END:VCALENDAR

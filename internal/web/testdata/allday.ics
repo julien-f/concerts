@@ -8,5 +8,7 @@ DTSTART;VALUE=DATE:20271231
 DTEND;VALUE=DATE:20280101
 SUMMARY:Les Négresses Vertes 🎸
 LOCATION:Plein air
+URL:https://sorties.example/c/t4
+DESCRIPTION:Sur le site : https://sorties.example/c/t4
 END:VEVENT
 END:VCALENDAR

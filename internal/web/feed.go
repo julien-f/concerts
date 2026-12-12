@@ -32,16 +32,16 @@ func feedName(groupName string) string { return "Sorties · " + groupName }
 // feed is a member's calendar: the concerts they go to, and those that interest them marked « Peut-être »
 // and free time. No SEQUENCE or LAST-MODIFIED: answers have no timestamp, and a stale one could freeze a
 // changed answer in calendars (ADR 0015).
-func feed(groupName string, groupID int64, cs []store.FeedConcert, stamp time.Time) string {
+func feed(groupName string, groupID int64, base string, cs []store.FeedConcert, stamp time.Time) string {
 	name := icsEscape.Replace(feedName(groupName))
 	lines := slices.Concat(icsHead, []string{"METHOD:PUBLISH", "NAME:" + name, "X-WR-CALNAME:" + name,
 		// Honoured by Apple and Outlook desktop; Google and outlook.com poll on their own.
 		"REFRESH-INTERVAL;VALUE=DURATION:PT6H", "X-PUBLISHED-TTL:PT6H"}, parisTimezone)
 	for _, c := range cs {
 		if c.Status == store.Interested {
-			lines = append(lines, vevent(groupID, c.Concert, stamp, maybePrefix, true)...)
+			lines = append(lines, vevent(groupID, base, c.Concert, stamp, maybePrefix, true)...)
 		} else {
-			lines = append(lines, vevent(groupID, c.Concert, stamp, "", false)...)
+			lines = append(lines, vevent(groupID, base, c.Concert, stamp, "", false)...)
 		}
 	}
 	return icsJoin(append(lines, "END:VCALENDAR"))
@@ -66,7 +66,7 @@ func (s *server) agendaFeed(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.Header().Set("Content-Disposition", `inline; filename="concerts.ics"`)
-	_, _ = w.Write([]byte(feed(g.Name, g.ID, cs, s.now()))) //nolint:gosec // G705: text/calendar with nosniff, never HTML
+	_, _ = w.Write([]byte(feed(g.Name, g.ID, s.baseURL, cs, s.now()))) //nolint:gosec // G705: text/calendar with nosniff, never HTML
 }
 
 // agendaLinks are the ways « Mon agenda » offers to subscribe to a feed.

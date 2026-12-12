@@ -165,7 +165,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 		"contact":      func() string { return s.contact },
 		"pushKey":      func() string { return s.pushKey },
 		"pushKinds":    pushKinds,
-		"googleAgenda": googleAgenda,
+		"googleAgenda": func(c store.Concert) string { return googleAgenda(s.baseURL, c) },
 	})
 	if err != nil {
 		return nil, err

@@ -16,10 +16,10 @@ A member wants every concert they go to or are interested in in their usual cale
 
 ## Threat model
 
-- The token, the group name and the member's answers, « Peut-être » ones included, reach the member's calendar provider, which polls them for as long as the subscription lasts. Nothing in the feed opens the group: no page URL, no member name.
+- The token, the group name and the member's answers, « Peut-être » ones included, reach the member's calendar provider, which polls them for as long as the subscription lasts. Nothing in the feed opens the group: each event links only its public concert page (`URL` and `DESCRIPTION`, added 2026-12-12 so a calendar leads back to the answers; [0009](0009-public-concert-link.md)), no member name. Those links outlive the feed's token, as any shared concert link does.
 - A lost database copy holds working feed URLs that keep revealing the members' future answers, where it held no working group link before. Remedy: rotating the group secret clears every feed of the group, as it cuts everything else a leak opened.
 - Whoever holds the group link can read or create any member's feed, or rotate a member's feed address (an accepted impersonation, as answering in their name already is). Rotating the secret cuts this too.
-- The Google Agenda links are opened from `/g/<secret>/news` and concert pages: `Referrer-Policy: no-referrer` (`securityHeaders`) keeps the page's address from Google. Google's « add event » form receives artist, date, venue, address and ticket link, never a group link, as OpenStreetMap does.
+- The Google Agenda links are opened from `/g/<secret>/news` and concert pages: `Referrer-Policy: no-referrer` (`securityHeaders`) keeps the page's address from Google. Google's « add event » form receives artist, date, venue, address, the public concert page and ticket link, never a group link, as OpenStreetMap does.
 
 ## Consequences
 

@@ -19,11 +19,11 @@ func TestFeedGolden(t *testing.T) {
 	}{
 		"feed.ics": {`Les potes, du jeudi; à\b`, []store.FeedConcert{
 			// Winter time: 20:30 in Paris is 19:30 UTC.
-			{Concert: store.Concert{ID: 3, Artist: "Zaz", Date: "2027-03-12", Time: "20:30", Venue: "L’Olympia",
+			{Concert: store.Concert{ID: 3, Token: "t3", Artist: "Zaz", Date: "2027-03-12", Time: "20:30", Venue: "L’Olympia",
 				Address: "28 bd des Capucines; Paris", TicketURL: "https://tickets.example/zaz?a=1&b=2"}, Status: store.Going},
-			{Concert: store.Concert{ID: 5, Artist: "Pomme", Date: "2027-07-04", Time: "21:00", Venue: "La Cigale"}, Status: store.Interested},
-			{Concert: store.Concert{ID: 4, Artist: "Les Négresses Vertes 🎸", Date: "2027-12-31", Venue: "Plein air"}, Status: store.Interested},
-			{Concert: store.Concert{ID: 6, Artist: "Orchestre national de Lille, Chœur régional; « Requiem » de Fauré", Date: "2028-01-15",
+			{Concert: store.Concert{ID: 5, Token: "t5", Artist: "Pomme", Date: "2027-07-04", Time: "21:00", Venue: "La Cigale"}, Status: store.Interested},
+			{Concert: store.Concert{ID: 4, Token: "t4", Artist: "Les Négresses Vertes 🎸", Date: "2027-12-31", Venue: "Plein air"}, Status: store.Interested},
+			{Concert: store.Concert{ID: 6, Token: "t6", Artist: "Orchestre national de Lille, Chœur régional; « Requiem » de Fauré", Date: "2028-01-15",
 				Time: "20:00", Venue: "Philharmonie"}, Status: store.Going},
 		}},
 		// Still valid iCalendar: the VTIMEZONE is its one component.
@@ -36,7 +36,7 @@ func TestFeedGolden(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := feed(tc.group, 7, tc.cs, stamp); got != string(want) {
+			if got := feed(tc.group, 7, testBase, tc.cs, stamp); got != string(want) {
 				t.Fatalf("feed =\n%q\nwant\n%q", got, want)
 			}
 		})
@@ -126,6 +126,8 @@ func TestAgendaFeed(t *testing.T) {
 		}
 	}
 	assertOrder(t, body, "X-WR-CALNAME:Sorties · g\r\n", "SUMMARY:Zaz\r\n", "SUMMARY:Peut-être · Pomme\r\n", "TRANSP:TRANSPARENT\r\n")
+	// Each event links its public page, which shows the concert, never the group.
+	assertContains(t, body, "URL:http://example.test"+ts.concertURL(t, secret, 1)+"\r\n", "URL:http://example.test"+ts.concertURL(t, secret, 2)+"\r\n")
 	// Nothing opens the group or names its members.
 	assertLacks(t, body, secret, "/g/", "Tom", "Léa")
 
