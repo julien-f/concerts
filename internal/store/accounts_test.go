@@ -249,6 +249,9 @@ func TestDevices(t *testing.T) {
 		t.Errorf("after SetDeviceSeen: %+v, %v", d, err)
 	}
 	other := mustDevice(t, s, lea.AccountID)
+	if n, err := s.AccountDevices(ctx, lea.AccountID); err != nil || n != 2 {
+		t.Errorf("AccountDevices = %d, %v; want 2", n, err)
+	}
 
 	// A re-post fills the device of a row from before accounts, and keeps the member.
 	mustSubscribeDevice(t, s, g.ID, lea.ID, 0, "https://push.example/1")
@@ -268,6 +271,9 @@ func TestDevices(t *testing.T) {
 	}
 	if err := s.DeleteDevice(ctx, d.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("deleted twice: err = %v, want ErrNotFound", err)
+	}
+	if n, err := s.AccountDevices(ctx, lea.AccountID); err != nil || n != 1 {
+		t.Errorf("after DeleteDevice: AccountDevices = %d, %v; want 1", n, err)
 	}
 	if got := endpoints(t, s); !slices.Equal(got, []string{"https://push.example/2"}) {
 		t.Errorf("push rows = %v, want the other device's", got)

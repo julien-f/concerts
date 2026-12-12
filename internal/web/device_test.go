@@ -49,12 +49,18 @@ func TestDevicePage(t *testing.T) {
 	secret := ts.newGroup(t, "g")
 	g := "/g/" + secret
 	lea := ts.browser(t)
-	lea.join(t, secret, "Léa")
-	_, body := lea.get(t, g+"/device")
-	assertContains(t, body, "<h1>Cet appareil</h1>", `action="`+g+`/device/code"`)
+	body := lea.join(t, secret, "Léa")
+	assertContains(t, body, `<a class="switch" href="`+g+`/device">Léa`)
+
+	_, body = lea.get(t, g+"/device")
+	assertContains(t, body, "<h1>Cet appareil</h1>", `action="`+g+`/device/code"`, `href="`+g+`/device/sign-out"`)
+	// The only device: the confirmation warns that coming back needs the organiser.
+	_, body = lea.get(t, g+"/device/sign-out")
+	assertContains(t, body, "C'est ton seul appareil\u202f: pour revenir, il faudra demander à l'organisateur du groupe.",
+		`action="`+g+`/device/sign-out" data-sign-out`)
 
 	// Without identity, all lead to the invitation.
-	for _, path := range []string{"/device"} {
+	for _, path := range []string{"/device", "/device/sign-out"} {
 		if resp, _ := ts.browser(t).get(t, g+path); location(t, resp) != g {
 			t.Errorf("GET %s without identity: Location = %q, want %q", path, location(t, resp), g)
 		}
@@ -98,7 +104,7 @@ func TestDeviceCode(t *testing.T) {
 		t.Errorf("phone's device = %+v, want a second device of Léa's account", d)
 	}
 	_, body = phone.get(t, g)
-	assertContains(t, body, `class="switch">Léa`)
+	assertContains(t, body, `/device">Léa`)
 
 	// Reused, then wrong: refused on the invitation, the error tied to the field.
 	for name, typed := range map[string]string{"reused": code, "wrong": "12345", "empty": ""} {
@@ -200,4 +206,71 @@ func TestDeviceCodeLockout(t *testing.T) {
 	if resp, _ := ts.browser(t).typeCode(t, secret, code); resp.StatusCode != http.StatusSeeOther {
 		t.Errorf("after 10 minutes: status = %d, want 303", resp.StatusCode)
 	}
+}
+
+// TestSignOut: signing out deletes this device only, with its push subscriptions of every group.
+func TestSignOut(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	ctx := context.Background()
+	secret := ts.newGroup(t, "g")
+	other := ts.newGroup(t, "other")
+	g := "/g/" + secret
+	lea := ts.browser(t)
+	lea.join(t, secret, "Léa")
+	lea.join(t, other, "Léa")
+	phone := ts.browser(t)
+	if resp, _ := phone.typeCode(t, secret, lea.newCode(t, secret)); resp.StatusCode != http.StatusSeeOther {
+		t.Fatal(resp.StatusCode)
+	}
+	for _, s := range []string{secret, other} {
+		if resp, _ := lea.post(t, "/g/"+s+"/push", subscription(t, "https://fcm.googleapis.com/fcm/send/lea")); resp.StatusCode != http.StatusNoContent {
+			t.Fatal(resp.StatusCode)
+		}
+	}
+	if resp, _ := phone.post(t, g+"/push", subscription(t, "https://fcm.googleapis.com/fcm/send/phone")); resp.StatusCode != http.StatusNoContent {
+		t.Fatal(resp.StatusCode)
+	}
+
+	// A stale « Ce n'est pas moi » shows « Cet appareil » and deletes nothing.
+	resp, body := lea.post(t, g+"/logout", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("stale logout: status = %d, want 200", resp.StatusCode)
+	}
+	assertContains(t, body, "<h1>Cet appareil</h1>")
+	_, body = lea.get(t, g+"/device/sign-out")
+	assertContains(t, body, "Tes autres appareils restent connectés.")
+	assertLacks(t, body, "seul appareil")
+
+	// An old group cookie still naming a member is rewritten, so no migration signs the browser back in.
+	u, err := url.Parse(ts.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lea.client.Jar.SetCookies(u, []*http.Cookie{{Name: "g2", Value: other + ".2", Path: "/"}}) //nolint:gosec // G124: the test server is plain http
+	_, body = lea.postRedirect(t, g+"/device/sign-out", nil)
+	assertContains(t, body, "<h1>Rejoindre g</h1>")
+	if tok := lea.token(t); tok != "" {
+		t.Errorf("account cookie %q kept", tok)
+	}
+	for _, c := range lea.client.Jar.Cookies(u) {
+		if c.Name == "g2" && c.Value != other+"." {
+			t.Errorf("g2 = %q, want %q", c.Value, other+".")
+		}
+	}
+	_, body = lea.get(t, "/g/"+other)
+	assertContains(t, body, "<h1>Rejoindre other</h1>")
+
+	for _, id := range []int64{1, 2} {
+		if _, err := ts.store.GroupSubscription(ctx, id, "https://fcm.googleapis.com/fcm/send/lea"); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("group %d: the signed-out device's subscription: err = %v, want ErrNotFound", id, err)
+		}
+	}
+	if _, err := ts.store.GroupSubscription(ctx, 1, "https://fcm.googleapis.com/fcm/send/phone"); err != nil {
+		t.Errorf("the other device's subscription: %v", err)
+	}
+
+	// The phone stays signed in, now the last device.
+	_, body = phone.get(t, g+"/device/sign-out")
+	assertContains(t, body, "C'est ton seul appareil")
 }

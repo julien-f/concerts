@@ -84,7 +84,7 @@ func TestJoinClaims(t *testing.T) {
 	// Tapping an unclaimed name: a new account, this browser its device, the name gone from the list.
 	lea := ts.browser(t)
 	_, body := lea.postRedirect(t, g+"/join", url.Values{"member_id": {fmt.Sprint(free.ID)}})
-	assertContains(t, body, "ce n'est pas moi")
+	assertContains(t, body, ", cet appareil")
 	d, err := ts.store.DeviceAccount(ctx, lea.token(t))
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +169,7 @@ func TestJoinWithoutJS(t *testing.T) {
 
 	lea := ts.browser(t)
 	body := lea.join(t, secret, "Léa")
-	assertContains(t, body, "<!doctype html>", "Léa", "ce n'est pas moi", "Aucune sortie")
+	assertContains(t, body, "<!doctype html>", "Léa", ", cet appareil", "Aucune sortie")
 
 	// Another phone: Léa is claimed, so neither listed nor taken by a tap.
 	b := ts.browser(t)
@@ -179,8 +179,8 @@ func TestJoinWithoutJS(t *testing.T) {
 		t.Fatalf("tapping a claimed member: status = %d; body:\n%s", resp.StatusCode, body)
 	}
 
-	// « Ce n'est pas moi » signs this browser out: the invitation again.
-	_, body = lea.postRedirect(t, "/g/"+secret+"/logout", nil)
+	// Signing out shows the invitation again.
+	_, body = lea.postRedirect(t, "/g/"+secret+"/device/sign-out", nil)
 	assertContains(t, body, "<h1>Rejoindre g</h1>")
 }
 
@@ -227,7 +227,7 @@ func TestIdentityCookie(t *testing.T) {
 				t.Fatalf("status = %d, want 200", resp.StatusCode)
 			}
 			// The header names the member only with an identity; the invitation shows otherwise.
-			if got := strings.Contains(body, "ce n'est pas moi"); got != tt.identified {
+			if got := strings.Contains(body, ", cet appareil"); got != tt.identified {
 				t.Fatalf("identified = %v, want %v", got, tt.identified)
 			}
 			if invitation := strings.Contains(body, "<h1>Rejoindre g</h1>"); invitation == tt.identified {
@@ -318,7 +318,7 @@ func TestGroupPostsRejected(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
 	secret := ts.newGroup(t, "g")
-	for _, path := range []string{"/join", "/me", "/logout"} {
+	for _, path := range []string{"/join", "/me", "/logout", "/join/code", "/device/code", "/device/sign-out"} {
 		t.Run(path, func(t *testing.T) {
 			t.Parallel()
 			b := ts.browser(t)

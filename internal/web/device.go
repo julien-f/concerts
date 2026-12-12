@@ -16,13 +16,53 @@ const deviceCodeTTL = 10 * time.Minute
 
 type devicePage struct {
 	*groupRequest
-	Code  string // the code page's code, its digits grouped by three
-	Until string // the code's expiry, Paris time (« 14 h 32 »)
+	Confirm bool   // the sign-out confirmation
+	Last    bool   // this browser is its account's only device
+	Code    string // the code page's code, its digits grouped by three
+	Until   string // the code's expiry, Paris time (« 14 h 32 »)
 }
 
-// device is « Cet appareil »: « Ajouter un appareil ».
+// device is « Cet appareil », reached from the header's name: « Ajouter un appareil » and sign-out. The former
+// « Ce n'est pas moi » (POST …/logout, from stale tabs) shows it too, deleting nothing.
 func (s *server) device(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	s.render(w, r, http.StatusOK, "device", &devicePage{groupRequest: gr})
+}
+
+// signOutPage confirms the sign-out, warning when this browser is the account's last device.
+func (s *server) signOutPage(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
+	n, err := s.store.AccountDevices(r.Context(), gr.device.AccountID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, "device", &devicePage{groupRequest: gr, Confirm: true, Last: n <= 1})
+}
+
+// signOut deletes this browser's device (its push subscriptions, of every group, go with it) and expires its
+// cookies' identity: the account cookie, and the member ids old group cookies may still carry, so no migration
+// signs it back in (D1).
+func (s *server) signOut(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
+	if err := s.store.DeleteDevice(r.Context(), gr.device.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.fail(w, r, err)
+		return
+	}
+	s.setAccountCookie(w, "", -1)
+	seen := 0
+	for _, c := range r.Cookies() {
+		n := groupCookieName.FindStringSubmatch(c.Name)
+		v := groupCookieValue.FindStringSubmatch(c.Value)
+		if n == nil || v == nil || v[2] == "" {
+			continue
+		}
+		if seen++; seen > maxOldCookies {
+			break
+		}
+		http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: as setGroupCookie
+			Name: c.Name, Value: v[1] + ".", Path: "/",
+			MaxAge: cookieMaxAge, HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode,
+		})
+	}
+	seeOther(w, r, gr.Base)
 }
 
 // deviceCode shows a new code for adding a device to this account, replacing any live one: reloading the page

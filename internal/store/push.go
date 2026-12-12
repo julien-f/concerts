@@ -83,19 +83,14 @@ func (s *Store) Subscribe(ctx context.Context, groupID, memberID, deviceID int64
 	return tx.Commit()
 }
 
-// Unsubscribe deletes the group's row for endpoint and reports whether there was one; elsewhere
-// reports whether another group still uses it, in which case the browser must keep its subscription.
-func (s *Store) Unsubscribe(ctx context.Context, groupID int64, endpoint string) (deleted, elsewhere bool, err error) {
-	res, err := s.db.ExecContext(ctx, "DELETE FROM push_subscriptions WHERE group_id = ? AND endpoint = ?", groupID, endpoint)
-	if err != nil {
-		return false, false, err
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return false, false, err
+// Unsubscribe deletes the group's row for endpoint; elsewhere reports whether another group still uses it, in which
+// case the browser must keep its subscription.
+func (s *Store) Unsubscribe(ctx context.Context, groupID int64, endpoint string) (elsewhere bool, err error) {
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM push_subscriptions WHERE group_id = ? AND endpoint = ?", groupID, endpoint); err != nil {
+		return false, err
 	}
 	err = s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM push_subscriptions WHERE endpoint = ?)", endpoint).Scan(&elsewhere)
-	return n > 0, elsewhere, err
+	return elsewhere, err
 }
 
 // GroupSubscription returns the group's row for endpoint (ID and keys only), or ErrNotFound.

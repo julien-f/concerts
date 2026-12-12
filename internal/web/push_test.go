@@ -154,7 +154,7 @@ func TestSubscribe(t *testing.T) {
 	if resp, _ := b.post(t, "/g/"+other+"/push", refresh); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("refresh without a row: %d, want 404", resp.StatusCode)
 	}
-	for i, want := range []string{`{"deleted":true,"elsewhere":true}`, `{"deleted":true,"elsewhere":false}`, `{"deleted":false,"elsewhere":false}`} {
+	for i, want := range []string{`{"elsewhere":true}`, `{"elsewhere":false}`, `{"elsewhere":false}`} {
 		if i > 0 {
 			g = "/g/" + other
 		}

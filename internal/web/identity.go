@@ -475,18 +475,6 @@ func (s *server) signIn(w http.ResponseWriter, r *http.Request, gr *groupRequest
 	seeOther(w, r, gr.Base+next)
 }
 
-// logout is « Ce n'est pas moi »: it signs this browser out. Plan item 6 replaces it with « Cet appareil ».
-func (s *server) logout(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
-	if gr.device != nil {
-		if err := s.store.DeleteDevice(r.Context(), gr.device.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
-			s.fail(w, r, err)
-			return
-		}
-	}
-	s.setAccountCookie(w, "", -1)
-	seeOther(w, r, gr.Base)
-}
-
 // seeOther answers 303 (Post/Redirect/Get, or to the invitation). Every target is built from
 // groupRequest.Base, the path of a secret that matched a group, never from raw input.
 // An htmx request gets HX-Redirect instead: it would follow a 303 silently and

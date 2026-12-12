@@ -106,6 +106,13 @@ func (s *Store) SetDeviceSeen(ctx context.Context, deviceID int64, date string) 
 	return err
 }
 
+// AccountDevices counts accountID's devices: the last one signing out leaves the account unreachable.
+func (s *Store) AccountDevices(ctx context.Context, accountID int64) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM devices WHERE account_id = ?", accountID).Scan(&n)
+	return n, err
+}
+
 // DeleteDevice signs the device out, with its push subscriptions (cascade); ErrNotFound if none.
 func (s *Store) DeleteDevice(ctx context.Context, deviceID int64) error {
 	res, err := s.db.ExecContext(ctx, "DELETE FROM devices WHERE id = ?", deviceID)

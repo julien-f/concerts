@@ -446,8 +446,6 @@ const screens = [
       await p.goto(groupURL);
       if (!(await refresh)) return "the main screen does not re-post the subscription";
       if (!(await bellOff(p, false))) return "bell crossed out on the main screen while on";
-      // TODO(plan item 6): « Ce n'est pas moi » then another name no longer exists (a claimed name is locked);
-      // check here instead that signing this device out drops its subscription.
       await p.goto(`${groupURL}/news`);
       await p.waitForSelector("[data-push-off]:visible");
       if (await p.isChecked('#push input[value="added"]')) return "Léa's kinds were lost on the way";
@@ -1231,8 +1229,21 @@ const screens = [
       return (await p.isVisible('.side .hint:has-text("des places reviennent parfois")')) ? null : "no sold-out line";
     },
   },
-  // « Cet appareil ».
-  { name: "device", go: (p) => p.goto(`${groupURL}/device`) },
+  // « Cet appareil », from the header's name.
+  {
+    name: "device",
+    go: async (p) => {
+      await p.goto(groupURL);
+      return submit(p, "a.switch");
+    },
+    check: async (p) => ((await p.$('h1:text-is("Cet appareil")')) ? null : "the name does not lead to « Cet appareil »"),
+  },
+  // The sign-out's confirmation on Léa's only device (every context so far shares its cookie): the warning.
+  {
+    name: "device-sign-out",
+    go: (p) => submit(p, 'a:has-text("Se déconnecter de cet appareil")'),
+    check: async (p) => ((await p.isVisible('p:has-text("C\'est ton seul appareil")')) ? null : "no last-device warning"),
+  },
   // « Ajouter un appareil »: the code, its expiry and where to type it, never cached.
   {
     name: "device-code",
@@ -1271,7 +1282,34 @@ const screens = [
       await p.fill("#code", deviceCode);
       return submit(p, 'button:has-text("Valider le code")');
     },
-    check: async (p) => ((await p.textContent(".switch")).startsWith("Léa") ? null : "not signed in as Léa after the code"),
+    check: async (p) => ((await p.textContent("a.switch")).startsWith("Léa") ? null : "not signed in as Léa after the code"),
+  },
+  // Signing this second device out: the invitation again, the browser's push subscription dropped by push.js, and
+  // Léa's first device still signed in.
+  {
+    name: "signed-out",
+    go: async (p) => {
+      await p.goto(`${groupURL}/news`);
+      await p.waitForSelector("[data-push-on]:visible, [data-push-off]:visible");
+      if (await p.isVisible("[data-push-on]")) {
+        await p.click("[data-push-on]");
+        await p.waitForSelector('#push [role=status]:has-text("Notifications activées")');
+      }
+      if (!(await p.evaluate(() => localStorage.getItem("pushSub")))) throw new Error("signed-out: no subscription to drop");
+      await p.goto(`${groupURL}/device/sign-out`);
+      if (await p.isVisible('p:has-text("seul appareil")')) throw new Error("signed-out: last-device warning with two devices");
+      return submit(p, 'button:has-text("Me déconnecter")');
+    },
+    check: async (p) => {
+      if (!(await p.$('h1:has-text("Rejoindre")'))) return "not the invitation after signing out";
+      if (await p.evaluate(() => localStorage.getItem("pushSub"))) return "the browser kept its push subscription";
+      const first = await browser.newContext({ storageState: { cookies: leaCookies, origins: [] } });
+      const fp = await first.newPage();
+      await fp.goto(groupURL);
+      const still = await fp.$("a.switch");
+      await first.close();
+      return still ? null : "Léa's first device was signed out too";
+    },
   },
   // 20 wrong codes close code entry for that group, the second one: no later screen types a code there.
   {

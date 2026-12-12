@@ -27,7 +27,7 @@ func TestPublicCard(t *testing.T) {
 		"20 €", ">Écouter <span class=\"platform\">",
 		"Olympia", "<dt>Mise en vente</dt>", `href="https://tickets.example/z"`, `href="`+c+`/agenda.ics"`,
 		"Tu fais partie du groupe ?", "Un ami t'a envoyé cette sortie.")
-	assertLacks(t, body, "Léa", "/g/", secret, "/logout", " y va", "Sorties · g", "noms du groupe")
+	assertLacks(t, body, "Léa", "/g/", secret, "/device", " y va", "Sorties · g", "noms du groupe")
 
 	lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}})
 	_, body = outsider.get(t, c)
@@ -66,12 +66,12 @@ func TestPublicLinkForMembers(t *testing.T) {
 		t.Fatalf("group concert URL: Location = %q, want %q", got, c+"?saved=1")
 	}
 	_, body := lea.get(t, c)
-	assertContains(t, body, "<h1>A</h1>", "ce n'est pas moi", `id="c1-going"`, "Modifier", `href="`+c+`/agenda.ics"`)
+	assertContains(t, body, "<h1>A</h1>", ", cet appareil", `id="c1-going"`, "Modifier", `href="`+c+`/agenda.ics"`)
 
-	lea.postRedirect(t, g+"/logout", nil)
+	lea.postRedirect(t, g+"/device/sign-out", nil)
 	_, body = lea.get(t, c)
 	assertContains(t, body, `href="`+g+`?next=/concerts/1"`, "Choisis ton nom")
-	assertLacks(t, body, "ce n'est pas moi")
+	assertLacks(t, body, ", cet appareil")
 
 	// A cookie holding a rotated secret, another group's or a malformed one gives the card.
 	other := ts.newGroup(t, "other")
@@ -97,7 +97,7 @@ func TestPublicLinkForMembers(t *testing.T) {
 	intrus.get(t, g)
 	_, body = intrus.get(t, c)
 	assertContains(t, body, "Choisis ton nom")
-	assertLacks(t, body, "ce n'est pas moi")
+	assertLacks(t, body, ", cet appareil")
 
 	if err := ts.store.RotateSecret(context.Background(), 1, NewSecret()); err != nil {
 		t.Fatal(err)
@@ -122,7 +122,7 @@ func TestAnswerWithoutGroupCookie(t *testing.T) {
 	}
 	old.client.Jar.SetCookies(u, []*http.Cookie{{Name: accountCookie, Value: lea.token(t), Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode}}) //nolint:gosec // G124: the test server is plain http
 	_, body := old.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"concert"}})
-	assertContains(t, body, "ce n'est pas moi", "Le lien montre la sortie, pas les noms du groupe.", "Y va : toi")
+	assertContains(t, body, ", cet appareil", "Le lien montre la sortie, pas les noms du groupe.", "Y va : toi")
 }
 
 // TestPublicLinkNotFound: unknown and deleted tokens answer alike, cookie or not.

@@ -1,9 +1,23 @@
-{{define "title"}}Cet appareil · {{.Group.Name}} · Sorties{{end}}
+{{define "title"}}{{if .Confirm}}Se déconnecter{{else}}Cet appareil{{end}} · {{.Group.Name}} · Sorties{{end}}
+{{define "device"}} aria-current="page"{{end}}
 {{define "content"}}
+{{- if .Confirm}}
+<p><a class="back" href="{{.Base}}/device">← Annuler</a></p>
+<h1>Se déconnecter de cet appareil ?</h1>
+<p>Tu ne seras plus {{.Me.Name}} ici, dans aucun de tes groupes, et cet appareil ne recevra plus leurs notifications.</p>
+{{if .Last}}<p class="error">C'est ton seul appareil : pour revenir, il faudra demander à l'organisateur du groupe.</p>
+{{else}}<p>Tes autres appareils restent connectés.</p>
+{{end}}
+{{- /* The sign-out of every group: push.js drops this browser's subscription first. */}}
+<form method="post" action="{{.Base}}/device/sign-out" data-sign-out><button class="button danger block">Me déconnecter</button></form>
+{{- else}}
 <p><a class="back" href="{{.Base}}">← Notre liste</a></p>
 <h1>Cet appareil</h1>
 <p>Sur ce téléphone ou cet ordinateur, tu es {{.Me.Name}}.</p>
 <h2>Ajouter un appareil</h2>
 <p id="add-hint">Pour retrouver tes groupes sur un autre téléphone ou ordinateur, ou dans l'appli de l'écran d'accueil de ce téléphone : demande un code ici, puis tape-le là-bas.</p>
 <form method="post" action="{{.Base}}/device/code" class="stack"><button class="button block" aria-describedby="add-hint">Ajouter un appareil</button></form>
+<h2>Se déconnecter</h2>
+<p><a class="button secondary block" href="{{.Base}}/device/sign-out">Se déconnecter de cet appareil</a></p>
+{{- end}}
 {{end}}

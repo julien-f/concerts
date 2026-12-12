@@ -61,13 +61,13 @@ func TestMigration(t *testing.T) {
 		{"one group", func(t *testing.T) request {
 			s, _, c := ts.oldGroup(t, "Léa")
 			return request{path: "/g/" + s, cookies: c}
-		}, 1, []string{`class="switch">Léa`}},
+		}, 1, []string{`/device">Léa`}},
 		{"three groups, one account", func(t *testing.T) request {
 			s, _, a := ts.oldGroup(t, "Léa")
 			_, _, b := ts.oldGroup(t, "Léa")
 			_, _, c := ts.oldGroup(t, "Lou")
 			return request{path: "/g/" + s, cookies: a + "; " + b + "; " + c}
-		}, 3, []string{`class="switch">Léa`, "Autres groupes"}},
+		}, 3, []string{`/device">Léa`, "Autres groupes"}},
 		{"forged cookie of a claimed member: the code first", func(t *testing.T) request {
 			s, m, c := ts.oldGroup(t, "Léa")
 			claim(t, s, m)
@@ -79,12 +79,12 @@ func TestMigration(t *testing.T) {
 			cs, m, c := ts.oldGroup(t, "Léa")
 			claim(t, cs, m)
 			return request{path: "/g/" + s, cookies: a + "; " + b + "; " + c}
-		}, 2, []string{`class="switch">Léa`}},
+		}, 2, []string{`/device">Léa`}},
 		{"the g cookie wins over the member cookie", func(t *testing.T) request {
 			s, _, c := ts.oldGroup(t, "Léa")
 			marc := ts.addMember(t, s, "Marc")
 			return request{path: "/g/" + s, cookies: fmt.Sprintf("%s; %s=%d", c, memberCookie, marc.ID)}
-		}, 1, []string{`class="switch">Léa`}},
+		}, 1, []string{`/device">Léa`}},
 		{"rotated secret", func(t *testing.T) request {
 			s, _, c := ts.oldGroup(t, "Léa")
 			g, _ := ts.store.GroupBySecret(ctx, s)
@@ -224,7 +224,7 @@ func TestMigrationOnce(t *testing.T) {
 	if resp, _ := lea.get(t, g); migrated(resp) == "" {
 		t.Fatal("no account")
 	}
-	lea.postRedirect(t, g+"/logout", nil)
+	lea.postRedirect(t, g+"/device/sign-out", nil)
 	if err := ts.store.ReleaseMember(context.Background(), 2, "Lou"); err != nil {
 		t.Fatal(err)
 	}

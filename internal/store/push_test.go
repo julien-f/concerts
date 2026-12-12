@@ -73,17 +73,15 @@ func TestSubscriptions(t *testing.T) {
 	if subs := list(); len(subs) != 2 {
 		t.Fatalf("two groups: %+v", subs)
 	}
-	deleted, elsewhere, err := s.Unsubscribe(ctx, g1.ID, ep)
-	if err != nil || !deleted || !elsewhere {
-		t.Fatalf("Unsubscribe g1 = %v, %v, %v; want true, true (g2 still uses it)", deleted, elsewhere, err)
+	elsewhere, err := s.Unsubscribe(ctx, g1.ID, ep)
+	if err != nil || !elsewhere {
+		t.Fatalf("Unsubscribe g1 = %v, %v; want true (g2 still uses it)", elsewhere, err)
 	}
-	deleted, elsewhere, err = s.Unsubscribe(ctx, g2.ID, ep)
-	if err != nil || !deleted || elsewhere {
-		t.Fatalf("Unsubscribe g2 = %v, %v, %v; want true, false", deleted, elsewhere, err)
+	if elsewhere, err = s.Unsubscribe(ctx, g2.ID, ep); err != nil || elsewhere {
+		t.Fatalf("Unsubscribe g2 = %v, %v; want false", elsewhere, err)
 	}
-	deleted, _, err = s.Unsubscribe(ctx, g2.ID, ep)
-	if err != nil || deleted {
-		t.Fatalf("Unsubscribe g2 again = %v, %v; want false", deleted, err)
+	if subs := list(); len(subs) != 0 {
+		t.Fatalf("after both: %+v", subs)
 	}
 
 	// Deleting a member deletes their subscriptions.

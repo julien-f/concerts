@@ -192,9 +192,11 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	mux.HandleFunc("POST /g/{secret}/join", s.inGroup(s.join))
 	mux.HandleFunc("POST /g/{secret}/me", s.inGroup(s.join)) // the picker's form, before accounts (ADR 0016)
 	mux.HandleFunc("POST /g/{secret}/join/code", s.inGroup(s.joinCode))
-	mux.HandleFunc("POST /g/{secret}/logout", s.inGroup(s.logout))
+	mux.HandleFunc("POST /g/{secret}/logout", s.inGroup(requireMe(s.device))) // « Ce n'est pas moi », before accounts: stale tabs
 	mux.HandleFunc("GET /g/{secret}/device", s.inGroup(requireMe(s.device)))
 	mux.HandleFunc("POST /g/{secret}/device/code", s.inGroup(requireMe(s.deviceCode)))
+	mux.HandleFunc("GET /g/{secret}/device/sign-out", s.inGroup(requireMe(s.signOutPage)))
+	mux.HandleFunc("POST /g/{secret}/device/sign-out", s.inGroup(requireMe(s.signOut)))
 	mux.HandleFunc("GET /g/{secret}/concerts/new", s.inGroup(requireMe(s.newConcert)))
 	mux.HandleFunc("GET /g/{secret}/concerts/listen", s.inGroup(requireMe(s.listenFields)))
 	mux.HandleFunc("POST /g/{secret}/concerts", s.inGroup(requireMe(s.createConcert)))
