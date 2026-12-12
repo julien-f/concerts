@@ -116,7 +116,7 @@ const cssNames = (p) =>
 // The picker's names: each button named by the first name alone (its disc hidden), the disc left of the name.
 const pickerNames = async (p) => {
   const names = await p.$$eval(".names button", (bs) => bs.map((b) => b.textContent.replace(b.querySelector(".disc")?.textContent ?? "", "")));
-  if (names.length < 2) return "fewer than two names in the picker";
+  if (names.length < 1) return "no name in the invitation";
   for (const name of names) {
     const button = p.getByRole("button", { name, exact: true });
     if ((await button.count()) !== 1) return `no button named exactly « ${name} »`;
@@ -165,23 +165,31 @@ let leaCookies;
 let deviceCode; // set by the device-code screen: the code shown, for the invitation's screens
 let codeCache; // set by the device-code screen's go: the code page's Cache-Control
 const screens = [
-  // Léa joins the second group first, so the list shows « Autres groupes »; then this group's invitation.
+  // Léa joins the second group first, so the list shows « Autres groupes »: the join creates her account, the banner
+  // says so once.
   {
-    name: "picker",
+    name: "welcome",
     go: async (p) => {
       await p.goto(otherURL);
-      await submit(p, 'button:has-text("Léa")');
-      return p.goto(groupURL);
+      return submit(p, 'button:has-text("Léa")');
     },
+    check: async (p) =>
+      (await p.isVisible('.banner:has-text("réservé à cet appareil") a[href$="/device"]')) ? null : "no banner after the join",
+  },
+  // Then this group's invitation.
+  {
+    name: "picker",
+    go: (p) => p.goto(groupURL),
     check: (p) => pickerNames(p),
   },
+  // Marc holds an account (the demo's members but Léa): his name typed again is locked.
   {
     name: "picker-duplicate",
     go: async (p) => {
       await p.fill("#name", "marc");
       return submit(p, 'button:has-text("Rejoindre")');
     },
-    check: (p) => pickerNames(p),
+    check: async (p) => ((await p.isVisible('#name-error:has-text("Ce nom est pris")')) ? pickerNames(p) : "no « Ce nom est pris »"),
   },
   {
     name: "group",
@@ -192,6 +200,8 @@ const screens = [
     },
     // A card's answer buttons and « Billets » once could paint over the fixed « Ajouter » bar and take its clicks.
     check: async (p) => {
+      // Léa's account was created on the other group: no banner here.
+      if (await p.$(".banner")) return "a banner after joining from an existing account";
       if (!(await p.$(`.others a[href="${new URL(otherURL).pathname}"]`))) return "no link to the other group";
       // The three main filters on one row, so the first card shows higher.
       const rows = await p.$$eval("nav.tabs .tab", (as) => new Set(as.map((a) => a.getBoundingClientRect().top)).size);
@@ -345,31 +355,33 @@ const screens = [
       // Another member answers an upcoming concert, in a browser of their own: the dot is back.
       const id = await p.$$eval(".card", (cs) => cs.find((c) => !c.closest(".past"))?.id.slice(1));
       if (!id) return "no upcoming card on the main screen";
-      const marc = await browser.newContext();
-      const mp = await marc.newPage();
+      const paul = await browser.newContext();
+      const mp = await paul.newPage();
       await mp.goto(groupURL);
-      await submit(mp, 'button:has-text("Marc")');
+      // A newcomer: the demo's other members hold accounts of their own.
+      await mp.fill("#name", "Paul");
+      await submit(mp, 'button:has-text("Rejoindre")');
       const path = `${new URL(groupURL).pathname}/concerts/${id}/status`;
       const answered = await mp.evaluate(
         (path) => fetch(path, { method: "POST", body: new URLSearchParams({ status: "interested" }) }).then((r) => r.ok),
         path,
       );
-      const marcCookies = await marc.cookies();
-      await marc.close();
-      if (!answered) return `Marc's answer to concert ${id} failed`;
+      const paulCookies = await paul.cookies();
+      await paul.close();
+      if (!answered) return `Paul's answer to concert ${id} failed`;
       await p.goto(groupURL);
       const back = await bellDot(p);
       await p.goto(`${groupURL}/news`);
       if (!back) return "no dot after another member answered";
-      // What Léa saw says nothing of Marc's news (his own answer, the newest, is not one of them): Marc signed in
+      // What Léa saw says nothing of Paul's news (his own answer, the newest, is not one of them): Paul signed in
       // on this phone, its storage kept, sees the dot.
-      const phone = await browser.newContext({ storageState: { cookies: marcCookies, origins: (await p.context().storageState()).origins } });
+      const phone = await browser.newContext({ storageState: { cookies: paulCookies, origins: (await p.context().storageState()).origins } });
       const pp = await phone.newPage();
       await pp.goto(groupURL);
-      const marcDot = await bellDot(pp);
+      const paulDot = await bellDot(pp);
       await phone.close();
       await p.goto(`${groupURL}/news`);
-      return marcDot ? null : "no dot for the next member on this phone";
+      return paulDot ? null : "no dot for the next member on this phone";
     },
   },
   // « Mon agenda » on « Quoi de neuf »: off on the news screen (the demo seeds no feed), on here; the feed answers,
@@ -1282,7 +1294,10 @@ const screens = [
       await p.fill("#code", deviceCode);
       return submit(p, 'button:has-text("Valider le code")');
     },
-    check: async (p) => ((await p.textContent("a.switch")).startsWith("Léa") ? null : "not signed in as Léa after the code"),
+    check: async (p) => {
+      if (await p.$('.banner:has-text("réservé à cet appareil")')) return "the account banner after a code sign-in";
+      return (await p.textContent("a.switch")).startsWith("Léa") ? null : "not signed in as Léa after the code";
+    },
   },
   // Signing this second device out: the invitation again, the browser's push subscription dropped by push.js, and
   // Léa's first device still signed in.
@@ -1327,6 +1342,31 @@ const screens = [
       return submit(p, 'button:has-text("Valider le code")');
     },
     check: async (p) => ((await p.textContent("#code-error")).includes("Trop d'essais") ? null : "no « Trop d'essais »"),
+  },
+  // The second group's invitation once Léa, its only member, claimed her name: no list, no « Pas dans la liste ? ».
+  {
+    name: "invitation-no-names",
+    go: async (p) => {
+      await p.context().clearCookies();
+      return p.goto(otherURL);
+    },
+    check: async (p) => ((await p.$(".names, h2:has-text(\"Pas dans la liste\")")) ? "a names list where none is free" : null),
+  },
+  // A browser from before accounts whose old cookie names Marc (demo group 1, member 2), claimed: no account, the code
+  // section first (no names list: Léa took the last free one).
+  {
+    name: "invitation-code-first",
+    go: async (p) => {
+      await p.context().clearCookies();
+      const secret = new URL(groupURL).pathname.split("/")[2];
+      await p.context().addCookies([{ name: "g1", value: `${secret}.2`, url: groupURL }]);
+      return p.goto(groupURL);
+    },
+    check: async (p) => {
+      if (!(await p.isVisible('p:has-text("depuis la mise à jour")'))) return "no word of the update";
+      const [code, name] = await Promise.all(["#code", "#name"].map((s) => p.$eval(s, (e) => e.getBoundingClientRect().top)));
+      return code < name ? null : "the code section is not first";
+    },
   },
   // A live concert's public link opened by an outsider (last: it drops the cookies).
   {

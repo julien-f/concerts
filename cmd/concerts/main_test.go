@@ -667,6 +667,19 @@ func TestDemo(t *testing.T) {
 	if subs, err := st.Subscriptions(ctx); err != nil || len(subs) != 0 {
 		t.Errorf("push subscriptions = %+v, %v; want none", subs, err)
 	}
+	ms, err := st.Members(ctx, gs[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var free []string
+	for _, m := range ms {
+		if m.AccountID == 0 {
+			free = append(free, m.Name)
+		}
+	}
+	if !slices.Equal(free, []string{"Léa"}) {
+		t.Errorf("free names = %v, want Léa alone: verify-ui signs in as her, the others hold accounts", free)
+	}
 	cs, err := st.Concerts(ctx, gs[0].ID)
 	if err != nil || len(cs) != 48 {
 		t.Errorf("concerts = %d, %v; want 48", len(cs), err)
