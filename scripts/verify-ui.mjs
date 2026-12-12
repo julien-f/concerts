@@ -1603,7 +1603,7 @@ for (const s of screens) {
 }
 
 // Hover, which axe never sees: with a mouse (no touch, so (hover: hover)), the catalogue's « Billetterie », « Modifier »,
-// « Supprimer la sortie », an unpressed answer and a view tab each change fill when hovered and pass axe so, light and dark. With touch, a tapped button keeps its
+// « Supprimer la sortie », an unpressed answer, a view tab and a pill each change fill when hovered and pass axe so, light and dark. With touch, a tapped button keeps its
 // resting fill: no hover left behind.
 {
   const mouse = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -1621,6 +1621,7 @@ for (const s of screens) {
     "button.danger",
     '.card .answer button[aria-pressed="false"] >> nth=0',
     '.tab:not([aria-current]) >> nth=0',
+    ".pill >> nth=0",
   ];
   for (const colorScheme of ["light", "dark"]) {
     await p.emulateMedia({ colorScheme });

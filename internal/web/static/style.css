@@ -37,7 +37,8 @@
   --target: 2.75rem; --target-fine: 2.25rem; --target-min: 1.5rem; --band: 2.5rem; --add-bar: 6rem;
   --page: 40rem; --page-wide: 56rem; --stub: 3.75rem; --block: 3rem;
   --font-mono: ui-monospace, monospace; --focus: 3px solid var(--accent); --rule: 4px;
-  --tracking: 0.05em;
+  /* Letter spacing: the tags' caps, and the wider shared caps (stubs, month headings, labels). */
+  --tracking: 0.05em; --tracking-caps: 0.08em;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -169,11 +170,10 @@ button { cursor: pointer; }
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: var(--space-2) var(--space-4); margin: var(--space-2) 0 var(--space-1);
 }
-/* One style of small monospace caps in muted ink: a stub's weekday and month (its day and hour set apart), month
+/* One style of small caps in ink, widely spaced: a stub's weekday and month (its day and hour set apart), month
    headings, the facts' and the diff's labels. */
 .stub-label, .month, .facts-list dt, .diff .label {
-  font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 700; letter-spacing: var(--tracking);
-  text-transform: uppercase; color: var(--muted);
+  font-size: var(--text-xs); font-weight: 700; letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--ink);
 }
 .stub-label b, .stub-label .hour { letter-spacing: normal; }
 .month, .facts-list dt { line-height: 1.2; }
@@ -197,8 +197,7 @@ button { cursor: pointer; }
   background: var(--accent); color: var(--on-accent); font-weight: 700; text-decoration: none; gap: var(--space-2);
 }
 .button.block {
-  display: flex; width: 100%; min-height: var(--block); padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-lg); overflow-wrap: anywhere;
+  display: flex; width: 100%; min-height: var(--block); padding: var(--space-2) var(--space-4); overflow-wrap: anywhere;
 }
 
 /* Component: .button.secondary */
@@ -308,7 +307,6 @@ button { cursor: pointer; }
 }
 /* A stub's date (stubLabel), on the card and the concert page's head. */
 .stub-label { display: flex; flex-direction: column; align-items: center; }
-.stub-label b { color: var(--ink); }
 .stub b { font-size: var(--text-xl); line-height: 1.1; }
 
 /* A card's stub in its genre family's fill (familyClass, genre.go), the date in the fill's text colour; past, the
@@ -326,7 +324,7 @@ button { cursor: pointer; }
 .fam-k2 { --fam-bg: var(--fam-k2-bg); --fam-tint: var(--fam-k2-tint); }
 .fam-k3 { --fam-bg: var(--fam-k3-bg); --fam-tint: var(--fam-k3-tint); }
 .stub[class*="fam-"] { border-color: var(--fam-bg); background: var(--fam-bg); color: var(--fam-fg); }
-.stub[class*="fam-"] .stub-label, .stub[class*="fam-"] .stub-label b { color: inherit; }
+.stub[class*="fam-"] .stub-label { color: inherit; }
 .past .stub[class*="fam-"] { border-color: var(--fam-tint); background: var(--fam-tint); color: var(--ink); }
 .card .body { padding: var(--space-2); min-width: 0; } /* .strip's margins undo it */
 .artist { font-size: 1.125rem; line-height: 1.25; margin: 0; overflow-wrap: anywhere; } /* literal: between md and lg, compact; two-line names stay tight */
@@ -441,10 +439,9 @@ textarea { resize: vertical; }
   .facts-list dd { margin-bottom: var(--space-2); }
 }
 /* Component: .panel */
-/* A block on paper, its foot line a card's (« Quoi de neuf »). No display: the hidden attribute keeps working. */
+/* A block on paper, bordered like a card (« Quoi de neuf »). No display: the hidden attribute keeps working. */
 .panel {
-  margin-bottom: var(--space-3); padding: var(--space-3); background: var(--paper);
-  border: 1px solid transparent; border-bottom-color: var(--line); border-radius: var(--radius-lg);
+  margin-bottom: var(--space-3); padding: var(--space-3); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg);
 }
 .panel > :first-child { margin-top: 0; }
 .panel > :last-child { margin-bottom: 0; }
@@ -530,11 +527,12 @@ textarea { resize: vertical; }
 .who { display: flex; flex-wrap: wrap; gap: 0 var(--space-1); align-items: baseline; margin: var(--space-1) 0 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
 .who .icon { align-self: center; }
 .who-going { font-weight: 700; }
-/* Who goes as discs, in the line's height: filled for going, dashed rings for interested; the names follow. */
+/* Who goes as discs, in the line's height: filled for going, dashed rings for interested, each ringed in paper (an
+   outline, not a shadow); the names follow. */
 .discs { display: inline-flex; gap: var(--space-1); align-self: center; }
 .disc {
   display: inline-grid; place-items: center; min-width: 1.35rem; height: 1.35rem; padding: 0 var(--space-1); /* literal: the disc, in a line's height */
-  border: 1.5px solid var(--tone); border-radius: var(--radius-pill); background: var(--tone); color: var(--on-tone);
+  border: 1.5px solid var(--tone); border-radius: var(--radius-pill); outline: 2px solid var(--paper); background: var(--tone); color: var(--on-tone);
   font-size: 0.6875rem; font-weight: 700; line-height: 1; letter-spacing: 0.02em; /* literal: two letters in a disc */
 }
 .who-interested .disc { border-style: dashed; background: var(--paper); color: var(--tone); }
@@ -550,7 +548,7 @@ textarea { resize: vertical; }
 /* The stubs' legend; « Autres » keeps the neutral stub's background. */
 .swatch { flex: none; width: 1rem; height: 1rem; border: 1px solid var(--muted); border-radius: var(--radius-sm); background: var(--fam-bg, var(--bg)); } /* literal: a stub in miniature */
 
-.ticket { background: var(--paper); border-radius: var(--radius-lg); padding: 0 var(--space-4) var(--space-2); }
+.ticket { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 0 var(--space-4) var(--space-2); }
 /* Who goes and my answers, right under « Écouter »; who added and edited it, beside « Modifier ». */
 .ticket > .statuses { margin-bottom: var(--space-4); }
 .credits { margin-top: var(--space-4); }
@@ -572,7 +570,7 @@ textarea { resize: vertical; }
     padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
     background: linear-gradient(transparent, var(--bg) 40%);
   }
-  .add { display: flex; max-width: calc(var(--page) - 2 * var(--space-4)); margin: 0 auto; min-height: 3.25rem; border-radius: var(--radius-lg); } /* literal: the thumb's button, above a block one */
+  .add { display: flex; max-width: calc(var(--page) - 2 * var(--space-4)); margin: 0 auto; min-height: 3.25rem; } /* literal: the thumb's button, above a block one */
 }
 
 /* Mouse only: smaller answer buttons and view tabs; any touch input keeps 44 px targets. */

@@ -23,7 +23,7 @@ var catalogueValues = []valueGroup{
 		"fam-k0-bg", "fam-k1-bg", "fam-k2-bg", "fam-k3-bg", "fam-k0-tint", "fam-k1-tint", "fam-k2-tint", "fam-k3-tint"}},
 	{"Tons", "colour", []string{"tone-0", "tone-1", "tone-2", "tone-3", "tone-4", "tone-5", "tone-6", "tone-7", "on-tone"}},
 	{"Espacements", "bar", []string{"space-1", "space-2", "space-3", "space-4", "space-5", "space-6"}},
-	{"Texte", "text", []string{"text-xs", "text-sm", "text-md", "text-lg", "text-xl", "text-2xl", "font-mono", "tracking"}},
+	{"Texte", "text", []string{"text-xs", "text-sm", "text-md", "text-lg", "text-xl", "text-2xl", "font-mono", "tracking", "tracking-caps"}},
 	{"Rayons", "radius", []string{"radius-sm", "radius-md", "radius-lg", "radius-pill"}},
 	{"Tailles", "bar", []string{"target", "target-fine", "target-min", "band", "add-bar", "stub", "block", "page", "page-wide"}},
 	{"Traits", "line", []string{"focus", "rule"}},
