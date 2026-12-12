@@ -230,6 +230,16 @@ const screens = [
       if (rows !== 1) return `at 390 px the main filters take ${rows} rows`;
       const low = await p.$$eval("nav.tabs .tab", (as) => as.length < 3 || as.some((a) => a.getBoundingClientRect().height < 44));
       if (low) return "a view tab is under 44 px tall";
+      // Forced colors drop the current view's paper: its Highlight border must stay, unlike its neighbours'.
+      await p.emulateMedia({ forcedColors: "active" });
+      const marks = await p.$$eval("nav.tabs .tab", (as) => {
+        const canvas = getComputedStyle(document.body).backgroundColor;
+        return as.map((a) => ({ current: a.hasAttribute("aria-current"), border: getComputedStyle(a).borderTopColor, canvas }));
+      });
+      await p.emulateMedia({ forcedColors: "none" });
+      const current = marks.find((m) => m.current);
+      if (!current || [current.canvas, "rgba(0, 0, 0, 0)"].includes(current.border) || marks.some((m) => !m.current && m.border === current.border))
+        return `in forced colors the current view has no border of its own: ${marks.map((m) => m.border).join(" | ")}`;
       // Text at 200 %: the stub turns into a band above the body, whose words no longer break mid-word.
       const at200 = await p.evaluate(() => {
         const band = () => {
@@ -1593,7 +1603,7 @@ for (const s of screens) {
 }
 
 // Hover, which axe never sees: with a mouse (no touch, so (hover: hover)), the catalogue's « Billetterie », « Modifier »,
-// « Supprimer la sortie » and an unpressed answer each change fill when hovered and pass axe so, light and dark. With touch, a tapped button keeps its
+// « Supprimer la sortie », an unpressed answer and a view tab each change fill when hovered and pass axe so, light and dark. With touch, a tapped button keeps its
 // resting fill: no hover left behind.
 {
   const mouse = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -1610,6 +1620,7 @@ for (const s of screens) {
     'button.secondary:has-text("Modifier") >> nth=0',
     "button.danger",
     '.card .answer button[aria-pressed="false"] >> nth=0',
+    '.tab:not([aria-current]) >> nth=0',
   ];
   for (const colorScheme of ["light", "dark"]) {
     await p.emulateMedia({ colorScheme });

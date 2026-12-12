@@ -219,13 +219,18 @@ button { cursor: pointer; }
 .tag.accent { border-color: var(--accent); background: none; color: var(--accent); vertical-align: 0.15em; } /* literal: em, centred on the capitals */
 
 /* Component: .tab */
-/* The three views as text tabs, the current one underlined in ink (not colour alone: also bold). */
-.tabs { display: flex; flex-wrap: wrap; gap: 0 var(--space-1); }
-.tab {
-  display: inline-flex; align-items: center; min-height: var(--target); padding: 0 var(--space-2);
-  border: 0; border-bottom: 3px solid transparent; color: var(--muted); text-decoration: none;
+/* The three views as a segmented control, like the answers: a bordered --hover track, the current view on paper, bold
+   and bordered (not colour alone). */
+.tabs {
+  display: inline-flex; flex-wrap: wrap; padding: calc(var(--space-1) / 2);
+  border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--hover);
 }
-.tab[aria-current="page"] { border-bottom-color: var(--ink); color: var(--ink); font-weight: 700; }
+.tab {
+  display: inline-flex; align-items: center; min-height: var(--target); padding: 0 var(--space-3);
+  border: 1px solid transparent; border-radius: calc(var(--radius-md) - var(--space-1) / 2 - 1px);
+  color: var(--muted); text-decoration: none;
+}
+.tab[aria-current="page"] { border-color: var(--line); background: var(--paper); color: var(--ink); font-weight: 700; }
 
 /* Component: .filter */
 /* A pill toggling a filter of the list (« nouveaux », .accent: styled like the « Nouveau » tag), filled while on. */
@@ -482,7 +487,7 @@ textarea { resize: vertical; }
 @media (hover: hover) {
   .button:not(.secondary, .danger):hover, .filter.accent[aria-current]:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
   .button.secondary:hover, .pill:hover, .picker:hover, .filter.accent:not([aria-current]):hover { background: var(--hover); }
-  .answer button:not([aria-pressed="true"]):hover { background: var(--press); }
+  .answer button:not([aria-pressed="true"]):hover, .tab:not([aria-current="page"]):hover { background: var(--press); }
   .button.danger:hover { background: var(--danger-hover); }
 }
 .button:not(.secondary, .danger):active, .filter.accent[aria-current]:active { background: var(--accent-hover); border-color: var(--accent-hover); }
@@ -570,9 +575,9 @@ textarea { resize: vertical; }
   .add { display: flex; max-width: calc(var(--page) - 2 * var(--space-4)); margin: 0 auto; min-height: 3.25rem; border-radius: var(--radius-lg); } /* literal: the thumb's button, above a block one */
 }
 
-/* Mouse only: smaller answer buttons; any touch input keeps 44 px targets. */
+/* Mouse only: smaller answer buttons and view tabs; any touch input keeps 44 px targets. */
 @media not (any-pointer: coarse) {
-  .statuses .answer button { min-height: var(--target-fine); }
+  .statuses .answer button, .tab { min-height: var(--target-fine); }
   .card .rating .answer button { min-width: var(--target-fine); }
 }
 
@@ -615,12 +620,12 @@ textarea { resize: vertical; }
   *, ::before, ::after { transition: none !important; animation: none !important; }
 }
 
-/* Forced colors drop the tint: the pressed answer keeps its frame and the filter on its border, in the system's
-   highlight; they also paint transparent borders, which would underline every view tab: Canvas hides them. */
+/* Forced colors drop the tint: the pressed answer keeps its frame, the filter and the current view their border, in
+   the system's highlight; they also paint transparent borders, which would box every view tab: Canvas hides them. */
 @media (forced-colors: active) {
   .answer button[aria-pressed="true"] { border-color: Highlight; outline-color: Highlight; }
-  .filter[aria-current] { border-color: Highlight; }
-  .tab:not([aria-current="page"]) { border-bottom-color: Canvas; }
+  .filter[aria-current], .tab[aria-current="page"] { border-color: Highlight; }
+  .tab:not([aria-current="page"]) { border-color: Canvas; }
   /* The ring's gap, which forced colors would paint. */
   .mine.htmx-request:not(.rating, .spare) .answer button::before, .prefill .wait.htmx-request span::before { border-inline-end-color: Canvas; }
   .filter.accent[aria-current]:is(:hover, :active) { border-color: Highlight; }
