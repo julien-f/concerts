@@ -20,10 +20,11 @@ Last reviewed: 2026-12-12 · Transcripts read up to: 2026-12-12T11:01:44Z.
 
 ## Watching
 
+- **P4 · template leftovers-start hook · S** — applied 2026-12-12 (template cde658b): where the repo has `.claude/worktree.json` and `scripts/worktree/worktree.mjs`, the hook names its `gc` instead of `git worktree remove`. Measure: `transcripts.js` denials of `git worktree` — 2 → 0.
+
 ## Open
 
 - **P6 · scripts · M** — chosen 2026-12-12, not started: `scripts/mockup` building the phone mockup board that 5 sessions (34cdc3d1, dd89d982, 1c178a41, 5bf30d67, cba5eae9) rebuilt by hand: `start_demo` and Playwright from `scripts/ui-lib.sh`, then a port of the last session's generator (style.css scoped under `.ph` with its dark block as `.ph.dark`, forms and links made inert, htmx attributes dropped, `:hover`/`:active` also matching `.is-hover`/`.is-active`). Measure: sessions rebuilding a generator (digests) — 5 → 0.
-- **P4 · template leftovers-start hook · S** — it tells Claude to `git worktree remove` merged leftovers; the classifier denied it in 2 sessions here. Where the repo has a landing tool (`.claude/worktree.json`), point to its `gc` instead. Measure: `transcripts.js` denials of `git worktree` — 2 → 0.
 - **P7 · docs/design.md · M** — 131.6 KB, read 320 times in excerpts; `## Slices` holds 39 KB of shipped history the merge commits already keep: one line per shipped slice. Measure: `wc -c docs/design.md` — 131.6 KB → < 95 KB.
 - **P8 · user Stop hook · M** — English replies or tails to French prompts in ~11 sessions: flag a reply whose language differs from the last prompt's. Measure: sessions with an English reply to French (digests) — ~11 → 0.
 - **P9 · scripts (speculative) · S** — post-deploy check done by hand in 4 sessions (`admin sync`, prod-query checks, `later-figures`, commit of the refreshed figures): one make target. Measure: sessions doing it by hand — 4 → 0.
