@@ -38,7 +38,7 @@
 .v-space-4 { width: var(--space-4); } .v-space-5 { width: var(--space-5); } .v-space-6 { width: var(--space-6); }
 .v-target { width: var(--target); } .v-target-fine { width: var(--target-fine); } .v-target-min { width: var(--target-min); }
 .v-band { width: var(--band); } .v-add-bar { width: var(--add-bar); } .v-stub { width: var(--stub); }
-.v-notch { width: var(--notch); } .v-block { width: var(--block); } .v-page { width: var(--page); }
+.v-block { width: var(--block); } .v-page { width: var(--page); }
 .v-page-wide { width: var(--page-wide); }
 
 .v-text-xs { font-size: var(--text-xs); } .v-text-sm { font-size: var(--text-sm); } .v-text-md { font-size: var(--text-md); }
@@ -48,5 +48,5 @@
 .v-radius-sm { border-radius: var(--radius-sm); } .v-radius-md { border-radius: var(--radius-md); }
 .v-radius-lg { border-radius: var(--radius-lg); } .v-radius-pill { border-radius: var(--radius-pill); }
 
-.v-perforation { border-top: var(--perforation); } .v-focus { outline: var(--focus); outline-offset: 2px; }
+.v-focus { outline: var(--focus); outline-offset: 2px; }
 .v-rule { border-left: var(--rule) solid var(--accent); }

@@ -25,8 +25,8 @@ var catalogueValues = []valueGroup{
 	{"Espacements", "bar", []string{"space-1", "space-2", "space-3", "space-4", "space-5", "space-6"}},
 	{"Texte", "text", []string{"text-xs", "text-sm", "text-md", "text-lg", "text-xl", "text-2xl", "font-mono", "tracking"}},
 	{"Rayons", "radius", []string{"radius-sm", "radius-md", "radius-lg", "radius-pill"}},
-	{"Tailles", "bar", []string{"target", "target-fine", "target-min", "band", "add-bar", "stub", "notch", "block", "page", "page-wide"}},
-	{"Traits", "line", []string{"perforation", "focus", "rule"}},
+	{"Tailles", "bar", []string{"target", "target-fine", "target-min", "band", "add-bar", "stub", "block", "page", "page-wide"}},
+	{"Traits", "line", []string{"focus", "rule"}},
 }
 
 // cataloguePage is /catalog, served by the demo only: every named value and component in each of its

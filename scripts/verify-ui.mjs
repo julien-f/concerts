@@ -1206,6 +1206,15 @@ const screens = [
       );
       if (!stubs.some((s) => s.narrow)) problems.push("no card in the narrow box");
       if (stubs.some((s) => s.narrow !== s.band)) problems.push("a stub is a band outside the narrow box, or not one inside");
+      // « Autres »: a tile in the card's paper, fill and border, would vanish (U5).
+      for (const colorScheme of ["light", "dark"]) {
+        await p.emulateMedia({ colorScheme });
+        const paper = await p.$eval(".card .stub:not([class*='fam-'])", (s) => {
+          const [card, tile] = [getComputedStyle(s.closest(".card")), getComputedStyle(s)];
+          return tile.backgroundColor === card.backgroundColor && tile.borderTopColor === card.backgroundColor;
+        });
+        if (paper) problems.push(`the « Autres » tile has the card's paper fill and border (${colorScheme})`);
+      }
       const labels = await p.$$eval(".facts-list dt:not(:has(+ dd.links))", (dts) =>
         dts.map((dt) => ({
           narrow: !!dt.closest(".cat-narrow"),
