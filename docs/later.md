@@ -38,12 +38,12 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 ### Accounts, the group link as an invitation
 
-**Asked** 2026-12-12, the direction agreed; authentication and signing in on a new device still to discuss. Would supersede [ADR 0002](decisions/0002-secret-link-identity.md). Aims: one account holding a person's groups and settings; no acting as someone else, on purpose or by mistake (the picker lets anyone tap any name). Leads:
+**Asked** 2026-12-12, the direction and signing in on a new device agreed. Would supersede [ADR 0002](decisions/0002-secret-link-identity.md). Aims: one account holding a person's groups and settings; no acting as someone else, on purpose or by mistake (the picker lets anyone tap any name). Leads:
 - No sign-up form: the account is created silently on the first visit, bound to the browser; the group link becomes an invitation (« Rejoindre <groupe> : ton prénom »), and a claimed name is locked.
 - Rotating an invitation then cuts no member off, and the secret can leave the URL ([Readable concert URLs](#readable-concert-urls)).
 - Unlocks [Several groups per person](#several-groups-per-person) and per-person settings ([Cities and distance](#cities-and-distance)); the calendar feed and push subscriptions move to the account.
-- Signing in on a new device: a passkey offered after joining (a new dependency, to approve), rather than an email link (sending mail, storing addresses).
-- Costs: the account cookie opens every group of its holder (rewrite the threat model); an account lost without a passkey means re-joining, and reclaiming one's old name reopens impersonation unless a member or the operator confirms.
+- Signing in on a new device (decided 2026-12-12): « Ajouter un appareil » on a signed-in device shows a QR code or link, single use, valid 10 minutes (the iPhone home-screen app has its own cookies, so it needs one too). A lost device: the member asks the operator, who checks who they are outside the app and prints such a link from the CLI; no member vouches. Rejected: passkeys (a dependency, an unfamiliar word, tied to the domain), email links (sending mail, storing addresses).
+- Costs: the account cookie opens every group of its holder (rewrite the threat model); a lost device waits for the operator, who must check who is asking.
 - Migration: a browser with existing group cookies gets an account holding them all; names never claimed stay free until someone takes them.
 - Check first: has a wrong pick or impersonation happened (`scripts/prod-query`)? Then, 1 group of 3 active and 16 members (2026-12-07).
 
