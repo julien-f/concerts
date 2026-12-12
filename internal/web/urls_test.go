@@ -22,8 +22,8 @@ func TestViewPicker(t *testing.T) {
 				t.Fatalf("status = %d, want 200", resp.StatusCode)
 			}
 			assertContains(t, body, `<input type="hidden" name="next" value="`+view+`">`)
-			if resp, _ := b.post(t, g+"/me", url.Values{"name": {"Léa" + view}, "next": {view}}); location(t, resp) != g+view {
-				t.Errorf("after joining: to %s, want %s", resp.Header.Get("Location"), g+view)
+			if resp, _ := b.post(t, g+"/me", url.Values{"name": {"Léa" + view}, "next": {view}}); location(t, resp) != g+view+"?account=new" {
+				t.Errorf("after joining: to %s, want %s", resp.Header.Get("Location"), g+view+"?account=new")
 			}
 		})
 	}

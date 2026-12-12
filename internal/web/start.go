@@ -27,6 +27,8 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 	case len(gs) == 0:
 		s.notFound(w, r, nil)
 		return
+	case len(gs) == 1 && gs[0].Base != "" && id.migrated:
+		seeOther(w, r, withWelcome(gs[0].Base))
 	case len(gs) == 1 && gs[0].Base != "":
 		seeOther(w, r, gs[0].Base)
 		return

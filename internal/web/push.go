@@ -263,6 +263,9 @@ func (s *server) openGroup(path string) http.HandlerFunc {
 			case path == "" && r.URL.RawQuery == "news":
 				to += push.News
 			}
+			if gr.Welcome { // migrated by this request: the banner goes with it
+				to = withWelcome(to)
+			}
 			seeOther(w, r, to)
 		}
 	}

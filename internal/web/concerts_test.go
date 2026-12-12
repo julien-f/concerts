@@ -474,20 +474,20 @@ func TestPickerReturnsToConcert(t *testing.T) {
 	assertContains(t, body, `name="next" value="/concerts/1"`)
 
 	resp, _ := newcomer.post(t, g+"/join", url.Values{"name": {"Sam"}, "next": {"/concerts/1"}})
-	if loc := resp.Header.Get("Location"); loc != g+"/concerts/1" {
+	if loc := resp.Header.Get("Location"); loc != g+"/concerts/1?account=new" {
 		t.Fatalf("Location = %q, want the concert page", loc)
 	}
 	// Tapping an unclaimed name returns there too.
 	for i, next := range []string{"/concerts/new", "/concerts/1/edit"} {
 		m := ts.addMember(t, secret, fmt.Sprint("Libre", i))
 		resp, _ := ts.browser(t).post(t, g+"/join", url.Values{"member_id": {fmt.Sprint(m.ID)}, "next": {next}})
-		if loc := resp.Header.Get("Location"); loc != g+next {
-			t.Errorf("next %q: Location = %q, want %q", next, loc, g+next)
+		if loc := resp.Header.Get("Location"); loc != g+next+"?account=new" {
+			t.Errorf("next %q: Location = %q, want %q", next, loc, g+next+"?account=new")
 		}
 	}
 	for i, next := range []string{"//evil.example", "/concerts/1/../../x", "https://evil.example", "/concerts/1x", "/concerts/1/delete"} {
 		resp, _ := ts.browser(t).post(t, g+"/join", url.Values{"name": {fmt.Sprint("Sam", i)}, "next": {next}})
-		if loc := resp.Header.Get("Location"); loc != g {
+		if loc := resp.Header.Get("Location"); loc != g+"?account=new" {
 			t.Errorf("next %q: Location = %q, want %q", next, loc, g)
 		}
 	}

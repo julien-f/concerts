@@ -36,6 +36,9 @@ type groupRequest struct {
 	Base   string // "/g/<secret>", prefix of every link in the group
 	Me     *store.Member
 	Notice string // <title> prefix (banner or « Erreur »), heard after a no-JS redirect
+	// Welcome: the banner saying the name is now this browser's, once, after the migration or the join that
+	// created its account (welcomeQuery on the page joining leads to).
+	Welcome bool
 
 	device    *store.Device // the browser's, nil if none or signed out
 	codeFirst bool          // this request's migration could not claim the member this group's old cookie named
@@ -45,6 +48,27 @@ type groupRequest struct {
 type identity struct {
 	device *store.Device  // nil without a valid account cookie
 	named  map[int64]bool // groups whose old cookie named a member, on the request that migrated them
+	// migrated: this request's migration created the account.
+	migrated bool
+}
+
+// welcomeQuery asks the page a new account lands on for its Welcome banner. From the URL, as the other
+// banners: the next visit, from the bare link or the home-screen app, goes without.
+const welcomeQuery = "account=new"
+
+// welcome sets gr's Welcome banner, and its <title> prefix, when due.
+func (gr *groupRequest) welcome(r *http.Request, id identity) {
+	if gr.Me != nil && r.Method == http.MethodGet && (id.migrated || r.URL.Query().Get("account") == "new") {
+		gr.Welcome, gr.Notice = true, "Ton nom est réservé"
+	}
+}
+
+// withWelcome adds welcomeQuery to target, a path with or without query.
+func withWelcome(target string) string {
+	if strings.Contains(target, "?") {
+		return target + "&" + welcomeQuery
+	}
+	return target + "?" + welcomeQuery
 }
 
 // identify reads the account cookie; a GET refreshes it at most once a day per device. A top-level
@@ -130,6 +154,7 @@ func (s *server) inGroup(h groupHandler) http.HandlerFunc {
 			return
 		}
 		gr.codeFirst = gr.Me == nil && id.named[g.ID]
+		gr.welcome(r, id)
 		w.Header().Set("Cache-Control", "private, no-cache")
 		w.Header().Set("Vary", "Cookie")
 		if r.Method == http.MethodGet {
@@ -251,7 +276,7 @@ func (s *server) migrate(w http.ResponseWriter, r *http.Request) (identity, erro
 		return identity{}, err
 	}
 	s.setAccountCookie(w, token, cookieMaxAge)
-	id.device = &d
+	id.device, id.migrated = &d, true
 	return id, nil
 }
 
@@ -324,7 +349,11 @@ func (s *server) fromCookie(w http.ResponseWriter, r *http.Request, groupID int6
 	if secret == "" || err != nil {
 		return nil, err
 	}
-	return s.resolve(r.Context(), g, secret, id.device)
+	gr, err := s.resolve(r.Context(), g, secret, id.device)
+	if err == nil {
+		gr.welcome(r, id)
+	}
+	return gr, err
 }
 
 type groupHandler = func(http.ResponseWriter, *http.Request, *groupRequest)
@@ -462,8 +491,10 @@ func suggestion(name string) string {
 	return name
 }
 
-// signIn ends a join: a browser without device gets one on accountID, then goes to the page asked for.
+// signIn ends a join: a browser without device gets one on accountID, then goes to the page asked for, with the
+// Welcome banner when the join created the account.
 func (s *server) signIn(w http.ResponseWriter, r *http.Request, gr *groupRequest, accountID int64, next string) {
+	target := gr.Base + next
 	if gr.device == nil {
 		token, err := s.store.AddDevice(r.Context(), accountID)
 		if err != nil {
@@ -471,8 +502,9 @@ func (s *server) signIn(w http.ResponseWriter, r *http.Request, gr *groupRequest
 			return
 		}
 		s.setAccountCookie(w, token, cookieMaxAge)
+		target = withWelcome(target)
 	}
-	seeOther(w, r, gr.Base+next)
+	seeOther(w, r, target)
 }
 
 // seeOther answers 303 (Post/Redirect/Get, or to the invitation). Every target is built from

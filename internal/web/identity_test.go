@@ -113,7 +113,7 @@ func TestJoinClaims(t *testing.T) {
 
 	// The picker's former form field still joins (ADR 0016).
 	resp, _ = ts.browser(t).post(t, g+"/me", url.Values{"name": {"Sam"}})
-	if loc := location(t, resp); loc != g {
+	if loc := location(t, resp); loc != g+"?account=new" {
 		t.Errorf("POST /me: Location = %q", loc)
 	}
 
@@ -475,5 +475,64 @@ func TestStart(t *testing.T) {
 	}
 	if resp, _ := lea.get(t, "/"); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("no member left: status = %d, want 404", resp.StatusCode)
+	}
+}
+
+// TestWelcome: the banner saying the name is now this browser's shows once, after the migration or the join
+// that created its account; not after a code sign-in, a join from an existing account, nor on the next visit.
+func TestWelcome(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	const banner = "Ton nom est maintenant réservé à cet appareil : personne d'autre"
+	secret := ts.newGroup(t, "g")
+	g := "/g/" + secret
+	free := ts.addMember(t, secret, "Libre")
+
+	// Joining with a new name, or a free one, leads to the page asked for with the banner.
+	lea := ts.browser(t)
+	resp, _ := lea.post(t, g+"/join", url.Values{"name": {"Léa"}, "next": {"/news"}})
+	if got := location(t, resp); got != g+"/news?account=new" {
+		t.Errorf("join: Location = %q, want the page asked for with the banner", got)
+	}
+	_, body := lea.get(t, location(t, resp))
+	assertContains(t, body, "<title>Ton nom est réservé – ", banner, `href="`+g+`/device">Cet appareil</a>`)
+	_, body = ts.browser(t).postRedirect(t, g+"/join", url.Values{"member_id": {fmt.Sprint(free.ID)}})
+	assertContains(t, body, banner)
+	// The next visit, from the bare link: no banner.
+	_, body = lea.get(t, g)
+	assertLacks(t, body, banner)
+
+	// A code sign-in: no banner.
+	code := lea.newCode(t, secret)
+	phone := ts.browser(t)
+	resp, _ = phone.typeCode(t, secret, code)
+	_, body = phone.follow(t, location(t, resp))
+	assertLacks(t, body, banner)
+
+	// Joining another group from an existing account: no banner.
+	other := ts.newGroup(t, "other")
+	_, body = lea.postRedirect(t, "/g/"+other+"/join", url.Values{"name": {"Léa"}})
+	assertLacks(t, body, banner)
+
+	// The migration shows it in place, on a group page, or after the redirect of a notification or the
+	// site root; then not again.
+	ctx := context.Background()
+	for _, path := range []func(secret string, groupID int64) string{
+		func(s string, _ int64) string { return "/g/" + s },
+		func(_ string, id int64) string { return fmt.Sprintf("/n/%d", id) },
+		func(string, int64) string { return "/" },
+	} {
+		s, _, cookie := ts.oldGroup(t, "Zoé")
+		grp, _ := ts.store.GroupBySecret(ctx, s)
+		b := ts.browser(t)
+		req, _ := http.NewRequest(http.MethodGet, ts.URL+path(s, grp.ID), nil)
+		req.Header.Set("Cookie", cookie)
+		resp, body := b.do(t, req)
+		if resp.StatusCode == http.StatusSeeOther {
+			_, body = b.get(t, location(t, resp))
+		}
+		assertContains(t, body, banner)
+		_, body = b.get(t, "/g/"+s)
+		assertLacks(t, body, banner)
 	}
 }

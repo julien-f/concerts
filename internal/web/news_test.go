@@ -259,7 +259,7 @@ func TestNewsIdentity(t *testing.T) {
 	if resp, _ := b.get(t, g+"/news"); location(t, resp) != g+"?next=/news" {
 		t.Errorf("without identity: to %s", resp.Header.Get("Location"))
 	}
-	if resp, _ := b.post(t, g+"/me", url.Values{"name": {"Léa"}, "next": {"/news"}}); location(t, resp) != g+"/news" {
+	if resp, _ := b.post(t, g+"/me", url.Values{"name": {"Léa"}, "next": {"/news"}}); location(t, resp) != g+"/news?account=new" {
 		t.Errorf("after joining: to %s", resp.Header.Get("Location"))
 	}
 	if resp, _ := b.get(t, "/g/"+NewSecret()+"/news"); resp.StatusCode != http.StatusNotFound {

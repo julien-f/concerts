@@ -26,6 +26,11 @@
 </div>{{end}}
 </header>
 <main>
+{{- /* After the migration or join that created the account; see Welcome. */}}
+{{if .Welcome}}<div class="banner" role="status">
+<p>Ton nom est maintenant réservé à cet appareil : personne d'autre ne peut répondre à ta place. Pour ouvrir l'appli ailleurs (ordinateur, app sur l'écran d'accueil), touche ton nom en haut puis « Ajouter un appareil ».</p>
+<a class="button secondary" href="{{.Base}}/device">Cet appareil</a>
+</div>{{end}}
 {{template "content" .}}
 </main>
 {{- /* Members only: the public concert page must not hand out the maintainer's contact. */}}
