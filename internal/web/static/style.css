@@ -530,7 +530,8 @@ textarea { resize: vertical; }
 }
 /* Narrow in em (large text), as a card: the date turns into a one-line band above the title, which gets the full
    width instead of breaking words; the line wraps rather than widen the page. The container is the ticket. */
-.ticket { container-type: inline-size; }
+/* No frame: a rule closes the concert, apart from the credits and the public page's hint that follow. */
+.ticket { container-type: inline-size; padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); margin-bottom: var(--space-5); }
 @container (width < 18em) {
   .head { grid-template-columns: 1fr; }
   .head .date { justify-content: flex-start; padding: var(--space-2) var(--space-4); border-inline-end-width: 0; border-bottom-width: 1px; }
