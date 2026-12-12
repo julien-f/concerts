@@ -1,36 +1,32 @@
 /* « A2 · Serré » direction: docs/design.md, "Visual direction". */
 :root {
   color-scheme: light dark;
-  --bg: #f1e9dd;
-  --paper: #fffcf7;
-  --ink: #22180f;
-  --muted: #6a5d52;
-  --accent: #a8301a;
+  --bg: #f3f3f3;
+  --paper: #ffffff;
+  --ink: #161616;
+  --muted: #636363;
+  --accent: #b63613;
   --on-accent: #fff;
-  --line: #e0d3c1;
-  --error: #a3221a;
-  /* Genre families (familyClass, genre.go): a stub's fill and date, and a pale tint for cards and the concert
-     page's head; no hue near the accent's, which reads as sold out. Contrasts checked by verify-ui. */
+  --line: #d7d7d7;
+  --error: #b02a2d;
+  /* Genre families (familyClass, genre.go): the fill and date of a card's stub and of the concert page's date column;
+     no hue near the accent's, which reads as sold out. Contrasts checked by verify-ui. */
   --fam-rock-bg: #6d2b5e; --fam-pop-bg: #8a5a00; --fam-electro-bg: #1f4e8c; --fam-rap-bg: #2f6b4f;
   --fam-jazz-bg: #7a4a1f; --fam-classique-bg: #44546a; --fam-scene-bg: #55409a; --fam-fg: #fff;
-  --fam-rock-tint: #f3e4ee; --fam-pop-tint: #f6ead2; --fam-electro-tint: #e3eaf5; --fam-rap-tint: #e2efe7;
-  --fam-jazz-tint: #f2e7dc; --fam-classique-tint: #e6e9ee; --fam-scene-tint: #ebe6f5;
   /* Kind tones (family.Class): a member's new kind of outing (« Randonnée ») takes one, picked by its key; teal,
      petrol, olive and rose, hues the families above don't use (brick read as the accent). */
   --fam-k0-bg: #1b6464; --fam-k1-bg: #2a6a8c; --fam-k2-bg: #5a6118; --fam-k3-bg: #94325e;
-  --fam-k0-tint: #dcefee; --fam-k1-tint: #d6eaf2; --fam-k2-tint: #eceed8; --fam-k3-tint: #f6e0ea;
   /* Member discs (.tone-N, people.go): filled with --on-tone text, or rings drawn and lettered in the tone. */
   --tone-0: #0f6e6a; --tone-1: #b45309; --tone-2: #2f5ea8; --tone-3: #7a3e9d;
   --tone-4: #a3335e; --tone-5: #4d7c0f; --tone-6: #5b5f97; --tone-7: #8a5a2b; --on-tone: #fff;
-  /* A card's answer strip, and a pressed answer: accent tint, accent-dark text (dark enough to keep 4.5:1 while sending,
-     at 0.85), accent border. */
-  --strip: var(--paper); --pressed-bg: #f7e1d9; --pressed-fg: #8f2a0c;
-  /* An upcoming « Autres » card's fill; the header's band, rule and name. */
-  --card-tint: #f8f2e9;
-  --header-bg: #f6e1d6; --header-line: #e8c9b9; --header-fg: #8f2a0c;
-  /* Hover and press fills, a shade and two below the background (above it in dark mode), the accent darker, the error
-     about 9 % into paper. Hex, as verify-ui checks their contrasts. */
-  --hover: #ece3d6; --press: #e6dbcb; --accent-hover: #8f2a0c; --danger-hover: #f7e9e4;
+  /* A card's answer strip, and a pressed answer: a grey a step past the press fill (so a hovered segment never looks
+     chosen), accent-dark text (dark enough to keep 4.5:1 while sending, at 0.85), accent border. */
+  --strip: var(--paper); --pressed-bg: #dedede; --pressed-fg: #96290a;
+  /* The header's band, ruled off by --line; the group's name in the accent. */
+  --header-bg: #ffffff;
+  /* Pure greys from ink into paper: hover and press fills a shade and two below paper (above it in dark mode), the
+     accent darker (lighter in dark mode), the destructive button's hover. Hex, as verify-ui checks their contrasts. */
+  --hover: #efefef; --press: #e2e2e2; --accent-hover: #96290a; --danger-hover: #eeeeee;
   /* Scales: outside :root, every length comes from these or carries a literal: comment (TestStyleLiterals). */
   --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem; --space-5: 1.5rem; --space-6: 2rem;
   --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.5rem; --text-2xl: 2rem;
@@ -45,26 +41,22 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #15110d;
-    --paper: #211b15;
-    --ink: #f5ede2;
-    --muted: #bcae9c;
-    --accent: #ff7a52;
-    --on-accent: #140c09;
-    --line: #3d332a;
-    --error: #ff9a8a;
+    --bg: #000000;
+    --paper: #161616;
+    --ink: #e8e8e8;
+    --muted: #ababab;
+    --accent: #fa8467;
+    --on-accent: #250f09;
+    --line: #333333;
+    --error: #f98f87;
     --fam-rock-bg: #6a2a5c; --fam-pop-bg: #6e4c0c; --fam-electro-bg: #234a85; --fam-rap-bg: #22573f;
     --fam-jazz-bg: #6a421d; --fam-classique-bg: #3c4a5e; --fam-scene-bg: #4c3a85; --fam-fg: #fff;
-    --fam-rock-tint: #33222f; --fam-pop-tint: #352b1a; --fam-electro-tint: #1f2a3a; --fam-rap-tint: #1e2e26;
-    --fam-jazz-tint: #33271c; --fam-classique-tint: #262b33; --fam-scene-tint: #2a2538;
     --fam-k0-bg: #1d4c4c; --fam-k1-bg: #1a5a73; --fam-k2-bg: #454a16; --fam-k3-bg: #6a2846;
-    --fam-k0-tint: #1b2e2d; --fam-k1-tint: #182d36; --fam-k2-tint: #2a2c19; --fam-k3-tint: #35202a;
     --tone-0: #5ec4bd; --tone-1: #f59e4b; --tone-2: #8fb3ef; --tone-3: #c79be0;
     --tone-4: #f08fb5; --tone-5: #a3d36b; --tone-6: #b0b3e6; --tone-7: #d9a873; --on-tone: #17140f;
-    --strip: var(--paper); --pressed-bg: #33241f; --pressed-fg: #ff9472;
-    --card-tint: #29221b;
-    --header-bg: #2c1a14; --header-line: #4a2c22; --header-fg: #ffb59a;
-    --hover: #2a231c; --press: #342b22; --accent-hover: #ff9472; --danger-hover: #382b24;
+    --strip: var(--paper); --pressed-bg: #303030; --pressed-fg: #ffa189;
+    --header-bg: #000000;
+    --hover: #202020; --press: #282828; --accent-hover: #ffa189; --danger-hover: #242424;
   }
 }
 * { box-sizing: border-box; }
@@ -81,9 +73,9 @@ body {
 .top {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-4);
   max-width: none; padding: var(--space-2) max(var(--space-4), calc((100% - var(--page)) / 2 + var(--space-4)));
-  border-bottom: 1px solid var(--header-line); background: var(--header-bg);
+  border-bottom: 1px solid var(--line); background: var(--header-bg);
 }
-.brand { font-size: var(--text-lg); font-weight: 700; margin: 0; color: var(--header-fg); text-decoration: none; }
+.brand { font-size: var(--text-lg); font-weight: 700; margin: 0; color: var(--accent); text-decoration: none; }
 a.brand { display: inline-flex; align-items: center; min-height: var(--target); }
 .me { display: flex; align-items: center; }
 .bell { position: relative; display: inline-flex; align-items: center; justify-content: center; width: var(--target); height: var(--target); color: var(--ink); }
@@ -264,7 +256,7 @@ button { cursor: pointer; }
   min-height: var(--target); padding: 0 var(--space-2); border: 1px solid transparent;
   border-radius: calc(var(--radius-md) - var(--space-1) / 2 - 1px); background: transparent; font-size: var(--text-sm);
 }
-/* Pressed: tint, bold, and a 2 px accent frame (border plus inset outline; forced colors keep both, not a shadow); the
+/* Pressed: grey fill, bold, and a 2 px accent frame (border plus inset outline; forced colors keep both, not a shadow); the
    focused one raised, so its ring shows whole over its neighbours. */
 .answer button[aria-pressed="true"] {
   background: var(--pressed-bg); color: var(--pressed-fg); font-weight: 700;
@@ -300,15 +292,15 @@ button { cursor: pointer; }
 .ask { isolation: isolate; }
 
 /* Component: .card */
-/* Card: bordered, tinted (by genre family, below), the date on a tile flush with its edge. */
+/* Card: bordered, on paper, the date on a tile flush with its edge, in its genre family's fill (below). */
 .concerts { list-style: none; margin: 0; padding: 0; }
 .card {
   position: relative; display: grid; grid-template-columns: var(--stub) 1fr;
-  margin-bottom: var(--space-3); background: var(--card-tint); border: 1px solid var(--line); border-radius: var(--radius-lg);
+  margin-bottom: var(--space-3); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg);
   /* no box-shadow: one cut scrolling from 59 to 52 fps on a Galaxy S10 (Firefox) */
   isolation: isolate; /* keeps .mine's z-index inside the card, under the « Ajouter » bar */
 }
-/* « Autres »: the background, bordered, so the tile stands out from the card's tint. */
+/* « Autres »: the background, bordered, so the tile stands out from the card's paper. */
 .stub {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   margin: var(--space-1) 0 var(--space-1) var(--space-1); padding: var(--space-2) 0;
@@ -319,29 +311,22 @@ button { cursor: pointer; }
 .stub b { font-size: var(--text-xl); line-height: 1.1; }
 
 /* A card's stub in its genre family's fill (familyClass, genre.go), the date in the fill's text colour, past or
-   not. « Autres »: no class, the neutral stub above. Explicit fills, no filter: axe checks
-   the date's contrast. --fam-* are set where the class is, and on its card, since a var() resolves where it is
-   declared. */
-.card:has(> .fam-rock), .fam-rock { --fam-bg: var(--fam-rock-bg); --fam-tint: var(--fam-rock-tint); }
-.card:has(> .fam-pop), .fam-pop { --fam-bg: var(--fam-pop-bg); --fam-tint: var(--fam-pop-tint); }
-.card:has(> .fam-electro), .fam-electro { --fam-bg: var(--fam-electro-bg); --fam-tint: var(--fam-electro-tint); }
-.card:has(> .fam-rap), .fam-rap { --fam-bg: var(--fam-rap-bg); --fam-tint: var(--fam-rap-tint); }
-.card:has(> .fam-jazz), .fam-jazz { --fam-bg: var(--fam-jazz-bg); --fam-tint: var(--fam-jazz-tint); }
-.card:has(> .fam-classique), .fam-classique { --fam-bg: var(--fam-classique-bg); --fam-tint: var(--fam-classique-tint); }
-.card:has(> .fam-scene), .fam-scene { --fam-bg: var(--fam-scene-bg); --fam-tint: var(--fam-scene-tint); }
-.card:has(> .fam-k0), .fam-k0 { --fam-bg: var(--fam-k0-bg); --fam-tint: var(--fam-k0-tint); }
-.card:has(> .fam-k1), .fam-k1 { --fam-bg: var(--fam-k1-bg); --fam-tint: var(--fam-k1-tint); }
-.card:has(> .fam-k2), .fam-k2 { --fam-bg: var(--fam-k2-bg); --fam-tint: var(--fam-k2-tint); }
-.card:has(> .fam-k3), .fam-k3 { --fam-bg: var(--fam-k3-bg); --fam-tint: var(--fam-k3-tint); }
+   not. « Autres »: no class, the neutral stub above. Explicit fills, no filter: axe checks the date's contrast. */
+.fam-rock { --fam-bg: var(--fam-rock-bg); }
+.fam-pop { --fam-bg: var(--fam-pop-bg); }
+.fam-electro { --fam-bg: var(--fam-electro-bg); }
+.fam-rap { --fam-bg: var(--fam-rap-bg); }
+.fam-jazz { --fam-bg: var(--fam-jazz-bg); }
+.fam-classique { --fam-bg: var(--fam-classique-bg); }
+.fam-scene { --fam-bg: var(--fam-scene-bg); }
+.fam-k0 { --fam-bg: var(--fam-k0-bg); }
+.fam-k1 { --fam-bg: var(--fam-k1-bg); }
+.fam-k2 { --fam-bg: var(--fam-k2-bg); }
+.fam-k3 { --fam-bg: var(--fam-k3-bg); }
 .stub[class*="fam-"] { border-color: var(--fam-bg); background: var(--fam-bg); color: var(--fam-fg); }
 .stub[class*="fam-"] .stub-label { color: inherit; }
-/* Cards, upcoming and past, in their family's tint, the stub flush, the strip paper. Dark tints
-   are too close to paper: the family's colour is mixed in. */
-.card:has(> [class*="fam-"]) { background: var(--fam-tint); border-color: color-mix(in oklch, var(--fam-bg) 35%, var(--line)); }
+/* Cards, upcoming and past, on paper whatever their genre (franc or grey: docs/colours.md), the stub flush. */
 .card > .stub { margin: 0; border-width: 0 1px 0 0; border-radius: calc(var(--radius-lg) - 1px) 0 0 calc(var(--radius-lg) - 1px); }
-@media (prefers-color-scheme: dark) {
-  .card:has(> [class*="fam-"]) { background: color-mix(in oklch, var(--fam-bg) 22%, var(--paper)); }
-}
 .card .body { padding: var(--space-2); min-width: 0; } /* .strip's margins undo it */
 .artist { font-size: 1.125rem; line-height: 1.25; margin: 0; overflow-wrap: anywhere; } /* literal: between md and lg, compact; two-line names stay tight */
 .artist a { color: var(--ink); text-decoration: none; }
@@ -354,7 +339,7 @@ button { cursor: pointer; }
 .card .genre { display: inline; }
 .card .announced { display: inline-block; } /* wraps as a whole after the genre */
 .card .genre:has(+ .announced)::after { content: "\a0·"; content: "\a0·" / ""; }
-/* Card: status lines share lines; answers in a foot strip, one two-half control, mine tinted once pressed (bold and
+/* Card: status lines share lines; answers in a foot strip, one two-half control, mine filled grey once pressed (bold and
    framed too: a cue beyond colour). Picked on mockups (2026-12-05). */
 .card .who-list, .panel .who-list { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin-top: var(--space-1); }
 .card .who, .panel .who { margin: 0; }
@@ -523,13 +508,11 @@ textarea { resize: vertical; }
 }
 @keyframes spin { to { transform: rotate(1turn); } }
 
-/* The concert page's ticket opens on a bordered block in its family's pale tint (paper for « Autres »): date stub and
-   title. */
+/* The concert page's ticket opens on a bordered block: date stub and title. */
 .head {
   display: grid; grid-template-columns: auto 1fr; gap: var(--space-4); align-items: center;
   margin: var(--space-2) calc(-1 * var(--space-2)) 0; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md);
 }
-.head[class*="fam-"] { background: var(--fam-tint); }
 .head h1 { margin: 0; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; }
 .head .date { margin: 0; }
 .head .stub-label { min-width: var(--stub); padding: var(--space-1) var(--space-2); border-radius: var(--radius-md); background: var(--paper); line-height: 1.3; }
@@ -639,7 +622,7 @@ textarea { resize: vertical; }
   *, ::before, ::after { transition: none !important; animation: none !important; }
 }
 
-/* Forced colors drop the tint: the pressed answer keeps its frame, the filter and the current view their border, in
+/* Forced colors drop the fills: the pressed answer keeps its frame, the filter and the current view their border, in
    the system's highlight; they also paint transparent borders, which would box every view tab: Canvas hides them. */
 @media (forced-colors: active) {
   .answer button[aria-pressed="true"] { border-color: Highlight; outline-color: Highlight; }

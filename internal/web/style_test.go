@@ -25,10 +25,8 @@ func TestStyleClasses(t *testing.T) {
 			continue
 		}
 		want = append(want, ".fam-"+f.Key+" {")
-		for _, v := range []string{"bg", "tint"} {
-			if n := strings.Count(css, fmt.Sprintf("--fam-%s-%s:", f.Key, v)); n != 2 {
-				t.Errorf("--fam-%s-%s defined %d times, want 2 (light and dark)", f.Key, v, n)
-			}
+		if n := strings.Count(css, fmt.Sprintf("--fam-%s-bg:", f.Key)); n != 2 {
+			t.Errorf("--fam-%s-bg defined %d times, want 2 (light and dark)", f.Key, n)
 		}
 	}
 	for i := range tones {

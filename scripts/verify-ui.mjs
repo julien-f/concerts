@@ -1555,9 +1555,9 @@ for (const s of screens) {
 }
 
 // Colours axe cannot reach (an aria-hidden stub's fill, a ring, a border), from the served custom properties, light
-// and dark: each family's date on its fill and ink on its pale tint (the concert head), each member tone
-// against its disc text and as a ring lettered on paper, the pressed answer's text on its tint and its frame on the
-// strip (paper), and text on the hover and press fills (outlined components, segments on their track).
+// and dark: each family's date on its fill, each member tone against its disc text and as a ring lettered on paper,
+// the pressed answer's text on its grey fill and its frame on the strip (paper), and text on the hover and press
+// fills (outlined components, segments on their track).
 {
   const p = await context.newPage();
   await p.goto(groupURL);
@@ -1568,8 +1568,8 @@ for (const s of screens) {
       const cs = getComputedStyle(document.documentElement);
       return Object.fromEntries(names.map((n) => [n, cs.getPropertyValue(`--${n}`).trim()]));
     }, [
-      "fam-fg", "ink", "paper", "bg", "on-tone", "accent", "strip", "card-tint", "header-bg", "header-fg", "pressed-bg", "pressed-fg", "error", "hover", "press", "accent-hover", "danger-hover", "muted", "on-accent",
-      ...families.flatMap((f) => [`fam-${f}-bg`, `fam-${f}-tint`]),
+      "fam-fg", "ink", "paper", "bg", "on-tone", "accent", "strip", "header-bg", "pressed-bg", "pressed-fg", "error", "hover", "press", "accent-hover", "danger-hover", "muted", "on-accent",
+      ...families.map((f) => `fam-${f}-bg`),
       ...tones,
     ]);
     // Linear sRGB channels of a #rgb or #rrggbb value.
@@ -1590,8 +1590,8 @@ for (const s of screens) {
       const [x, y] = [lum(v[a]), lum(v[b])].sort((p, q) => q - p);
       return (x + 0.05) / (y + 0.05);
     };
-    // Upcoming cards' fills, as the browser computes them (a dark one mixes in its family's colour), read back as hex
-    // through a canvas: one probe card per family, and one without.
+    // Upcoming cards' fills, as the browser computes them (paper, whatever the family), read back as hex through a
+    // canvas: one probe card per family, and one without, so a fill given back to a family is checked.
     Object.assign(v, await p.evaluate((families) => {
       const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
       const list = document.body.appendChild(document.createElement("ol"));
@@ -1608,7 +1608,7 @@ for (const s of screens) {
       return fills;
     }, families));
     const pairs = [
-      ...families.flatMap((f) => [[`fam-${f}-bg`, "fam-fg", 4.5], [`fam-${f}-tint`, "ink", 4.5]]),
+      ...families.map((f) => [`fam-${f}-bg`, "fam-fg", 4.5]),
       // Text on an upcoming card: its title, details and « Nouvelle » tag; « card » is the one without a family.
       ...["card", ...families.map((f) => `card-${f}`)].flatMap((c) => [["ink", c, 4.5], ["muted", c, 4.5], ["accent", c, 4.5]]),
       ...tones.flatMap((t) => [[t, "on-tone", 4.5], [t, "paper", 4.5]]),
@@ -1625,9 +1625,9 @@ for (const s of screens) {
       ["accent-hover", "on-accent", 4.5],
       ...["hover", "press"].flatMap((f) => [["ink", f, 4.5], ["muted", f, 4.5], ["accent", f, 4.5]]),
       ["error", "danger-hover", 4.5],
-      // The header's band: the group's name, the bell and name switcher, the other groups; the switcher's icon and the
-      // focus ring.
-      ["header-fg", "header-bg", 4.5], ["ink", "header-bg", 4.5], ["muted", "header-bg", 4.5], ["accent", "header-bg", 3],
+      // The header's band: the group's name (accent text, also the switcher's icon and the focus ring), the bell and
+      // name switcher, the other groups.
+      ["accent", "header-bg", 4.5], ["ink", "header-bg", 4.5], ["muted", "header-bg", 4.5],
     ];
     let low = 0;
     for (const [a, b, min] of pairs) {
@@ -1640,8 +1640,7 @@ for (const s of screens) {
     failures += low;
     console.log(`colour check (${colorScheme}): ${pairs.length - low} of ${pairs.length} pairs pass`);
     // A stub's fill is its genre's only cue: no two fills closer in OKLab than the palette's closest pairs when this
-    // check was added (rap / k0 light, pop / jazz dark). Pale tints are close by nature (électro / classique): their
-    // floor only keeps a new tint from coming closer than that, it doesn't make past stubs easy to tell apart.
+    // check was added (rap / k0 light, pop / jazz dark).
     const oklab = (hex) => {
       const [r, g, b] = linear(hex);
       const [l, m, s] = [
@@ -1655,22 +1654,20 @@ for (const s of screens) {
         0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
       ];
     };
-    const floors = { bg: colorScheme === "light" ? 0.045 : 0.035, tint: 0.009 };
+    const floor = colorScheme === "light" ? 0.045 : 0.035;
     let close = 0;
-    for (const [kind, floor] of Object.entries(floors)) {
-      const names = families.map((f) => `fam-${f}-${kind}`);
-      names.forEach((a, i) =>
-        names.slice(i + 1).forEach((b) => {
-          const d = Math.hypot(...oklab(v[a]).map((x, k) => x - oklab(v[b])[k]));
-          if (d < floor) {
-            close++;
-            console.log(`colour check (${colorScheme}): --${a} and --${b} are ${d.toFixed(3)} apart in OKLab, want ${floor}`);
-          }
-        }),
-      );
-    }
+    const names = families.map((f) => `fam-${f}-bg`);
+    names.forEach((a, i) =>
+      names.slice(i + 1).forEach((b) => {
+        const d = Math.hypot(...oklab(v[a]).map((x, k) => x - oklab(v[b])[k]));
+        if (d < floor) {
+          close++;
+          console.log(`colour check (${colorScheme}): --${a} and --${b} are ${d.toFixed(3)} apart in OKLab, want ${floor}`);
+        }
+      }),
+    );
     failures += close;
-    console.log(`colour check (${colorScheme}): fills and tints ${close ? close + " pairs too close" : "distinct"}`);
+    console.log(`colour check (${colorScheme}): fills ${close ? close + " pairs too close" : "distinct"}`);
   }
   await p.emulateMedia({ colorScheme: "light" });
   await p.close();

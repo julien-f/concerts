@@ -133,7 +133,7 @@ func TestCardRatingTooltip(t *testing.T) {
 }
 
 // A card's stub takes its genre family's class: the first family in the genre's order, the filter's
-// when the genre has it, none for « Autres »; past cards keep it (the stylesheet tints them).
+// when the genre has it, none for « Autres »; past cards keep it (the stylesheet fills their stub).
 func TestCardStubFamily(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t) // 2026-06-01
