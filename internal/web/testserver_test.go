@@ -219,11 +219,42 @@ func (b *browser) postRedirect(t *testing.T, path string, form url.Values) (*htt
 	return b.follow(t, resp.Header.Get("Location"))
 }
 
-// join picks or creates a first name in the group and returns the resulting page.
+// join creates a first name in the group, for this browser's account (a new one without), and returns the
+// resulting page.
 func (b *browser) join(t *testing.T, secret, name string) string {
 	t.Helper()
-	_, body := b.postRedirect(t, "/g/"+secret+"/me", url.Values{"name": {name}})
+	_, body := b.postRedirect(t, "/g/"+secret+"/join", url.Values{"name": {name}})
 	return body
+}
+
+// token is the browser's account cookie, "" if none.
+func (b *browser) token(t *testing.T) string {
+	t.Helper()
+	u, err := url.Parse(b.ts.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range b.client.Jar.Cookies(u) {
+		if c.Name == accountCookie {
+			return c.Value
+		}
+	}
+	return ""
+}
+
+// addMember adds an unclaimed member to the group of secret, as before accounts.
+func (ts *testServer) addMember(t *testing.T, secret, name string) store.Member {
+	t.Helper()
+	ctx := context.Background()
+	g, err := ts.store.GroupBySecret(ctx, secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := ts.store.CreateMember(ctx, g.ID, name, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
 }
 
 func concertValues(artist, date, tm, venue, ticket, onSale string) url.Values {

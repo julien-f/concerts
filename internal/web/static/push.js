@@ -39,7 +39,7 @@ async function current() {
   return reg && reg.pushManager.getSubscription();
 }
 
-// post sends the subscription; a member no longer recognised gets redirected to the picker (200).
+// post sends the subscription; a member no longer recognised gets redirected to the invitation (200).
 function post(path, sub, extra = {}) {
   return fetch(base + path, { method: "POST", body: new URLSearchParams({ endpoint: sub.endpoint, ...sub.toJSON().keys, ...extra }) });
 }

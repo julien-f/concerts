@@ -91,6 +91,14 @@ func TestPublicLinkForMembers(t *testing.T) {
 			assertContains(t, body, `<span class="brand">Sorties</span>`)
 		})
 	}
+	// An account of another group with this group's cookie: the invitation's prompt, not a member's page.
+	intrus := ts.browser(t)
+	intrus.join(t, other, "Intrus")
+	intrus.get(t, g)
+	_, body = intrus.get(t, c)
+	assertContains(t, body, "Choisis ton nom")
+	assertLacks(t, body, "ce n'est pas moi")
+
 	if err := ts.store.RotateSecret(context.Background(), 1, NewSecret()); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +107,7 @@ func TestPublicLinkForMembers(t *testing.T) {
 	assertLacks(t, body, secret)
 }
 
-// TestAnswerWithoutGroupCookie: a tab opened before the group cookie existed still lands on the member page.
+// TestAnswerWithoutGroupCookie: the account cookie alone identifies the member, the group cookie lost.
 func TestAnswerWithoutGroupCookie(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
@@ -112,7 +120,7 @@ func TestAnswerWithoutGroupCookie(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old.client.Jar.SetCookies(u, []*http.Cookie{{Name: memberCookie, Value: "1", Path: g, HttpOnly: true, SameSite: http.SameSiteLaxMode}}) //nolint:gosec // G124: the test server is plain http
+	old.client.Jar.SetCookies(u, []*http.Cookie{{Name: accountCookie, Value: lea.token(t), Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode}}) //nolint:gosec // G124: the test server is plain http
 	_, body := old.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"going"}, "back": {"concert"}})
 	assertContains(t, body, "ce n'est pas moi", "Le lien montre la sortie, pas les noms du groupe.", "Y va : toi")
 }

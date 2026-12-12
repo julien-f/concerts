@@ -17,7 +17,12 @@ import (
 )
 
 const (
+	// accountCookie holds the browser's device token: who it is, in every group of its account.
+	accountCookie = "account"
+	// memberCookie named the member before accounts (Path=/g/<secret>): ignored, expired on sight.
+	// Remove 400 days (its Max-Age) after accounts deploy.
 	memberCookie = "member"
+	cookieMaxAge = 400 * 24 * 3600
 	maxNameRunes = 30
 )
 
@@ -25,49 +30,81 @@ const (
 func CleanGroupName(v string) (string, bool) { return validate.Text(v, validate.MaxTextRunes) }
 
 // groupRequest is what every /g/{secret} handler gets: the group, its base path
-// and the member the identity cookie names (nil if none or stale).
+// and the member of the browser's account in it (nil if none).
 type groupRequest struct {
 	Group  store.Group
 	Base   string // "/g/<secret>", prefix of every link in the group
 	Me     *store.Member
 	Notice string // <title> prefix (banner or « Erreur »), heard after a no-JS redirect
+
+	device *store.Device // the browser's, nil if none or signed out
 }
 
-// resolve finds the group of secret (store.ErrNotFound if none) and the member named by
-// memberID, ignored unless it is a member of that group, and records that member's visit.
-func (s *server) resolve(ctx context.Context, secret, memberID string) (*groupRequest, error) {
-	g, err := s.store.GroupBySecret(ctx, secret)
+// identity is what the browser's account cookie proves.
+type identity struct {
+	device *store.Device // nil without a valid account cookie
+}
+
+// identify reads the account cookie; a GET refreshes it at most once a day per device.
+func (s *server) identify(w http.ResponseWriter, r *http.Request) (identity, error) {
+	c, err := r.Cookie(accountCookie)
+	if err != nil {
+		return identity{}, nil
+	}
+	d, err := s.store.DeviceAccount(r.Context(), c.Value)
+	if errors.Is(err, store.ErrNotFound) {
+		return identity{}, nil
+	}
+	if err != nil {
+		return identity{}, err
+	}
+	if today := s.today(); r.Method == http.MethodGet && d.SeenOn != today {
+		if err := s.store.SetDeviceSeen(r.Context(), d.ID, today); err != nil {
+			return identity{}, err
+		}
+		s.setAccountCookie(w, c.Value, cookieMaxAge)
+	}
+	return identity{device: &d}, nil
+}
+
+// setAccountCookie sets the device token; "" and -1 expire it.
+func (s *server) setAccountCookie(w http.ResponseWriter, token string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: Secure follows the base URL scheme (plain http in development)
+		Name: accountCookie, Value: token, Path: "/",
+		MaxAge: maxAge, HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// resolve builds the request of group g for the browser's device: its account's member there, whose
+// visit it records.
+func (s *server) resolve(ctx context.Context, g store.Group, secret string, d *store.Device) (*groupRequest, error) {
+	// Base only ever holds a secret that matched a group: a plain base64url segment.
+	gr := &groupRequest{Group: g, Base: "/g/" + secret, device: d}
+	if d == nil {
+		return gr, nil
+	}
+	m, err := s.store.AccountMember(ctx, g.ID, d.AccountID)
+	if errors.Is(err, store.ErrNotFound) {
+		return gr, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	// Base only ever holds a secret that matched a group: a plain base64url segment.
-	gr := &groupRequest{Group: g, Base: "/g/" + secret}
-	if id, err := strconv.ParseInt(memberID, 10, 64); err == nil {
-		m, err := s.store.Member(ctx, g.ID, id)
-		switch {
-		case err == nil:
-			gr.Me = &m
-			// One write per member and day, not per request.
-			if today := s.today(); m.SeenOn != today {
-				if err := s.store.SetSeen(ctx, m.ID, today); err != nil {
-					return nil, err
-				}
-			}
-		case !errors.Is(err, store.ErrNotFound):
+	gr.Me = &m
+	// One write per member and day, not per request.
+	if today := s.today(); m.SeenOn != today {
+		if err := s.store.SetSeen(ctx, m.ID, today); err != nil {
 			return nil, err
 		}
 	}
 	return gr, nil
 }
 
-// inGroup resolves the secret (404 if unknown) and the identity cookie.
+// inGroup resolves the secret (404 if unknown) and the browser's account.
 func (s *server) inGroup(h groupHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var memberID string
-		if c, err := r.Cookie(memberCookie); err == nil {
-			memberID = c.Value
-		}
-		gr, err := s.resolve(r.Context(), r.PathValue("secret"), memberID)
+		secret := r.PathValue("secret")
+		g, err := s.store.GroupBySecret(r.Context(), secret)
 		if errors.Is(err, store.ErrNotFound) {
 			s.notFound(w, r, nil)
 			return
@@ -76,104 +113,122 @@ func (s *server) inGroup(h groupHandler) http.HandlerFunc {
 			s.fail(w, r, err)
 			return
 		}
+		id, err := s.identify(w, r)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		gr, err := s.resolve(r.Context(), g, secret, id.device)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
 		w.Header().Set("Cache-Control", "private, no-cache")
 		w.Header().Set("Vary", "Cookie")
-		// GET only: every write ends in one, which then records the member it left.
 		if r.Method == http.MethodGet {
-			s.setGroupCookie(w, gr)
+			s.setGroupCookie(w, g.ID, secret)
+			if _, err := r.Cookie(memberCookie); err == nil {
+				http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: as setGroupCookie
+					Name: memberCookie, Path: gr.Base,
+					MaxAge: -1, HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode,
+				})
+			}
 		}
 		h(w, r, gr)
 	}
 }
 
-// setGroupCookie lets /c pages, whose URL lacks the secret, recognise a member, and other groups'
-// pages list this one: "<secret>.<member id or nothing>".
-func (s *server) setGroupCookie(w http.ResponseWriter, gr *groupRequest) {
-	v := strings.TrimPrefix(gr.Base, "/g/") + "."
-	if gr.Me != nil {
-		v += strconv.FormatInt(gr.Me.ID, 10)
-	}
+// setGroupCookie lets /c and /n pages, whose URL lacks the secret, and the site's root link to the
+// group: "<secret>.", the secret the server keeps only the hash of. Before accounts, a member id
+// followed the dot.
+func (s *server) setGroupCookie(w http.ResponseWriter, groupID int64, secret string) {
 	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: Secure follows the base URL scheme (plain http in development)
-		Name: groupCookie(gr.Group.ID), Value: v, Path: "/",
-		MaxAge: 400 * 24 * 3600, HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode,
+		Name: groupCookie(groupID), Value: secret + ".", Path: "/",
+		MaxAge: cookieMaxAge, HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode,
 	})
 	// Expires the former Path=/c copy, which /c would read first; remove 400 days (its Max-Age) after this deploys.
 	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: as above
-		Name: groupCookie(gr.Group.ID), Path: "/c",
+		Name: groupCookie(groupID), Path: "/c",
 		MaxAge: -1, HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode,
 	})
 }
 
 func groupCookie(groupID int64) string { return "g" + strconv.FormatInt(groupID, 10) }
 
-// groupCookieName matches a group cookie's name, capturing the group id.
-var groupCookieName = regexp.MustCompile(`^g([0-9]+)$`)
-
-// maxKnownGroups bounds the queries the client-controlled cookies of one request can cause.
-const maxKnownGroups = 10
-
-// knownGroup links to a group this browser opened, in « Autres groupes » and on the site's root.
-type knownGroup struct {
-	ID         int64
-	Name, Base string
-}
-
-// knownGroups lists the groups whose cookie the browser sends, except group id except (0: none), in id
-// order: names and links only, never an identity. The first maxKnownGroups cookies are looked at, invalid ones included.
-func (s *server) knownGroups(r *http.Request, except int64) ([]knownGroup, error) {
-	var gs []knownGroup
-	seen := map[string]bool{groupCookie(except): true}
-	looked := 0
-	for _, c := range r.Cookies() {
-		n := groupCookieName.FindStringSubmatch(c.Name)
-		if n == nil || seen[c.Name] {
-			continue
-		}
-		seen[c.Name] = true
-		if looked++; looked > maxKnownGroups {
-			break
-		}
-		id, err := strconv.ParseInt(n[1], 10, 64)
-		v := groupCookieValue.FindStringSubmatch(c.Value)
-		if err != nil || v == nil {
-			continue
-		}
-		g, err := s.store.GroupBySecret(r.Context(), v[1])
-		switch {
-		case errors.Is(err, store.ErrNotFound):
-		case err != nil:
-			return nil, err
-		case g.ID == id:
-			gs = append(gs, knownGroup{g.ID, g.Name, "/g/" + v[1]})
-		}
-	}
-	slices.SortFunc(gs, func(a, b knownGroup) int { return cmp.Compare(a.ID, b.ID) })
-	return gs, nil
-}
-
-// groupCookieValue matches a well-formed group cookie: a secret as NewSecret makes it, then an optional member id.
+// groupCookieValue matches a well-formed group cookie: a secret as NewSecret makes it, then an optional
+// member id (before accounts).
 var groupCookieValue = regexp.MustCompile(`^([A-Za-z0-9_-]{22})\.([0-9]*)$`)
 
-// fromCookie resolves the group cookie of groupID; nil if absent, malformed, rotated or another group's.
-func (s *server) fromCookie(r *http.Request, groupID int64) (*groupRequest, error) {
+// cookieGroup returns groupID and its secret as its group cookie holds it; secret "" if the cookie is
+// absent, malformed, rotated or another group's.
+func (s *server) cookieGroup(r *http.Request, groupID int64) (g store.Group, secret string, err error) {
 	c, err := r.Cookie(groupCookie(groupID))
 	if err != nil {
-		return nil, nil
+		return g, "", nil
 	}
 	m := groupCookieValue.FindStringSubmatch(c.Value)
 	if m == nil {
+		return g, "", nil
+	}
+	g, err = s.store.GroupBySecret(r.Context(), m[1])
+	if errors.Is(err, store.ErrNotFound) || (err == nil && g.ID != groupID) {
+		return g, "", nil
+	}
+	return g, m[1], err
+}
+
+// knownGroup links to a group of the browser's account, in « Autres groupes » and on the site's root.
+type knownGroup struct {
+	ID         int64
+	Name, Base string // Base "" without the group's cookie: listed without link
+}
+
+// knownGroups lists the groups where the device's account has a member, except group id except (0:
+// none), in id order, each linked through its group cookie.
+func (s *server) knownGroups(r *http.Request, d *store.Device, except int64) ([]knownGroup, error) {
+	if d == nil {
 		return nil, nil
 	}
-	gr, err := s.resolve(r.Context(), m[1], m[2])
-	if errors.Is(err, store.ErrNotFound) || (err == nil && gr.Group.ID != groupID) {
-		return nil, nil
+	gs, err := s.store.AccountGroups(r.Context(), d.AccountID)
+	if err != nil {
+		return nil, err
 	}
-	return gr, err
+	var ks []knownGroup
+	for _, g := range gs {
+		if g.ID == except {
+			continue
+		}
+		_, secret, err := s.cookieGroup(r, g.ID)
+		if err != nil {
+			return nil, err
+		}
+		k := knownGroup{ID: g.ID, Name: g.Name}
+		if secret != "" {
+			k.Base = "/g/" + secret
+		}
+		ks = append(ks, k)
+	}
+	slices.SortFunc(ks, func(a, b knownGroup) int { return cmp.Compare(a.ID, b.ID) })
+	return ks, nil
+}
+
+// fromCookie resolves groupID through its group cookie, for the browser's account; nil if the cookie
+// is absent, malformed, rotated or another group's.
+func (s *server) fromCookie(w http.ResponseWriter, r *http.Request, groupID int64) (*groupRequest, error) {
+	g, secret, err := s.cookieGroup(r, groupID)
+	if secret == "" || err != nil {
+		return nil, err
+	}
+	id, err := s.identify(w, r)
+	if err != nil {
+		return nil, err
+	}
+	return s.resolve(r.Context(), g, secret, id.device)
 }
 
 type groupHandler = func(http.ResponseWriter, *http.Request, *groupRequest)
 
-// requireMe sends a request without identity to the picker, which returns to the page asked for (GET only).
+// requireMe sends a request without identity to the invitation, which returns to the page asked for (GET only).
 func requireMe(h groupHandler) groupHandler {
 	return func(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 		if gr.Me == nil {
@@ -188,35 +243,23 @@ func requireMe(h groupHandler) groupHandler {
 	}
 }
 
-// setMember sets the identity cookie; logout passes "" and -1 to clear it.
-func (s *server) setMember(w http.ResponseWriter, gr *groupRequest, value string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: Secure follows the base URL scheme (plain http in development)
-		Name: memberCookie, Value: value, Path: gr.Base,
-		MaxAge: maxAge, HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode,
-	})
-}
-
-func (s *server) remember(w http.ResponseWriter, gr *groupRequest, id int64) {
-	s.setMember(w, gr, strconv.FormatInt(id, 10), 400*24*3600)
-}
-
-// pickName is a member of the picker with their disc, as the status lines show them.
+// pickName is an unclaimed member of the invitation with their disc, as the status lines show them.
 type pickName struct {
 	store.Member
 	person
 }
 
-type pickerPage struct {
+type joinPage struct {
 	*groupRequest
-	Next     string // group-relative page to return to after picking
+	Next     string // group-relative page to return to after joining
 	Members  []pickName
 	MaxRunes int
 	Name     string        // refilled first-name field
 	Error    string        // validation error on Name
-	Taken    *store.Member // existing member whose name was typed again
+	Taken    *store.Member // existing member whose name was typed again, or claimed meanwhile
 }
 
-// nextPage keeps only a group page that can be opened by a link as the picker's return target, so it cannot redirect elsewhere.
+// nextPage keeps only a group page that can be opened by a link as the invitation's return target, so it cannot redirect elsewhere.
 var nextPage = regexp.MustCompile(`^/(concerts/(new|[0-9]+(/edit)?)|news|mine|listings)$`)
 
 func validNext(v string) string {
@@ -226,7 +269,8 @@ func validNext(v string) string {
 	return ""
 }
 
-func (s *server) picker(w http.ResponseWriter, r *http.Request, status int, p *pickerPage) {
+// invitation renders the group's invitation: its unclaimed names, a new name and (plan item 5) a code.
+func (s *server) invitation(w http.ResponseWriter, r *http.Request, status int, p *joinPage) {
 	ms, err := s.store.Members(r.Context(), p.Group.ID)
 	if err != nil {
 		s.fail(w, r, err)
@@ -234,68 +278,113 @@ func (s *server) picker(w http.ResponseWriter, r *http.Request, status int, p *p
 	}
 	discs := newRoster(ms)
 	for _, m := range ms {
-		p.Members = append(p.Members, pickName{m, discs[m.ID]})
+		if m.AccountID == 0 {
+			p.Members = append(p.Members, pickName{m, discs[m.ID]})
+		}
 	}
 	p.MaxRunes = maxNameRunes
 	if p.Error != "" || p.Taken != nil {
 		p.Notice = "Erreur"
 	}
-	s.render(w, r, status, "picker", p)
+	s.render(w, r, status, "join", p)
 }
 
-// join handles the picker: name buttons send member_id, the name form sends name.
+// join handles the invitation: name buttons send member_id (an unclaimed member), the name form sends
+// name. The browser's account, or a new one with this browser as its device, takes the member.
 func (s *server) join(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	if !parseForm(w, r) {
 		return
 	}
 	next := validNext(r.PostForm.Get("next"))
-	if v := r.PostForm.Get("member_id"); v != "" {
-		id, _ := strconv.ParseInt(v, 10, 64)
-		m, err := s.store.Member(r.Context(), gr.Group.ID, id)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			s.fail(w, r, err)
-			return
-		}
-		if err == nil {
-			s.remember(w, gr, m.ID)
-		}
+	if gr.Me != nil { // a replayed join
 		seeOther(w, r, gr.Base+next)
 		return
 	}
+	account := store.NewAccount
+	if gr.device != nil {
+		account = gr.device.AccountID
+	}
+	p := &joinPage{groupRequest: gr, Next: next}
+	if v := r.PostForm.Get("member_id"); v != "" {
+		id, _ := strconv.ParseInt(v, 10, 64)
+		claimed, err := s.store.ClaimMember(r.Context(), gr.Group.ID, id, account)
+		switch {
+		case errors.Is(err, store.ErrTaken):
+			m, err := s.store.Member(r.Context(), gr.Group.ID, id)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			p.Taken, p.Name = &m, suggestion(m.Name)
+			s.invitation(w, r, http.StatusUnprocessableEntity, p)
+		case errors.Is(err, store.ErrNotFound), errors.Is(err, store.ErrHasMember):
+			seeOther(w, r, gr.Base+next)
+		case err != nil:
+			s.fail(w, r, err)
+		default:
+			s.signIn(w, r, gr, claimed, next)
+		}
+		return
+	}
 
-	p := &pickerPage{groupRequest: gr, Next: next, Name: r.PostForm.Get("name")}
+	p.Name = r.PostForm.Get("name")
 	name, ok := CleanName(p.Name)
 	if !ok {
 		p.Error = fmt.Sprintf("Indique un nom de 1 à %d caractères, commençant par une lettre ou un chiffre.", maxNameRunes)
-		s.picker(w, r, http.StatusUnprocessableEntity, p)
+		s.invitation(w, r, http.StatusUnprocessableEntity, p)
 		return
 	}
-	m, err := s.store.CreateMember(r.Context(), gr.Group.ID, name, 0)
+	m, err := s.store.CreateMember(r.Context(), gr.Group.ID, name, account)
 	switch {
 	case errors.Is(err, store.ErrDuplicate):
-		p.Taken = &m
-		if p.Name = m.Name; utf8.RuneCountInString(p.Name) < maxNameRunes {
-			p.Name += " " // ready for an initial
-		}
-		s.picker(w, r, http.StatusUnprocessableEntity, p)
+		p.Taken, p.Name = &m, suggestion(m.Name)
+		s.invitation(w, r, http.StatusUnprocessableEntity, p)
 	case errors.Is(err, store.ErrLimit):
 		p.Error = fmt.Sprintf("Le groupe est complet (%d membres au plus).", store.MaxMembers)
-		s.picker(w, r, http.StatusUnprocessableEntity, p)
+		s.invitation(w, r, http.StatusUnprocessableEntity, p)
+	case errors.Is(err, store.ErrHasMember):
+		seeOther(w, r, gr.Base+next)
 	case err != nil:
 		s.fail(w, r, err)
 	default:
-		s.remember(w, gr, m.ID)
-		seeOther(w, r, gr.Base+next)
+		s.signIn(w, r, gr, m.AccountID, next)
 	}
 }
 
-// logout is « Ce n'est pas moi »: it forgets the identity, for shared phones.
+// suggestion refills the name field with a taken name, ready for an initial.
+func suggestion(name string) string {
+	if utf8.RuneCountInString(name) < maxNameRunes {
+		name += " "
+	}
+	return name
+}
+
+// signIn ends a join: a browser without device gets one on accountID, then goes to the page asked for.
+func (s *server) signIn(w http.ResponseWriter, r *http.Request, gr *groupRequest, accountID int64, next string) {
+	if gr.device == nil {
+		token, err := s.store.AddDevice(r.Context(), accountID)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		s.setAccountCookie(w, token, cookieMaxAge)
+	}
+	seeOther(w, r, gr.Base+next)
+}
+
+// logout is « Ce n'est pas moi »: it signs this browser out. Plan item 6 replaces it with « Cet appareil ».
 func (s *server) logout(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
-	s.setMember(w, gr, "", -1)
+	if gr.device != nil {
+		if err := s.store.DeleteDevice(r.Context(), gr.device.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	s.setAccountCookie(w, "", -1)
 	seeOther(w, r, gr.Base)
 }
 
-// seeOther answers 303 (Post/Redirect/Get, or to the picker). Every target is built from
+// seeOther answers 303 (Post/Redirect/Get, or to the invitation). Every target is built from
 // groupRequest.Base, the path of a secret that matched a group, never from raw input.
 // An htmx request gets HX-Redirect instead: it would follow a 303 silently and
 // swap the whole target page into the fragment.

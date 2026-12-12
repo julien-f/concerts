@@ -128,8 +128,9 @@ func TestCreateMemberClaims(t *testing.T) {
 	}
 	// A refused claim creates no account.
 	before := count(t, s, "SELECT count(*) FROM accounts")
-	if _, err := s.CreateMember(ctx, g.ID, "léa", NewAccount); !errors.Is(err, ErrDuplicate) {
-		t.Errorf("duplicate name: err = %v, want ErrDuplicate", err)
+	// The existing member comes with its account, so the invitation can tell a claimed name.
+	if m, err := s.CreateMember(ctx, g.ID, "léa", NewAccount); !errors.Is(err, ErrDuplicate) || m.AccountID != lea.AccountID {
+		t.Errorf("duplicate name: %+v, %v; want ErrDuplicate with account %d", m, err, lea.AccountID)
 	}
 	if n := count(t, s, "SELECT count(*) FROM accounts"); n != before {
 		t.Errorf("%d accounts after a refused claim, want %d", n, before)

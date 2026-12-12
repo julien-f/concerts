@@ -1,8 +1,9 @@
-{{- /* The site's root: the groups this browser opened (their cookies). */}}
+{{- /* The site's root: the groups of this browser's account. */}}
 {{define "title"}}Sorties{{end}}
 {{define "brand"}}<span class="brand">Sorties</span>{{end}}
 {{define "content"}}
 <h1>Tes groupes</h1>
-{{range .Groups}}<p><a class="button block" href="{{.Base}}">{{.Name}}</a></p>
+{{- /* A group without its cookie (cleared) has no link: only its invitation leads back to it. */}}
+{{range .Groups}}<p>{{if .Base}}<a class="button block" href="{{.Base}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</p>
 {{end}}
 {{- end}}

@@ -22,7 +22,7 @@ func TestFooter(t *testing.T) {
 				assertContains(t, home, `<a href="`+contact+`">Une idée, un bug`+"\u202f"+`?</a>`)
 			}
 
-			// Strangers see no footer: neither the picker nor the public concert page.
+			// Strangers see no footer: neither the invitation nor the public concert page.
 			stranger := ts.browser(t)
 			for _, path := range []string{"/g/" + secret, ts.concertURL(t, secret, 1)} {
 				if _, body := stranger.get(t, path); strings.Contains(body, "<footer") {

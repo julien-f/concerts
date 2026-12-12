@@ -206,7 +206,7 @@ func (s *server) listings(w http.ResponseWriter, r *http.Request, gr *groupReque
 	s.view(w, r, gr, "/listings")
 }
 
-// view is the picker without identity, returning to the view (path, "" for the list), else the view.
+// view is the invitation without identity, returning to the view (path, "" for the list), else the view.
 func (s *server) view(w http.ResponseWriter, r *http.Request, gr *groupRequest, path string) {
 	q := r.URL.Query()
 	if gr.Me == nil {
@@ -214,7 +214,7 @@ func (s *server) view(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 		if next == "" {
 			next = validNext(q.Get("next"))
 		}
-		s.picker(w, r, http.StatusOK, &pickerPage{groupRequest: gr, Next: next})
+		s.invitation(w, r, http.StatusOK, &joinPage{groupRequest: gr, Next: next})
 		return
 	}
 	cs, err := s.store.Concerts(r.Context(), gr.Group.ID)
@@ -232,7 +232,7 @@ func (s *server) view(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 		s.fail(w, r, err)
 		return
 	}
-	others, err := s.knownGroups(r, gr.Group.ID)
+	others, err := s.knownGroups(r, gr.device, gr.Group.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return

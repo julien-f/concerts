@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// MaxMembers bounds a group's size, so a leaked link cannot flood the picker.
+// MaxMembers bounds a group's size, so a leaked link cannot flood the invitation.
 const MaxMembers = 100
 
 // Member is a first name within a group.
@@ -55,8 +55,8 @@ func (s *Store) CreateMember(ctx context.Context, groupID int64, name string, ac
 	defer func() { _ = tx.Rollback() }()
 
 	existing := Member{}
-	err = tx.QueryRowContext(ctx, "SELECT id, name FROM members WHERE group_id = ? AND name_key = ?",
-		groupID, nameKey(name)).Scan(&existing.ID, &existing.Name)
+	err = tx.QueryRowContext(ctx, "SELECT id, name, coalesce(account_id, 0) FROM members WHERE group_id = ? AND name_key = ?",
+		groupID, nameKey(name)).Scan(&existing.ID, &existing.Name, &existing.AccountID)
 	if err == nil {
 		return existing, ErrDuplicate
 	}

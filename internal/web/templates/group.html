@@ -4,7 +4,7 @@
 {{define "bell"}} data-latest="{{.Latest}}" data-group="{{.Group.ID}}" data-member="{{.Me.ID}}"{{end}}
 {{define "brand"}}<div><h1 class="brand">{{.Group.Name}}</h1>
 {{with .Others}}<nav class="others" aria-labelledby="others-label"><span id="others-label">Autres groupes :</span>
-{{range .}}<a href="{{.Base}}">{{.Name}}</a>
+{{range .}}{{if .Base}}<a href="{{.Base}}">{{.Name}}</a>{{else}}<span>{{.Name}}</span>{{end}}
 {{end}}</nav>{{end}}</div>{{end}}
 {{- /* Past the header, filters and « Ajouter »: a dozen keyboard stops before the first outing. */}}
 {{define "skip"}}<a class="skip" href="#concerts">Aller aux sorties</a>{{end}}

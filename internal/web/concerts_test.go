@@ -473,18 +473,20 @@ func TestPickerReturnsToConcert(t *testing.T) {
 	_, body = newcomer.get(t, g+"?next=/concerts/1")
 	assertContains(t, body, `name="next" value="/concerts/1"`)
 
-	resp, _ := newcomer.post(t, g+"/me", url.Values{"name": {"Sam"}, "next": {"/concerts/1"}})
+	resp, _ := newcomer.post(t, g+"/join", url.Values{"name": {"Sam"}, "next": {"/concerts/1"}})
 	if loc := resp.Header.Get("Location"); loc != g+"/concerts/1" {
 		t.Fatalf("Location = %q, want the concert page", loc)
 	}
-	for _, next := range []string{"/concerts/new", "/concerts/1/edit"} {
-		resp, _ := ts.browser(t).post(t, g+"/me", url.Values{"member_id": {"1"}, "next": {next}})
+	// Tapping an unclaimed name returns there too.
+	for i, next := range []string{"/concerts/new", "/concerts/1/edit"} {
+		m := ts.addMember(t, secret, fmt.Sprint("Libre", i))
+		resp, _ := ts.browser(t).post(t, g+"/join", url.Values{"member_id": {fmt.Sprint(m.ID)}, "next": {next}})
 		if loc := resp.Header.Get("Location"); loc != g+next {
 			t.Errorf("next %q: Location = %q, want %q", next, loc, g+next)
 		}
 	}
-	for _, next := range []string{"//evil.example", "/concerts/1/../../x", "https://evil.example", "/concerts/1x", "/concerts/1/delete"} {
-		resp, _ := ts.browser(t).post(t, g+"/me", url.Values{"member_id": {"1"}, "next": {next}})
+	for i, next := range []string{"//evil.example", "/concerts/1/../../x", "https://evil.example", "/concerts/1x", "/concerts/1/delete"} {
+		resp, _ := ts.browser(t).post(t, g+"/join", url.Values{"name": {fmt.Sprint("Sam", i)}, "next": {next}})
 		if loc := resp.Header.Get("Location"); loc != g {
 			t.Errorf("next %q: Location = %q, want %q", next, loc, g)
 		}
@@ -492,7 +494,7 @@ func TestPickerReturnsToConcert(t *testing.T) {
 }
 
 // TestOpenGraph: a link previewer never has the identity cookie, so the group link gives it
-// the picker and a concert link the public card; both carry preview tags, escaped.
+// the invitation and a concert link the public card; both carry preview tags, escaped.
 func TestOpenGraph(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
@@ -522,11 +524,11 @@ func TestOpenGraph(t *testing.T) {
 		{"group link", func() (*http.Response, string) { return previewer.get(t, g) }, []string{
 			`<meta property="og:site_name" content="Sorties · g">`,
 			`<meta property="og:title" content="g">`,
-			"<meta property=\"og:description\" content=\"Qui va à quelle sortie\u202f? Ouvre le lien et choisis ton nom.\">",
+			"<meta property=\"og:description\" content=\"Qui va à quelle sortie\u202f? Ouvre le lien pour rejoindre le groupe.\">",
 			`<meta property="og:url" content="http://example.test` + g + `">`,
 		}},
-		{"picker after an error", func() (*http.Response, string) {
-			return previewer.post(t, g+"/me", url.Values{"name": {""}})
+		{"invitation after an error", func() (*http.Response, string) {
+			return previewer.post(t, g+"/join", url.Values{"name": {""}})
 		}, []string{`<meta property="og:site_name" content="Sorties · g">`, `<meta property="og:title" content="g">`}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

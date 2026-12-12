@@ -349,7 +349,7 @@ func (s *server) publicConcert(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	gr, err := s.fromCookie(r, groupID)
+	gr, err := s.fromCookie(w, r, groupID)
 	if err != nil {
 		s.fail(w, r, err)
 		return

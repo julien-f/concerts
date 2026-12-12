@@ -319,10 +319,10 @@ func TestBell(t *testing.T) {
 	_, card := lea.get(t, ts.concertURL(t, secret, 1))
 	assertContains(t, card, bell+`><svg`)
 	visitor := ts.browser(t)
-	_, picker := visitor.get(t, g)
+	_, invitation := visitor.get(t, g)
 	_, public := visitor.get(t, ts.concertURL(t, secret, 1))
 	_, stranger := ts.get(t, ts.concertURL(t, secret, 1))
-	for name, body := range map[string]string{"picker": picker, "cookie without a member": public, "visitor": stranger} {
+	for name, body := range map[string]string{"invitation": invitation, "cookie without a member": public, "visitor": stranger} {
 		if strings.Contains(body, `class="bell"`) {
 			t.Errorf("%s: bell shown", name)
 		}

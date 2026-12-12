@@ -352,7 +352,7 @@ func renameMember(ctx context.Context, st *store.Store, w io.Writer, groupID, na
 	}
 	clean, ok := web.CleanName(newName)
 	if !ok {
-		return fmt.Errorf("new name %q: the picker would refuse it (length, first character, invisible characters)", newName)
+		return fmt.Errorf("new name %q: the invitation would refuse it (length, first character, invisible characters)", newName)
 	}
 	if err := st.RenameMember(ctx, id, name, clean); err != nil {
 		return fmt.Errorf("member %q of group %d: %w", name, id, err)
