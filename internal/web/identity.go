@@ -109,20 +109,20 @@ func groupCookie(groupID int64) string { return "g" + strconv.FormatInt(groupID,
 // groupCookieName matches a group cookie's name, capturing the group id.
 var groupCookieName = regexp.MustCompile(`^g([0-9]+)$`)
 
-// maxOtherGroups bounds the queries the client-controlled cookies of one request can cause.
-const maxOtherGroups = 10
+// maxKnownGroups bounds the queries the client-controlled cookies of one request can cause.
+const maxKnownGroups = 10
 
-// otherGroup links to another group this browser opened, in « Autres groupes ».
-type otherGroup struct {
+// knownGroup links to a group this browser opened, in « Autres groupes » and on the site's root.
+type knownGroup struct {
 	ID         int64
 	Name, Base string
 }
 
-// otherGroups lists the groups whose cookie the browser sends, except gr's, in id order: names and links
-// only, never an identity. The first maxOtherGroups cookies are looked at, invalid ones included.
-func (s *server) otherGroups(r *http.Request, gr *groupRequest) ([]otherGroup, error) {
-	var gs []otherGroup
-	seen := map[string]bool{groupCookie(gr.Group.ID): true}
+// knownGroups lists the groups whose cookie the browser sends, except group id except (0: none), in id
+// order: names and links only, never an identity. The first maxKnownGroups cookies are looked at, invalid ones included.
+func (s *server) knownGroups(r *http.Request, except int64) ([]knownGroup, error) {
+	var gs []knownGroup
+	seen := map[string]bool{groupCookie(except): true}
 	looked := 0
 	for _, c := range r.Cookies() {
 		n := groupCookieName.FindStringSubmatch(c.Name)
@@ -130,7 +130,7 @@ func (s *server) otherGroups(r *http.Request, gr *groupRequest) ([]otherGroup, e
 			continue
 		}
 		seen[c.Name] = true
-		if looked++; looked > maxOtherGroups {
+		if looked++; looked > maxKnownGroups {
 			break
 		}
 		id, err := strconv.ParseInt(n[1], 10, 64)
@@ -144,10 +144,10 @@ func (s *server) otherGroups(r *http.Request, gr *groupRequest) ([]otherGroup, e
 		case err != nil:
 			return nil, err
 		case g.ID == id:
-			gs = append(gs, otherGroup{g.ID, g.Name, "/g/" + v[1]})
+			gs = append(gs, knownGroup{g.ID, g.Name, "/g/" + v[1]})
 		}
 	}
-	slices.SortFunc(gs, func(a, b otherGroup) int { return cmp.Compare(a.ID, b.ID) })
+	slices.SortFunc(gs, func(a, b knownGroup) int { return cmp.Compare(a.ID, b.ID) })
 	return gs, nil
 }
 

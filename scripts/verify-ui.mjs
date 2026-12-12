@@ -1151,8 +1151,10 @@ const screens = [
   },
   // The concert deleted above, as reached from a shared link: 404 page.
   { name: "not-found", go: (p) => p.goto(`${groupURL}/concerts/1`) },
-  // Outside any group: the same page for an unknown path, secret or the site's root.
+  // Outside any group: the same page for an unknown path, secret or the site's root without group cookies.
   { name: "not-found-page", go: (p) => p.goto(new URL("/pas-une-page", groupURL).href) },
+  // The site's root, with the two groups the picker screen opened.
+  { name: "start", go: (p) => p.goto(new URL("/", groupURL).href) },
   // The 500 page, served by the demo at /catalog/error: returned as an in-page screen, since the loop stops on a 5xx.
   {
     name: "error",
