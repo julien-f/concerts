@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -35,6 +37,7 @@ func TestManifest(t *testing.T) {
 		StartURL  string `json:"start_url"`
 		Scope     string `json:"scope"`
 		ShortName string `json:"short_name"`
+		Theme     string `json:"theme_color"`
 		Icons     []struct{ Src, Purpose string }
 	}
 	if err := json.Unmarshal([]byte(body), &m); err != nil {
@@ -43,6 +46,14 @@ func TestManifest(t *testing.T) {
 	if m.ID != "/g/1" || m.StartURL != "/g/"+secret || m.Scope != "/" || m.ShortName != "g" || m.Name != "Sorties · g" ||
 		m.Lang != "fr" || m.Display != "standalone" || len(m.Icons) != 3 || m.Icons[2].Purpose != "maskable" {
 		t.Fatalf("manifest %+v", m)
+	}
+	// The installed app's splash and bar follow the page's light background.
+	css, err := os.ReadFile("static/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := regexp.MustCompile(`--bg: (#[0-9a-f]{6})`).FindSubmatch(css); want == nil || m.Theme != string(want[1]) {
+		t.Errorf("theme_color %q, style.css's first --bg %q", m.Theme, want)
 	}
 	for _, i := range m.Icons {
 		if r, _ := b.get(t, i.Src); r.StatusCode != http.StatusOK {
