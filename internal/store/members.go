@@ -174,15 +174,19 @@ func (e *ConflictError) Error() string {
 	return fmt.Sprintf("both names answered %d concerts differently", len(e.Concerts))
 }
 
-// ErrSameMember is MergeMembers given two spellings of one member.
-var ErrSameMember = errors.New("the same member")
+var (
+	// ErrSameMember is MergeMembers given two spellings of one member.
+	ErrSameMember = errors.New("the same member")
+	// ErrBothClaimed refuses a merge of two members claimed by different accounts: one would lose theirs.
+	ErrBothClaimed = errors.New("both names are claimed by different accounts")
+)
 
 // MergeMembers moves the group's member called name (case-insensitively) into the one called into:
-// their answers, the concerts and edits they made, their push devices, their calendar feed if into has
-// none; then deletes them. Their
-// answer to a concert into also answered is dropped when identical or the concert is deleted; any
-// other such concert makes it a *ConflictError, changing nothing. ErrLimit if into would hold more
-// than MaxSubscriptions devices; ErrNotFound naming the missing name.
+// their answers, the concerts and edits they made, their push devices, their calendar feed and account
+// if into has none; then deletes them. Their answer to a concert into also answered is dropped when
+// identical or the concert is deleted; any other such concert makes it a *ConflictError, changing
+// nothing. ErrBothClaimed if both have an account, ErrLimit if into would hold more than
+// MaxSubscriptions devices; ErrNotFound naming the missing name.
 func (s *Store) MergeMembers(ctx context.Context, groupID int64, name, into string) (Merged, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -190,15 +194,16 @@ func (s *Store) MergeMembers(ctx context.Context, groupID int64, name, into stri
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var from, to int64
+	var from, to, fromAccount, toAccount int64
 	var m Merged
 	for _, x := range []struct {
-		name  string
-		id    *int64
-		kinds *string
-	}{{name, &from, new(string)}, {into, &to, &m.PushKinds}} {
-		err := tx.QueryRowContext(ctx, "SELECT id, push_kinds FROM members WHERE group_id = ? AND name_key = ?",
-			groupID, nameKey(x.name)).Scan(x.id, x.kinds)
+		name    string
+		id      *int64
+		kinds   *string
+		account *int64
+	}{{name, &from, new(string), &fromAccount}, {into, &to, &m.PushKinds, &toAccount}} {
+		err := tx.QueryRowContext(ctx, "SELECT id, push_kinds, coalesce(account_id, 0) FROM members WHERE group_id = ? AND name_key = ?",
+			groupID, nameKey(x.name)).Scan(x.id, x.kinds, x.account)
 		if errors.Is(err, sql.ErrNoRows) {
 			return Merged{}, fmt.Errorf("%q: %w", x.name, ErrNotFound)
 		}
@@ -208,6 +213,9 @@ func (s *Store) MergeMembers(ctx context.Context, groupID int64, name, into stri
 	}
 	if from == to {
 		return Merged{}, ErrSameMember
+	}
+	if fromAccount != 0 && toAccount != 0 {
+		return Merged{}, ErrBothClaimed
 	}
 
 	if _, err := tx.ExecContext(ctx, `
@@ -276,6 +284,14 @@ func (s *Store) MergeMembers(ctx context.Context, groupID int64, name, into stri
 		return Merged{}, err
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE members SET feed_token = ? WHERE id = ? AND feed_token IS NULL", token, to); err != nil {
+		return Merged{}, err
+	}
+	// The kept member takes the merged one's account if it has none; cleared first: one member per
+	// account per group.
+	if _, err := tx.ExecContext(ctx, "UPDATE members SET account_id = NULL WHERE id = ?", from); err != nil {
+		return Merged{}, err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE members SET account_id = nullif(?, 0) WHERE id = ? AND account_id IS NULL", fromAccount, to); err != nil {
 		return Merged{}, err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM members WHERE id = ?", from); err != nil {
