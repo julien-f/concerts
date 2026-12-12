@@ -43,6 +43,7 @@ Slice 43 (items 1–10, 17–19) merged: see its merge commit.
 14. Manifest: `start_url` `/g/<id>-<slug>` (`id` unchanged, so installs stay the same app). Home-screen apps that keep the old `start_url` (iOS does not refresh manifests) go through the redirect while the invitation link is unchanged. Proven by: `push_test.go` manifest test updated; an installed iPhone app opened after deploy (manual).
 15. Rotation: `rotate-secret` prints the new invitation, cuts no member off; `operations.md` says so; it still clears the group's feeds, the remedy for a lost database copy (design.md, Calendar feed; S6). Proven by: CLI test that after `rotate-secret` a member's `/g/{id}-{slug}` still answers, the old link 404s and feeds are cleared.
 16. **Checks before merge**: `verify-ui` on every screen, `make measure` in the merge body. Proven by: their output.
+20. **Docs**: design.md's « Secret link threat model » renamed for what it now covers (the invitation, the account), and every screen heading and route moved from `/g/<secret>` to `/g/<id>-<slug>`; `operations.md`'s base URL change and leaked link sections. Proven by: `grep -n '/g/<secret>' docs/design.md` listing only the invitation.
 
 ## Risks
 

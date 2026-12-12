@@ -36,6 +36,10 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 ## Asked, to design
 
+### Concert visuals
+
+**Asked:** the venue's poster on the concert page and in the card's stub, through a cached proxy (the CSP forbids third-party images); to build later as planned: [plan](plans/concert-media.md).
+
 ### Accounts, the group link as an invitation
 
 **Slice 43 shipped** ([ADR 0017](decisions/0017-accounts-bound-to-the-browser.md)). Left for slice 44 ([plan](plans/accounts.md) while it lasts), deployed about two weeks after 43:
@@ -59,7 +63,7 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 **Asked** 2026-12-12, to brainstorm (owner, visibility, where answers live). Lists that are public, per group or per person; dynamic ones (filters, aggregates); and the venues' concerts as lists too. Leads:
 - Today's views are already lists: « Notre liste » a fixed one per group, « À l'affiche » and « Mes sorties » dynamic ones. A dynamic list is close to named [filters](#filters-on-the-lists) of the query string; « Tous mes concerts » ([several groups](#several-groups-per-person)) an aggregate.
-- Unifying with the venues needs one shared events table that lists point to, instead of one imported row per group: rejected on 2026-12-05 (nearly every store query, a data migration), and if ever done, before [event groups](#event-groups-festivals-series).
+- Unifying with the venues needs one shared events table that lists point to, instead of one imported row per group: rejected for now, see [several groups](#several-groups-per-person).
 - Answers stay per group, never per list, else the cross-group leak of [several groups](#several-groups-per-person).
 - Per-person and public lists need [accounts](#accounts-the-group-link-as-an-invitation); public ones raise the issues of [groups created by members](#groups-created-by-members) (dubious links under the operator's domain, legal notice).
 - Suggested order: accounts; the shared events table with no visible change (« À l'affiche » becomes a public list per venue); per-person lists, fixed or saved filters; public lists only when asked (1 active group).
@@ -75,7 +79,7 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 **Asked** 2026-12-04; the views became English paths in slice 41 ([ADR 0016](decisions/0016-url-conventions.md)). Left: a concert is its numeric id (`/g/{secret}/concerts/{id}`), its card anchored `#c<id>`. Leads:
 - Artist and date after the id (`/concerts/42-artist-2026-12-12`), the id still the key, the rest ignored; the bare id keeps working (ADR 0016).
-- The secret and the `/c/{token}` share token stay as they are: they are the access keys. The secret leaves the URL only if and when members get real accounts (decided 2026-12-07).
+- The `/c/{token}` share token stays as it is: it is an access key. Group pages leave the secret for `/g/{id}-{slug}` with slice 44 ([ADR 0016](decisions/0016-url-conventions.md)).
 
 ### Comments on a concert
 

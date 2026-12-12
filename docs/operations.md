@@ -83,8 +83,7 @@ make rollback   # previous binary and pre-deploy database back
 
 - `deploy` keeps the previous binary (`bin/concerts.prev`) and a pre-deploy snapshot (`backups/pre-deploy.db`), taken by the old binary so the new one cannot migrate the live database first. Deploying again after a failed deploy (`/healthz` never passed, and still failing) keeps that pair, so `rollback` still reaches the last good version.
 - Requests arriving during a deploy's restart wait in the socket. `/healthz` is checked through the proxy on loopback (port 443, or the base URL's); on failure, the service status and journal tail are printed.
-- First deploy of Web Push (`concerts-notify`), as of the venue import before it: `make install` first; `bin/admin` refuses until then (« concerts-notify.timer missing »).
-- First deploy of the venue import: `make install` first. Until then `bin/admin` refuses (« concerts-sync.timer missing: rerun make install »), as its sudoers grants name the sync units. A timer run between install and deploy (old binary, no `sync`) fails; `deploy` clears it.
+- A release adding a systemd unit (as the sync and notify ones did): `make install` before its deploy. Until then `bin/admin` refuses (« concerts-<unit>.timer missing: rerun make install »), as its sudoers grants name the units. A timer run between install and deploy (old binary) fails; `deploy` clears it.
 - `rollback` stops everything that could open the database (socket, service, backup, sync, notify), moves the current database and its `-wal`/`-shm` aside (`data/concerts.db.pre-rollback-<time>`: writes made since the deploy are there), restores both, restarts and checks `/healthz`. Interrupted from the client (Ctrl-C, dropped connection), it still runs to the restart on the server (as does `restore`): check with `curl …/healthz`.
 
 ## Admin commands
@@ -151,7 +150,7 @@ scripts/admin logs week | grep -o 'route="[^"]*"' | sort | uniq -c | sort -rn  #
 
 ## Venue agendas
 
-`concerts-sync.timer` runs `concerts sync` daily around 06:00 (up to 1 h random delay, caught up after downtime): it imports the upcoming concerts of each followed venue into the groups following it ([design.md, slice 12](design.md#slices), [ADR 0011](decisions/0011-venue-imports.md)). Venues are compiled in; groups follow them only through these commands:
+`concerts-sync.timer` runs `concerts sync` daily around 06:00 (up to 1 h random delay, caught up after downtime): it imports the upcoming concerts of each followed venue into the groups following it ([design.md](design.md#prefill-and-venue-imports), [ADR 0011](decisions/0011-venue-imports.md)). Venues are compiled in; groups follow them only through these commands:
 
 ```sh
 scripts/admin list-venues                     # keys, names, ids of the groups following each
@@ -160,9 +159,9 @@ scripts/admin unfollow-venue <group-id> mc2   # deletes its imports nobody answe
 scripts/admin sync                            # run the unit now, then show its log
 ```
 
-- `admin sync` starts `concerts-sync.service`: same sandbox as the timer's runs, it waits for a run in progress instead of starting a second one, and `rollback`/`restore` stop it. A run takes minutes (crawl delays); each venue gets 2 min (La Belle Électrique 3, Austra Rocks 1, RPO 0.5), the unit 17 (15 before slice 20: rerun `make install` once to apply it).
+- `admin sync` starts `concerts-sync.service`: same sandbox as the timer's runs, it waits for a run in progress instead of starting a second one, and `rollback`/`restore` stop it. A run takes minutes (crawl delays); each venue gets 2 min (La Belle Électrique 3, Austra Rocks 1, RPO 0.5), the unit 17.
 - Failed unit, logged as `venue failed` with the venue key and host: the site was down or too slow (`context deadline exceeded`), answered 429/503, or its page changed. Each venue is applied as soon as read, so the others were still imported. One failure is usually transient: the next run retries.
-- `no date on any event page` (with `event page without date` warnings): `prefill` no longer reads that venue's event pages; their times, prices and ticket links wait, retried each run. `event_pages_left` above 0 is normal for a few runs after a venue is followed (40 pages a run, about 10 for La Belle Électrique), and after the deploy of migrations 0018 and 0019, which each have every page read once more (listening links; description, on-sale date and the billetterie it names). Fix `internal/prefill` with a fixture of the page.
+- `no date on any event page` (with `event page without date` warnings): `prefill` no longer reads that venue's event pages; their times, prices and ticket links wait, retried each run. `event_pages_left` above 0 is normal for a few runs after a venue is followed (40 pages a run, about 10 for La Belle Électrique), and after the deploy of a migration that has every page read once more. Fix `internal/prefill` with a fixture of the page.
 - `no dated item, or no valid upcoming one` means the venue's parser broke: a listing with only past items is fine, but none dated or none valid is not. Fix: save the current listing (trimmed to a few items) over `internal/agenda/testdata/<key>.*`, adjust the venue's parser in `internal/agenda/parsers.go` until `go test ./internal/agenda` passes, then deploy. Until then that venue's imports just stop; nothing is deleted.
 - Logs never hold URLs or a concert's text: per venue and group, counts (`inserted`, `updated`, `duplicate`, `kept`, `full`…). `full` above 0: the group has 400 upcoming concerts, imports wait.
 - `data check` (one line per run, after the imports): per kind, a count and up to 10 concert ids (`<kind>_ids`) over every group's upcoming live rows. `same_ticket`: two rows the same day and time with one ticket link; `venue_spellings`: one venue spelled two ways the form reads as one; `tracking`: a ticket or listening link with `utm_*`, `fbclid`…; `glued`: an imported description with a capital inside a word (« LiveUne »), `glued_by_hand` the same on a hand-added row. WARN when any but `glued_by_hand` is above 0. Look: `scripts/prod-query "select id, group_id, source, venue, ticket_url from concerts where id in (…)"`. Fix an imported row in its parser or `internal/prefill`, with a fixture; a hand-added row (`source` empty, `venue_spellings` with one included) is the group's to edit. A false `glued` (an album like « OurHome ») tightens the rule with a test row, never an allowlist. `updated` jumps once after a deploy that changes a compiled address or MC2's outside halls: the import rewrites its rows.
@@ -170,7 +169,7 @@ scripts/admin sync                            # run the unit now, then show its 
 
 ## Notifications
 
-`concerts-notify.timer` runs `concerts notify` every 15 min (caught up after downtime): each push subscription gets one message merging what happened in its group since its last one, nothing from 22:00 to 08:00 (Paris) but to members who ticked « Aussi la nuit », reminders and « Après mes sorties » after 10:00 ([design.md, slice 22](design.md#slices), [ADR 0013](decisions/0013-web-push.md)).
+`concerts-notify.timer` runs `concerts notify` every 15 min (caught up after downtime): each push subscription gets one message merging what happened in its group since its last one, nothing from 22:00 to 08:00 (Paris) but to members who ticked « Aussi la nuit », reminders and « Après mes sorties » after 10:00 ([ADR 0013](decisions/0013-web-push.md)).
 
 ```sh
 scripts/admin notify    # run the unit now, then show its log
@@ -219,7 +218,6 @@ scripts/admin rotate-secret <id>  # prints the new link; the old one returns 404
 - A lost database copy (see [A copy off the server](#a-copy-off-the-server)) holds no working group link, but its names and answers are disclosed, its VAPID key lets its holder notify members' phones, with no rotation yet, and its calendar feed addresses keep showing members' future answers: run `rotate-secret` on every group, which clears the feeds.
 - `rotate-secret` clears the group's calendar feeds, which the old link let its holder read or create: members recreate theirs (the message above).
 - Concert links (`/c/…`) survive the rotation and keep showing their public card; deleting a concert is the only way to cut its link.
-- Once, after first deploying the public concert link ([ADR 0009](decisions/0009-public-concert-link.md)): rotate every group, since concert links posted before it carry the secret.
 
 ## Restore a backup
 
@@ -240,7 +238,7 @@ scripts/backup-restore backups/concerts-20261205T134159Z.db.gz   # a copy pulled
 
 - Change `BASE_URL` (https only) in `local.mk` and rerun `make install`; it stops and restarts the app.
 - Add the site block it prints to the proxy, and remove the old host's.
-- Group paths keep their secret: send each group its link on the new host. Everyone picks their name again (the identity cookie belongs to the host).
+- Group paths keep their secret: send each group its link on the new host. The account cookie belongs to the host: on the new one every browser is unknown and every claimed name locked, so each member needs a `device-code` ([Admin commands](#admin-commands)).
 - If the old domain is dropped and could be registered by someone else, run `rotate-secret` for every group instead: old links would send their secret there.
 
 ## Uninstall
