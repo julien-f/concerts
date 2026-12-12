@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Phone mockup boards from a fresh `make demo`: scripts/mockup SPEC [OUT] (OUT default: shots/mockup, git-ignored).
+# SPEC is a module like scripts/mockup-example.mjs; each board is written as OUT/<file> and OUT/<file>.png.
+set -euo pipefail
+
+[[ $# -ge 1 ]] || { echo "usage: scripts/mockup SPEC [OUT]" >&2; exit 1; }
+spec=$(realpath "$1")
+# shellcheck source=scripts/ui-lib.sh
+source "$(dirname "$0")/ui-lib.sh"
+out=$(realpath -m "${2:-$repo/shots/mockup}")
+ensure_tools
+start_demo
+mkdir -p "$out"
+node "$repo/scripts/mockup.mjs" "$tools" "http://$addr$link" "$spec" "$repo/internal/web/static/style.css" "$out"
