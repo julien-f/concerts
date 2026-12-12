@@ -1,9 +1,9 @@
 module concerts
 
-go 1.26.11
+go 1.26.12
 
 require (
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	modernc.org/sqlite v1.64.0
 )
 
