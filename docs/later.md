@@ -49,6 +49,16 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 - Migration: a browser with existing group cookies gets an account holding them all; names never claimed stay free until someone takes them.
 - Check first: has a wrong pick or impersonation happened (`scripts/prod-query`)? Then, 1 group of 3 active and 16 members (2026-12-07).
 
+### Groups created by members
+
+**Asked** 2026-12-12, after [accounts](#accounts-the-group-link-as-an-invitation), which it needs (a group belongs to someone). Today only the operator creates a group (`new-group`) and sets its venues. Leads:
+- First step: any account already in a group creates one (« Créer un groupe » on the site's root), a few groups per account at most; the app spreads friend to friend and each group traces back to a known member. Open to anyone only if demand outgrows that circle (1 group of 3 active on 2026-12-07).
+- Members pick the venues their group follows; every compiled venue is in Grenoble, so elsewhere « À l'affiche » stays empty until [cities](#cities-and-distance) or more venues.
+- Per-group caps (prefill, rows) stop bounding abuse once groups are free: add per-account caps; the global prefill limit protects the server, not members.
+- The public `/c/{token}` card would show anyone's text and ticket link under the operator's domain: a way to spread dubious links.
+- A lost device in a group of strangers: the operator cannot vouch for them; the group's creator would, which reopens the « a member vouches » option rejected above.
+- Legal notice, privacy policy and deleting one's group or account, once strangers' data is held on a shared personal server.
+
 ### Cities and distance
 
 **Asked** 2026-12-07, not designed yet. Today an event's place is a free-text `address`, NULL when unknown (16 of 161 upcoming imports on 2026-12-07, after the compiled venue addresses: 140 of 157 before), and the group's events are around Grenoble: distance pays off once the events or the members spread farther. Leads:
