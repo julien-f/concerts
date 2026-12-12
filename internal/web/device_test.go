@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sync"
 	"testing"
 	"time"
 
@@ -205,6 +206,33 @@ func TestDeviceCodeLockout(t *testing.T) {
 	ts.clock.Advance(time.Second)
 	if resp, _ := ts.browser(t).typeCode(t, secret, code); resp.StatusCode != http.StatusSeeOther {
 		t.Errorf("after 10 minutes: status = %d, want 303", resp.StatusCode)
+	}
+}
+
+// TestDeviceCodeLockoutConcurrent: guesses sent at once cannot outrun the limit: at most codeFailures reach the
+// store, the others are refused.
+func TestDeviceCodeLockoutConcurrent(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	secret := ts.newGroup(t, "g")
+	const n = 3 * codeFailures
+	statuses := make(chan int, n)
+	var wg sync.WaitGroup
+	for range n {
+		b := ts.browser(t)
+		wg.Go(func() {
+			resp, _ := b.typeCode(t, secret, "000000")
+			statuses <- resp.StatusCode
+		})
+	}
+	wg.Wait()
+	close(statuses)
+	counts := map[int]int{}
+	for s := range statuses {
+		counts[s]++
+	}
+	if counts[http.StatusUnprocessableEntity] > codeFailures || counts[http.StatusTooManyRequests] != n-counts[http.StatusUnprocessableEntity] {
+		t.Errorf("statuses = %v, want at most %d wrong-code answers (422), the rest refused (429)", counts, codeFailures)
 	}
 }
 

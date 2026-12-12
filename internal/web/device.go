@@ -93,7 +93,8 @@ func (s *server) joinCode(w http.ResponseWriter, r *http.Request, gr *groupReque
 		return
 	}
 	p := &joinPage{groupRequest: gr, Next: next}
-	if s.codes.locked(gr.Group.ID, s.now()) {
+	at := s.now()
+	if !s.codes.reserve(gr.Group.ID, at) {
 		p.CodeError = "Trop d'essais, réessaie dans 10\u00a0minutes."
 		s.invitation(w, r, http.StatusTooManyRequests, p)
 		return
@@ -112,10 +113,11 @@ func (s *server) joinCode(w http.ResponseWriter, r *http.Request, gr *groupReque
 		s.invitation(w, r, http.StatusUnprocessableEntity, p)
 		return
 	}
-	if err != nil {
+	if err != nil { // the attempt stays counted: the store may have looked the code up
 		s.fail(w, r, err)
 		return
 	}
+	s.codes.release(gr.Group.ID, at)
 	if gr.device != nil {
 		if err := s.store.DeleteDevice(r.Context(), gr.device.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
 			s.fail(w, r, err)
