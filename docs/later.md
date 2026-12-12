@@ -59,6 +59,15 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 - A lost device in a group of strangers: the operator cannot vouch for them; the group's creator would, which reopens the « a member vouches » option rejected above.
 - Legal notice, privacy policy and deleting one's group or account, once strangers' data is held on a shared personal server.
 
+### Lists: public, per group, per person, dynamic
+
+**Asked** 2026-12-12, to brainstorm (owner, visibility, where answers live). Lists that are public, per group or per person; dynamic ones (filters, aggregates); and the venues' concerts as lists too. Leads:
+- Today's views are already lists: « Notre liste » a fixed one per group, « À l'affiche » and « Mes sorties » dynamic ones. A dynamic list is close to named [filters](#filters-on-the-lists) of the query string; « Tous mes concerts » ([several groups](#several-groups-per-person)) an aggregate.
+- Unifying with the venues needs one shared events table that lists point to, instead of one imported row per group: rejected on 2026-12-05 (nearly every store query, a data migration), and if ever done, before [event groups](#event-groups-festivals-series).
+- Answers stay per group, never per list, else the cross-group leak of [several groups](#several-groups-per-person).
+- Per-person and public lists need [accounts](#accounts-the-group-link-as-an-invitation); public ones raise the issues of [groups created by members](#groups-created-by-members) (dubious links under the operator's domain, legal notice).
+- Suggested order: accounts; the shared events table with no visible change (« À l'affiche » becomes a public list per venue); per-person lists, fixed or saved filters; public lists only when asked (1 active group).
+
 ### Cities and distance
 
 **Asked** 2026-12-07, not designed yet. Today an event's place is a free-text `address`, NULL when unknown (16 of 161 upcoming imports on 2026-12-07, after the compiled venue addresses: 140 of 157 before), and the group's events are around Grenoble: distance pays off once the events or the members spread farther. Leads:
