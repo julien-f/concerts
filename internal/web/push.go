@@ -87,7 +87,7 @@ func (s *server) manifest(w http.ResponseWriter, _ *http.Request, gr *groupReque
 		u, _ := s.static.url(i.name) // embedded: loadStatic hashed it
 		icons = append(icons, manifestIcon{u, i.size, "image/png", i.purpose})
 	}
-	const bg = "#f4efe6" // style.css's --bg
+	const bg = "#f1e9dd" // style.css's --bg
 	w.Header().Set("Content-Type", "application/manifest+json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(map[string]any{

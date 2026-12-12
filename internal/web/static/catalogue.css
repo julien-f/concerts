@@ -15,6 +15,8 @@
 .v-bg { background: var(--bg); } .v-paper { background: var(--paper); } .v-ink { background: var(--ink); }
 .v-muted { background: var(--muted); } .v-accent { background: var(--accent); } .v-on-accent { background: var(--on-accent); }
 .v-line { background: var(--line); } .v-error { background: var(--error); } .v-strip { background: var(--strip); }
+.v-card-tint { background: var(--card-tint); }
+.v-header-bg { background: var(--header-bg); } .v-header-line { background: var(--header-line); } .v-header-fg { background: var(--header-fg); }
 .v-pressed-bg { background: var(--pressed-bg); } .v-pressed-fg { background: var(--pressed-fg); }
 .v-hover { background: var(--hover); } .v-press { background: var(--press); } .v-accent-hover { background: var(--accent-hover); }
 .v-danger-hover { background: var(--danger-hover); }
@@ -38,15 +40,15 @@
 .v-space-4 { width: var(--space-4); } .v-space-5 { width: var(--space-5); } .v-space-6 { width: var(--space-6); }
 .v-target { width: var(--target); } .v-target-fine { width: var(--target-fine); } .v-target-min { width: var(--target-min); }
 .v-band { width: var(--band); } .v-add-bar { width: var(--add-bar); } .v-stub { width: var(--stub); }
-.v-notch { width: var(--notch); } .v-block { width: var(--block); } .v-page { width: var(--page); }
+.v-block { width: var(--block); } .v-page { width: var(--page); }
 .v-page-wide { width: var(--page-wide); }
 
 .v-text-xs { font-size: var(--text-xs); } .v-text-sm { font-size: var(--text-sm); } .v-text-md { font-size: var(--text-md); }
 .v-text-lg { font-size: var(--text-lg); } .v-text-xl { font-size: var(--text-xl); } .v-text-2xl { font-size: var(--text-2xl); }
-.v-font-mono { font-family: var(--font-mono); } .v-tracking { letter-spacing: var(--tracking); }
+.v-font-mono { font-family: var(--font-mono); } .v-tracking { letter-spacing: var(--tracking); } .v-tracking-caps { letter-spacing: var(--tracking-caps); }
 
 .v-radius-sm { border-radius: var(--radius-sm); } .v-radius-md { border-radius: var(--radius-md); }
 .v-radius-lg { border-radius: var(--radius-lg); } .v-radius-pill { border-radius: var(--radius-pill); }
 
-.v-perforation { border-top: var(--perforation); } .v-focus { outline: var(--focus); outline-offset: 2px; }
+.v-focus { outline: var(--focus); outline-offset: 2px; }
 .v-rule { border-left: var(--rule) solid var(--accent); }

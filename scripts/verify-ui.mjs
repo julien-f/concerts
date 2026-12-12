@@ -146,6 +146,28 @@ const ratingRows = async (p, sel) => {
   }
   return null;
 };
+// Forced colors drop fills and shadows: in the group sel, a pressed segment keeps a solid frame (border plus outline) its
+// neighbours lack, and every unpressed segment stays outlined, unlike the Canvas behind it.
+const forcedFrames = async (p, sel) => {
+  await p.emulateMedia({ forcedColors: "active" });
+  const segments = await p.$eval(sel, (g) => {
+    const canvas = getComputedStyle(document.body).backgroundColor;
+    return [...g.querySelectorAll("button")].map((b) => {
+      const s = getComputedStyle(b);
+      const drawn = s.borderTopStyle === "solid" && s.borderTopWidth !== "0px" && ![canvas, "rgba(0, 0, 0, 0)"].includes(s.borderTopColor);
+      return { pressed: b.getAttribute("aria-pressed") === "true", frame: `${s.borderTopColor}/${s.outlineStyle}`, drawn };
+    });
+  });
+  await p.emulateMedia({ forcedColors: "none" });
+  const pressed = segments.filter((s) => s.pressed);
+  const others = segments.filter((s) => !s.pressed);
+  const frames = segments.map((s) => s.frame).join(" | ");
+  if (pressed.length !== 1) return `${sel}: ${pressed.length} pressed segments`;
+  if (!pressed[0].frame.endsWith("/solid") || others.some((s) => s.frame.endsWith("/solid") || s.frame === pressed[0].frame))
+    return `in forced colors the pressed segment of ${sel} is not framed apart: ${frames}`;
+  if (segments.some((s) => !s.drawn)) return `in forced colors a segment of ${sel} has no visible border: ${frames}`;
+  return null;
+};
 // goingAgain clears « J'y vais » on the first card, then gives it again, each time until push.js saw the swap.
 const goingAgain = async (p) => {
   for (const pressed of ["false", "true"]) {
@@ -208,6 +230,42 @@ const screens = [
       if (rows !== 1) return `at 390 px the main filters take ${rows} rows`;
       const low = await p.$$eval("nav.tabs .tab", (as) => as.length < 3 || as.some((a) => a.getBoundingClientRect().height < 44));
       if (low) return "a view tab is under 44 px tall";
+      // Forced colors drop the current view's paper: its Highlight border must stay, unlike its neighbours'.
+      await p.emulateMedia({ forcedColors: "active" });
+      const marks = await p.$$eval("nav.tabs .tab", (as) => {
+        const canvas = getComputedStyle(document.body).backgroundColor;
+        return as.map((a) => {
+          const s = getComputedStyle(a);
+          const drawn = parseFloat(s.borderTopWidth) > 0 && !["none", "hidden"].includes(s.borderTopStyle);
+          return { current: a.hasAttribute("aria-current"), border: drawn ? s.borderTopColor : "none", canvas };
+        });
+      });
+      await p.emulateMedia({ forcedColors: "none" });
+      const current = marks.find((m) => m.current);
+      if (!current || [current.canvas, "rgba(0, 0, 0, 0)", "none"].includes(current.border) || marks.some((m) => !m.current && m.border === current.border))
+        return `in forced colors the current view has no border of its own: ${marks.map((m) => m.border).join(" | ")}`;
+      // The header's band spans the viewport, its content aligned with main's column (R2), at 390 and 768 px; its
+      // bottom rule stays in forced colors, where the band's fill goes.
+      for (const width of [390, 768]) {
+        await p.setViewportSize({ width, height: 844 });
+        const off = await p.evaluate(() => {
+          const top = document.querySelector(".top").getBoundingClientRect();
+          const [brand, col] = [document.querySelector(".brand"), getComputedStyle(document.querySelector("main"))];
+          const start = document.querySelector("main").getBoundingClientRect().left + parseFloat(col.paddingLeft);
+          if (top.left !== 0 || top.right !== document.documentElement.clientWidth) return `spans ${top.left}–${top.right}`;
+          const x = brand.getBoundingClientRect().left;
+          return Math.abs(x - start) < 1 ? null : `the group's name starts at ${x}, main's column at ${start}`;
+        });
+        if (off) return `header at ${width} px: ${off}`;
+      }
+      await p.setViewportSize({ width: 390, height: 844 });
+      await p.emulateMedia({ forcedColors: "active" });
+      const rule = await p.$eval(".top", (t) => {
+        const s = getComputedStyle(t);
+        return s.borderBottomStyle === "solid" && parseFloat(s.borderBottomWidth) > 0 && s.borderBottomColor !== getComputedStyle(document.body).backgroundColor;
+      });
+      await p.emulateMedia({ forcedColors: "none" });
+      if (!rule) return "in forced colors the header has no bottom rule";
       // Text at 200 %: the stub turns into a band above the body, whose words no longer break mid-word.
       const at200 = await p.evaluate(() => {
         const band = () => {
@@ -533,19 +591,12 @@ const screens = [
         await p.setViewportSize({ width: 390, height: 844 });
         if (out) return `at ${width} px${size && `, text at ${size}`}, the discs overflow the card`;
       }
-      // Forced colors drop backgrounds and shadows: the pressed half keeps a 2 px frame unlike its neighbour.
       await p.emulateMedia({ forcedColors: "active" });
       await p.$eval("#c1", (c) => c.scrollIntoView({ block: "center" }));
       await p.screenshot({ path: `${shotsDir}/status-htmx-forced.png`, animations: "disabled" });
-      const frames = await p.$$eval("#c1 .mine:not(.rating) .answer button", (bs) =>
-        bs.map((b) => {
-          const s = getComputedStyle(b);
-          return `${s.borderTopColor}/${s.outlineStyle}`;
-        }),
-      );
       await p.emulateMedia({ forcedColors: "none" });
-      if (!frames[1].endsWith("/solid") || frames[0].endsWith("/solid") || frames[0] === frames[1])
-        return `in forced colors the pressed half is not framed apart: ${frames.join(" | ")}`;
+      const framed = await forcedFrames(p, "#c1 .mine:not(.rating) .answer");
+      if (framed) return framed;
       // Two quick taps on a slow network: the last one wins, on screen and on the server (htmx's default queued
       // it behind the first, then lost it with the form the first swapped out; aborting the first let it reach the
       // server after the second). From « J'y vais », « Ça m'intéresse » is held, then « J'y vais » clears.
@@ -622,7 +673,8 @@ const screens = [
   },
   {
     // Air (4): Léa went, Sam rated; ratings never cover « J'y étais » (they once overlapped), pressed one filled and
-    // labelled, which at 390 px sends them below « J'y étais ».
+    // labelled, which at 390 px sends them below « J'y étais »; at 320 and 390 px, text at 100 and 200 %, laid out as
+    // the concert page's, and framed apart in forced colors.
     name: "rate-htmx",
     go: async (p) => {
       await p.click("#c4-liked");
@@ -638,16 +690,26 @@ const screens = [
       await p.setViewportSize({ width: 320, height: 844 });
       const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       await p.setViewportSize({ width: 390, height: 844 });
-      const layout = await p.$eval("#c4", (c) => {
-        const a = c.querySelector(".mine:not(.rating) .answer").getBoundingClientRect();
-        const b = c.querySelector(".rating .answer").getBoundingClientRect();
-        return { covered: a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top };
-      });
+      if (wide) return "at 320 px the page scrolls horizontally";
+      for (const width of [320, 390]) {
+        for (const size of ["", "200%"]) {
+          await p.setViewportSize({ width, height: 844 });
+          const covered = await p.$eval("#c4", (c, size) => {
+            document.documentElement.style.fontSize = size;
+            const a = c.querySelector(".mine:not(.rating) .answer").getBoundingClientRect();
+            const b = c.querySelector(".rating .answer").getBoundingClientRect();
+            document.documentElement.style.fontSize = "";
+            return a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top;
+          }, size);
+          await p.setViewportSize({ width: 390, height: 844 });
+          if (covered) return `at ${width} px${size && `, text at ${size}`}, the ratings cover « J'y étais »`;
+        }
+      }
+      const rows = (await forcedFrames(p, "#c4 .rating .answer")) ?? (await ratingRows(p, "#c4 .rating .answer"));
+      if (rows) return rows;
       const width = (sel) => p.$eval(sel, (l) => l.getBoundingClientRect().width);
       const label = await width("#c4-liked .label");
       const other = await width("#c4-loved .label");
-      if (wide) return "at 320 px the page scrolls horizontally";
-      if (layout.covered) return "at 390 px the ratings cover « J'y étais »";
       if (other > 1) return "an unpressed rating shows its word";
       return label > 1 ? null : "the pressed rating's word is hidden";
     },
@@ -665,7 +727,7 @@ const screens = [
       if (!said.startsWith("Noté")) return `status region says « ${said} »`;
       const legend = await p.$eval(".ask .rating .answer", (g) => g.querySelector(".legend").getBoundingClientRect().bottom <= g.querySelector("button").getBoundingClientRect().top);
       if (!legend) return "the ask's question shares a row with its buttons";
-      return ratingRows(p, ".ask .rating .answer");
+      return (await forcedFrames(p, ".ask .rating .answer")) ?? ratingRows(p, ".ask .rating .answer");
     },
   },
   {
@@ -686,7 +748,7 @@ const screens = [
   {
     name: "concert-past",
     go: (p) => p.goto(`${groupURL}/concerts/4`),
-    check: (p) => ratingRows(p, ".rating .answer"),
+    check: async (p) => (await forcedFrames(p, ".ticket .rating .answer")) ?? ratingRows(p, ".rating .answer"),
   },
   {
     // A stale tab rates Air after « Ça m'intéresse » elsewhere: the refusal (once over the names) goes below the strip.
@@ -975,6 +1037,8 @@ const screens = [
       if (!(await focusOn(p, "c2-spare2"))) return "focus left the pressed spare button";
       const lines = await p.$$eval(".who", (ws) => ws.map((w) => w.textContent));
       if (!lines.some((l) => l.includes("toi (2)"))) return "no « toi (2) » line";
+      const framed = (await forcedFrames(p, ".ticket .mine:not(.rating, .spare) .answer")) ?? (await forcedFrames(p, ".ticket .spare .answer"));
+      if (framed) return framed;
       await p.setViewportSize({ width: 320, height: 844 });
       const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       await p.setViewportSize({ width: 390, height: 844 });
@@ -1206,6 +1270,22 @@ const screens = [
       );
       if (!stubs.some((s) => s.narrow)) problems.push("no card in the narrow box");
       if (stubs.some((s) => s.narrow !== s.band)) problems.push("a stub is a band outside the narrow box, or not one inside");
+      // Every tile, upcoming and past, « Autres » included: one in its card's fill, fill and border, would vanish (U5).
+      // With no border, the border colour computes to the text colour: only a solid, non-zero border counts.
+      for (const colorScheme of ["light", "dark"]) {
+        await p.emulateMedia({ colorScheme });
+        const lost = await p.$$eval(".card .stub", (ss) =>
+          ss.filter((s) => {
+            const [card, tile] = [getComputedStyle(s.closest(".card")), getComputedStyle(s)];
+            const border = ["Top", "Right", "Bottom", "Left"].some(
+              (e) => tile[`border${e}Style`] === "solid" && parseFloat(tile[`border${e}Width`]) > 0 && tile[`border${e}Color`] !== card.backgroundColor,
+            );
+            return tile.backgroundColor === card.backgroundColor && !border;
+          }).map((s) => s.closest(".card").querySelector(".artist").textContent.trim()),
+        );
+        if (!lost.length) continue;
+        problems.push(`a tile has its card's fill and border (${colorScheme}): ${lost.join(" | ")}`);
+      }
       const labels = await p.$$eval(".facts-list dt:not(:has(+ dd.links))", (dts) =>
         dts.map((dt) => ({
           narrow: !!dt.closest(".cat-narrow"),
@@ -1469,7 +1549,8 @@ for (const s of screens) {
 
 // Colours axe cannot reach (an aria-hidden stub's fill, a ring, a border), from the served custom properties, light
 // and dark: each family's date on its fill and ink on its pale tint (past stubs, the concert head), each member tone
-// against its disc text and as a ring lettered on paper, the pressed answer's text and its border on the strip.
+// against its disc text and as a ring lettered on paper, the pressed answer's text on its tint and its frame on the
+// strip (paper), and text on the hover and press fills (outlined components, segments on their track).
 {
   const p = await context.newPage();
   await p.goto(groupURL);
@@ -1480,7 +1561,7 @@ for (const s of screens) {
       const cs = getComputedStyle(document.documentElement);
       return Object.fromEntries(names.map((n) => [n, cs.getPropertyValue(`--${n}`).trim()]));
     }, [
-      "fam-fg", "ink", "paper", "bg", "on-tone", "accent", "strip", "pressed-bg", "pressed-fg", "error", "hover", "press", "accent-hover", "danger-hover", "muted", "on-accent",
+      "fam-fg", "ink", "paper", "bg", "on-tone", "accent", "strip", "card-tint", "header-bg", "header-fg", "pressed-bg", "pressed-fg", "error", "hover", "press", "accent-hover", "danger-hover", "muted", "on-accent",
       ...families.flatMap((f) => [`fam-${f}-bg`, `fam-${f}-tint`]),
       ...tones,
     ]);
@@ -1502,8 +1583,27 @@ for (const s of screens) {
       const [x, y] = [lum(v[a]), lum(v[b])].sort((p, q) => q - p);
       return (x + 0.05) / (y + 0.05);
     };
+    // Upcoming cards' fills, as the browser computes them (a dark one mixes in its family's colour), read back as hex
+    // through a canvas: one probe card per family, and one without.
+    Object.assign(v, await p.evaluate((families) => {
+      const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+      const list = document.body.appendChild(document.createElement("ol"));
+      list.className = "concerts";
+      const fills = {};
+      for (const f of [null, ...families]) {
+        list.innerHTML = `<li><article class="card"><div class="stub${f ? ` fam-${f}` : ""}"></div></article></li>`;
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = getComputedStyle(list.querySelector(".card")).backgroundColor;
+        ctx.fillRect(0, 0, 1, 1);
+        fills[f ? `card-${f}` : "card"] = "#" + [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((c) => c.toString(16).padStart(2, "0")).join("");
+      }
+      list.remove();
+      return fills;
+    }, families));
     const pairs = [
       ...families.flatMap((f) => [[`fam-${f}-bg`, "fam-fg", 4.5], [`fam-${f}-tint`, "ink", 4.5]]),
+      // Text on an upcoming card: its title, details and « Nouvelle » tag; « card » is the one without a family.
+      ...["card", ...families.map((f) => `card-${f}`)].flatMap((c) => [["ink", c, 4.5], ["muted", c, 4.5], ["accent", c, 4.5]]),
       ...tones.flatMap((t) => [[t, "on-tone", 4.5], [t, "paper", 4.5]]),
       ["pressed-bg", "pressed-fg", 4.5],
       ["accent", "strip", 3],
@@ -1518,6 +1618,9 @@ for (const s of screens) {
       ["accent-hover", "on-accent", 4.5],
       ...["hover", "press"].flatMap((f) => [["ink", f, 4.5], ["muted", f, 4.5], ["accent", f, 4.5]]),
       ["error", "danger-hover", 4.5],
+      // The header's band: the group's name, the bell and name switcher, the other groups; the switcher's icon and the
+      // focus ring.
+      ["header-fg", "header-bg", 4.5], ["ink", "header-bg", 4.5], ["muted", "header-bg", 4.5], ["accent", "header-bg", 3],
     ];
     let low = 0;
     for (const [a, b, min] of pairs) {
@@ -1566,8 +1669,8 @@ for (const s of screens) {
   await p.close();
 }
 
-// Hover, which axe never sees: with a mouse (no touch, so (hover: hover)), the catalogue's « Billetterie », « Modifier »
-// and « Supprimer la sortie » each change fill when hovered and pass axe so, light and dark. With touch, a tapped button keeps its
+// Hover, which axe never sees: with a mouse (no touch, so (hover: hover)), the catalogue's « Billetterie », « Modifier »,
+// « Supprimer la sortie », an unpressed answer, a view tab and a pill each change fill when hovered and pass axe so, light and dark. With touch, a tapped button keeps its
 // resting fill: no hover left behind.
 {
   const mouse = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -1579,9 +1682,17 @@ for (const s of screens) {
   }
   await p.evaluate(axeSource);
   let hovered = 0;
+  const targets = [
+    'a.button:not(.secondary):has-text("Billetterie") >> nth=0',
+    'button.secondary:has-text("Modifier") >> nth=0',
+    "button.danger",
+    '.card .answer button[aria-pressed="false"] >> nth=0',
+    '.tab:not([aria-current]) >> nth=0',
+    ".pill >> nth=0",
+  ];
   for (const colorScheme of ["light", "dark"]) {
     await p.emulateMedia({ colorScheme });
-    for (const target of ['a.button:not(.secondary):has-text("Billetterie") >> nth=0', 'button.secondary:has-text("Modifier") >> nth=0', "button.danger"]) {
+    for (const target of targets) {
       const el = p.locator(target);
       const fill = () => el.evaluate((e) => getComputedStyle(e).backgroundColor);
       await p.mouse.move(0, 0);
@@ -1627,7 +1738,7 @@ for (const s of screens) {
     console.log(`hover check: a tapped button keeps a hover fill (${rest} → ${after})`);
   }
   await touch.close();
-  console.log(`hover check: ${hovered} of 6 hovered states change fill and pass axe`);
+  console.log(`hover check: ${hovered} of ${2 * targets.length} hovered states change fill and pass axe`);
 }
 
 // The service worker under the real CSP (no bypassCSP): the group page loads, its manifest and worker
