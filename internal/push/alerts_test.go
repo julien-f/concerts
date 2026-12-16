@@ -173,6 +173,22 @@ func TestNotifyAlertNobody(t *testing.T) {
 	}
 }
 
+// An operator whose member has no browser subscribed: nothing sent, logged once per run.
+func TestNotifyAlertOperatorUnsubscribed(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.operator()
+	if _, err := e.st.Unsubscribe(e.ctx, e.group, e.srv.URL+"/lea"); err != nil {
+		t.Fatal(err)
+	}
+	e.source("mc2", store.SourceParser)
+	want(t, "first run", e.run())
+	want(t, "second run", e.run())
+	if n := strings.Count(e.logs.String(), "the operator has no push subscription"); n != 2 {
+		t.Errorf("%d « no push subscription » lines in 2 runs, want 2:\n%s", n, e.logs)
+	}
+}
+
 func TestNotifyAlertStale(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
