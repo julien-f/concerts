@@ -356,6 +356,45 @@ func (s *Store) AccountMembers(ctx context.Context, accountID int64) ([]Membersh
 		accountID)
 }
 
+// AccountSummary is an account as list-accounts shows it.
+type AccountSummary struct {
+	ID      int64
+	Devices int          // signed-in browsers
+	SeenOn  string       // latest Paris date a device was refreshed, "" if none
+	Members []Membership // oldest group first; none after a release or deletion
+}
+
+// Accounts returns every account, oldest first, with its devices and members.
+func (s *Store) Accounts(ctx context.Context) ([]AccountSummary, error) {
+	type row struct {
+		a AccountSummary
+		m Membership
+	}
+	// One row per member, grouped below: group_concat's order is unspecified.
+	rows, err := queryAll(ctx, s.db, func(r *row) []any {
+		return []any{&r.a.ID, &r.a.Devices, &r.a.SeenOn, &r.m.Group.ID, &r.m.Group.Name, &r.m.Name}
+	}, `
+		SELECT a.id, (SELECT count(*) FROM devices d WHERE d.account_id = a.id),
+			coalesce((SELECT max(seen_on) FROM devices d WHERE d.account_id = a.id), ''),
+			coalesce(g.id, 0), coalesce(g.name, ''), coalesce(m.name, '')
+		FROM accounts a LEFT JOIN members m ON m.account_id = a.id LEFT JOIN groups g ON g.id = m.group_id
+		ORDER BY a.id, g.id`)
+	if err != nil {
+		return nil, err
+	}
+	var out []AccountSummary
+	for _, r := range rows {
+		if len(out) == 0 || out[len(out)-1].ID != r.a.ID {
+			out = append(out, r.a)
+		}
+		if r.m.Group.ID != 0 {
+			last := &out[len(out)-1]
+			last.Members = append(last.Members, r.m)
+		}
+	}
+	return out, nil
+}
+
 // codeAttempts bounds NewDeviceCode's draws when codes collide.
 const codeAttempts = 10
 

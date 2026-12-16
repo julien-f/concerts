@@ -661,6 +661,7 @@ One slice per branch, fast-forwarded when it is one commit, else merged with `--
 45. **A tapped name is confirmed**.
 46. **Source alerts** by push to the operator ([ADR 0018](decisions/0018-source-alerts-by-push.md)).
 48. **Backup alerts and the operator's status page**: the nightly backup as a source (`nightly-backup`), alerts opening `/status` ([ADR 0018](decisions/0018-source-alerts-by-push.md)).
+49. **The operator's CLI**: snapshots before every command losing data, taken by the binary (`CONCERTS_SNAPSHOT_DIR`); one command's usage and exit 2 on a wrong call, `concerts: <why>` and exit 1 on a refusal; `find-member`, `list-accounts`.
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
 

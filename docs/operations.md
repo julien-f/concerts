@@ -103,18 +103,21 @@ scripts/admin logs          # last 200 lines, backup, sync and notify runs inclu
 - A member asks to change their name: `scripts/admin rename-member <id> "<name>" "<new-name>"` (`list-groups` gives the id). Answers and « ajouté par » follow; the invitation's rules apply and an existing name is refused.
 - A member signed up under two names: `scripts/admin list-members <id>` to see each one's answers and concerts, then `scripts/admin merge-members <id> "<name>" "<into-name>"`: `<name>`'s answers, concerts, edits and devices go to `<into-name>`, then `<name>` is deleted; its browsers become `<into-name>` if that name was free, else get the invitation; refused if both names hold different accounts. Refused, changing nothing, while both names answered a concert differently: it lists those concerts; have the member clear one of the two answers in the app (on a past concert, « J'y étais » clears when tapped while pressed), then rerun.
 - `scripts/admin list-members <id>` says « compte » for a claimed name, « libre » for one anyone holding the link can still take.
+- Which group is that member in: `scripts/admin find-member "elo"` lists every member whose name holds the text, case and accents ignored, as the commands take them (group id, then the quoted name). `scripts/admin list-accounts` shows each account's members across groups, its signed-in devices and last visit.
+- A wrong call prints that command's usage and exits 2; a refused one prints `concerts: <why>` and exits 1.
 - Before acting on a member's account, check who is asking outside the app: a call, in person, or their usual WhatsApp number, never a message from an unknown number. `device-code` and `sign-out` print the members the account holds: check they are that person's.
 - A member whose name was taken by someone else: `scripts/admin release <id> "<name>"` frees it (that account's push rows for it go, its calendar feed is renewed), then `device-code` for the member, or they tap it on the invitation.
 - A member who cleared their browser or has no other device: `scripts/admin device-code <id> "<name>"` prints a code valid 1 h (claiming the name for a new account if it was free); send it as in [Lost phone](#lost-phone), without the sign-out.
 - Rename a group: `scripts/admin rename-group <id> "<new-name>"` (the header members see).
-- Delete a group: `scripts/admin list-groups` (its members and concerts), then `scripts/admin delete-group <id> "<name>"`, the name as listed: everything it holds goes. Like `merge-members`, it first writes `backups/concerts-pre-<command>-<id>-<time>.db` and prints its path: `scripts/admin restore` on it undoes the command, losing what was written since. These snapshots are pruned with the nightly ones after 14 days.
+- Delete a group: `scripts/admin list-groups` (its members and concerts), then `scripts/admin delete-group <id> "<name>"`, the name as listed: everything it holds goes.
+- `delete-group`, `delete-member`, `merge-members` and `unfollow-venue` first write `backups/concerts-pre-<command>-<id>-<time>.db` (`bin/concerts` does, once the group, names or venue check out; `bin/admin` sets `CONCERTS_SNAPSHOT_DIR`) and print its path: `scripts/admin restore` on it undoes the command, losing what was written since. These snapshots are pruned with the nightly ones after 14 days. After a `rollback` to a binary from before this, admin refuses these four (« bin/concerts predates in-binary snapshots: redeploy »).
 
 ## Lost phone
 
 A member's phone is lost or stolen: cut it off, then give them a way back in.
 
 ```sh
-scripts/admin list-groups                      # the group id
+scripts/admin find-member "<name>"             # the group id and the name as written
 scripts/admin sign-out <id> "<name>"           # every device of that account, its live code; feeds renewed
 scripts/admin device-code <id> "<name>"        # a code valid 1 h; prints the members it opens
 ```
@@ -170,7 +173,7 @@ scripts/admin logs week | grep -o 'route="[^"]*"' | sort | uniq -c | sort -rn  #
 ```sh
 scripts/admin list-venues                     # keys, names, ids of the groups following each
 scripts/admin follow-venue <group-id> mc2     # imported from the next sync
-scripts/admin unfollow-venue <group-id> mc2   # deletes its imports nobody answered or edited
+scripts/admin unfollow-venue <group-id> mc2   # snapshot, then deletes its imports nobody answered or edited
 scripts/admin sync                            # run the unit now, then show its log
 ```
 
