@@ -579,9 +579,11 @@ func TestAdmin(t *testing.T) {
 	}
 	stubs := t.TempDir()
 	for name, body := range map[string]string{
-		"systemctl": `[ "$1" = show ] && echo 'CONCERTS_BASE_URL=https://x.example CONCERTS_DB=data/c.db'; exit 0`,
-		"sudo":      "exit 0",
-		"curl":      "exit 0",
+		"systemctl": `[ "$1" = show ] && echo 'CONCERTS_BASE_URL=https://x.example CONCERTS_DB=data/c.db'
+[ "$1" = cat ] && [ -z "${OLD_BACKUP_UNIT-}" ] && echo 'ExecStart=/bin/sh -c '\''exec /home/x/bin/concerts nightly-backup "backups/x.db"'\'
+exit 0`,
+		"sudo": "exit 0",
+		"curl": "exit 0",
 	} {
 		if err := os.WriteFile(filepath.Join(stubs, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil { //nolint:gosec // G306: an executable stub
 			t.Fatal(err)
@@ -604,7 +606,8 @@ esac
 		{"dev refused", []string{"demo"}, "", 2, ""},
 		{"passed on", []string{"list-groups"}, "", 0, "list-groups\n"},
 		{"nightly-backup passed on", []string{"nightly-backup", "backups/x.db"}, "", 0, "nightly-backup backups/x.db\n"},
-		{"deploy refused with an old backup unit", []string{"deploy"}, "", 1, ""},
+		{"deploy refused with an old backup unit", []string{"deploy"}, "OLD_BACKUP_UNIT=1", 1, ""},
+		{"any command refused with an old backup unit", []string{"list-groups"}, "OLD_BACKUP_UNIT=1", 1, ""},
 		{"delete with backup", []string{"delete-group", "2", "g"}, "", 0, "backup backups/concerts-pre-delete-group-2-\ndelete-group 2 g\n"},
 		{"merge with backup", []string{"merge-members", "2", "a", "b"}, "", 0, "backup backups/concerts-pre-merge-members-2-\nmerge-members 2 a b\n"},
 		{"failed backup stops", []string{"delete-group", "2", "g"}, "BACKUP_FAILS=1", 1, "backup backups/concerts-pre-delete-group-2-\n"},
@@ -644,8 +647,8 @@ esac
 				strings.Contains(string(out), "serve") || !strings.Contains(string(out), "admin only:")) {
 				t.Errorf("admin help:\n%s", out)
 			}
-			if tc.name == "deploy refused with an old backup unit" && !strings.Contains(string(out), "does not call nightly-backup: rerun make install") {
-				t.Errorf("deploy output:\n%s", out)
+			if strings.HasSuffix(tc.name, "refused with an old backup unit") && !strings.Contains(string(out), "does not call nightly-backup: rerun make install") {
+				t.Errorf("output:\n%s", out)
 			}
 		})
 	}
@@ -678,7 +681,7 @@ func TestDeployNotifyLikeSync(t *testing.T) {
 }
 
 // TestDeployNightlyBackup: the backup timer records its outcome, admin's own snapshots do not, and
-// deploy refuses an installed unit that does not; admin's reset-failed lines are granted as written.
+// every admin command refuses an installed unit that does not (TestAdmin); admin's reset-failed lines are granted as written.
 func TestDeployNightlyBackup(t *testing.T) {
 	t.Parallel()
 	read := func(name string) string {
