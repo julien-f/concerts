@@ -58,7 +58,7 @@ func alertOperator(ctx context.Context, st *store.Store, s *Sender, night bool, 
 	}
 	told := false
 	for _, sub := range subs {
-		if night && !slices.Contains(sub.Kinds, KindNight) {
+		if !Reaches(sub, night) {
 			continue
 		}
 		host := hostOf(sub.Endpoint)
@@ -98,6 +98,11 @@ func alertOperator(ctx context.Context, st *store.Store, s *Sender, night bool, 
 		}
 	}
 	return sent, gone, failed, nil
+}
+
+// Reaches reports whether an alert goes to sub now: by day always, at night with KindNight only.
+func Reaches(sub store.OperatorSubscription, night bool) bool {
+	return !night || slices.Contains(sub.Kinds, KindNight)
 }
 
 // describeAlert phrases an alert: « La Belle Électrique ne répond plus depuis le 14/12 ».

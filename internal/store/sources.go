@@ -85,6 +85,13 @@ func (s *Store) PendingAlerts(ctx context.Context) ([]Alert, error) {
 		ORDER BY key`, SourceDown, downAfter)
 }
 
+// Stale reports whether x, as Sources read it, is one PendingAlerts would mark stale now: the status
+// page shows it before notify runs.
+func (s *Store) Stale(x Source) bool {
+	return (x.Key == SyncSource || x.Key == BackupSource) && x.State == "ok" && x.LastOK != "" &&
+		x.LastOK < utc(s.now().Add(-staleAfter))
+}
+
 // MarkTold records that the operator was told a. Set whatever the source did since it was read,
 // with no compare-and-set: told an alert for a source recovered since, they are still due its
 // recovery; only two syncs within one notify run could hide a change, and the sync runs daily.
