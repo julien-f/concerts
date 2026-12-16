@@ -86,6 +86,10 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 **Asked:** comments on a concert, private to the group (never on the public `/c/{token}` card). Out of scope so far ([design.md](design.md)): the group already talks in WhatsApp, so first check what a comment would add there (a note that stays with the concert: meeting place, who has the tickets). Needs moderation (delete one's own; a deleted member takes theirs) and, once [notifications](#notifications) are on, whether a comment notifies.
 
+### The group's members
+
+**Asked** 2026-12-16: a member wants to see who else is in the group. Today the full list shows only on the join screen (« Ton nom est dans la liste ? »), before one says who one is; a card names only those who answered. To settle: where it is reached once signed in (the device page, a link in the header), and whether it shows more than names and discs. Reveals nothing new: the join screen already lists every member to anyone with the link.
+
 ## Waiting for a sign
 
 ### Uses of the ratings
