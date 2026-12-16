@@ -437,6 +437,24 @@ func TestMemberLimitMessage(t *testing.T) {
 	}
 }
 
+func TestOtherGroupsByName(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	here := ts.newGroup(t, "Ici")
+	zoo := ts.newGroup(t, "Zoo")
+	bar := ts.newGroup(t, "Bar")
+	alpha := ts.newGroup(t, "alpha")
+	lea := ts.browser(t)
+	for _, g := range []string{here, zoo, bar, alpha} {
+		lea.join(t, g, "Léa")
+	}
+	_, body := lea.get(t, "/g/"+here)
+	i, j, k := strings.Index(body, ">alpha<"), strings.Index(body, ">Bar<"), strings.Index(body, ">Zoo<")
+	if i < 0 || i > j || j > k {
+		t.Errorf("want alpha, Bar, Zoo in order, got indexes %d, %d, %d", i, j, k)
+	}
+}
+
 func TestOtherGroups(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)

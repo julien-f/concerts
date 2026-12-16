@@ -310,7 +310,7 @@ type knownGroup struct {
 }
 
 // knownGroups lists the groups where the device's account has a member, except group id except (0:
-// none), in id order, each linked through its group cookie.
+// none), by name ignoring case (as members), then oldest first, each linked through its group cookie.
 func (s *server) knownGroups(r *http.Request, d *store.Device, except int64) ([]knownGroup, error) {
 	if d == nil {
 		return nil, nil
@@ -334,7 +334,9 @@ func (s *server) knownGroups(r *http.Request, d *store.Device, except int64) ([]
 		}
 		ks = append(ks, k)
 	}
-	slices.SortFunc(ks, func(a, b knownGroup) int { return cmp.Compare(a.ID, b.ID) })
+	slices.SortStableFunc(ks, func(a, b knownGroup) int {
+		return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
 	return ks, nil
 }
 
