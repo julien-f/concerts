@@ -3,11 +3,11 @@
 
 const fallback = { title: "Sorties", body: "Du nouveau dans ton groupe.", url: "" };
 
-// A path of this site that a notification may open: a concert, a group, or a group by id.
+// A path of this site that a notification may open: a concert, a group, a group by id, or the operator's status page.
 function safeURL(url) {
   try {
     const u = new URL(url, self.location.origin);
-    if (u.origin === self.location.origin && /^\/[cgn]\//.test(u.pathname)) return u.href;
+    if (u.origin === self.location.origin && /^(\/[cgn]\/|\/status$)/.test(u.pathname)) return u.href;
   } catch {
     // not a URL
   }

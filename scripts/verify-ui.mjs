@@ -1867,22 +1867,25 @@ for (const s of screens) {
     console.log(`push: manifest start_url ${manifest.start_url}`);
   }
   const registrationId = await registered;
-  const payload = { title: "Potes", body: "Tom va à Pomme", url: "/c/x", tag: "g1" };
-  for (const data of [JSON.stringify(payload), "\u0000not json"]) {
+  // Title → the URL the notification must open: a group's news, the operator's alert, an unknown path, the fallback.
+  const want = { Potes: `${origin}/c/x`, Alerte: `${origin}/status`, Ailleurs: "", Sorties: "" };
+  const payloads = [
+    JSON.stringify({ title: "Potes", body: "Tom va à Pomme", url: "/c/x", tag: "g1" }),
+    JSON.stringify({ title: "Alerte", body: "Une salle échoue", url: "/status" }),
+    JSON.stringify({ title: "Ailleurs", body: "x", url: "/statuses" }),
+    "\u0000not json",
+  ];
+  for (const data of payloads) {
     await cdp.send("ServiceWorker.deliverPushMessage", { origin, registrationId, data });
   }
-  const titles = await p.evaluate(async () => {
+  const shown = await p.evaluate(async (n) => {
     const reg = await navigator.serviceWorker.ready;
-    for (let i = 0; i < 50; i++) {
-      const ns = await reg.getNotifications();
-      if (ns.length === 2) return ns.map((n) => n.title).sort();
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    return (await reg.getNotifications()).map((n) => n.title);
-  });
-  if (titles.join() !== "Potes,Sorties") {
+    for (let i = 0; i < 50 && (await reg.getNotifications()).length < n; i++) await new Promise((r) => setTimeout(r, 100));
+    return Object.fromEntries((await reg.getNotifications()).map((x) => [x.title, x.data.url]));
+  }, payloads.length);
+  if (JSON.stringify(shown, Object.keys(want).sort()) !== JSON.stringify(want, Object.keys(want).sort())) {
     failures++;
-    console.log(`push: notifications shown ${JSON.stringify(titles)}, want Potes and the fallback`);
+    console.log(`push: notifications shown (title → url) ${JSON.stringify(shown)}, want ${JSON.stringify(want)}`);
   }
   if (errors.length) {
     failures++;
