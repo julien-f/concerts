@@ -21,8 +21,8 @@ const AlertTitle = "Concerts" + nnbsp + ": alerte"
 
 // alertOperator sends the pending source alerts (store.PendingAlerts) to the operator's browsers
 // in one message of their own, opening their oldest group, and marks them told once a browser got
-// it. At night, only to browsers whose members have KindNight. Without an operator, or a browser
-// of theirs, nothing is sent and the alerts wait, logged once per run.
+// it (Sent; a rejection is retried). At night, only to browsers whose members have KindNight.
+// Without an operator, or a browser of theirs, nothing is sent and the alerts wait, logged once per run.
 func alertOperator(ctx context.Context, st *store.Store, s *Sender, night bool, down map[string]bool, log *slog.Logger,
 ) (sent, gone, failed int, err error) {
 	alerts, err := st.PendingAlerts(ctx)
@@ -76,11 +76,9 @@ func alertOperator(ctx context.Context, st *store.Store, s *Sender, night bool, 
 					return sent, gone, failed, err
 				}
 			}
-		case Rejected:
-			failed++
-			told = true // as members' messages: dropped, sending it again would fail again
-			log.WarnContext(ctx, "push rejected, alert dropped", "err", err)
-		case Retry:
+		case Rejected, Retry:
+			// Unlike members' messages, a rejected alert stays pending: a 403 may be our own VAPID
+			// fault, and the operator must hear of a broken source in the end.
 			failed++
 			log.WarnContext(ctx, "push failed, alert retried next run", "err", err)
 		}

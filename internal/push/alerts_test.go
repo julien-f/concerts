@@ -64,6 +64,24 @@ func TestNotifyAlertRetried(t *testing.T) {
 	want(t, "retried", e.run(), "[alerte] Le programme de MC2 a changé de forme : à corriger → /n/1")
 }
 
+// A rejection (e.g. a 403 for our own VAPID clock fault) is not delivery: the alert stays pending.
+func TestNotifyAlertRejected(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.operator()
+	e.source("mc2", store.SourceParser)
+	e.mu.Lock()
+	e.status = http.StatusForbidden
+	e.mu.Unlock()
+	if err := Notify(e.ctx, e.st, e.sender, e.now, slog.New(slog.NewTextHandler(e.logs, nil))); err == nil {
+		t.Error("the alert's only send was rejected: want an error")
+	}
+	e.mu.Lock()
+	e.status = http.StatusCreated
+	e.mu.Unlock()
+	want(t, "delivered next run", e.run(), "[alerte] Le programme de MC2 a changé de forme"+nnbsp+": à corriger → /n/1")
+}
+
 // Two devices, one failing: told once the other got it, and not sent again.
 func TestNotifyAlertTwoDevices(t *testing.T) {
 	t.Parallel()
