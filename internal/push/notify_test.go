@@ -197,6 +197,38 @@ func want(t *testing.T, step string, got []string, want ...string) {
 	}
 }
 
+// A member's kinds are their account's unless the group has its own: ” sends nothing there, kinds
+// replace the account's.
+func TestNotifyAccountKinds(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	if _, err := e.st.ClaimMember(e.ctx, e.group, e.lea, store.NewAccount); err != nil {
+		t.Fatal(err)
+	}
+	set := func(own bool, kinds ...string) {
+		t.Helper()
+		if err := e.st.SetPushKinds(e.ctx, e.lea, kinds, own); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(false, KindAdded)
+	a := e.concert(e.tom, "A", "2027-04-01")
+	e.at("2027-03-01 09:15")
+	want(t, "following the account", e.run(), "Tom a ajouté A → /c/"+e.token(a))
+
+	set(true) // « Rien pour ce groupe », the account's kinds unchanged
+	e.concert(e.tom, "B", "2027-04-02")
+	e.at("2027-03-01 09:30")
+	want(t, "none for the group", e.run())
+
+	set(false, KindAnswers)
+	set(true, KindAdded)
+	e.answer(e.tom, a, store.Going)
+	c := e.concert(e.tom, "C", "2027-04-03")
+	e.at("2027-03-01 09:45")
+	want(t, "own kinds replace the account's", e.run(), "Tom a ajouté C → /c/"+e.token(c))
+}
+
 func TestNotifyAdded(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
