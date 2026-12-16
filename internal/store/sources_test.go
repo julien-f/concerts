@@ -139,47 +139,90 @@ func TestSourceRecoveredBeforeMark(t *testing.T) {
 	}
 }
 
+// Stale applies to SyncSource and BackupSource alike, each alone in the database.
 func TestSourceStale(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{SyncSource, BackupSource} {
+		t.Run(key, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			s, now := openClocked(t)
+			*now = now.Add(100 * time.Hour)
+			if got := pending(t, s); got != "-" {
+				t.Errorf("no run ever: pending %q", got)
+			}
+			start := *now
+			if err := s.SourceResult(ctx, key, ""); err != nil {
+				t.Fatal(err)
+			}
+			*now = now.Add(staleAfter)
+			if got := pending(t, s); got != "-" {
+				t.Errorf("at staleAfter: pending %q", got)
+			}
+			*now = now.Add(time.Second)
+			as, err := s.PendingAlerts(ctx)
+			if err != nil || len(as) != 1 || as[0].Key != key || as[0].Kind != SourceStale || !as[0].Since.Equal(start) {
+				t.Fatalf("past staleAfter: %+v, %v, want stale since the last run", as, err)
+			}
+			if err := s.MarkTold(ctx, as[0]); err != nil {
+				t.Fatal(err)
+			}
+			*now = now.Add(time.Hour)
+			if got := pending(t, s); got != "-" {
+				t.Errorf("told: pending %q", got)
+			}
+			if err := s.SourceResult(ctx, key, ""); err != nil {
+				t.Fatal(err)
+			}
+			if got := pending(t, s); got != key+" ok" {
+				t.Errorf("after a run: pending %q, want the recovery", got)
+			}
+		})
+	}
+}
+
+func TestBackupFailed(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	s, now := openClocked(t)
-	*now = now.Add(100 * time.Hour)
+	step := func(kind, want string) {
+		t.Helper()
+		*now = now.Add(24 * time.Hour)
+		if err := s.SourceResult(ctx, BackupSource, kind); err != nil {
+			t.Fatal(err)
+		}
+		as, err := s.PendingAlerts(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := pending(t, s); got != want {
+			t.Errorf("after %q: pending %q, want %q", kind, got, want)
+		}
+		for _, a := range as {
+			if err := s.MarkTold(ctx, a); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	step(SourceFailed, "backup failing failed") // the first nightly ever: at once, with no last_ok
+	step(SourceFailed, "-")                     // told once
+	// A failing backup never turns stale, whatever its age: failed and stale never both fire.
+	*now = now.Add(10 * staleAfter)
 	if got := pending(t, s); got != "-" {
-		t.Errorf("no sync ever: pending %q", got)
+		t.Errorf("failing long: pending %q", got)
 	}
-	start := *now
-	if err := s.SourceResult(ctx, SyncSource, ""); err != nil {
-		t.Fatal(err)
+	srcs, err := s.Sources(ctx)
+	if err != nil || len(srcs) != 1 || srcs[0].Kind != SourceFailed {
+		t.Errorf("Sources = %+v, %v: want still failed", srcs, err)
 	}
-	*now = now.Add(staleAfter)
-	if got := pending(t, s); got != "-" {
-		t.Errorf("at staleAfter: pending %q", got)
-	}
-	*now = now.Add(time.Second)
-	as, err := s.PendingAlerts(ctx)
-	if err != nil || len(as) != 1 || as[0].Kind != SourceStale || !as[0].Since.Equal(start) {
-		t.Fatalf("past staleAfter: %+v, %v, want stale since the last run", as, err)
-	}
-	if err := s.MarkTold(ctx, as[0]); err != nil {
-		t.Fatal(err)
-	}
-	*now = now.Add(time.Hour)
-	if got := pending(t, s); got != "-" {
-		t.Errorf("told: pending %q", got)
-	}
-	if err := s.SourceResult(ctx, SyncSource, ""); err != nil {
-		t.Fatal(err)
-	}
-	if got := pending(t, s); got != "sync ok" {
-		t.Errorf("after a run: pending %q, want the recovery", got)
-	}
+	step("", "backup ok")
 }
 
 func TestDropSources(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	s, _ := openClocked(t)
-	for _, k := range []string{"a", "b", SyncSource} {
+	for _, k := range []string{"a", "b", SyncSource, BackupSource} {
 		if err := s.SourceResult(ctx, k, SourceParser); err != nil {
 			t.Fatal(err)
 		}
@@ -187,13 +230,13 @@ func TestDropSources(t *testing.T) {
 	if err := s.DropSources(ctx, []string{"a"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := pending(t, s); got != "a failing parser, sync failing parser" {
-		t.Errorf("pending %q: b dropped, sync kept", got)
+	if got := pending(t, s); got != "a failing parser, backup failing parser, sync failing parser" {
+		t.Errorf("pending %q: b dropped, sync and backup kept", got)
 	}
 	if err := s.DropSources(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := pending(t, s); got != "sync failing parser" {
+	if got := pending(t, s); got != "backup failing parser, sync failing parser" {
 		t.Errorf("pending %q", got)
 	}
 }

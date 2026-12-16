@@ -14,12 +14,17 @@ import (
 // run, stale when none completed for staleAfter.
 const SyncSource = "sync"
 
+// BackupSource is the source standing for the nightly snapshot (concerts nightly-backup): ok or
+// SourceFailed after each, stale when none succeeded for staleAfter. Manual snapshots record nothing.
+const BackupSource = "backup"
+
 // Why a source fails (ADR 0018).
 const (
 	SourceDown       = "down"        // a fetch failed: network, timeout, an HTTP error, 429 or 503
 	SourceParser     = "parser"      // the listing no longer parses, or lists no dated item
 	SourceEventPages = "event_pages" // the event pages read this run had no date
-	SourceStale      = "stale"       // SyncSource: no completed run for staleAfter
+	SourceStale      = "stale"       // SyncSource or BackupSource: no good run for staleAfter
+	SourceFailed     = "failed"      // BackupSource: the nightly snapshot failed
 )
 
 const (
@@ -62,15 +67,15 @@ func (s *Store) SourceResult(ctx context.Context, key, kind string) error {
 	return err
 }
 
-// PendingAlerts marks SyncSource stale when no sync completed for staleAfter (never on a database
-// no sync completed in), then returns the alerts the operator is yet to be told, by key: a failure
+// PendingAlerts marks SyncSource and BackupSource stale when they had no good run for staleAfter
+// (never one with no good run yet, nor one already failing), then returns the alerts the operator is yet to be told, by key: a failure
 // past its threshold (downAfter runs for SourceDown, at once for the others), or the recovery of
 // one they were told. One that failed and recovered before they were told is never told. A told
 // failure turning into another kind but SourceDown is told again: it now needs a fix.
 func (s *Store) PendingAlerts(ctx context.Context) ([]Alert, error) {
 	if _, err := s.db.ExecContext(ctx, `UPDATE sources SET state = 'failing', kind = ?, since = last_ok, failures = 1
-		WHERE key = ? AND state = 'ok' AND last_ok < ?`,
-		SourceStale, SyncSource, utc(s.now().Add(-staleAfter))); err != nil {
+		WHERE key IN (?, ?) AND state = 'ok' AND last_ok < ?`,
+		SourceStale, SyncSource, BackupSource, utc(s.now().Add(-staleAfter))); err != nil {
 		return nil, err
 	}
 	return queryAll(ctx, s.db, func(a *Alert) []any { return []any{&a.Key, &a.State, &a.Kind, timestampScanner{&a.Since}} },
@@ -88,14 +93,14 @@ func (s *Store) MarkTold(ctx context.Context, a Alert) error {
 	return err
 }
 
-// DropSources deletes the sources not in keep but SyncSource: a venue no longer read never recovers.
+// DropSources deletes the sources not in keep but SyncSource and BackupSource: a venue no longer read never recovers.
 func (s *Store) DropSources(ctx context.Context, keep []string) error {
 	keys, err := json.Marshal(append([]string{}, keep...)) // nil would be JSON null: NOT IN (NULL) keeps every row
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, "DELETE FROM sources WHERE key <> ? AND key NOT IN (SELECT value FROM json_each(?))",
-		SyncSource, string(keys))
+	_, err = s.db.ExecContext(ctx, "DELETE FROM sources WHERE key NOT IN (?, ?) AND key NOT IN (SELECT value FROM json_each(?))",
+		SyncSource, BackupSource, string(keys))
 	return err
 }
 
