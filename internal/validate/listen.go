@@ -3,6 +3,7 @@ package validate
 import (
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -14,8 +15,22 @@ import (
 const ListenError = "Lien non reconnu : Spotify, YouTube, SoundCloud, Bandcamp, Deezer ou Apple Music."
 
 // Lineup splits a bill into its artists on a spaced « + » or « / », the separators prefill joins
-// performers with (« AC/DC » stays whole).
+// performers with (« AC/DC » stays whole). An event's name before a spaced colon is no artist when
+// a line-up of two or more follows (« Les P'tites Nuits - Vendredi : Saraï / Naragonia »); one name
+// keeps the whole title (« 128 BPM : Let There Be House »).
 func Lineup(artist string) []string {
+	if m := eventName.FindStringSubmatch(artist); m != nil {
+		if as := splitLineup(m[1]); len(as) > 1 {
+			return as
+		}
+	}
+	return splitLineup(artist)
+}
+
+// eventName matches a title « Event : line-up », the colon spaced the French way (no-break or not) or not.
+var eventName = regexp.MustCompile(`^.*?\S[\s\x{a0}\x{202f}]*:\s+(.+)$`)
+
+func splitLineup(artist string) []string {
 	var as []string
 	for a := range strings.SplitSeq(strings.ReplaceAll(" "+artist+" ", " / ", " + "), " + ") {
 		if a = strings.TrimSpace(a); a != "" {

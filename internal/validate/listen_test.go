@@ -18,6 +18,11 @@ func TestLineup(t *testing.T) {
 		"A / B + C":                 {"A", "B", "C"},
 		" + ":                       nil,
 		"Simon & Garfunkel, Others": {"Simon & Garfunkel, Others"},
+		"Les P'tites Nuits - Vendredi : Saraï / Naragonia / La Malène": {"Saraï", "Naragonia", "La Malène"},
+		"More Women On Tour\u202f: Acid Gras + Monika":                 {"Acid Gras", "Monika"},
+		"128 BPM : Let There Be House":                                 {"128 BPM : Let There Be House"},
+		"Festival: A + B":                                              {"A", "B"},
+		"PERFORMA : Jour 1":                                            {"PERFORMA : Jour 1"},
 	} {
 		if got := Lineup(in); !slices.Equal(got, want) {
 			t.Errorf("Lineup(%q) = %q, want %q", in, got, want)
