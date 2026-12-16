@@ -77,6 +77,12 @@ func (s *Store) PendingAlerts(ctx context.Context) ([]Alert, error) {
 		SourceStale, SyncSource, BackupSource, utc(s.now().Add(-staleAfter))); err != nil {
 		return nil, err
 	}
+	return s.DueAlerts(ctx)
+}
+
+// DueAlerts returns the alerts the operator is yet to be told, as PendingAlerts does, without
+// marking stale sources first: it only reads, for the status page.
+func (s *Store) DueAlerts(ctx context.Context) ([]Alert, error) {
 	return queryAll(ctx, s.db, func(a *Alert) []any { return []any{&a.Key, &a.State, &a.Kind, timestampScanner{&a.Since}} },
 		`SELECT key, state, coalesce(kind, ''), since FROM sources
 		WHERE state <> told AND (state = 'ok' OR kind <> ?1 OR failures >= ?2)
@@ -120,6 +126,7 @@ func (s *Store) Sources(ctx context.Context) ([]Source, error) {
 
 // SetOperator makes the account holding the group's member called name the operator, who gets
 // the alerts; ErrNotFound if no such member, ErrNotClaimed if it has no account. It returns the account.
+// Another account than the current operator's starts with no test asked nor attempt: other devices.
 func (s *Store) SetOperator(ctx context.Context, groupID int64, name string) (int64, error) {
 	m, err := s.MemberNamed(ctx, groupID, name)
 	if err != nil {
@@ -128,9 +135,57 @@ func (s *Store) SetOperator(ctx context.Context, groupID int64, name string) (in
 	if m.AccountID == 0 {
 		return 0, ErrNotClaimed
 	}
+	// SET expressions read the row as it was: account_id is the old one until the last.
 	_, err = s.db.ExecContext(ctx, `INSERT INTO operator (id, account_id) VALUES (1, ?)
-		ON CONFLICT (id) DO UPDATE SET account_id = excluded.account_id`, m.AccountID)
+		ON CONFLICT (id) DO UPDATE SET
+			test_asked = iif(excluded.account_id = account_id, test_asked, NULL),
+			tried = iif(excluded.account_id = account_id, tried, NULL),
+			tried_sent = iif(excluded.account_id = account_id, tried_sent, 0),
+			tried_failed = iif(excluded.account_id = account_id, tried_failed, 0),
+			tried_test = iif(excluded.account_id = account_id, tried_test, 0),
+			account_id = excluded.account_id`, m.AccountID)
 	return m.AccountID, err
+}
+
+// Delivery is the operator's test alert ask and notify's last attempt to send them alerts.
+type Delivery struct {
+	Account      int64
+	TestAsked    string // when the operator asked a test alert, "" if none waits
+	Tried        string // notify's last attempt that reached a push service, "" if none
+	Sent, Failed int    // browsers whose push service took it, that refused it or failed
+	Test         bool   // the test alert was in it
+}
+
+// OperatorDelivery returns the operator's Delivery, or ErrNotFound without an operator.
+func (s *Store) OperatorDelivery(ctx context.Context) (Delivery, error) {
+	var d Delivery
+	err := s.db.QueryRowContext(ctx, `SELECT account_id, coalesce(test_asked, ''), coalesce(tried, ''),
+		tried_sent, tried_failed, tried_test FROM operator`).Scan(&d.Account, &d.TestAsked, &d.Tried, &d.Sent, &d.Failed, &d.Test)
+	if errors.Is(err, sql.ErrNoRows) {
+		return d, ErrNotFound
+	}
+	return d, err
+}
+
+// AskTestAlert asks notify to send the operator a test alert; asked again while one waits, it keeps
+// the first time. ErrNotFound without an operator.
+func (s *Store) AskTestAlert(ctx context.Context) error {
+	res, err := s.db.ExecContext(ctx, "UPDATE operator SET test_asked = coalesce(test_asked, ?)", s.timestamp())
+	if err != nil {
+		return err
+	}
+	return mustAffect(res)
+}
+
+// RecordAttempt records notify's attempt to send account, the operator when it read their
+// subscriptions, its alerts and the test asked at asked ("" if none): sent browsers took it,
+// failed refused it or failed. A test some browser took is no longer asked, unless asked again
+// since. Nothing is written once another account is the operator.
+func (s *Store) RecordAttempt(ctx context.Context, account int64, sent, failed int, asked string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE operator SET tried = ?, tried_sent = ?, tried_failed = ?, tried_test = ?,
+			test_asked = iif(? > 0 AND test_asked = ?, NULL, test_asked)
+		WHERE account_id = ?`, s.timestamp(), sent, failed, asked != "", sent, asked, account)
+	return err
 }
 
 // ClearOperator leaves the alerts without anyone to go to: they wait until an operator is set.

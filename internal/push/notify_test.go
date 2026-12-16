@@ -40,8 +40,9 @@ type notifyEnv struct {
 	mu       sync.Mutex
 	status   int
 	received []Payload
-	hung     int  // requests to /hang…, which never get an answer
-	ok       bool // /busy answers like the others, instead of 503
+	hung     int    // requests to /hang…, which never get an answer
+	onHang   func() // called by each request to /hang…, if set
+	ok       bool   // /busy answers like the others, instead of 503
 }
 
 func newNotifyEnv(t *testing.T) *notifyEnv {
@@ -71,6 +72,9 @@ func newNotifyEnv(t *testing.T) *notifyEnv {
 		case strings.HasPrefix(r.URL.Path, "/hang"):
 			e.mu.Lock()
 			e.hung++
+			if e.onHang != nil {
+				e.onHang()
+			}
 			e.mu.Unlock()
 			_, _ = io.Copy(io.Discard, r.Body) // the server notices the client leaving only once the body is read
 			<-r.Context().Done()

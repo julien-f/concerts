@@ -10,18 +10,21 @@ import (
 
 	"concerts/internal/push"
 	"concerts/internal/store"
+	"concerts/internal/validate"
 )
 
 // statusPage is the operator's view of the sources, where alerts lead (ADR 0018).
 type statusPage struct {
 	*groupRequest
-	Failing  []failingSource
-	OK       string // « 7 salles, synchro, sauvegarde : OK », "" if none is
-	NoSource bool
-	NoBackup bool   // no nightly snapshot recorded yet
-	Delivery string // where alerts go, or why they wait
-	Free     string // free space on the database's filesystem
-	Groups   []knownGroup
+	Failing   []failingSource
+	OK        string // « 7 salles, synchro, sauvegarde : OK », "" if none is
+	NoSource  bool
+	NoBackup  bool   // no nightly snapshot recorded yet
+	Delivery  string // where alerts go, or why they wait
+	LastSend  string // notify's last attempt, "" if none
+	TestAsked string // the test alert waiting, "" if none: the button shows instead
+	Free      string // free space on the database's filesystem
+	Groups    []knownGroup
 }
 
 // failingSource is a failing source in the alerts' words, with what to do.
@@ -51,6 +54,16 @@ func (s *server) operatorStatus(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	due, err := s.store.DueAlerts(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	dueKeys := map[string]bool{}
+	for _, a := range due {
+		dueKeys[a.Key] = true
+	}
+	waiting := len(due) > 0 // an alert notify is to send
 	p := &statusPage{groupRequest: &groupRequest{}, NoSource: len(srcs) == 0, NoBackup: true}
 	var venues int
 	var syncOK, backupOK bool
@@ -71,12 +84,18 @@ func (s *server) operatorStatus(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		since := x.Since
+		pending := dueKeys[x.Key]
 		if stale {
 			x.Kind, since = store.SourceStale, x.LastOK
+			// notify will mark it failing stale: an alert unless told that already.
+			pending = x.Told != "failing "+store.SourceStale
+			waiting = waiting || pending
 		}
 		at, _ := time.Parse(time.RFC3339, since)
 		f := failingSource{Text: push.DescribeSource(x.Key, "failing", x.Kind, at), Detail: nextStep(x)}
-		if toldState, toldKind, _ := strings.Cut(x.Told, " "); toldState == "failing" {
+		if toldState, toldKind, _ := strings.Cut(x.Told, " "); pending {
+			f.Told = "Alerte en attente d'envoi"
+		} else if toldState == "failing" {
 			f.Told = "Alerte envoyée\u202f: « " + push.DescribeSource(x.Key, toldState, toldKind, at) + " »"
 		} else {
 			f.Told = "Pas encore d'alerte"
@@ -96,7 +115,7 @@ func (s *server) operatorStatus(w http.ResponseWriter, r *http.Request) {
 	if len(ok) > 0 {
 		p.OK = strings.Join(ok, ", ") + "\u202f: OK"
 	}
-	if p.Delivery, err = s.delivery(r); err != nil {
+	if err := s.delivery(r, p, waiting); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -156,16 +175,90 @@ func nextStep(x store.Source) string {
 	return runs + "\u202f: scripts/admin logs"
 }
 
-// delivery says where the alerts go now, or why they wait: the rule notify follows.
-func (s *server) delivery(r *http.Request) (string, error) {
-	subs, err := s.store.OperatorSubscriptions(r.Context())
+// testOverdue is how long a test alert may wait before the page says it never left: one 15-minute
+// notify period and a margin.
+const testOverdue = 20 * time.Minute
+
+// delivery fills where the alerts go now or why they wait, notify's last attempt and the test
+// alert, putting first in Failing alerts that do not leave while something waits (waiting, or the test).
+func (s *server) delivery(r *http.Request, p *statusPage, waiting bool) error {
+	ctx := r.Context()
+	subs, err := s.store.OperatorSubscriptions(ctx)
 	if err != nil {
-		return "", err
+		return err
+	}
+	d, err := s.store.OperatorDelivery(ctx)
+	if err != nil {
+		return err
 	}
 	if len(subs) == 0 {
-		return "Aucun appareil ne reçoit les alertes\u202f: active les notifications dans un de tes groupes.", nil
+		p.Delivery = "Aucun appareil ne reçoit les alertes\u202f: active les notifications dans un de tes groupes."
+	} else {
+		p.Delivery = plural(len(subs), "appareil abonné", "appareils abonnés") + " aux alertes."
 	}
-	return "Alertes envoyées à " + plural(len(subs), "appareil", "appareils") + ".", nil
+	var first []failingSource
+	if tried, err := time.Parse(time.RFC3339, d.Tried); err == nil {
+		at := "Dernier envoi " + dayTime(tried)
+		if d.Test {
+			at += " (essai)"
+		}
+		var out []string
+		if d.Sent > 0 {
+			out = append(out, "transmis à "+plural(d.Sent, "appareil", "appareils"))
+		}
+		switch {
+		case d.Failed > 0 && d.Sent > 0:
+			out = append(out, "refusé par "+strconv.Itoa(d.Failed))
+		case d.Failed > 0:
+			out = append(out, "refusé par "+plural(d.Failed, "appareil", "appareils"))
+		}
+		p.LastSend = at + "\u202f: " + strings.Join(out, ", ") + "."
+		if d.Sent == 0 && (waiting || d.TestAsked != "") {
+			first = append(first, failingSource{Text: "Les alertes ne partent pas",
+				Detail: p.LastSend + " Réessayé à chaque passage des notifications\u202f: scripts/admin logs"})
+		}
+	}
+	if asked, err := time.Parse(time.RFC3339, d.TestAsked); err == nil {
+		p.TestAsked = "Essai demandé " + dayTime(asked) + "\u202f: "
+		if len(subs) == 0 {
+			p.TestAsked += "en attente d'un appareil abonné."
+		} else {
+			p.TestAsked += "il part au prochain passage des notifications (15\u00a0min au plus)."
+			// Tried since the ask: notify runs, « ne partent pas » says the rest. Both UTC RFC 3339: they sort as times.
+			if s.now().Sub(asked) > testOverdue && d.Tried < d.TestAsked {
+				first = append(first, failingSource{Text: "L'essai n'est pas parti",
+					Detail: "Demandé " + dayTime(asked) + ". Notifications arrêtées\u202f? scripts/admin logs"})
+			}
+		}
+	}
+	p.Failing = append(first, p.Failing...)
+	return nil
+}
+
+// askTest asks notify for a test alert, from the operator's browsers only; any other gets what the
+// mux answers a POST to an unknown path, and nothing is written.
+func (s *server) askTest(w http.ResponseWriter, r *http.Request) {
+	d, err := s.operatorDevice(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if d == nil {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if err := s.store.AskTestAlert(r.Context()); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	seeOther(w, r, push.StatusPage)
+}
+
+// dayTime is t as the status page says it: « le 16/12 à 14 h 15 ».
+func dayTime(t time.Time) string {
+	t = t.In(validate.Paris)
+	return "le " + t.Format("02/01") + " à " + validate.FrTime(t.Format("15:04"))
 }
 
 func plural(n int, one, many string) string {

@@ -1,4 +1,4 @@
-{{- /* The operator's status page (/status): failing sources first, in the alerts' words. Read-only. */}}
+{{- /* The operator's status page (/status): failing sources first, in the alerts' words; the test alert. */}}
 {{define "title"}}État du service · Sorties{{end}}
 {{define "brand"}}<span class="brand">Sorties</span>{{end}}
 {{define "content"}}
@@ -8,7 +8,9 @@
 {{range .Failing}}<div class="panel">
 <h3>{{.Text}}</h3>
 <p>{{.Detail}}</p>
-<p class="hint">{{.Told}}</p>
+{{- with .Told}}
+<p class="hint">{{.}}</p>
+{{- end}}
 </div>
 {{end}}
 {{- end}}
@@ -23,6 +25,14 @@
 {{- end}}
 <h2>Alertes</h2>
 <p>{{.Delivery}}</p>
+{{- with .LastSend}}
+<p>{{.}}</p>
+{{- end}}
+{{- with .TestAsked}}
+<p>{{.}}</p>
+{{- else}}
+<form method="post" action="/status/test"><button class="button secondary block">M'envoyer une alerte d'essai</button></form>
+{{- end}}
 {{- with .Free}}
 <h2>Serveur</h2>
 <p>Espace libre : {{.}}</p>

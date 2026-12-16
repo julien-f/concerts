@@ -316,3 +316,147 @@ func TestOperator(t *testing.T) {
 		t.Errorf("after ClearOperator: %v, want ErrNotFound", err)
 	}
 }
+
+func TestOperatorDelivery(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, now := openClocked(t)
+	g := mustGroup(t, s, "Potes", "s1")
+	for _, name := range []string{"Léa", "Tom"} {
+		if _, err := s.CreateMember(ctx, g.ID, name, NewAccount); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.AskTestAlert(ctx); !errors.Is(err, ErrNotFound) {
+		t.Errorf("ask without operator: %v, want ErrNotFound", err)
+	}
+	if _, err := s.OperatorDelivery(ctx); !errors.Is(err, ErrNotFound) {
+		t.Errorf("delivery without operator: %v, want ErrNotFound", err)
+	}
+	lea, err := s.SetOperator(ctx, g.ID, "Léa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	delivery := func() Delivery {
+		t.Helper()
+		d, err := s.OperatorDelivery(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	if d := delivery(); d != (Delivery{Account: lea}) {
+		t.Errorf("fresh operator: %+v", d)
+	}
+
+	first := utc(*now)
+	for range 2 {
+		if err := s.AskTestAlert(ctx); err != nil {
+			t.Fatal(err)
+		}
+		*now = now.Add(time.Minute)
+	}
+	if d := delivery(); d.TestAsked != first {
+		t.Errorf("asked twice: %q, want the first time %q", d.TestAsked, first)
+	}
+
+	// Refused everywhere: the ask stays. Another ask's time: kept. Then taken: cleared.
+	steps := []struct {
+		name         string
+		account      int64
+		sent, failed int
+		asked        string
+		want         Delivery
+	}{
+		{"refused", lea, 0, 2, first, Delivery{Account: lea, TestAsked: first, Sent: 0, Failed: 2, Test: true}},
+		{"no ask sent", lea, 1, 0, "", Delivery{Account: lea, TestAsked: first, Sent: 1}},
+		{"another ask's time", lea, 1, 0, "2026-12-14T05:00:00Z", Delivery{Account: lea, TestAsked: first, Sent: 1, Test: true}},
+		{"another account", lea + 1, 3, 0, first, Delivery{Account: lea, TestAsked: first, Sent: 1, Test: true}},
+		{"taken by one, refused by one", lea, 1, 1, first, Delivery{Account: lea, Sent: 1, Failed: 1, Test: true}},
+	}
+	for _, st := range steps {
+		*now = now.Add(time.Minute)
+		if err := s.RecordAttempt(ctx, st.account, st.sent, st.failed, st.asked); err != nil {
+			t.Fatal(err)
+		}
+		want := st.want
+		want.Tried = utc(*now)
+		if st.name == "another account" {
+			want.Tried = utc(now.Add(-time.Minute))
+		}
+		if d := delivery(); d != want {
+			t.Errorf("%s: %+v, want %+v", st.name, d, want)
+		}
+	}
+
+	if err := s.AskTestAlert(ctx); err != nil {
+		t.Fatal(err)
+	}
+	before := delivery()
+	if _, err := s.SetOperator(ctx, g.ID, "Léa"); err != nil {
+		t.Fatal(err)
+	}
+	if d := delivery(); d != before {
+		t.Errorf("same operator set again: %+v, want %+v kept", d, before)
+	}
+	tom, err := s.SetOperator(ctx, g.ID, "Tom")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := delivery(); d != (Delivery{Account: tom}) {
+		t.Errorf("another operator: %+v, want nothing of Léa's", d)
+	}
+}
+
+// DueAlerts reads what PendingAlerts returns, but never marks a source stale.
+func TestDueAlerts(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, now := openClocked(t)
+	due := func() string {
+		t.Helper()
+		as, err := s.DueAlerts(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, a := range as {
+			out = append(out, strings.TrimSpace(a.Key+" "+a.State+" "+a.Kind))
+		}
+		if len(out) == 0 {
+			return "-"
+		}
+		return strings.Join(out, ", ")
+	}
+	if got := due(); got != "-" {
+		t.Errorf("no source: %q", got)
+	}
+	for _, r := range []struct{ key, kind string }{{"a", SourceDown}, {"b", SourceParser}, {SyncSource, ""}} {
+		if err := s.SourceResult(ctx, r.key, r.kind); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.SourceResult(ctx, "a", SourceDown); err != nil {
+		t.Fatal(err)
+	}
+	if got := due(); got != "a failing down, b failing parser" {
+		t.Errorf("due %q", got)
+	}
+	if got, p := due(), pending(t, s); got != p {
+		t.Errorf("due %q, pending %q", got, p)
+	}
+
+	*now = now.Add(37 * time.Hour)
+	if got := due(); got != "a failing down, b failing parser" {
+		t.Errorf("sync past 36 h: due %q, want it left to PendingAlerts", got)
+	}
+	srcs, err := s.Sources(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range srcs {
+		if x.Key == SyncSource && x.State != "ok" {
+			t.Errorf("DueAlerts marked the sync %s", x.State)
+		}
+	}
+}

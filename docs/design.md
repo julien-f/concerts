@@ -103,11 +103,11 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 
 ### État du service (`/status`, the operator's)
 
-- Where the operator's alerts lead (slice 48, [ADR 0018](decisions/0018-source-alerts-by-push.md)); read-only, no form. The header says « Sorties », as the site's root.
-- « En échec »: each failing source as a panel, in the alerts' words (« Le programme de La Source a changé de forme : à corriger »; the venue's name, never its key), then the runs failed and a next step (« 1 échec, alerte si encore demain », « réessayé à chaque synchro », « à corriger dans internal/agenda », « disque plein ? scripts/admin logs »), then what the operator was last told of it. The sync and the backup show stale from their last good run as soon as it is over 36 h old, before `notify` marks them.
+- Where the operator's alerts lead (slice 48, [ADR 0018](decisions/0018-source-alerts-by-push.md)); one form, the test alert (slice 50). The header says « Sorties », as the site's root.
+- « En échec »: each failing source as a panel, in the alerts' words (« Le programme de La Source a changé de forme : à corriger »; the venue's name, never its key), then the runs failed and a next step (« 1 échec, alerte si encore demain », « réessayé à chaque synchro », « à corriger dans internal/agenda », « disque plein ? scripts/admin logs »), then what the operator was last told of it (« Alerte en attente d'envoi » when due and untold, « Pas encore d'alerte » under its threshold, else the alert sent). Before the sources, when alerts do not leave (slice 50): « Les alertes ne partent pas » when the last attempt was taken by no browser and something still waits (an alert or the test), and « L'essai n'est pas parti » when a test asked over 20 min ago, with a device subscribed, saw no send tried since (`notify` stopped?). The sync and the backup show stale from their last good run as soon as it is over 36 h old, before `notify` marks them.
 - Then the ok ones on one line (« 7 salles, synchro, sauvegarde : OK »); « Aucune sauvegarde de nuit enregistrée » with no backup row.
-- « Alertes »: « Alertes envoyées à N appareils », or « Aucun appareil ne reçoit les alertes » (they wait); night and day. « Serveur »: the free space of the database's filesystem. « Tes groupes »: the operator's groups, as on the site's root.
-- Any other browser gets the same response as an unknown path (« Page introuvable », same headers), and nothing is written: the account cookie is read, never refreshed, and no old cookie migrated.
+- « Alertes »: « N appareils abonnés aux alertes », or « Aucun appareil ne reçoit les alertes » (they wait); night and day. Then `notify`'s last attempt: « Dernier envoi le 16/12 à 14 h 15 (essai) : transmis à 2 appareils, refusé par 1 », « refusé par 2 appareils » when none took it (« transmis »: the push service took it, not that the phone showed it; « (essai) » when the test was in it). Then « M'envoyer une alerte d'essai » (POST `/status/test`), or once asked « Essai demandé le 16/12 à 14 h 02 : il part au prochain passage des notifications (15 min au plus) » (« en attente d'un appareil abonné » with none): `notify` sends « Essai : les alertes arrivent sur cet appareil » first in the alert message, so the test proves the timer and the alert path. « Serveur »: the free space of the database's filesystem. « Tes groupes »: the operator's groups, as on the site's root.
+- Any other browser gets the same response as an unknown path (« Page introuvable », same headers), and nothing is written: the account cookie is read, never refreshed, and no old cookie migrated. Its POST to `/status/test` gets what any unknown path's POST gets (405, `Allow: GET, HEAD`).
 
 ### Main (`/g/<secret>`, « Mes sorties » `/g/<secret>/mine`)
 
@@ -496,7 +496,8 @@ sources  (key PK,  -- a venue key, 'sync' for the run itself, 'backup' for the n
           state CHECK IN ('ok','failing'), kind NULL,  -- down, parser, event_pages, stale, failed
           since NULL, failures DEFAULT 0, last_ok NULL,  -- failures: runs in a row
           told DEFAULT 'ok', told_kind NULL)  -- the state and kind the operator was last told
-operator (id PK CHECK (id = 1), account_id → accounts)  -- who gets the source alerts
+operator (id PK CHECK (id = 1), account_id → accounts,  -- who gets the source alerts
+          test_asked NULL, tried NULL, tried_sent, tried_failed, tried_test)  -- the test asked; notify's last attempt (slice 50)
 -- members also: push_kinds (CreateMember sets 'added reminders tickets'; the column DEFAULT 'added reminders' is unused), reminded_on NULL (Paris date), after_on NULL (Paris date of the last « Après mes sorties », apart from reminded_on), seen_on NULL (Paris date of the last visit),
 --   feed_token NULL UNIQUE (the calendar feed's, in clear; cleared by rotate-secret)
 -- statuses also: answered_at NULL (when the answer last changed; NULL before slice 22, never notified),
@@ -525,6 +526,7 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c`, push's 
 | GET | `/static/{name}` | hashed static file | file |
 | GET | `/` | « Tes groupes »: the account's groups (slice 42, 43) | page (`private, no-cache`, varies on `Cookie`); 303 to the only one; the 404 page without any |
 | GET | `/status` | « État du service », for the operator's account only; where alerts lead (slice 48) | page (`no-store`, varies on `Cookie`); for any other browser, exactly the unknown path's 404 |
+| POST | `/status/test` | ask `notify` for a test alert, the operator's account only (slice 50) | 303 to `/status`; for any other browser, exactly an unknown path's POST (405) |
 | GET | `…` | invitation (no identity, optional `next`; the group link's preview) or « Notre liste »; `?genre=<key>` on any view, `?past=all` every past concert, `?added=<id>` / `?restored=<id>` / `?deleted=<id>` banner on any view, `?account=new` the account banner on any member page; the former `?mine=1` and `?affiche=1` (`&salle=`, `&nouveau=`) redirect to their paths, every other parameter kept ([ADR 0016](decisions/0016-url-conventions.md)) | page; 301 (`private, no-cache`) for a former query |
 | GET | `…/mine` | invitation (`next` `/mine`) or « Mes sorties »: concerts I answered; same parameters | page |
 | GET | `…/listings` | invitation (`next` `/listings`) or « À l'affiche »: upcoming imports and the list; `?venue=<key>`, `?new=1`, `?genre=<key>`, banners | page |
@@ -662,6 +664,7 @@ One slice per branch, fast-forwarded when it is one commit, else merged with `--
 46. **Source alerts** by push to the operator ([ADR 0018](decisions/0018-source-alerts-by-push.md)).
 48. **Backup alerts and the operator's status page**: the nightly backup as a source (`nightly-backup`), alerts opening `/status` ([ADR 0018](decisions/0018-source-alerts-by-push.md)).
 49. **The operator's CLI**: snapshots before every command losing data, taken by the binary (`CONCERTS_SNAPSHOT_DIR`); one command's usage and exit 2 on a wrong call, `concerts: <why>` and exit 1 on a refusal; `find-member`, `list-accounts`.
+50. **A test alert and refused alerts on `/status`**: the test through `notify`, its last attempt recorded ([ADR 0018](decisions/0018-source-alerts-by-push.md)).
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
 
