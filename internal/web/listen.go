@@ -4,24 +4,26 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"concerts/internal/store"
 	"concerts/internal/validate"
 )
 
-// listenLink is an « Écouter » pill: the artist's own link, else a YouTube search; Name is ""
-// when the concert has a single artist.
-type listenLink struct{ Name, URL, Platform string }
+// listenLink is a pill worded by listenLabel (« Écouter », « Bande-annonce »…): the artist's own
+// link, else a YouTube search; Name is "" when the concert has a single artist.
+type listenLink struct{ Label, Name, URL, Platform string }
 
-// listenLinks gives one link per artist of the line-up (validate.Lineup).
+// listenLinks gives one link per artist (or title) of the line-up (validate.Lineup).
 func listenLinks(c store.Concert) []listenLink {
+	label, search := listenLabel(c)
 	own := listenByArtist(c.Listen)
 	var links []listenLink
 	for _, a := range validate.Lineup(c.Artist) {
-		l := listenLink{a, own[strings.ToLower(a)], ""}
+		l := listenLink{label, a, own[strings.ToLower(a)], ""}
 		if l.Platform = validate.Platform(l.URL); l.Platform == "" {
-			l.URL, l.Platform = "https://www.youtube.com/results?search_query="+url.QueryEscape(a), "YouTube"
+			l.URL, l.Platform = "https://www.youtube.com/results?search_query="+url.QueryEscape(a+search), "YouTube"
 		}
 		links = append(links, l)
 	}
@@ -29,6 +31,25 @@ func listenLinks(c store.Concert) []listenLink {
 		links[0].Name = ""
 	}
 	return links
+}
+
+// listenLabel words c's pills by its genre's families, with what its YouTube search adds to the
+// title: a musical family wins, so a concert is never downgraded, then cinema, then a show; no
+// genre, « Autres » or a member's kind alone (« Bal folk ») keep « Écouter ».
+func listenLabel(c store.Concert) (label, search string) {
+	fams := genreFamilies(c.Genre, c.Source == "")
+	has := func(key string) bool { return slices.ContainsFunc(fams, func(f family) bool { return f.Key == key }) }
+	music := slices.ContainsFunc(fams, func(f family) bool {
+		return !f.Dynamic && f.Key != otherFamily && f.Key != "cinema" && f.Key != "scene"
+	})
+	switch {
+	case music:
+	case has("cinema"):
+		return "Bande-annonce", " bande-annonce"
+	case has("scene"):
+		return "Voir un extrait", " extrait"
+	}
+	return "Écouter", ""
 }
 
 // listenByArtist maps lowercased artist names to their link in store.Concert.Listen.

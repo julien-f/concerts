@@ -42,6 +42,14 @@ func TestListenURL(t *testing.T) {
 		"https://www.deezer.com/fr/artist/1":                     "Deezer",
 		"https://music.apple.com/fr/artist/kneecap/1":            "Apple Music",
 		"http://youtube.com/x":                                   "YouTube",
+		"https://vimeo.com/1":                                    "Vimeo",
+		"https://player.vimeo.com/video/1":                       "Vimeo",
+		"https://www.dailymotion.com/video/x8abc":                "Dailymotion",
+		"https://dai.ly/x8abc":                                   "Dailymotion",
+		"https://notvimeo.com/1":                                 "",
+		"https://evilvimeo.com/1":                                "",
+		"https://vimeo.com.evil.example/1":                       "",
+		"https://user@vimeo.com/1":                               "",
 		"https://spotify.com/artist/1":                           "", // only open.spotify.com plays
 		"https://notyoutube.com/x":                               "",
 		"https://youtube.com.evil.example/x":                     "",
@@ -75,6 +83,7 @@ func TestConcertListen(t *testing.T) {
 		{"invalid kept with its error", "", "Kneecap\thttps://example.com/k", "Kneecap\thttps://example.com/k", []string{"listen-2"}},
 		{"tracking dropped, http upgraded", "Kneecap", "Kneecap\thttp://soundcloud.com/kneecap?utm_source=ig&fbclid=x",
 			"Kneecap\thttps://soundcloud.com/kneecap", nil},
+		{"Vimeo upgraded", "Kneecap", "Kneecap\thttp://vimeo.com/1", "Kneecap\thttps://vimeo.com/1", nil},
 		{"invalid http kept as typed", "Kneecap", "Kneecap\thttp://example.com/k", "Kneecap\thttp://example.com/k", []string{"listen-1"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

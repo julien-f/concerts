@@ -42,4 +42,11 @@ func TestParseListen(t *testing.T) {
 	if got := Parse(strings.NewReader(page), "", time.Now()).Listen; !reflect.DeepEqual(got, want) {
 		t.Errorf("Listen = %v\nwant     %v", got, want)
 	}
+	// A venue's reel on a video site is never harvested: a member's link only.
+	page = `<iframe src="https://player.vimeo.com/video/1"></iframe><a href="https://dai.ly/x8abc">reel</a>
+<iframe src="https://www.youtube.com/embed/abc123"></iframe>`
+	want = []Link{{"https://www.youtube.com/watch?v=abc123", true}}
+	if got := Parse(strings.NewReader(page), "", time.Now()).Listen; !reflect.DeepEqual(got, want) {
+		t.Errorf("video sites: Listen = %v, want %v", got, want)
+	}
 }

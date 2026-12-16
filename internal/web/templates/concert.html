@@ -12,7 +12,7 @@
 {{if .Me}}{{template "answerStatus"}}{{end}}
 <article class="ticket">
 {{template "ticketHead" .}}
-{{- /* Who goes and my answers right after « Écouter », in the DOM: in a phone's first screen, read in that order. */}}
+{{- /* Who goes and my answers right after the link pills (« Écouter »…), in the DOM: in a phone's first screen, read in that order. */}}
 {{template "statuses" .Statuses}}
 <div class="facts">
 {{template "concertFacts" .}}

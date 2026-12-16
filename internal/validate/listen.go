@@ -11,8 +11,8 @@ import (
 	"concerts/internal/prefill"
 )
 
-// ListenError is the error of a link to no listening site prefill.Platform knows.
-const ListenError = "Lien non reconnu : Spotify, YouTube, SoundCloud, Bandcamp, Deezer ou Apple Music."
+// ListenError is the error of a link to no site prefill.Platform knows.
+const ListenError = "Lien non reconnu : Spotify, YouTube, SoundCloud, Bandcamp, Deezer, Apple Music, Vimeo ou Dailymotion."
 
 // Lineup splits a bill into its artists on a spaced « + » or « / », the separators prefill joins
 // performers with (« AC/DC » stays whole). An event's name before a spaced colon is no artist when
