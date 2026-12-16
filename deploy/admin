@@ -179,7 +179,9 @@ serve | serve-demo | demo)
 delete-group | delete-member | merge-members | unfollow-venue)
 	# The commands bin/concerts snapshots (TestAdminScript). After a rollback, an older binary
 	# ignores CONCERTS_SNAPSHOT_DIR and would lose data without a snapshot.
-	case $(bin/concerts help 2>/dev/null || true) in
+	# A help that fails (missing or broken binary) refuses too, whatever it printed.
+	help=$(bin/concerts help 2>/dev/null) || help=
+	case $help in
 	*CONCERTS_SNAPSHOT_DIR*) ;;
 	*) echo "bin/concerts predates in-binary snapshots: redeploy before $1" >&2; exit 2 ;;
 	esac

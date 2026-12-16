@@ -544,7 +544,7 @@ func TestCommands(t *testing.T) {
 	}
 }
 
-// TestMain runs main in a child: exit codes and what reaches stderr, the journal's view of a unit.
+// TestMainExit runs main in a child: exit codes and what reaches stderr, the journal's view of a unit.
 func TestMainExit(t *testing.T) {
 	t.Parallel()
 	if args, ok := os.LookupEnv("CONCERTS_TEST_MAIN"); ok {
@@ -702,9 +702,9 @@ exit 0`,
 	concerts := `echo "$* [$CONCERTS_SNAPSHOT_DIR]" >>"$HOME/calls"
 case $1 in
 help)
-	[ -z "${HELP_FAILS-}" ] || exit 1
 	printf 'usage: concerts <command>\n\ngroups:\n  list-groups  ids\n\nserver and development:\n  serve  x\n'
 	[ -n "${OLD_BINARY-}" ] || printf 'environment:\n  CONCERTS_SNAPSHOT_DIR\n'
+	[ -z "${HELP_FAILS-}" ] || exit 1 # after its output: only the exit code tells
 	;;
 esac
 `
@@ -919,12 +919,13 @@ func TestSnapshot(t *testing.T) {
 	snap := snapIn(dir, io.Discard)
 	id := strconv.FormatInt(g.ID, 10)
 	for what, call := range map[string]func() error{
-		"wrong name":         func() error { return deleteMember(ctx, st, io.Discard, snap, id, "Nobody") },
-		"unknown group":      func() error { return deleteMember(ctx, st, io.Discard, snap, "999", "Lea") },
-		"wrong group name":   func() error { return deleteGroup(ctx, st, io.Discard, snap, id, "h") },
-		"venue not followed": func() error { return unfollowVenue(ctx, st, io.Discard, snap, id, "lilyade") },
-		"merge into nobody":  func() error { return mergeMembers(ctx, st, io.Discard, snap, id, "Lea", "Nobody") },
-		"merge into itself":  func() error { return mergeMembers(ctx, st, io.Discard, snap, id, "Lea", "lea") },
+		"wrong name":                  func() error { return deleteMember(ctx, st, io.Discard, snap, id, "Nobody") },
+		"unknown group":               func() error { return deleteMember(ctx, st, io.Discard, snap, "999", "Lea") },
+		"unknown group, delete-group": func() error { return deleteGroup(ctx, st, io.Discard, snap, "999", "g") },
+		"wrong group name":            func() error { return deleteGroup(ctx, st, io.Discard, snap, id, "h") },
+		"venue not followed":          func() error { return unfollowVenue(ctx, st, io.Discard, snap, id, "lilyade") },
+		"merge into nobody":           func() error { return mergeMembers(ctx, st, io.Discard, snap, id, "Lea", "Nobody") },
+		"merge into itself":           func() error { return mergeMembers(ctx, st, io.Discard, snap, id, "Lea", "lea") },
 	} {
 		if err := call(); err == nil {
 			t.Errorf("%s: no error", what)
@@ -983,8 +984,18 @@ func TestListAccounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lea, _, err := st.CreateMemberSignIn(ctx, g.ID, "Léa", "") // a device never refreshed
+	lea, token, err := st.CreateMemberSignIn(ctx, g.ID, "Léa", "")
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.CreateMemberSignIn(ctx, other.ID, "Max", ""); err != nil { // a device never refreshed
+		t.Fatal(err)
+	}
+	device, err := st.DeviceAccount(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetDeviceSeen(ctx, device.ID, "2026-05-30"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.CreateMember(ctx, other.ID, "Léa B.", lea.AccountID); err != nil {
@@ -1000,9 +1011,10 @@ func TestListAccounts(t *testing.T) {
 	if err := listAccounts(ctx, st, &out); err != nil {
 		t.Fatal(err)
 	}
-	want := "ID  DEVICES  SEEN  MEMBERS\n" +
-		"1   1        -     \"Léa\" in group 1 \"Les copains\", \"Léa B.\" in group 2 \"Boulot\"\n" +
-		"2   0        -     -\n"
+	want := "ID  DEVICES  SEEN        MEMBERS\n" +
+		"1   1        2026-05-30  \"Léa\" in group 1 \"Les copains\", \"Léa B.\" in group 2 \"Boulot\"\n" +
+		"2   1        -           \"Max\" in group 2 \"Boulot\"\n" +
+		"3   0        -           -\n"
 	if out.String() != want {
 		t.Errorf("list-accounts:\n%s\nwant:\n%s", out.String(), want)
 	}
@@ -1043,8 +1055,10 @@ func TestFindMember(t *testing.T) {
 			t.Errorf("find-member %q: %v, output:\n%s\nwant:\n%s", text, err, out.String(), want)
 		}
 	}
-	if err := findMember(ctx, st, io.Discard, " "); err == nil {
-		t.Error("blank text accepted")
+	for _, text := range []string{"", " "} {
+		if err := findMember(ctx, st, io.Discard, text); err == nil {
+			t.Errorf("find-member %q accepted", text)
+		}
 	}
 }
 
