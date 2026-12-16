@@ -151,6 +151,20 @@ func (s *Store) MemberSummaries(ctx context.Context, groupID int64) ([]MemberSum
 		FROM members m WHERE m.group_id = ? ORDER BY m.name_key`, groupID)
 }
 
+// GroupMember is a member with its group, as find-member lists them.
+type GroupMember struct {
+	Group   Group
+	Name    string
+	Claimed bool // by an account
+}
+
+// AllMembers returns every group's members, by group, then name.
+func (s *Store) AllMembers(ctx context.Context) ([]GroupMember, error) {
+	return queryAll(ctx, s.db, func(m *GroupMember) []any { return []any{&m.Group.ID, &m.Group.Name, &m.Name, &m.Claimed} },
+		`SELECT g.id, g.name, m.name, m.account_id IS NOT NULL
+		FROM members m JOIN groups g ON g.id = m.group_id ORDER BY g.id, m.name_key`)
+}
+
 // DeleteMember removes the group's member called name (case-insensitively), or returns ErrNotFound.
 func (s *Store) DeleteMember(ctx context.Context, groupID int64, name string) error {
 	res, err := s.db.ExecContext(ctx,

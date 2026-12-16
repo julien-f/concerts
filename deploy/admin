@@ -18,8 +18,8 @@ admin only:
   rollback             previous binary and pre-deploy database back
   deploy               run by make deploy: install bin/concerts.new, restart, check
 
-  sync and notify run in their unit and show its log; delete-group and merge-members
-  first write backups/concerts-pre-<command>-<group-id>-<time>.db
+  sync and notify run in their unit and show its log; delete-group, delete-member,
+  merge-members and unfollow-venue first write backups/concerts-pre-<command>-<group-id>-<time>.db
 EOF
 }
 
@@ -33,6 +33,8 @@ N=$(id -un)
 eval "export $(systemctl show -P Environment $N.service)"
 : "${CONCERTS_BASE_URL:?missing from $N.service: rerun make install}"
 : "${CONCERTS_DB:?missing from $N.service}"
+# bin/concerts snapshots there before a command losing data: admin restore on it undoes the command.
+export CONCERTS_SNAPSHOT_DIR=backups
 # Else the sudoers grants below, which name the sync and notify units, are refused midway through a rollback.
 systemctl cat $N-sync.timer >/dev/null 2>&1 || { echo "$N-sync.timer missing: rerun make install" >&2; exit 1; }
 systemctl cat $N-notify.timer >/dev/null 2>&1 || { echo "$N-notify.timer missing: rerun make install" >&2; exit 1; }
@@ -174,16 +176,13 @@ serve | serve-demo | demo)
 	echo "$1: not through admin (the units run serve; demo is for development)" >&2
 	exit 2
 	;;
-delete-group | merge-members)
-	n=3
-	if [ "$1" = merge-members ]; then n=4; fi
-	# Checked before the backup; a number only, since it goes into the file name.
-	if [ $# != $n ]; then usage >&2; exit 2; fi
-	case $2 in '' | *[!0-9]*) usage >&2; exit 2 ;; esac
-	# Neither can be undone in place: restore this snapshot (admin restore) to go back.
-	snap=backups/concerts-pre-$1-$2-$(date +%Y-%m-%dT%H%M%S).db
-	bin/concerts backup "$snap"
-	echo "backup: $snap"
+delete-group | delete-member | merge-members | unfollow-venue)
+	# The commands bin/concerts snapshots (TestAdminScript). After a rollback, an older binary
+	# ignores CONCERTS_SNAPSHOT_DIR and would lose data without a snapshot.
+	case $(bin/concerts help 2>/dev/null || true) in
+	*CONCERTS_SNAPSHOT_DIR*) ;;
+	*) echo "bin/concerts predates in-binary snapshots: redeploy before $1" >&2; exit 2 ;;
+	esac
 	exec bin/concerts "$@"
 	;;
 *)

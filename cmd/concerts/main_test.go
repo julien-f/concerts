@@ -126,6 +126,9 @@ func openStore(t *testing.T) *store.Store {
 	return st
 }
 
+// noSnapshot is a cli.snapshot without CONCERTS_SNAPSHOT_DIR.
+func noSnapshot(context.Context, int64) error { return nil }
+
 func TestRenameMember(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -153,7 +156,7 @@ func TestRenameMember(t *testing.T) {
 		t.Errorf("output %q, want %q", out.String(), want)
 	}
 	out.Reset()
-	if err := deleteMember(ctx, st, &out, strconv.FormatInt(g.ID, 10), "léa b."); err != nil {
+	if err := deleteMember(ctx, st, &out, noSnapshot, strconv.FormatInt(g.ID, 10), "léa b."); err != nil {
 		t.Fatal(err)
 	}
 	if want := fmt.Sprintf("member \"léa b.\" of group %d deleted\n", g.ID); out.String() != want {
@@ -203,12 +206,12 @@ func TestGroupCommands(t *testing.T) {
 		t.Errorf("rotate-secret output %q, notes %q", out.String(), notes.String())
 	}
 
-	err = deleteGroup(ctx, st, io.Discard, id, "Les copains")
+	err = deleteGroup(ctx, st, io.Discard, noSnapshot, id, "Les copains")
 	if err == nil || err.Error() != fmt.Sprintf(`group %d is named "Les amis", not "Les copains": nothing deleted`, g.ID) {
 		t.Errorf("wrong name: err = %v", err)
 	}
 	out.Reset()
-	if err := deleteGroup(ctx, st, &out, id, " Les  amis"); err != nil { // cleaned like new-group's
+	if err := deleteGroup(ctx, st, &out, noSnapshot, id, " Les  amis"); err != nil { // cleaned like new-group's
 		t.Fatal(err)
 	}
 	if want := fmt.Sprintf("group %d \"Les amis\" deleted: 1 members, 0 concerts\n", g.ID); out.String() != want {
@@ -219,7 +222,7 @@ func TestGroupCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := deleteGroup(ctx, st, io.Discard, strconv.FormatInt(raw.ID, 10), " Old  raw"); err != nil {
+	if err := deleteGroup(ctx, st, io.Discard, noSnapshot, strconv.FormatInt(raw.ID, 10), " Old  raw"); err != nil {
 		t.Errorf("raw name as listed: %v", err)
 	}
 }
@@ -252,7 +255,7 @@ func TestMergeMembersCommand(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	err = mergeMembers(ctx, st, &out, id, "Lea", "Zoé")
+	err = mergeMembers(ctx, st, &out, noSnapshot, id, "Lea", "Zoé")
 	if want := "\"Lea\" and \"Zoé\" answered these concerts differently:\n  2027-01-02  Muse\n" +
 		"have \"Lea\" clear these answers in the app, then rerun; or keep both names\n"; err == nil || out.String() != want {
 		t.Errorf("conflict: err = %v, output %q, want %q", err, out.String(), want)
@@ -261,7 +264,7 @@ func TestMergeMembersCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if err := mergeMembers(ctx, st, &out, id, "Lea", "Zoé"); err != nil {
+	if err := mergeMembers(ctx, st, &out, noSnapshot, id, "Lea", "Zoé"); err != nil {
 		t.Fatal(err)
 	}
 	if want := "\"Lea\" merged into \"Zoé\": 0 answers, 1 concerts, 0 devices moved (notifications: added reminders tickets);\n" +
@@ -390,18 +393,22 @@ func TestVenueCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := strconv.FormatInt(g.ID, 10)
-	if err := followVenue(ctx, st, id, "nowhere"); err == nil {
+	if err := followVenue(ctx, st, io.Discard, id, "nowhere"); err == nil {
 		t.Error("unknown venue followed")
 	}
-	if err := followVenue(ctx, st, "999", "mc2"); err == nil {
+	if err := followVenue(ctx, st, io.Discard, "999", "mc2"); err == nil {
 		t.Error("unknown group followed a venue")
 	}
 	for _, key := range []string{"mc2", "lilyade", "mc2"} { // following twice changes nothing
-		if err := followVenue(ctx, st, id, key); err != nil {
+		if err := followVenue(ctx, st, io.Discard, id, key); err != nil {
 			t.Fatal(err)
 		}
 	}
 	var out bytes.Buffer
+	if err := followVenue(ctx, st, &out, id, "mc2"); err != nil || out.String() != "group 1 follows mc2: imported from the next sync\n" {
+		t.Errorf("follow-venue: %v, output %q", err, out.String())
+	}
+	out.Reset()
 	if err := listVenues(ctx, st, &out); err != nil {
 		t.Fatal(err)
 	}
@@ -416,10 +423,14 @@ func TestVenueCommands(t *testing.T) {
 			t.Errorf("list-venues line %q: want group %s on mc2 and lilyade only", line, id)
 		}
 	}
-	if err := unfollowVenue(ctx, st, id, "mc2"); err != nil {
+	out.Reset()
+	if err := unfollowVenue(ctx, st, &out, noSnapshot, id, "mc2"); err != nil {
 		t.Fatal(err)
 	}
-	if err := unfollowVenue(ctx, st, id, "mc2"); err == nil {
+	if want := "group 1 no longer follows mc2: 0 imported concerts deleted (nobody answered or edited them beyond their genre)\n"; out.String() != want {
+		t.Errorf("unfollow-venue output %q, want %q", out.String(), want)
+	}
+	if err := unfollowVenue(ctx, st, io.Discard, noSnapshot, id, "mc2"); err == nil {
 		t.Error("unfollowing a venue not followed succeeded")
 	}
 	if got, err := st.Followed(ctx, g.ID); err != nil || !slices.Equal(got, []string{"lilyade"}) {
@@ -491,7 +502,7 @@ func TestOperatorCommands(t *testing.T) {
 func TestCommands(t *testing.T) {
 	t.Parallel()
 	u := usage()
-	var needURL []string
+	var needURL, snapshotted []string
 	for _, c := range commands {
 		if !strings.Contains(u, "\n  "+strings.TrimSpace(c.name+" "+c.args)+" ") {
 			t.Errorf("usage lacks %s", c.name)
@@ -505,17 +516,97 @@ func TestCommands(t *testing.T) {
 			wrong = append(wrong, args[:len(args)-1])
 		}
 		for _, args := range wrong {
-			if err := run(args, slog.New(slog.DiscardHandler)); err == nil || err.Error() != "invalid arguments" {
-				t.Errorf("run(%q) = %v, want invalid arguments", args, err)
+			err := run(args, slog.New(slog.DiscardHandler))
+			if ue := (*usageError)(nil); !errors.As(err, &ue) || ue.usage != commandUsage(c) {
+				t.Errorf("run(%q) = %v, want the usage of %s alone", args, err, c.name)
 			}
+		}
+		if c.snapshot {
+			snapshotted = append(snapshotted, c.name)
 		}
 	}
 	if want := "(required by " + strings.Join(needURL, ", ") + ")"; !strings.Contains(u, want) {
 		t.Errorf("usage lacks %q", want)
 	}
-	for _, args := range [][]string{nil, {"follow-venue", "1"}, {"help", "x"}, {"nope"}} {
-		if err := run(args, slog.New(slog.DiscardHandler)); err == nil || err.Error() != "invalid arguments" {
-			t.Errorf("run(%q) = %v, want invalid arguments", args, err)
+	if want := "it), " + strings.Join(snapshotted, ", ") + "\n"; len(snapshotted) != 4 || !strings.Contains(u, want) {
+		t.Errorf("usage lacks the snapshotting commands %q", want)
+	}
+	if got := commandUsage(commands[slices.IndexFunc(commands, func(c command) bool { return c.name == "merge-members" })]); got != "usage: concerts merge-members <group-id> \"<name>\" \"<into-name>\"\n"+
+		"  move <name>'s answers, concerts and devices to <into-name>, then delete <name>;\n"+
+		"  refused while both answered a concert differently\n" {
+		t.Errorf("merge-members usage:\n%s", got)
+	}
+	for _, args := range [][]string{nil, {"help", "x"}, {"nope"}} {
+		err := run(args, slog.New(slog.DiscardHandler))
+		if ue := (*usageError)(nil); !errors.As(err, &ue) || ue.usage != u {
+			t.Errorf("run(%q) = %v, want the whole usage", args, err)
+		}
+	}
+}
+
+// TestMain runs main in a child: exit codes and what reaches stderr, the journal's view of a unit.
+func TestMainExit(t *testing.T) {
+	t.Parallel()
+	if args, ok := os.LookupEnv("CONCERTS_TEST_MAIN"); ok {
+		os.Args = append([]string{"concerts"}, strings.Split(args, "\x1f")...)
+		main()
+		return
+	}
+	ctx := context.Background()
+	dir := t.TempDir()
+	db := filepath.Join(dir, "c.db")
+	st, err := store.Open(ctx, db, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := st.CreateGroup(ctx, "g", "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Lea", "Zoé"} {
+		if _, err := st.CreateMember(ctx, g.ID, name, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	snaps := filepath.Join(dir, "snaps")
+	if err := os.Mkdir(snaps, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args      []string
+		snapDir   string
+		code      int
+		out, err  string // err: stderr's prefix
+		snapshots int
+	}{
+		{[]string{"rename-group", "1"}, "", 2, "", "usage: concerts rename-group <group-id> \"<new-name>\"\n  names need not be unique\n", 0},
+		{[]string{"nope"}, "", 2, "", "usage: concerts <command>\n", 0},
+		{[]string{"list-members", "x"}, "", 1, "", "concerts: group id \"x\": not a number (see list-groups)\n", 0},
+		{[]string{"rename-group", "99", "x"}, "", 1, "", "concerts: group 99: not found\n", 0},
+		{[]string{"delete-member", "1", "Nobody"}, snaps, 1, "", "concerts: member \"Nobody\" of group 1: not found\n", 0},
+		{[]string{"delete-member", "1", "Zoé"}, "", 0, "member \"Zoé\" of group 1 deleted\n", "", 0},
+		{[]string{"delete-member", "1", "Lea"}, snaps, 0, "backup: " + snaps + "/concerts-pre-delete-member-1-", "", 1},
+	} {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestMainExit$") //nolint:gosec // G204: re-runs this test binary
+		cmd.Env = append(os.Environ(), "CONCERTS_TEST_MAIN="+strings.Join(tc.args, "\x1f"), "CONCERTS_DB="+db,
+			"CONCERTS_SNAPSHOT_DIR="+tc.snapDir, "GORACE=atexit_sleep_ms=0")
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err := cmd.Run()
+		code := 0
+		if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
+			code = exit.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		if code != tc.code || !strings.HasPrefix(stdout.String(), tc.out) || !strings.HasPrefix(stderr.String(), tc.err) {
+			t.Errorf("%q: exit %d, stdout %q, stderr %q; want %d, %q…, %q…", tc.args, code, stdout.String(), stderr.String(), tc.code, tc.out, tc.err)
+		}
+		if files, _ := os.ReadDir(snaps); len(files) != tc.snapshots {
+			t.Errorf("%q: %d snapshots, want %d", tc.args, len(files), tc.snapshots)
 		}
 	}
 }
@@ -545,7 +636,7 @@ func TestHelp(t *testing.T) {
 }
 
 // adminCommands are the ones deploy/admin handles itself; it passes the others on to bin/concerts.
-var adminCommands = []string{"deploy", "rollback", "restore", "sync", "notify", "logs", "delete-group", "merge-members"}
+var adminCommands = []string{"deploy", "rollback", "restore", "sync", "notify", "logs"}
 
 func TestAdminScript(t *testing.T) {
 	t.Parallel()
@@ -568,10 +659,27 @@ func TestAdminScript(t *testing.T) {
 	if !strings.Contains(string(src), "\n*)\n\texec bin/concerts \"$@\"\n") {
 		t.Error("deploy/admin no longer passes other commands on to bin/concerts")
 	}
+	// The case refusing an older binary after a rollback names exactly the commands that snapshot.
+	var snapshotted []string
+	for _, c := range commands {
+		if c.snapshot {
+			snapshotted = append(snapshotted, c.name)
+		}
+	}
+	slices.Sort(snapshotted)
+	m := regexp.MustCompile(`\n((?:[a-z-]+ \| )*delete-group(?: \| [a-z-]+)*)\)\n`).FindSubmatch(src)
+	if m == nil {
+		t.Fatal("deploy/admin has no case for the snapshotting commands")
+	}
+	cased := strings.Split(string(m[1]), " | ")
+	slices.Sort(cased)
+	if !slices.Equal(cased, snapshotted) {
+		t.Errorf("deploy/admin checks the binary before %v, want %v", cased, snapshotted)
+	}
 }
 
 // TestAdmin runs deploy/admin with stubs: systemctl gives the service's environment, bin/concerts
-// logs its arguments and fails a backup when BACKUP_FAILS is set.
+// logs its arguments with CONCERTS_SNAPSHOT_DIR, and its help can fail or predate snapshots.
 func TestAdmin(t *testing.T) {
 	t.Parallel()
 	script, err := filepath.Abs("../../deploy/admin")
@@ -590,10 +698,14 @@ exit 0`,
 			t.Fatal(err)
 		}
 	}
-	concerts := `echo "$*" >>"$HOME/calls"
+	// OLD_BINARY: a binary from before in-binary snapshots, as after a rollback.
+	concerts := `echo "$* [$CONCERTS_SNAPSHOT_DIR]" >>"$HOME/calls"
 case $1 in
-help) printf 'usage: concerts <command>\n\ngroups:\n  list-groups  ids\n\nserver and development:\n  serve  x\n' ;;
-backup) [ -z "${BACKUP_FAILS-}" ] || exit 1 ;;
+help)
+	[ -z "${HELP_FAILS-}" ] || exit 1
+	printf 'usage: concerts <command>\n\ngroups:\n  list-groups  ids\n\nserver and development:\n  serve  x\n'
+	[ -n "${OLD_BINARY-}" ] || printf 'environment:\n  CONCERTS_SNAPSHOT_DIR\n'
+	;;
 esac
 `
 	for _, tc := range []struct {
@@ -601,19 +713,17 @@ esac
 		args  []string
 		env   string
 		code  int
-		calls string // bin/concerts' arguments, one call per line; a backup's file name ends at "backup "
+		calls string // bin/concerts' arguments then [CONCERTS_SNAPSHOT_DIR], one call per line
 	}{
-		{"help", []string{"help"}, "", 0, "help\n"},
+		{"help", []string{"help"}, "", 0, "help [backups]\n"},
 		{"dev refused", []string{"demo"}, "", 2, ""},
-		{"passed on", []string{"list-groups"}, "", 0, "list-groups\n"},
-		{"nightly-backup passed on", []string{"nightly-backup", "backups/x.db"}, "", 0, "nightly-backup backups/x.db\n"},
+		{"passed on", []string{"list-groups"}, "", 0, "list-groups [backups]\n"},
+		{"nightly-backup passed on", []string{"nightly-backup", "backups/x.db"}, "", 0, "nightly-backup backups/x.db [backups]\n"},
 		{"deploy refused with an old backup unit", []string{"deploy"}, "OLD_BACKUP_UNIT=1", 1, ""},
 		{"any command refused with an old backup unit", []string{"list-groups"}, "OLD_BACKUP_UNIT=1", 1, ""},
-		{"delete with backup", []string{"delete-group", "2", "g"}, "", 0, "backup backups/concerts-pre-delete-group-2-\ndelete-group 2 g\n"},
-		{"merge with backup", []string{"merge-members", "2", "a", "b"}, "", 0, "backup backups/concerts-pre-merge-members-2-\nmerge-members 2 a b\n"},
-		{"failed backup stops", []string{"delete-group", "2", "g"}, "BACKUP_FAILS=1", 1, "backup backups/concerts-pre-delete-group-2-\n"},
-		{"wrong arity, no backup", []string{"merge-members", "2", "a"}, "", 2, "help\n"},
-		{"id not a number, no backup", []string{"delete-group", "../x", "g"}, "", 2, "help\n"},
+		{"delete passed on", []string{"delete-member", "2", "a"}, "", 0, "help [backups]\ndelete-member 2 a [backups]\n"},
+		{"old binary refused", []string{"delete-group", "2", "g"}, "OLD_BINARY=1", 2, "help [backups]\n"},
+		{"failing help refused", []string{"unfollow-venue", "2", "mc2"}, "HELP_FAILS=1", 2, "help [backups]\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -640,8 +750,7 @@ esac
 				t.Errorf("exit %d, want %d; output:\n%s", code, tc.code, out)
 			}
 			calls, _ := os.ReadFile(filepath.Join(home, "calls"))
-			got := regexp.MustCompile(`(backup backups/concerts-pre-[a-z-]+-\d+-)\d{4}-\d\d-\d\dT\d{6}\.db`).ReplaceAllString(string(calls), "$1")
-			if got != tc.calls {
+			if got := string(calls); got != tc.calls {
 				t.Errorf("bin/concerts calls:\n%s\nwant:\n%s", got, tc.calls)
 			}
 			if tc.name == "help" && (!strings.Contains(string(out), "groups:\n  list-groups") ||
@@ -696,8 +805,8 @@ func TestDeployNightlyBackup(t *testing.T) {
 	if !strings.Contains(unit, "\nExecStart=/bin/sh -c 'exec /home/@NAME@/bin/concerts nightly-backup ") {
 		t.Error("the backup unit does not call nightly-backup")
 	}
-	if n := strings.Count(admin, "bin/concerts backup "); n != 2 || strings.Contains(admin, "bin/concerts nightly-backup") {
-		t.Errorf("deploy/admin's own snapshots: %d plain backups, want 2 and no nightly-backup", n)
+	if n := strings.Count(admin, "bin/concerts backup "); n != 1 || strings.Contains(admin, "bin/concerts nightly-backup") {
+		t.Errorf("deploy/admin's own snapshots: %d plain backups, want 1 (pre-deploy) and no nightly-backup", n)
 	}
 	if !strings.Contains(admin, "systemctl cat $N-backup.service 2>/dev/null | grep -q '/concerts nightly-backup ' ||") {
 		t.Error("deploy/admin no longer checks the installed backup unit")
@@ -777,6 +886,165 @@ func TestNightlyBackup(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "c.db")); err != nil {
 		t.Errorf("recording failed: no snapshot: %v", err)
+	}
+}
+
+// TestSnapshot: a command losing data snapshots only once its checks pass, and changes nothing
+// when the snapshot fails.
+func TestSnapshot(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openStore(t)
+	g, err := st.CreateGroup(ctx, "g", "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateMember(ctx, g.ID, "Lea", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Follow(ctx, g.ID, "mc2"); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 6, 1, 14, 0, 5, 0, time.UTC)
+	snapIn := func(dir string, w io.Writer) snapshotFunc {
+		return func(ctx context.Context, id int64) error { return snapshot(ctx, st, w, dir, "delete-member", id, at) }
+	}
+	leaKept := func(what string) {
+		t.Helper()
+		if _, err := st.MemberNamed(ctx, g.ID, "Lea"); err != nil {
+			t.Errorf("%s: Lea = %v, want kept", what, err)
+		}
+	}
+	dir := t.TempDir()
+	snap := snapIn(dir, io.Discard)
+	id := strconv.FormatInt(g.ID, 10)
+	for what, call := range map[string]func() error{
+		"wrong name":         func() error { return deleteMember(ctx, st, io.Discard, snap, id, "Nobody") },
+		"unknown group":      func() error { return deleteMember(ctx, st, io.Discard, snap, "999", "Lea") },
+		"wrong group name":   func() error { return deleteGroup(ctx, st, io.Discard, snap, id, "h") },
+		"venue not followed": func() error { return unfollowVenue(ctx, st, io.Discard, snap, id, "lilyade") },
+		"merge into nobody":  func() error { return mergeMembers(ctx, st, io.Discard, snap, id, "Lea", "Nobody") },
+		"merge into itself":  func() error { return mergeMembers(ctx, st, io.Discard, snap, id, "Lea", "lea") },
+	} {
+		if err := call(); err == nil {
+			t.Errorf("%s: no error", what)
+		}
+		if files, _ := os.ReadDir(dir); len(files) != 0 {
+			t.Fatalf("%s: snapshot written", what)
+		}
+	}
+
+	if err := deleteMember(ctx, st, io.Discard, snapIn(filepath.Join(dir, "none"), io.Discard), id, "Lea"); err == nil {
+		t.Error("missing directory: no error")
+	}
+	leaKept("missing directory")
+	file := filepath.Join(dir, "concerts-pre-delete-member-1-2026-06-01T140005.db")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := deleteMember(ctx, st, io.Discard, snap, id, "Lea"); err == nil {
+		t.Error("existing file: no error")
+	}
+	leaKept("existing file")
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := deleteMember(ctx, st, &out, snapIn(dir, &out), id, "Lea"); err != nil {
+		t.Fatal(err)
+	}
+	if want := "backup: " + file + "\nmember \"Lea\" of group 1 deleted\n"; out.String() != want {
+		t.Errorf("output %q, want %q", out.String(), want)
+	}
+	snapped, err := store.Open(ctx, file, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = snapped.Close() }()
+	if _, err := snapped.MemberNamed(ctx, g.ID, "Lea"); err != nil {
+		t.Errorf("Lea in the snapshot: %v, want there", err)
+	}
+}
+
+func TestListAccounts(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openStore(t)
+	var out bytes.Buffer
+	if err := listAccounts(ctx, st, &out); err != nil || out.String() != "ID  DEVICES  SEEN  MEMBERS\n" {
+		t.Errorf("no account: %v, output %q", err, out.String())
+	}
+	g, err := st.CreateGroup(ctx, "Les copains", "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := st.CreateGroup(ctx, "Boulot", "s2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lea, _, err := st.CreateMemberSignIn(ctx, g.ID, "Léa", "") // a device never refreshed
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateMember(ctx, other.ID, "Léa B.", lea.AccountID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateMember(ctx, g.ID, "Zoé", store.NewAccount); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ReleaseMember(ctx, g.ID, "Zoé"); err != nil { // her account now holds no member
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := listAccounts(ctx, st, &out); err != nil {
+		t.Fatal(err)
+	}
+	want := "ID  DEVICES  SEEN  MEMBERS\n" +
+		"1   1        -     \"Léa\" in group 1 \"Les copains\", \"Léa B.\" in group 2 \"Boulot\"\n" +
+		"2   0        -     -\n"
+	if out.String() != want {
+		t.Errorf("list-accounts:\n%s\nwant:\n%s", out.String(), want)
+	}
+}
+
+func TestFindMember(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openStore(t)
+	for _, g := range []struct {
+		name    string
+		members []string
+	}{{"Les copains", []string{"Élodie", "Zoé"}}, {"Boulot", []string{"élodie B.", "50%"}}} {
+		grp, err := st.CreateGroup(ctx, g.name, g.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, name := range g.members {
+			account := int64(0)
+			if i == 0 {
+				account = store.NewAccount
+			}
+			if _, err := st.CreateMember(ctx, grp.ID, name, account); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	const header = "GROUP  GROUP NAME     NAME         ACCOUNT\n"
+	both := header + "1      \"Les copains\"  \"Élodie\"     compte\n" + "2      \"Boulot\"       \"élodie B.\"  compte\n"
+	for text, want := range map[string]string{
+		"ÉLO": both,
+		"elo": both,
+		"%":   "GROUP  GROUP NAME  NAME   ACCOUNT\n2      \"Boulot\"    \"50%\"  libre\n",
+		"xyz": "GROUP  GROUP NAME  NAME  ACCOUNT\n",
+	} {
+		var out bytes.Buffer
+		if err := findMember(ctx, st, &out, text); err != nil || out.String() != want {
+			t.Errorf("find-member %q: %v, output:\n%s\nwant:\n%s", text, err, out.String(), want)
+		}
+	}
+	if err := findMember(ctx, st, io.Discard, " "); err == nil {
+		t.Error("blank text accepted")
 	}
 }
 

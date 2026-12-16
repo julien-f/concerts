@@ -142,8 +142,8 @@ func names(link, name string) bool {
 // pathWords are the path segments of listening sites that are no name, yet could be part of one.
 var pathWords = []string{"album", "artist", "channel", "embed", "music", "playlist", "results", "shorts", "track", "videos", "watch"}
 
-// unaccent maps the accented Latin letters of artist names to their base letter.
-var unaccent = strings.NewReplacer(
+// Unaccent maps the accented Latin letters of names (artists, members) to their base letter.
+var Unaccent = strings.NewReplacer(
 	"à", "a", "á", "a", "â", "a", "ä", "a", "ã", "a", "å", "a", "æ", "ae", "ç", "c",
 	"è", "e", "é", "e", "ê", "e", "ë", "e", "ì", "i", "í", "i", "î", "i", "ï", "i",
 	"ñ", "n", "ò", "o", "ó", "o", "ô", "o", "ö", "o", "õ", "o", "ø", "o", "œ", "oe",
@@ -166,5 +166,5 @@ func letters(s string) string {
 			return r
 		}
 		return -1
-	}, unaccent.Replace(strings.ToLower(s)))
+	}, Unaccent.Replace(strings.ToLower(s)))
 }
