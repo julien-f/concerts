@@ -100,6 +100,12 @@ func TestListenLabels(t *testing.T) {
 			yt + "Rom%C3%A9o+bande-annonce|" + yt + "Juliette+bande-annonce"},
 		{"accents and ampersand", store.Concert{Artist: "Été & co", Genre: "Théâtre"}, "Voir un extrait", "",
 			yt + "%C3%89t%C3%A9+%26+co+extrait"},
+		// A show whose genre names music is a concert: production imports « Musique, Théâtre », « Ciné Concert ».
+		{"musical show", store.Concert{Artist: "Zaz", Genre: "Musique, Théâtre", Source: "salle"}, "Écouter", "", yt + "Zaz"},
+		{"ciné-concert", store.Concert{Artist: "Zaz", Genre: "Ciné Concert", Source: "salle"}, "Écouter", "", yt + "Zaz"},
+		{"récit-concert", store.Concert{Artist: "Zaz", Genre: "Récit-concert"}, "Écouter", "", yt + "Zaz"},
+		{"cabaret musical", store.Concert{Artist: "Zaz", Genre: "Cabaret musical drag", Source: "salle"}, "Écouter", "", yt + "Zaz"},
+		{"film scores", store.Concert{Artist: "Zaz", Genre: "Musiques de films"}, "Écouter", "", yt + "Zaz"},
 		{"member's kind", store.Concert{Artist: "Tour du Moucherotte", Genre: "Randonnée"}, "Écouter", "",
 			yt + "Tour+du+Moucherotte"},
 		{"member's bal folk", store.Concert{Artist: "Bal de la Bobine", Genre: "Bal folk"}, "Écouter", "", yt + "Bal+de+la+Bobine"},

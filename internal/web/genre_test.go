@@ -135,7 +135,8 @@ func TestCinemaFamily(t *testing.T) {
 		"Cinéma": "cinema", "Ciné": "cinema", "Film": "cinema", "Documentaire": "cinema",
 		"Avant-première": "cinema", "Projection": "cinema", "Court-métrage": "cinema", "Court métrage": "cinema",
 		"Ciné-club": "cinema", "Films": "cinema",
-		"Ciné-concert": "scene", "Ciné Concert": "scene", "Musique de film": "classique",
+		"Ciné-concert": "scene", "Ciné Concert": "scene", "Ciné-concerts": "scene", "Musique de film": "classique",
+		"Musique de films": "classique", "Musiques de film": "classique", "Musiques de films": "classique",
 		"Rock": "rock", "Théâtre": "scene", "Cinéma, Théâtre": "scene cinema",
 	} {
 		for _, member := range []bool{false, true} {

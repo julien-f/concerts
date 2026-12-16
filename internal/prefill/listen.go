@@ -73,7 +73,7 @@ func consentPlayer(links []Link, t html.Token) []Link {
 	return links
 }
 
-// addLink appends v to links as a listening link, unless it is none (a video site's included) or already there: a
+// addLink appends v to links as a listening link, unless it is on no music site (video sites are never harvested) or already there: a
 // YouTube player (youtube-nocookie.com included) becomes its video's page, and one of no single
 // video (a playlist, a live stream) is skipped. A scheme-relative v (« //youtube.com/… ») is https.
 func addLink(links []Link, v string, embed bool) []Link {

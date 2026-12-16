@@ -54,12 +54,13 @@ var families = foldKeywords([]family{
 	// Not « symphonique »: « Métal symphonique » is rock.
 	{"classique", "Classique", false, []string{"classique", "baroque", "opera", "lyrique", "orchestre",
 		"musique de chambre", "oratorio", "requiem", "choeur", "choeurs", "chorale", "chorales", "sacre", "sacres", "sacree", "sacrees",
-		"musique de film"}, nil},
+		"musique de film", "musique de films", "musiques de film", "musiques de films"}, nil},
 	{"scene", "Théâtre & spectacles", false, []string{"theatre", "danse", "humour", "cabaret", "cine concert",
-		"recit concert", "conte", "spectacle", "spectacles", "scene"}, nil},
-	// A ciné-concert is a show and a film score a concert: both keep their family, and « Écouter ».
+		"cine concerts", "recit concert", "conte", "spectacle", "spectacles", "scene"}, nil},
+	// A ciné-concert is a show and a film score a concert: both keep their family, and « Écouter » (listenLabel).
 	{"cinema", "Cinéma", false, []string{"cinema", "cine", "film", "films", "projection", "documentaire",
-		"avant premiere", "court metrage", "cine club"}, []string{"cine concert", "musique de film"}},
+		"avant premiere", "court metrage", "cine club"}, []string{"cine concert", "cine concerts", "musique de film",
+		"musique de films", "musiques de film", "musiques de films"}},
 	{otherFamily, "Autres", false, nil, nil},
 })
 

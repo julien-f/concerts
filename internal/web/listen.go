@@ -33,15 +33,21 @@ func listenLinks(c store.Concert) []listenLink {
 	return links
 }
 
+// musicWords name music in a genre no musical family matches: imports' « Musique, Théâtre »,
+// « Ciné Concert », « Cabaret musical ».
+var musicWords = foldKeywords([]family{{keywords: []string{"concert", "concerts", "musique", "musiques",
+	"musical", "musicale", "musicaux", "musicales"}}})[0]
+
 // listenLabel words c's pills by its genre's families, with what its YouTube search adds to the
-// title: a musical family wins, so a concert is never downgraded, then cinema, then a show; no
-// genre, « Autres » or a member's kind alone (« Bal folk ») keep « Écouter ».
+// title: a musical family or a genre naming music (« Musique, Théâtre », « Ciné-concert ») wins,
+// so a concert is never downgraded, then cinema, then a show; no genre, « Autres » or a member's
+// kind alone (« Bal folk ») keep « Écouter ».
 func listenLabel(c store.Concert) (label, search string) {
 	fams := genreFamilies(c.Genre, c.Source == "")
 	has := func(key string) bool { return slices.ContainsFunc(fams, func(f family) bool { return f.Key == key }) }
 	music := slices.ContainsFunc(fams, func(f family) bool {
 		return !f.Dynamic && f.Key != otherFamily && f.Key != "cinema" && f.Key != "scene"
-	})
+	}) || musicWords.matches([]string{genreWords(c.Genre)})
 	switch {
 	case music:
 	case has("cinema"):
