@@ -17,14 +17,15 @@
 </svg>{{end}}
 
 {{- /* ticketHead opens a concert page's ticket (member or public): a card like the list's, its date
-column in the genre family's fill beside the title, then one « Écouter » pill per artist. The stub is drawn for the eyes; screen
-readers get the full date. */}}
+column in the genre family's fill beside the title, then one pill per artist or title, worded by the genre's family
+(« Écouter », « Bande-annonce », « Voir un extrait »: listenLabel). The stub is drawn for the eyes; screen readers get the
+full date. */}}
 {{define "ticketHead"}}<header class="head{{with familyClass .Concert ""}} {{.}}{{end}}">
 {{with ticketDate .Concert}}<p class="date"><time datetime="{{datetime $.Concert}}">{{template "stubLabel" .}}<span class="visually-hidden">{{when $.Concert}}</span></time></p>{{end}}
 <h1>{{.Artist}}</h1>
 </header>
 <p class="listen">
-{{- range .Listening}}<a class="pill" href="{{.URL}}" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>{{with .Name}}<span class="visually-hidden">Écouter </span>{{.}}{{else}}Écouter{{end}} <span class="platform"><span class="visually-hidden">sur </span>{{.Platform}}</span></a>
+{{- range $l := .Listening}}<a class="pill" href="{{.URL}}" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>{{with .Name}}<span class="visually-hidden">{{$l.Label}} </span>{{.}}{{else}}{{.Label}}{{end}} <span class="platform"><span class="visually-hidden">sur </span>{{.Platform}}</span></a>
 {{end}}</p>
 {{- end}}
 

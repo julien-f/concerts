@@ -140,8 +140,10 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 	if err := st.SetStatus(ctx, g.ID, soon, lea, store.Interested); err != nil {
 		return err
 	}
-	// Other kinds of outings, added by hand: each genre makes its own « Genre » filter (verify-ui picks « Randonnée »).
+	// Other kinds of outings, added by hand: each genre makes its own « Genre » filter (verify-ui picks « Randonnée »);
+	// the film, without a link, gets « Bande-annonce » (verify-ui's concert-film).
 	for _, c := range []store.Concert{
+		{Artist: "Anatomie d'une chute", Date: day(9), Time: "20:15", Venue: "Le Méliès", Price: "7 €", Genre: "Cinéma"},
 		{Artist: "Tour du Moucherotte", Date: day(16), Time: "09:00", Venue: "Col de l'Arc", Genre: "Randonnée"},
 		{Artist: "Bal folk de la Bobine", Date: day(23), Time: "20:30", Venue: "La Bobine", Price: "8 €", Genre: "Bal folk"},
 	} {

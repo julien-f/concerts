@@ -9,25 +9,37 @@ import (
 	"golang.org/x/net/html"
 )
 
-// platforms are the listening sites « Écouter » may lead to, by host or any of its subdomains.
-var platforms = []struct{ host, name string }{
-	{"youtube.com", "YouTube"}, {"youtu.be", "YouTube"}, {"soundcloud.com", "SoundCloud"},
-	{"bandcamp.com", "Bandcamp"}, {"open.spotify.com", "Spotify"}, {"deezer.com", "Deezer"},
-	{"music.apple.com", "Apple Music"},
+// platforms are the sites a concert's link pill may lead to, by host or any of its subdomains.
+// Video sites are for a member's link only: harvested from a venue's page, its reel would
+// replace a concert's link at the next sync.
+var platforms = []struct {
+	host, name string
+	video      bool
+}{
+	{"youtube.com", "YouTube", false}, {"youtu.be", "YouTube", false}, {"soundcloud.com", "SoundCloud", false},
+	{"bandcamp.com", "Bandcamp", false}, {"open.spotify.com", "Spotify", false}, {"deezer.com", "Deezer", false},
+	{"music.apple.com", "Apple Music", false},
+	{"vimeo.com", "Vimeo", true}, {"dailymotion.com", "Dailymotion", true}, {"dai.ly", "Dailymotion", true},
 }
 
-// Platform names the listening site of an absolute http(s) URL, "" for any other site.
+// Platform names the site of an absolute http(s) URL a member may give as a link, "" for any other site.
 func Platform(u *url.URL) string {
+	name, _ := platform(u)
+	return name
+}
+
+// platform is Platform, and whether the site is a video site, never harvested from a page.
+func platform(u *url.URL) (name string, video bool) {
 	if u.Scheme != "http" && u.Scheme != "https" {
-		return ""
+		return "", false
 	}
 	h := strings.ToLower(u.Hostname())
 	for _, p := range platforms {
 		if h == p.host || strings.HasSuffix(h, "."+p.host) {
-			return p.name
+			return p.name, p.video
 		}
 	}
-	return ""
+	return "", false
 }
 
 // Link is a listening link found on a page; Embed if it was a player (iframe), not a link.
@@ -61,7 +73,7 @@ func consentPlayer(links []Link, t html.Token) []Link {
 	return links
 }
 
-// addLink appends v to links as a listening link, unless it is none or already there: a
+// addLink appends v to links as a listening link, unless it is on no music site (video sites are never harvested) or already there: a
 // YouTube player (youtube-nocookie.com included) becomes its video's page, and one of no single
 // video (a playlist, a live stream) is skipped. A scheme-relative v (« //youtube.com/… ») is https.
 func addLink(links []Link, v string, embed bool) []Link {
@@ -80,7 +92,7 @@ func addLink(links []Link, v string, embed bool) []Link {
 			return links
 		}
 		u = &url.URL{Scheme: "https", Host: "www.youtube.com", Path: "/watch", RawQuery: url.Values{"v": {id}}.Encode()}
-	} else if Platform(u) == "" {
+	} else if name, video := platform(u); name == "" || video {
 		return links
 	}
 	l := Link{u.String(), embed}

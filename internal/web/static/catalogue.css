@@ -22,7 +22,8 @@
 .v-fam-rock-bg { background: var(--fam-rock-bg); } .v-fam-pop-bg { background: var(--fam-pop-bg); }
 .v-fam-electro-bg { background: var(--fam-electro-bg); } .v-fam-rap-bg { background: var(--fam-rap-bg); }
 .v-fam-jazz-bg { background: var(--fam-jazz-bg); } .v-fam-classique-bg { background: var(--fam-classique-bg); }
-.v-fam-scene-bg { background: var(--fam-scene-bg); } .v-fam-fg { background: var(--fam-fg); }
+.v-fam-scene-bg { background: var(--fam-scene-bg); } .v-fam-cinema-bg { background: var(--fam-cinema-bg); }
+.v-fam-fg { background: var(--fam-fg); }
 .v-fam-k0-bg { background: var(--fam-k0-bg); } .v-fam-k1-bg { background: var(--fam-k1-bg); }
 .v-fam-k2-bg { background: var(--fam-k2-bg); } .v-fam-k3-bg { background: var(--fam-k3-bg); }
 .v-tone-0 { background: var(--tone-0); } .v-tone-1 { background: var(--tone-1); } .v-tone-2 { background: var(--tone-2); }

@@ -12,7 +12,8 @@
   /* Genre families (familyClass, genre.go): the fill and date of a card's stub and of the concert page's date column;
      no hue near the accent's, which reads as sold out. Contrasts checked by verify-ui. */
   --fam-rock-bg: #6d2b5e; --fam-pop-bg: #8a5a00; --fam-electro-bg: #1f4e8c; --fam-rap-bg: #2f6b4f;
-  --fam-jazz-bg: #7a4a1f; --fam-classique-bg: #44546a; --fam-scene-bg: #55409a; --fam-fg: #fff;
+  --fam-jazz-bg: #7a4a1f; --fam-classique-bg: #44546a; --fam-scene-bg: #55409a; --fam-cinema-bg: #356a20;
+  --fam-fg: #fff;
   /* Kind tones (family.Class): a member's new kind of outing (« Randonnée ») takes one, picked by its key; teal,
      petrol, olive and rose, hues the families above don't use (brick read as the accent). */
   --fam-k0-bg: #1b6464; --fam-k1-bg: #2a6a8c; --fam-k2-bg: #5a6118; --fam-k3-bg: #94325e;
@@ -51,7 +52,8 @@
     --line: #333333;
     --error: #f98f87;
     --fam-rock-bg: #6a2a5c; --fam-pop-bg: #6e4c0c; --fam-electro-bg: #234a85; --fam-rap-bg: #22573f;
-    --fam-jazz-bg: #6a421d; --fam-classique-bg: #3c4a5e; --fam-scene-bg: #4c3a85; --fam-fg: #fff;
+    --fam-jazz-bg: #6a421d; --fam-classique-bg: #3c4a5e; --fam-scene-bg: #4c3a85; --fam-cinema-bg: #2e561f;
+    --fam-fg: #fff;
     --fam-k0-bg: #1d4c4c; --fam-k1-bg: #1a5a73; --fam-k2-bg: #454a16; --fam-k3-bg: #6a2846;
     --tone-0: #5ec4bd; --tone-1: #f59e4b; --tone-2: #8fb3ef; --tone-3: #c79be0;
     --tone-4: #f08fb5; --tone-5: #a3d36b; --tone-6: #b0b3e6; --tone-7: #d9a873; --on-tone: #17140f;
@@ -320,6 +322,7 @@ button { cursor: pointer; }
 .fam-jazz { --fam-bg: var(--fam-jazz-bg); }
 .fam-classique { --fam-bg: var(--fam-classique-bg); }
 .fam-scene { --fam-bg: var(--fam-scene-bg); }
+.fam-cinema { --fam-bg: var(--fam-cinema-bg); }
 .fam-k0 { --fam-bg: var(--fam-k0-bg); }
 .fam-k1 { --fam-bg: var(--fam-k1-bg); }
 .fam-k2 { --fam-bg: var(--fam-k2-bg); }
