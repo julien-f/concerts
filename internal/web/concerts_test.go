@@ -653,3 +653,17 @@ func TestFormFolds(t *testing.T) {
 		})
 	}
 }
+
+// TestPastConcertBack: a past concert's back link opens every past card, as the 30 newest alone may not hold it.
+func TestPastConcertBack(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	lea.postRedirect(t, g+"/concerts", validConcert())
+	_, body := lea.follow(t, g+"/concerts/1")
+	assertContains(t, body, `<a class="back" href="`+g+`#c1">← Notre liste</a>`)
+	ts.clock.Advance(60 * 24 * time.Hour)
+	_, body = lea.follow(t, g+"/concerts/1")
+	assertContains(t, body, `<a class="back" href="`+g+`?past=all#c1">← Notre liste</a>`)
+}

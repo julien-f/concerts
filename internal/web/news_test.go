@@ -90,7 +90,7 @@ func TestNews(t *testing.T) {
 	}
 	soon, week, _ := strings.Cut(body, "Cette semaine</h2>")
 	_, soon, _ = strings.Cut(soon, "Bientôt</h2>")
-	assertContains(t, body, "<h1>Quoi de neuf</h1>", `<link rel="manifest" href="`+g+`/manifest.webmanifest">`,
+	assertContains(t, body, `<a class="back" href="`+g+`">← Notre liste</a>`, "<h1>Quoi de neuf</h1>", `<link rel="manifest" href="`+g+`/manifest.webmanifest">`,
 		`<section id="push" class="push panel" hidden`,
 		// Off, the button says what it turns on, described by what one then receives.
 		`<p id="push-what" data-push-what hidden>Reçois une notification quand une sortie rejoint notre liste,`,

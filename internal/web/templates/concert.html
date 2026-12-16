@@ -4,7 +4,7 @@
 {{end}}
 {{define "content"}}
 {{if .Affiche}}<p><a class="back" href="{{.Base}}/listings#c{{.ID}}">← À l'affiche</a></p>
-{{- else}}<p><a class="back" href="{{.Base}}{{if .Listed}}#c{{.ID}}{{end}}">← Notre liste</a></p>{{end}}
+{{- else}}<p><a class="back" href="{{.Base}}{{if .Listed}}{{if .Past}}?past=all{{end}}#c{{.ID}}{{end}}">← Notre liste</a></p>{{end}}
 {{if or .Saved .Reverted}}<div class="banner" role="status">
 <p>{{if .GenreAdded}}Genre ajouté{{with .Families}}, rangé dans {{range $i, $f := .}}{{if $i}} et {{end}}« {{$f}} »{{end}}.{{else}}. Il reste dans « Autres » : aucune famille ne le reconnaît.{{end}}{{else if .Saved}}Modifications enregistrées.{{else}}Version rétablie.{{end}}</p>
 {{if and .UndoRev .Me}}<form method="post" action="{{.Base}}/concerts/{{.ID}}/revisions/{{.UndoRev}}/revert"><button class="button secondary">Annuler</button></form>{{end}}
