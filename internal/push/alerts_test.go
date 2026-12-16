@@ -1,0 +1,138 @@
+package push
+
+import (
+	"log/slog"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"concerts/internal/store"
+)
+
+// operator makes Léa, her browser subscribed, the operator.
+func (e *notifyEnv) operator() {
+	e.t.Helper()
+	if _, err := e.st.ClaimMember(e.ctx, e.group, e.lea, store.NewAccount); err != nil {
+		e.t.Fatal(err)
+	}
+	if _, err := e.st.SetOperator(e.ctx, e.group, "Léa"); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *notifyEnv) source(key, kind string) {
+	e.t.Helper()
+	if err := e.st.SourceResult(e.ctx, key, kind); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func TestNotifyAlerts(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.operator()
+	e.at("2027-03-01 09:00")
+	e.source("belle-electrique", store.SourceDown)
+	want(t, "down once", e.run())
+	e.at("2027-03-02 09:00")
+	e.source("belle-electrique", store.SourceDown)
+	e.source("mc2", store.SourceParser)
+	want(t, "down twice, a parser", e.run(),
+		"[alerte] La Belle Électrique ne répond plus depuis le 01/03. Le programme de MC2 a changé de forme : à corriger → /n/1")
+	want(t, "delivered once", e.run())
+	e.source("belle-electrique", "")
+	e.source("unknown", store.SourceEventPages)
+	want(t, "recovered", e.run(),
+		"[alerte] La Belle Électrique : rétabli. Les pages des sorties de unknown n'ont plus de date : à corriger → /n/1")
+}
+
+func TestNotifyAlertRetried(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.operator()
+	e.source("mc2", store.SourceParser)
+	e.mu.Lock()
+	e.status = http.StatusTooManyRequests
+	e.mu.Unlock()
+	if err := Notify(e.ctx, e.st, e.sender, e.now, slog.New(slog.NewTextHandler(e.logs, nil))); err == nil {
+		t.Error("the alert's send failed: want an error")
+	}
+	e.mu.Lock()
+	e.status = http.StatusCreated
+	e.mu.Unlock()
+	want(t, "retried", e.run(), "[alerte] Le programme de MC2 a changé de forme : à corriger → /n/1")
+}
+
+// Two devices, one failing: told once the other got it, and not sent again.
+func TestNotifyAlertTwoDevices(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.operator()
+	if err := e.st.Subscribe(e.ctx, e.group, e.lea, 0, e.srv.URL+"/busy", e.sub.p256dh(), e.sub.auth, false); err != nil {
+		t.Fatal(err)
+	}
+	e.source("mc2", store.SourceParser)
+	want(t, "one device", e.run(), "[alerte] Le programme de MC2 a changé de forme : à corriger → /n/1")
+	e.mu.Lock()
+	e.ok = true
+	e.mu.Unlock()
+	want(t, "not resent", e.run())
+}
+
+func TestNotifyAlertNight(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.operator()
+	e.at("2027-03-01 23:00")
+	e.source("mc2", store.SourceParser)
+	want(t, "held at night", e.run())
+	e.kinds(KindNight)
+	want(t, "« Aussi la nuit »", e.run(), "[alerte] Le programme de MC2 a changé de forme : à corriger → /n/1")
+}
+
+// Without an operator, or a browser of theirs, alerts wait, logged once per run.
+func TestNotifyAlertNobody(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.source("mc2", store.SourceParser)
+	want(t, "no operator", e.run())
+	e.operator()
+	if err := e.st.ClearOperator(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	want(t, "operator unset", e.run())
+	if n := strings.Count(e.logs.String(), "no operator"); n != 2 {
+		t.Errorf("%d « no operator » lines in 2 runs, want 2:\n%s", n, e.logs)
+	}
+	if _, err := e.st.SetOperator(e.ctx, e.group, "Léa"); err != nil {
+		t.Fatal(err)
+	}
+	want(t, "operator set again", e.run(), "[alerte] Le programme de MC2 a changé de forme : à corriger → /n/1")
+
+	e.source("mc2", "")
+	if err := e.st.ReleaseMember(e.ctx, e.group, "Léa"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.Subscribe(e.ctx, e.group, e.lea, 0, e.srv.URL+"/lea", e.sub.p256dh(), e.sub.auth, false); err != nil {
+		t.Fatal(err)
+	}
+	want(t, "operator's member released", e.run())
+	if !strings.Contains(e.logs.String(), "the operator has no push subscription") {
+		t.Errorf("logs lack the missing subscription:\n%s", e.logs)
+	}
+}
+
+func TestNotifyAlertStale(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.operator()
+	e.source(store.SyncSource, "")
+	e.now = e.now.Add(36 * time.Hour)
+	want(t, "36 h", e.run())
+	e.now = e.now.Add(15 * time.Minute)
+	want(t, "stale", e.run(), "[alerte] La synchro n'a pas tourné depuis le 01/03 → /n/1")
+	want(t, "sent once", e.run())
+	e.source(store.SyncSource, "")
+	want(t, "recovered", e.run(), "[alerte] La synchro tourne de nouveau → /n/1")
+}

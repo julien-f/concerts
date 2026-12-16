@@ -64,13 +64,19 @@ type Payload struct {
 
 // Notify sends each subscription, in one message, what happened in its group since the last run.
 // At night, only to members with KindNight: the others' events wait for the first run after
-// quietUntil, and reminders for remindFrom. It fails on a
+// quietUntil, and reminders for remindFrom. The operator's source alerts go first, on their own
+// (alertOperator). It fails on a
 // database error or when every send failed; one failed subscription is only logged.
 func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log *slog.Logger) error {
 	start := s.Now()
 	paris := now.In(validate.Paris)
 	night := paris.Hour() >= quietFrom || paris.Hour() < quietUntil
-	subs, err := st.Subscriptions(ctx)
+	down := map[string]bool{} // hosts that timed out this run
+	sent, gone, failed, err := alertOperator(ctx, st, s, night, down, log)
+	if err != nil {
+		return err
+	}
+	subs, err := st.Subscriptions(ctx) // after the alerts, which delete the subscriptions gone
 	if err != nil {
 		return err
 	}
@@ -80,11 +86,9 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 	ahead := paris.AddDate(0, 0, interestedAhead).Format(time.DateOnly)
 	to := now.Add(-lag)
 	var (
-		concerts           = map[int64][]store.Concert{} // per group, for « Nouveautés à l'affiche »
-		reminded           = map[int64]bool{}            // per member: false while one of their reminders awaits a retry
-		after              = map[int64]bool{}            // the same for « Après mes sorties »
-		down               = map[string]bool{}           // hosts that timed out this run
-		sent, gone, failed int
+		concerts = map[int64][]store.Concert{} // per group, for « Nouveautés à l'affiche »
+		reminded = map[int64]bool{}            // per member: false while one of their reminders awaits a retry
+		after    = map[int64]bool{}            // the same for « Après mes sorties »
 	)
 	for _, sub := range subs {
 		if night && !slices.Contains(sub.Kinds, KindNight) {
