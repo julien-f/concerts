@@ -7,7 +7,8 @@ Type=oneshot
 User=@NAME@
 Group=@NAME@
 Environment=CONCERTS_DB=/home/@NAME@/data/concerts.db
-ExecStart=/bin/sh -c 'exec /home/@NAME@/bin/concerts backup "/home/@NAME@/backups/concerts-$(date +%%Y-%%m-%%dT%%H%%M%%S).db"'
+# nightly-backup, not backup: it records the outcome, which the operator is alerted about (admin deploy checks it).
+ExecStart=/bin/sh -c 'exec /home/@NAME@/bin/concerts nightly-backup "/home/@NAME@/backups/concerts-$(date +%%Y-%%m-%%dT%%H%%M%%S).db"'
 # Keeps 14 days of snapshots; copying them off the server is up to the operator.
 ExecStartPost=/usr/bin/find /home/@NAME@/backups -name 'concerts-*.db' -mtime +14 -delete
 Nice=10

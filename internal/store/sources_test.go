@@ -139,39 +139,97 @@ func TestSourceRecoveredBeforeMark(t *testing.T) {
 	}
 }
 
+// Stale applies to SyncSource and BackupSource alike, each alone in the database.
 func TestSourceStale(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{SyncSource, BackupSource} {
+		t.Run(key, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			s, now := openClocked(t)
+			*now = now.Add(100 * time.Hour)
+			if got := pending(t, s); got != "-" {
+				t.Errorf("no run ever: pending %q", got)
+			}
+			start := *now
+			if err := s.SourceResult(ctx, key, ""); err != nil {
+				t.Fatal(err)
+			}
+			*now = now.Add(staleAfter)
+			if got := pending(t, s); got != "-" {
+				t.Errorf("at staleAfter: pending %q", got)
+			}
+			*now = now.Add(time.Second)
+			as, err := s.PendingAlerts(ctx)
+			if err != nil || len(as) != 1 || as[0].Key != key || as[0].Kind != SourceStale || !as[0].Since.Equal(start) {
+				t.Fatalf("past staleAfter: %+v, %v, want stale since the last run", as, err)
+			}
+			if err := s.MarkTold(ctx, as[0]); err != nil {
+				t.Fatal(err)
+			}
+			*now = now.Add(time.Hour)
+			if got := pending(t, s); got != "-" {
+				t.Errorf("told: pending %q", got)
+			}
+			if err := s.SourceResult(ctx, key, ""); err != nil {
+				t.Fatal(err)
+			}
+			if got := pending(t, s); got != key+" ok" {
+				t.Errorf("after a run: pending %q, want the recovery", got)
+			}
+		})
+	}
+}
+
+func TestBackupFailed(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	s, now := openClocked(t)
-	*now = now.Add(100 * time.Hour)
+	step := func(kind, want string) {
+		t.Helper()
+		*now = now.Add(24 * time.Hour)
+		if err := s.SourceResult(ctx, BackupSource, kind); err != nil {
+			t.Fatal(err)
+		}
+		as, err := s.PendingAlerts(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := pending(t, s); got != want {
+			t.Errorf("after %q: pending %q, want %q", kind, got, want)
+		}
+		for _, a := range as {
+			if err := s.MarkTold(ctx, a); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	step(SourceFailed, "backup failing failed") // the first nightly ever: at once, with no last_ok
+	step(SourceFailed, "-")                     // told once
+	// A failing backup never turns stale, whatever its age: failed and stale never both fire.
+	*now = now.Add(10 * staleAfter)
 	if got := pending(t, s); got != "-" {
-		t.Errorf("no sync ever: pending %q", got)
+		t.Errorf("failing long: pending %q", got)
 	}
-	start := *now
-	if err := s.SourceResult(ctx, SyncSource, ""); err != nil {
-		t.Fatal(err)
+	srcs, err := s.Sources(ctx)
+	if err != nil || len(srcs) != 1 || srcs[0].Kind != SourceFailed || srcs[0].LastOK != "" {
+		t.Errorf("Sources = %+v, %v: want still failed, with no last_ok", srcs, err)
+	} else if s.Stale(srcs[0]) {
+		t.Error("failing long with no last_ok: Stale, want not")
 	}
-	*now = now.Add(staleAfter)
-	if got := pending(t, s); got != "-" {
-		t.Errorf("at staleAfter: pending %q", got)
-	}
-	*now = now.Add(time.Second)
-	as, err := s.PendingAlerts(ctx)
-	if err != nil || len(as) != 1 || as[0].Kind != SourceStale || !as[0].Since.Equal(start) {
-		t.Fatalf("past staleAfter: %+v, %v, want stale since the last run", as, err)
-	}
-	if err := s.MarkTold(ctx, as[0]); err != nil {
-		t.Fatal(err)
-	}
-	*now = now.Add(time.Hour)
-	if got := pending(t, s); got != "-" {
-		t.Errorf("told: pending %q", got)
-	}
-	if err := s.SourceResult(ctx, SyncSource, ""); err != nil {
-		t.Fatal(err)
-	}
-	if got := pending(t, s); got != "sync ok" {
-		t.Errorf("after a run: pending %q, want the recovery", got)
+	step("", "backup ok")
+}
+
+// No code path writes an ok row without last_ok (SourceResult sets it with every ok), but Stale's
+// guard keeps the page agreeing with PendingAlerts' SQL, where a NULL last_ok is never stale.
+func TestStaleNeedsLastOK(t *testing.T) {
+	t.Parallel()
+	s, now := openClocked(t)
+	*now = now.Add(10 * staleAfter)
+	for _, key := range []string{SyncSource, BackupSource} {
+		if s.Stale(Source{Key: key, State: "ok"}) {
+			t.Errorf("%s ok with no last_ok: Stale, want not", key)
+		}
 	}
 }
 
@@ -179,7 +237,7 @@ func TestDropSources(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	s, _ := openClocked(t)
-	for _, k := range []string{"a", "b", SyncSource} {
+	for _, k := range []string{"a", "b", SyncSource, BackupSource} {
 		if err := s.SourceResult(ctx, k, SourceParser); err != nil {
 			t.Fatal(err)
 		}
@@ -187,13 +245,13 @@ func TestDropSources(t *testing.T) {
 	if err := s.DropSources(ctx, []string{"a"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := pending(t, s); got != "a failing parser, sync failing parser" {
-		t.Errorf("pending %q: b dropped, sync kept", got)
+	if got := pending(t, s); got != "a failing parser, backup failing parser, sync failing parser" {
+		t.Errorf("pending %q: b dropped, sync and backup kept", got)
 	}
 	if err := s.DropSources(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := pending(t, s); got != "sync failing parser" {
+	if got := pending(t, s); got != "backup failing parser, sync failing parser" {
 		t.Errorf("pending %q", got)
 	}
 }
@@ -212,7 +270,7 @@ func TestOperator(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, _, err := s.OperatorSubscriptions(ctx); !errors.Is(err, ErrNotFound) {
+	if _, err := s.OperatorSubscriptions(ctx); !errors.Is(err, ErrNotFound) {
 		t.Errorf("no operator: %v, want ErrNotFound", err)
 	}
 	if _, err := s.SetOperator(ctx, g1.ID, free.Name); !errors.Is(err, ErrNotClaimed) {
@@ -239,10 +297,20 @@ func TestOperator(t *testing.T) {
 	if err := s.SetPushKinds(ctx, lea.ID, []string{"night"}); err != nil {
 		t.Fatal(err)
 	}
-	subs, group, err := s.OperatorSubscriptions(ctx)
-	if err != nil || group != g1.ID || len(subs) != 1 || subs[0].Endpoint != ep || len(subs[0].IDs) != 2 ||
+	subs, err := s.OperatorSubscriptions(ctx)
+	if err != nil || len(subs) != 1 || subs[0].Endpoint != ep || len(subs[0].IDs) != 2 ||
 		!strings.Contains(fmt.Sprint(subs[0].Kinds), "night") {
-		t.Errorf("OperatorSubscriptions = %+v, %d, %v: want one, the oldest group %d, with night", subs, group, err, g1.ID)
+		t.Errorf("OperatorSubscriptions = %+v, %v: want one, with night", subs, err)
+	}
+
+	// Holding no member: no browser, and no error.
+	for _, g := range []int64{g1.ID, g2.ID} {
+		if err := s.ReleaseMember(ctx, g, "Léa"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if subs, err := s.OperatorSubscriptions(ctx); err != nil || len(subs) != 0 {
+		t.Errorf("operator holding no member: %+v, %v, want none", subs, err)
 	}
 
 	if err := s.ClearOperator(ctx); err != nil {

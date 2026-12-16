@@ -13,9 +13,11 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
@@ -37,6 +39,7 @@ var (
 // and codes (tests replace it to force a collision).
 type Store struct {
 	db   *sql.DB
+	path string
 	now  func() time.Time
 	rand io.Reader
 }
@@ -58,7 +61,16 @@ func Open(ctx context.Context, path string, now func() time.Time) (*Store, error
 		_ = db.Close()
 		return nil, err
 	}
-	return &Store{db: db, now: now, rand: rand.Reader}, nil
+	return &Store{db: db, path: path, now: now, rand: rand.Reader}, nil
+}
+
+// FreeSpace returns the bytes free to an unprivileged user on the database's filesystem.
+func (s *Store) FreeSpace() (uint64, error) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(filepath.Dir(s.path), &st); err != nil {
+		return 0, err
+	}
+	return st.Bavail * uint64(st.Bsize), nil //nolint:gosec // G115: a block size is positive
 }
 
 // Close closes the database.

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -579,9 +580,11 @@ func TestAdmin(t *testing.T) {
 	}
 	stubs := t.TempDir()
 	for name, body := range map[string]string{
-		"systemctl": `[ "$1" = show ] && echo 'CONCERTS_BASE_URL=https://x.example CONCERTS_DB=data/c.db'; exit 0`,
-		"sudo":      "exit 0",
-		"curl":      "exit 0",
+		"systemctl": `[ "$1" = show ] && echo 'CONCERTS_BASE_URL=https://x.example CONCERTS_DB=data/c.db'
+[ "$1" = cat ] && [ -z "${OLD_BACKUP_UNIT-}" ] && echo 'ExecStart=/bin/sh -c '\''exec /home/x/bin/concerts nightly-backup "backups/x.db"'\'
+exit 0`,
+		"sudo": "exit 0",
+		"curl": "exit 0",
 	} {
 		if err := os.WriteFile(filepath.Join(stubs, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil { //nolint:gosec // G306: an executable stub
 			t.Fatal(err)
@@ -603,6 +606,9 @@ esac
 		{"help", []string{"help"}, "", 0, "help\n"},
 		{"dev refused", []string{"demo"}, "", 2, ""},
 		{"passed on", []string{"list-groups"}, "", 0, "list-groups\n"},
+		{"nightly-backup passed on", []string{"nightly-backup", "backups/x.db"}, "", 0, "nightly-backup backups/x.db\n"},
+		{"deploy refused with an old backup unit", []string{"deploy"}, "OLD_BACKUP_UNIT=1", 1, ""},
+		{"any command refused with an old backup unit", []string{"list-groups"}, "OLD_BACKUP_UNIT=1", 1, ""},
 		{"delete with backup", []string{"delete-group", "2", "g"}, "", 0, "backup backups/concerts-pre-delete-group-2-\ndelete-group 2 g\n"},
 		{"merge with backup", []string{"merge-members", "2", "a", "b"}, "", 0, "backup backups/concerts-pre-merge-members-2-\nmerge-members 2 a b\n"},
 		{"failed backup stops", []string{"delete-group", "2", "g"}, "BACKUP_FAILS=1", 1, "backup backups/concerts-pre-delete-group-2-\n"},
@@ -642,6 +648,9 @@ esac
 				strings.Contains(string(out), "serve") || !strings.Contains(string(out), "admin only:")) {
 				t.Errorf("admin help:\n%s", out)
 			}
+			if strings.HasSuffix(tc.name, "refused with an old backup unit") && !strings.Contains(string(out), "does not call nightly-backup: rerun make install") {
+				t.Errorf("output:\n%s", out)
+			}
 		})
 	}
 }
@@ -669,6 +678,105 @@ func TestDeployNotifyLikeSync(t *testing.T) {
 				t.Errorf("%s:%d names a sync unit and no notify one: %s", filepath.Base(f), i+1, l)
 			}
 		}
+	}
+}
+
+// TestDeployNightlyBackup: the backup timer records its outcome, admin's own snapshots do not, and
+// every admin command refuses an installed unit that does not (TestAdmin); admin's reset-failed lines are granted as written.
+func TestDeployNightlyBackup(t *testing.T) {
+	t.Parallel()
+	read := func(name string) string {
+		b, err := os.ReadFile("../../deploy/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	unit, admin, install := read("concerts-backup.service"), read("admin"), read("install.sh")
+	if !strings.Contains(unit, "\nExecStart=/bin/sh -c 'exec /home/@NAME@/bin/concerts nightly-backup ") {
+		t.Error("the backup unit does not call nightly-backup")
+	}
+	if n := strings.Count(admin, "bin/concerts backup "); n != 2 || strings.Contains(admin, "bin/concerts nightly-backup") {
+		t.Errorf("deploy/admin's own snapshots: %d plain backups, want 2 and no nightly-backup", n)
+	}
+	if !strings.Contains(admin, "systemctl cat $N-backup.service 2>/dev/null | grep -q '/concerts nightly-backup ' ||") {
+		t.Error("deploy/admin no longer checks the installed backup unit")
+	}
+	for _, l := range regexp.MustCompile(`\$SYSTEMCTL reset-failed .*`).FindAllString(admin, -1) {
+		grant := strings.ReplaceAll(strings.Replace(l, "$SYSTEMCTL", "$S", 1), "$N", "$NAME")
+		if !strings.Contains(install, "\t"+grant+", \\\\\n") {
+			t.Errorf("install.sh grants no %q", grant)
+		}
+	}
+}
+
+func TestNightlyBackup(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	dir := t.TempDir()
+	sources := func(st *store.Store) string {
+		t.Helper()
+		srcs, err := st.Sources(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, s := range srcs {
+			out = append(out, strings.TrimSpace(s.Key+" "+s.State+" "+s.Kind))
+		}
+		return strings.Join(out, ", ")
+	}
+
+	st := openStore(t)
+	if err := backup(ctx, st, filepath.Join(dir, "manual.db")); err != nil {
+		t.Fatal(err)
+	}
+	if got := sources(st); got != "" {
+		t.Errorf("after a plain backup: sources %q, want none", got)
+	}
+	if err := nightlyBackup(ctx, st, filepath.Join(dir, "a.db"), slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	if got := sources(st); got != "backup ok" {
+		t.Errorf("after a nightly backup: sources %q", got)
+	}
+	for name, file := range map[string]string{
+		"missing directory": filepath.Join(dir, "none", "b.db"),
+		"existing target":   filepath.Join(dir, "a.db"),
+	} {
+		st := openStore(t)
+		if err := nightlyBackup(ctx, st, file, slog.New(slog.DiscardHandler)); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+		if got := sources(st); got != "backup failing failed" {
+			t.Errorf("%s: sources %q", name, got)
+		}
+	}
+
+	// A good snapshot whose outcome cannot be recorded exits 0, so systemd still runs the pruning.
+	db := filepath.Join(t.TempDir(), "c.db")
+	st, err := store.Open(ctx, db, func() time.Time { return time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	raw, err := sql.Open("sqlite", db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = raw.Close() })
+	if _, err := raw.ExecContext(ctx, `CREATE TRIGGER full BEFORE INSERT ON sources BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	if err := nightlyBackup(ctx, st, filepath.Join(dir, "c.db"), slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
+		t.Errorf("recording failed: err = %v, want nil", err)
+	}
+	if !strings.Contains(logs.String(), "level=ERROR") || !strings.Contains(logs.String(), "disk full") {
+		t.Errorf("recording failed: logs %q, want an error naming the cause", logs.String())
+	}
+	if _, err := os.Stat(filepath.Join(dir, "c.db")); err != nil {
+		t.Errorf("recording failed: no snapshot: %v", err)
 	}
 }
 

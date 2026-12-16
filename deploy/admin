@@ -36,6 +36,10 @@ eval "export $(systemctl show -P Environment $N.service)"
 # Else the sudoers grants below, which name the sync and notify units, are refused midway through a rollback.
 systemctl cat $N-sync.timer >/dev/null 2>&1 || { echo "$N-sync.timer missing: rerun make install" >&2; exit 1; }
 systemctl cat $N-notify.timer >/dev/null 2>&1 || { echo "$N-notify.timer missing: rerun make install" >&2; exit 1; }
+# Else the nightly snapshot records nothing, a failing one never alerts, and start_all's
+# reset-failed of the backup service, granted by the same install, fails after stop_all.
+systemctl cat $N-backup.service 2>/dev/null | grep -q '/concerts nightly-backup ' ||
+	{ echo "$N-backup.service does not call nightly-backup: rerun make install" >&2; exit 1; }
 
 logs() {
 	sudo -n /usr/bin/journalctl -u $N.service -u $N-backup.service -u $N-sync.service -u $N-notify.service -n 200 --no-pager
@@ -79,7 +83,7 @@ stop_all() {
 }
 
 start_all() {
-	$SYSTEMCTL reset-failed $N.service $N.socket $N-sync.service $N-notify.service
+	$SYSTEMCTL reset-failed $N.service $N.socket $N-backup.service $N-sync.service $N-notify.service
 	$SYSTEMCTL start $N.socket $N-backup.timer $N-sync.timer $N-notify.timer
 	trap - EXIT
 }
@@ -109,8 +113,8 @@ deploy)
 		touch "$FAILED"
 	fi
 	mv bin/concerts.new bin/concerts
-	# The sync and notify timers may have run an old binary, without those commands, since the install.
-	$SYSTEMCTL reset-failed $N.service $N.socket $N-sync.service $N-notify.service
+	# The timers may have run an old binary, without their commands, since the install.
+	$SYSTEMCTL reset-failed $N.service $N.socket $N-backup.service $N-sync.service $N-notify.service
 	$SYSTEMCTL restart $N.service
 	healthz
 	;;

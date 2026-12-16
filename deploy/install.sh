@@ -88,7 +88,7 @@ cat >"/etc/sudoers.d/$NAME.new" <<EOF
 $NAME ALL=(root) NOPASSWD: $S restart $NAME.service, \\
 	$S stop $NAME.socket $NAME.service $NAME-backup.timer $NAME-backup.service $NAME-sync.timer $NAME-sync.service $NAME-notify.timer $NAME-notify.service, \\
 	$S start $NAME.socket $NAME-backup.timer $NAME-sync.timer $NAME-notify.timer, \\
-	$S reset-failed $NAME.service $NAME.socket $NAME-sync.service $NAME-notify.service, \\
+	$S reset-failed $NAME.service $NAME.socket $NAME-backup.service $NAME-sync.service $NAME-notify.service, \\
 	$S start $NAME-sync.service, \\
 	$S start $NAME-notify.service, \\
 	/usr/bin/journalctl -u $NAME-sync.service -n 50 --no-pager, \\

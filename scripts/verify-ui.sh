@@ -13,6 +13,6 @@ shots=${SHOTS:-$repo/shots/now}
 rm -rf "$shots"
 start_demo
 
-node "$repo/scripts/verify-ui.mjs" "$tools" "http://$addr$link" "$work/html" "$MAX_WEIGHT" "http://$addr$other" "$shots"
+node "$repo/scripts/verify-ui.mjs" "$tools" "http://$addr$link" "$work/html" "$MAX_WEIGHT" "http://$addr$other" "$shots" "$work/demo.db"
 java -jar "$tools/node_modules/vnu-jar/build/dist/vnu.jar" --errors-only "$work"/html/*.html
 echo "vnu: 0 errors in $(ls "$work"/html/*.html | wc -l) pages"

@@ -8,18 +8,21 @@ import (
 	"log/slog"
 	"net"
 	"slices"
-	"strconv"
+	"time"
 
 	"concerts/internal/agenda"
 	"concerts/internal/store"
 	"concerts/internal/validate"
 )
 
+// StatusPage is the operator's status page, which alerts open.
+const StatusPage = "/status"
+
 // AlertTitle titles the operator's source alerts: never a group's name, so never taken for its news.
 const AlertTitle = "Concerts" + nnbsp + ": alerte"
 
 // alertOperator sends the pending source alerts (store.PendingAlerts) to the operator's browsers
-// in one message of their own, opening their oldest group, and marks them told once a browser got
+// in one message of their own, opening StatusPage, and marks them told once a browser got
 // it (Sent; a rejection is retried). At night, only to browsers whose members have KindNight.
 // Without an operator, or a browser of theirs, nothing is sent and the alerts wait, logged once per run.
 func alertOperator(ctx context.Context, st *store.Store, s *Sender, night bool, down map[string]bool, log *slog.Logger,
@@ -28,7 +31,7 @@ func alertOperator(ctx context.Context, st *store.Store, s *Sender, night bool, 
 	if err != nil || len(alerts) == 0 {
 		return 0, 0, 0, err
 	}
-	subs, group, err := st.OperatorSubscriptions(ctx)
+	subs, err := st.OperatorSubscriptions(ctx)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		log.WarnContext(ctx, "source alerts pending, no operator (set-operator)", "alerts", len(alerts))
@@ -50,14 +53,13 @@ func alertOperator(ctx context.Context, st *store.Store, s *Sender, night bool, 
 		text = next
 	}
 	alerts = alerts[:n]
-	body, err := json.Marshal(Payload{Title: AlertTitle, Body: cut(text, maxBody),
-		URL: "/n/" + strconv.FormatInt(group, 10)})
+	body, err := json.Marshal(Payload{Title: AlertTitle, Body: cut(text, maxBody), URL: StatusPage})
 	if err != nil {
 		return 0, 0, 0, err
 	}
 	told := false
 	for _, sub := range subs {
-		if night && !slices.Contains(sub.Kinds, KindNight) {
+		if !Reaches(sub, night) {
 			continue
 		}
 		host := hostOf(sub.Endpoint)
@@ -99,28 +101,46 @@ func alertOperator(ctx context.Context, st *store.Store, s *Sender, night bool, 
 	return sent, gone, failed, nil
 }
 
+// Reaches reports whether an alert goes to sub now: by day always, at night with KindNight only.
+func Reaches(sub store.OperatorSubscription, night bool) bool {
+	return !night || slices.Contains(sub.Kinds, KindNight)
+}
+
 // describeAlert phrases an alert: « La Belle Électrique ne répond plus depuis le 14/12 ».
-func describeAlert(a store.Alert) string {
-	since := a.Since.In(validate.Paris).Format("02/01")
-	if a.Key == store.SyncSource {
-		if a.State == "ok" {
+func describeAlert(a store.Alert) string { return DescribeSource(a.Key, a.State, a.Kind, a.Since) }
+
+// DescribeSource phrases a source's state, failing since since or recovered, in the alerts' words:
+// the operator's status page uses them too.
+func DescribeSource(key, state, kind string, since time.Time) string {
+	day := since.In(validate.Paris).Format("02/01")
+	switch key {
+	case store.SyncSource:
+		if state == "ok" {
 			return "La synchro tourne de nouveau"
 		}
-		return "La synchro n'a pas tourné depuis le " + since
+		return "La synchro n'a pas tourné depuis le " + day
+	case store.BackupSource:
+		switch {
+		case state == "ok":
+			return "La sauvegarde fonctionne de nouveau"
+		case kind == store.SourceFailed:
+			return "La sauvegarde a échoué le " + day
+		}
+		return "Pas de sauvegarde depuis le " + day
 	}
-	name := agenda.Name(a.Key)
+	name := agenda.Name(key)
 	if name == "" {
-		name = a.Key
+		name = key
 	}
 	switch {
-	case a.State == "ok":
+	case state == "ok":
 		return name + nnbsp + ": rétabli"
-	case a.Kind == store.SourceDown:
-		return name + " ne répond plus depuis le " + since
-	case a.Kind == store.SourceParser:
+	case kind == store.SourceDown:
+		return name + " ne répond plus depuis le " + day
+	case kind == store.SourceParser:
 		return "Le programme de " + name + " a changé de forme" + nnbsp + ": à corriger"
-	case a.Kind == store.SourceEventPages:
+	case kind == store.SourceEventPages:
 		return "Les pages des sorties de " + name + " n'ont plus de date" + nnbsp + ": à corriger"
 	}
-	return name + nnbsp + ": en échec (" + a.Kind + ") depuis le " + since
+	return name + nnbsp + ": en échec (" + kind + ") depuis le " + day
 }

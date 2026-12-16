@@ -40,12 +40,12 @@ func TestNotifyAlerts(t *testing.T) {
 	e.source("belle-electrique", store.SourceDown)
 	e.source("mc2", store.SourceParser)
 	want(t, "down twice, a parser", e.run(),
-		"[alerte] La Belle Électrique ne répond plus depuis le 01/03. Le programme de MC2 a changé de forme : à corriger → /n/1")
+		"[alerte] La Belle Électrique ne répond plus depuis le 01/03. Le programme de MC2 a changé de forme : à corriger → /status")
 	want(t, "delivered once", e.run())
 	e.source("belle-electrique", "")
 	e.source("unknown", store.SourceEventPages)
 	want(t, "recovered", e.run(),
-		"[alerte] La Belle Électrique : rétabli. Les pages des sorties de unknown n'ont plus de date : à corriger → /n/1")
+		"[alerte] La Belle Électrique : rétabli. Les pages des sorties de unknown n'ont plus de date : à corriger → /status")
 }
 
 func TestNotifyAlertRetried(t *testing.T) {
@@ -62,7 +62,7 @@ func TestNotifyAlertRetried(t *testing.T) {
 	e.mu.Lock()
 	e.status = http.StatusCreated
 	e.mu.Unlock()
-	want(t, "retried", e.run(), "[alerte] Le programme de MC2 a changé de forme : à corriger → /n/1")
+	want(t, "retried", e.run(), "[alerte] Le programme de MC2 a changé de forme : à corriger → /status")
 }
 
 // More alerts than one body holds: those left out wait for the next run, none is lost.
@@ -83,7 +83,7 @@ func TestNotifyAlertsPastMaxBody(t *testing.T) {
 		if strings.Contains(got[0], "…") {
 			t.Errorf("run %d: an alert cut: %q", run, got[0])
 		}
-		for _, line := range strings.Split(strings.TrimSuffix(got[0], " → /n/1"), ". ") {
+		for _, line := range strings.Split(strings.TrimSuffix(got[0], " → /status"), ". ") {
 			if seen[line] {
 				t.Errorf("run %d: %q sent twice", run, line)
 			}
@@ -111,7 +111,7 @@ func TestNotifyAlertRejected(t *testing.T) {
 	e.mu.Lock()
 	e.status = http.StatusCreated
 	e.mu.Unlock()
-	want(t, "delivered next run", e.run(), "[alerte] Le programme de MC2 a changé de forme"+nnbsp+": à corriger → /n/1")
+	want(t, "delivered next run", e.run(), "[alerte] Le programme de MC2 a changé de forme"+nnbsp+": à corriger → /status")
 }
 
 // Two devices, one failing: told once the other got it, and not sent again.
@@ -123,7 +123,7 @@ func TestNotifyAlertTwoDevices(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.source("mc2", store.SourceParser)
-	want(t, "one device", e.run(), "[alerte] Le programme de MC2 a changé de forme : à corriger → /n/1")
+	want(t, "one device", e.run(), "[alerte] Le programme de MC2 a changé de forme : à corriger → /status")
 	e.mu.Lock()
 	e.ok = true
 	e.mu.Unlock()
@@ -138,7 +138,7 @@ func TestNotifyAlertNight(t *testing.T) {
 	e.source("mc2", store.SourceParser)
 	want(t, "held at night", e.run())
 	e.kinds(KindNight)
-	want(t, "« Aussi la nuit »", e.run(), "[alerte] Le programme de MC2 a changé de forme : à corriger → /n/1")
+	want(t, "« Aussi la nuit »", e.run(), "[alerte] Le programme de MC2 a changé de forme : à corriger → /status")
 }
 
 // Without an operator, or a browser of theirs, alerts wait, logged once per run.
@@ -158,7 +158,7 @@ func TestNotifyAlertNobody(t *testing.T) {
 	if _, err := e.st.SetOperator(e.ctx, e.group, "Léa"); err != nil {
 		t.Fatal(err)
 	}
-	want(t, "operator set again", e.run(), "[alerte] Le programme de MC2 a changé de forme : à corriger → /n/1")
+	want(t, "operator set again", e.run(), "[alerte] Le programme de MC2 a changé de forme : à corriger → /status")
 
 	e.source("mc2", "")
 	if err := e.st.ReleaseMember(e.ctx, e.group, "Léa"); err != nil {
@@ -197,8 +197,29 @@ func TestNotifyAlertStale(t *testing.T) {
 	e.now = e.now.Add(36 * time.Hour)
 	want(t, "36 h", e.run())
 	e.now = e.now.Add(15 * time.Minute)
-	want(t, "stale", e.run(), "[alerte] La synchro n'a pas tourné depuis le 01/03 → /n/1")
+	want(t, "stale", e.run(), "[alerte] La synchro n'a pas tourné depuis le 01/03 → /status")
 	want(t, "sent once", e.run())
 	e.source(store.SyncSource, "")
-	want(t, "recovered", e.run(), "[alerte] La synchro tourne de nouveau → /n/1")
+	want(t, "recovered", e.run(), "[alerte] La synchro tourne de nouveau → /status")
+}
+
+func TestDescribeAlert(t *testing.T) {
+	t.Parallel()
+	since := time.Date(2027, 3, 1, 23, 30, 0, 0, time.UTC) // 2 March in Paris
+	for _, tc := range []struct{ key, state, kind, want string }{
+		{"belle-electrique", "failing", store.SourceDown, "La Belle Électrique ne répond plus depuis le 02/03"},
+		{"mc2", "failing", store.SourceParser, "Le programme de MC2 a changé de forme" + nnbsp + ": à corriger"},
+		{"unknown", "failing", store.SourceEventPages, "Les pages des sorties de unknown n'ont plus de date" + nnbsp + ": à corriger"},
+		{"mc2", "failing", "new", "MC2" + nnbsp + ": en échec (new) depuis le 02/03"},
+		{"mc2", "ok", "", "MC2" + nnbsp + ": rétabli"},
+		{store.SyncSource, "failing", store.SourceStale, "La synchro n'a pas tourné depuis le 02/03"},
+		{store.SyncSource, "ok", "", "La synchro tourne de nouveau"},
+		{store.BackupSource, "failing", store.SourceFailed, "La sauvegarde a échoué le 02/03"},
+		{store.BackupSource, "failing", store.SourceStale, "Pas de sauvegarde depuis le 02/03"},
+		{store.BackupSource, "ok", "", "La sauvegarde fonctionne de nouveau"},
+	} {
+		if got := describeAlert(store.Alert{Key: tc.key, State: tc.state, Kind: tc.kind, Since: since}); got != tc.want {
+			t.Errorf("%s %s %s: %q, want %q", tc.key, tc.state, tc.kind, got, tc.want)
+		}
+	}
 }

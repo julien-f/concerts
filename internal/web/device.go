@@ -20,12 +20,19 @@ type devicePage struct {
 	Last    bool   // this browser is its account's only device
 	Code    string // the code page's code, its digits grouped by three
 	Until   string // the code's expiry, Paris time (« 14 h 32 »)
+	// Operator: this account gets the source alerts, so « État du service » links to their page.
+	Operator bool
 }
 
 // device is « Cet appareil », reached from the header's name: « Ajouter un appareil » and sign-out. The former
 // « Ce n'est pas moi » (POST …/logout, from stale tabs) shows it too, deleting nothing.
 func (s *server) device(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
-	s.render(w, r, http.StatusOK, "device", &devicePage{groupRequest: gr})
+	op, err := s.store.Operator(r.Context())
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, "device", &devicePage{groupRequest: gr, Operator: err == nil && op == gr.device.AccountID})
 }
 
 // signOutPage confirms the sign-out, warning when this browser is the account's last device.

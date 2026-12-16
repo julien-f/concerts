@@ -99,6 +99,15 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 
 - « Sur ce téléphone ou cet ordinateur, tu es <Nom>. »; « Ajouter un appareil » (POST) shows the code « 482 913 », « Valable jusqu'à 14 h 32 » and the steps, saying it serves this phone's home-screen app too; reloading makes another (`no-store`).
 - « Se déconnecter de cet appareil » → a confirmation (no JS needed); on the account's last device: « C'est ton seul appareil : pour revenir, il faudra demander à l'organisateur du groupe. » `push.js` drops the browser's subscription first.
+- For the operator's account only, « Alertes du service » with a link « État du service » to `/status` (slice 48); nothing on the group page.
+
+### État du service (`/status`, the operator's)
+
+- Where the operator's alerts lead (slice 48, [ADR 0018](decisions/0018-source-alerts-by-push.md)); read-only, no form. The header says « Sorties », as the site's root.
+- « En échec »: each failing source as a panel, in the alerts' words (« Le programme de La Source a changé de forme : à corriger »; the venue's name, never its key), then the runs failed and a next step (« 1 échec, alerte si encore demain », « réessayé à chaque synchro », « à corriger dans internal/agenda », « disque plein ? scripts/admin logs »), then what the operator was last told of it. The sync and the backup show stale from their last good run as soon as it is over 36 h old, before `notify` marks them.
+- Then the ok ones on one line (« 7 salles, synchro, sauvegarde : OK »); « Aucune sauvegarde de nuit enregistrée » with no backup row.
+- « Alertes »: « Alertes envoyées à N appareils », or why they wait (no device; the night without « Aussi la nuit »: `notify`'s rule). « Serveur »: the free space of the database's filesystem. « Tes groupes »: the operator's groups, as on the site's root.
+- Any other browser gets the same response as an unknown path (« Page introuvable », same headers), and nothing is written: the account cookie is read, never refreshed, and no old cookie migrated.
 
 ### Main (`/g/<secret>`, « Mes sorties » `/g/<secret>/mine`)
 
@@ -483,8 +492,8 @@ push_subscriptions (id PK, group_id → groups ON DELETE CASCADE, member_id → 
           endpoint, p256dh BLOB, auth BLOB, created_at, notified_until,  -- events up to then sent or dropped
           UNIQUE (group_id, endpoint))  -- one browser, one endpoint for all its groups
 push_keys (id PK CHECK (id = 1), private_key BLOB)  -- VAPID
-sources  (key PK,  -- a venue key, or 'sync' for the run itself (ADR 0018)
-          state CHECK IN ('ok','failing'), kind NULL,  -- down, parser, event_pages, stale
+sources  (key PK,  -- a venue key, 'sync' for the run itself, 'backup' for the nightly snapshot (ADR 0018)
+          state CHECK IN ('ok','failing'), kind NULL,  -- down, parser, event_pages, stale, failed
           since NULL, failures DEFAULT 0, last_ok NULL,  -- failures: runs in a row
           told DEFAULT 'ok', told_kind NULL)  -- the state and kind the operator was last told
 operator (id PK CHECK (id = 1), account_id → accounts)  -- who gets the source alerts
@@ -507,7 +516,7 @@ operator (id PK CHECK (id = 1), account_id → accounts)  -- who gets the source
 
 ## Routes
 
-All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c` and push's `/sw.js` and `/n`; unknown secret → 404. Every POST: `CrossOriginProtection`, then 303 (Post/Redirect/Get) — htmx requests get a fragment instead where noted.
+All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c`, push's `/sw.js` and `/n`, and the operator's `/status`; unknown secret → 404. Every POST: `CrossOriginProtection`, then 303 (Post/Redirect/Get) — htmx requests get a fragment instead where noted.
 
 | Method | Path | Role | Response |
 |---|---|---|---|
@@ -515,6 +524,7 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c` and push
 | GET | `/catalog`, `/catalog/error` | demo only (`serve-demo`): the named values and components; the 500 page, for `verify-ui` | page |
 | GET | `/static/{name}` | hashed static file | file |
 | GET | `/` | « Tes groupes »: the account's groups (slice 42, 43) | page (`private, no-cache`, varies on `Cookie`); 303 to the only one; the 404 page without any |
+| GET | `/status` | « État du service », for the operator's account only; where alerts lead (slice 48) | page (`no-store`, varies on `Cookie`); for any other browser, exactly the unknown path's 404 |
 | GET | `…` | invitation (no identity, optional `next`; the group link's preview) or « Notre liste »; `?genre=<key>` on any view, `?past=all` every past concert, `?added=<id>` / `?restored=<id>` / `?deleted=<id>` banner on any view, `?account=new` the account banner on any member page; the former `?mine=1` and `?affiche=1` (`&salle=`, `&nouveau=`) redirect to their paths, every other parameter kept ([ADR 0016](decisions/0016-url-conventions.md)) | page; 301 (`private, no-cache`) for a former query |
 | GET | `…/mine` | invitation (`next` `/mine`) or « Mes sorties »: concerts I answered; same parameters | page |
 | GET | `…/listings` | invitation (`next` `/listings`) or « À l'affiche »: upcoming imports and the list; `?venue=<key>`, `?new=1`, `?genre=<key>`, banners | page |
@@ -549,7 +559,7 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c` and push
 | POST | `…/push/delete` | delete this group's row for `endpoint` | JSON `{"deleted": bool, "elsewhere": bool}`: there was a row; another group still uses it |
 | POST | `…/push/kinds` | my notification kinds (`kind`, repeated) | htmx: 204; else 303 `…/news` |
 | GET | `/sw.js` | service worker (not hashed: its URL must stay) | JS, `no-cache` |
-| GET | `/n/{group}`, `/n/{group}/listings`, `/n/{group}/news` | a notification's group link: the group cookie gives the secret | 303 to the same view under `/g/<secret>`, `/listings` keeping only `?new=1` (a notification of new imports only; `/news`: several events); the former `/n/{group}?affiche=1&nouveau=1` and `?news` straight to `…/listings?new=1` and `…/news`; 404 page |
+| GET | `/n/{group}`, `/n/{group}/listings`, `/n/{group}/news` | a notification's group link: the group cookie gives the secret (operator alerts shown before slice 48 too) | 303 to the same view under `/g/<secret>`, `/listings` keeping only `?new=1` (a notification of new imports only; `/news`: several events); the former `/n/{group}?affiche=1&nouveau=1` and `?news` straight to `…/listings?new=1` and `…/news`; 404 page |
 
 - Every GET under `…` refreshes the group cookie (threat model, public concert link).
 - Routes needing an identity (all but the invitation, `/join`, `/me`, `/join/code`, the old concert URL, the concert page and history) redirect to `…` (303) without one.
@@ -650,6 +660,7 @@ One slice per branch, fast-forwarded when it is one commit, else merged with `--
 44. **Group pages by id**, planned: [plan](plans/accounts.md).
 45. **A tapped name is confirmed**.
 46. **Source alerts** by push to the operator ([ADR 0018](decisions/0018-source-alerts-by-push.md)).
+48. **Backup alerts and the operator's status page**: the nightly backup as a source (`nightly-backup`), alerts opening `/status` ([ADR 0018](decisions/0018-source-alerts-by-push.md)).
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
 

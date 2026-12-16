@@ -10,6 +10,7 @@ Two of the group page's three views were query flags with French names (`?mine=1
 - A view is a path segment under its parent (`/g/S/mine`, `/g/S/listings`, `/g/S/news`); a filter or a banner is a query parameter (`?genre=`, `?past=all`, `?added=`).
 - Access keys (`/g/{secret}`, `/c/{token}`, feed tokens) never change shape.
 - A published URL or form field is never removed: a URL is redirected, a form field still accepted. The redirect keeps every other query parameter; the browser keeps the fragment.
+  - Notifications already shown keep their link: `/n/{group}` stays for the operator's alerts, which open `/status` since slice 48.
 - A redirect of a page under `/g/` is a 301 carrying `inGroup`'s `Cache-Control: private, no-cache`: the browser revalidates it, so a rollback leaves no old URL stuck on a new path (the new URLs themselves, in links or notifications sent since, then get the 404 page).
 - The one-letter prefixes (`/g`, `/c`, `/n`) stay: shared links are rarely typed or read.
 - URLs are as short as possible yet recognizable: an object behind the account is named by `<id>-<slug>` (decided 2026-12-12, for slice 44's group pages):

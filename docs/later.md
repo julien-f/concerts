@@ -10,7 +10,7 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 - First check whether the server is already backed up (host snapshots, a whole-server backup) and covers `/home/<name>/backups`, not the live database.
 - Best fit: another machine pulls nightly with `rsync` and a key limited to `rrsync -ro /home/<name>/backups`; the server holds no credential, so a compromise cannot delete the copies. `make install` rewrites `authorized_keys` with the deploy key only, so it must learn to keep that second key first. Retention on the puller: about 14 daily, 8 weekly, 12 monthly.
 - Without an always-on machine: restic to BorgBase or a storage box in append-only mode, pruned from a trusted machine.
-- A periodic restore test (`PRAGMA integrity_check`, `list-groups`) and an alert when the newest snapshot is over 36 h old. Source alerts reach the operator by push since slice 46 ([ADR 0018](decisions/0018-source-alerts-by-push.md)) but cover the sync only, not backups: a backup alert could reuse them, else comes from the puller (its cron mail).
+- A periodic restore test (`PRAGMA integrity_check`, `list-groups`). The nightly backup on the server alerts the operator since slice 48 (failed, or none good for 36 h: [ADR 0018](decisions/0018-source-alerts-by-push.md)); a copy off the server would need its own alert, from the puller (its cron mail).
 
 ### VAPID key rotation
 
@@ -25,7 +25,7 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 - A one-off message in the WhatsApp group about notifications, nothing to build. Brought on if subscriptions stay rare after slice 39's offer.
 - An on-sale reminder would help little: 1 concert of 170 had an on-sale date.
 - A followed concert sold out, deleted or moved: 12 upcoming concerts of 170 were « Complet ».
-- The operator's problem notifications, improved: asked by the owner on 2026-12-16, no detail yet; the source alerts of slice 46 ([ADR 0018](decisions/0018-source-alerts-by-push.md)) are a first step.
+- The operator's problem notifications: the backup alerts and the status page `/status` came in slice 48 ([ADR 0018](decisions/0018-source-alerts-by-push.md)). Left: an outside uptime check for a server down or a stopped `notify` (an outside account; not now, owner 2026-12-16); an alert on low disk space, worth proposing if a backup ever fails for it (`/status` shows the free space).
 - iPhone: preselect the member in the home-screen app (its start URL), so one needn't pick a name again there; unverified whether Safari keeps the URL as given.
 
 ### Left from the production data review (2026-12-04)

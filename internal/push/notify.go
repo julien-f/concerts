@@ -59,7 +59,13 @@ const nnbsp = "\xe2\x80\xaf"
 type Payload struct {
 	Title string `json:"title"`
 	Body  string `json:"body"`
-	URL   string `json:"url"` // path on this site: the concert, or /n/<group id> for the group page
+	URL   string `json:"url"` // path on this site: the concert, /n/<group id> for the group page, or StatusPage
+}
+
+// Night reports whether now is in the quiet hours, when only browsers with KindNight get anything.
+func Night(now time.Time) bool {
+	h := now.In(validate.Paris).Hour()
+	return h >= quietFrom || h < quietUntil
 }
 
 // Notify sends each subscription, in one message, what happened in its group since the last run.
@@ -70,7 +76,7 @@ type Payload struct {
 func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log *slog.Logger) error {
 	start := s.Now()
 	paris := now.In(validate.Paris)
-	night := paris.Hour() >= quietFrom || paris.Hour() < quietUntil
+	night := Night(now)
 	down := map[string]bool{} // hosts that timed out this run
 	sent, gone, failed, err := alertOperator(ctx, st, s, night, down, log)
 	if err != nil {

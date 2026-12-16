@@ -83,7 +83,8 @@ make rollback   # previous binary and pre-deploy database back
 
 - `deploy` keeps the previous binary (`bin/concerts.prev`) and a pre-deploy snapshot (`backups/pre-deploy.db`), taken by the old binary so the new one cannot migrate the live database first. Deploying again after a failed deploy (`/healthz` never passed, and still failing) keeps that pair, so `rollback` still reaches the last good version.
 - Requests arriving during a deploy's restart wait in the socket. `/healthz` is checked through the proxy on loopback (port 443, or the base URL's); on failure, the service status and journal tail are printed.
-- A release adding a systemd unit (as the sync and notify ones did): `make install` before its deploy. Until then `bin/admin` refuses (« concerts-<unit>.timer missing: rerun make install »), as its sudoers grants name the units. A timer run between install and deploy (old binary) fails; `deploy` clears it.
+- A release changing a systemd unit (as the sync and notify ones did, and the backup's calling `nightly-backup`): `make install`, then `make deploy` at once. The backup unit's change: every `admin` command (`deploy`, `rollback`, `restore`…) refuses until it is installed (« concerts-backup.service does not call nightly-backup: rerun make install »); the next morning, `scripts/admin sources` shows `backup ok`.
+- A release adding a systemd unit: `make install` before its deploy. Until then `bin/admin` refuses (« concerts-<unit>.timer missing: rerun make install »), as its sudoers grants name the units. A timer run between install and deploy (old binary) fails; `deploy` clears it.
 - `rollback` stops everything that could open the database (socket, service, backup, sync, notify), moves the current database and its `-wal`/`-shm` aside (`data/concerts.db.pre-rollback-<time>`: writes made since the deploy are there), restores both, restarts and checks `/healthz`. Interrupted from the client (Ctrl-C, dropped connection), it still runs to the restart on the server (as does `restore`): check with `curl …/healthz`.
 
 ## Admin commands
@@ -132,7 +133,10 @@ Ouvre le lien du groupe sur ton nouveau téléphone, puis sous « Tu utilises 
 Sources alert the operator by push ([ADR 0018](decisions/0018-source-alerts-by-push.md)), once when a failure starts (again if it turns into `parser` or `event_pages`, which need a fix) and once when it recovers, through `notify` (every 15 min; at night only with « Aussi la nuit »):
 
 - a venue `down` (fetch failed, 429/503 included) 2 syncs in a row, so about 2 days late; `parser` (listing changed) or `event_pages` (event pages without date) at the sync that sees it; the sync `stale`, no completed run for 36 h.
-- What to do for each: [Venue agendas](#venue-agendas). A failing source no longer followed loses its alert.
+- the `backup`: `failed`, the nightly snapshot failed (at once); `stale`, no good nightly snapshot for 36 h. Only `nightly-backup`, the timer's command, records it: a `backup` by hand or before a deploy records nothing.
+- What to do for each: [Venue agendas](#venue-agendas), [Backup](#backup). A failing source no longer followed loses its alert.
+- An alert opens `/status`, « État du service » (also linked from « Cet appareil » for the operator): failing sources first, since when, runs failed and the next step, then the ok ones on one line, where alerts go now (or why they wait: no device, night without « Aussi la nuit »), and the database's free space. Only the operator's browsers see it; any other, including the operator's on a browser not signed in to their account, gets « Page introuvable »: sign it in with `scripts/admin device-code <group-id> "<name>"`.
+- Still needs ssh: an error's text (`scripts/admin logs`), and a server down.
 
 ```sh
 scripts/admin set-operator <group-id> "<name>"   # alerts go to that member's account, every device of it
@@ -141,11 +145,10 @@ scripts/admin sources                            # the operator, each source's s
 ```
 
 - Without an operator, or with one whose account has no push subscription, `notify` logs `source alerts pending` and sends nothing.
-- Not covered: the server down altogether, or `notify` not running: nothing alerts on those (backups: [later.md](later.md#off-server-backups-and-failure-alerts)). Check by hand now and then:
+- Not covered: the server down altogether, or `notify` not running (a stopped `notify` tells nothing): nothing alerts on those. Check by hand now and then:
 
 ```sh
 curl -fsS https://concerts.example.com/healthz
-ssh -T concerts@server 'ls -t backups/concerts-2* | head -3'  # newest nightly snapshot should be under a day old
 ssh -T concerts@server 'ls backups'                # a pull-* or offsite-* left by an interrupted script: delete it
 scripts/admin logs                                 # errors, failed backups
 ssh -T concerts@server systemctl --failed          # a failed concerts-sync or -notify.service: see Venue agendas, Notifications
@@ -193,7 +196,7 @@ scripts/admin notify    # run the unit now, then show its log
 
 ## Backup
 
-`concerts-backup.timer` writes a consistent snapshot (`VACUUM INTO`) to `backups/concerts-<time>.db` every night and keeps 14 days; one that fails (e.g. full disk) removes its partial file. Copying them off the server is not set up yet: see [later.md](later.md#off-server-backups-and-failure-alerts).
+`concerts-backup.timer` writes a consistent snapshot (`VACUUM INTO`) to `backups/concerts-<time>.db` every night (`nightly-backup`) and keeps 14 days; one that fails (e.g. full disk) removes its partial file and alerts the operator ([Monitoring](#monitoring)): look at `/status` for the free space, `scripts/admin logs` for the error, then `scripts/admin nightly-backup backups/concerts-<time>.db` clears the alert once it works. Copying them off the server is not set up yet: see [later.md](later.md#off-server-backups-and-failure-alerts).
 
 Before a risky step, take one by hand (the file must not exist):
 
@@ -244,7 +247,7 @@ scripts/backup-restore backups/concerts-20261205T134159Z.db.gz   # a copy pulled
 - An older snapshot is migrated at startup; one from a newer binary is refused (`/healthz` fails, the reason is in `scripts/admin logs`).
 - A copy from off the server: only one you pulled yourself (a tampered database can hold a secret someone knows). `scripts/backup-restore` takes a `.db.gz` (for a plain database: close what has it open, then `gzip -9k -- <file>`), refuses one decompressing to over 1 GB, uploads it decompressed as `backups/offsite-*` (never pruned), and checks it on the server: the SHA-256 against the local one, a concerts database, not from a newer version than the server's; it warns when the copy has no push subscriptions (`prod.db`, a dev database), then asks for confirmation on the terminal and runs `restore`. The upload is deleted on any refusal and once restored, kept and named if the restore fails or is interrupted.
 - Snapshots hold the VAPID key and the push subscriptions: a restore may re-send the events of the last quarter hour before the snapshot; a member who turned notifications on since sees « Activer » again on the group page.
-- Snapshots hold the source alert state too: one whose last sync is over 36 h old sends a false « La synchro n'a pas tourné » alert, then its recovery after the next sync. A rollback to a binary before source alerts starts their state afresh once deployed again.
+- Snapshots hold the source alert state too: one whose last sync is over 36 h old sends a false « La synchro n'a pas tourné » alert, then its recovery after the next sync. Likewise for the backup: a snapshot carries the previous night's, so one restored late in the day may give a false « Pas de sauvegarde » until the next nightly one; `scripts/admin nightly-backup backups/concerts-<time>.db` clears it at once. A rollback to a binary before source alerts starts their state afresh once deployed again.
 - A snapshot older than a `rotate-secret` brings the old link back: rotate again (see [Leaked link](#leaked-link)).
 
 ## Change the base URL

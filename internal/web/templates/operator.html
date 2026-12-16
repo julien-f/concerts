@@ -1,0 +1,36 @@
+{{- /* The operator's status page (/status): failing sources first, in the alerts' words. Read-only. */}}
+{{define "title"}}État du service · Sorties{{end}}
+{{define "brand"}}<span class="brand">Sorties</span>{{end}}
+{{define "content"}}
+<h1>État du service</h1>
+{{- if .Failing}}
+<h2>En échec</h2>
+{{range .Failing}}<div class="panel">
+<h3>{{.Text}}</h3>
+<p>{{.Detail}}</p>
+<p class="hint">{{.Told}}</p>
+</div>
+{{end}}
+{{- end}}
+{{- if .NoSource}}
+<p>Aucune source lue pour l'instant.</p>
+{{- end}}
+{{- with .OK}}
+<p>{{.}}</p>
+{{- end}}
+{{- if .NoBackup}}
+<p>Aucune sauvegarde de nuit enregistrée.</p>
+{{- end}}
+<h2>Alertes</h2>
+<p>{{.Delivery}}</p>
+{{- with .Free}}
+<h2>Serveur</h2>
+<p>Espace libre : {{.}}</p>
+{{- end}}
+{{- if .Groups}}
+<h2>Tes groupes</h2>
+{{- /* As the site's root: a group without its cookie has no link. */}}
+{{range .Groups}}<p>{{if .Base}}<a class="button secondary block" href="{{.Base}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</p>
+{{end}}
+{{- end}}
+{{end}}
