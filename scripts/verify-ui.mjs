@@ -1385,6 +1385,19 @@ const screens = [
       return (await p.isVisible('.side .hint:has-text("des places reviennent parfois")')) ? null : "no sold-out line";
     },
   },
+  // A film without a link: its pill offers the trailer, its date column takes the cinema fill.
+  {
+    name: "concert-film",
+    go: async (p) => {
+      await p.goto(groupURL);
+      return submit(p, `.artist a:text-is("Anatomie d'une chute")`);
+    },
+    check: async (p) => {
+      const pills = await p.$$eval(".listen .pill", (as) => as.map((a) => a.textContent.trim()));
+      if (pills.length !== 1 || !pills[0].startsWith("Bande-annonce")) return `want one « Bande-annonce » pill, got ${JSON.stringify(pills)}`;
+      return (await p.$(".head.fam-cinema .date")) ? null : "the date column has no cinema fill";
+    },
+  },
   // « Cet appareil », from the header's name.
   {
     name: "device",

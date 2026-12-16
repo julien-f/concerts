@@ -1126,8 +1126,8 @@ func TestDemo(t *testing.T) {
 		t.Errorf("free names = %v, want Léa alone: verify-ui signs in as her, the others hold accounts", free)
 	}
 	cs, err := st.Concerts(ctx, gs[0].ID)
-	if err != nil || len(cs) != 48 {
-		t.Errorf("concerts = %d, %v; want 48", len(cs), err)
+	if err != nil || len(cs) != 49 {
+		t.Errorf("concerts = %d, %v; want 49", len(cs), err)
 	}
 	// « Nouveau » needs an import a day or more after its venue's first sync.
 	var first, last time.Time
