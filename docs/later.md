@@ -173,6 +173,7 @@ Asked 2026-12-04: name the guests who aren't in the group, « Je viens avec Amar
 
 **When:** a real festival floods « Notre liste » (10–40 cards at once). Brainstorm of 2026-12-05:
 - Smallest version: a festival is one card spanning several days, line-up in its text, a case of [other kinds](#other-kinds-of-events); answers per day only if asked.
+- Asked on 2026-12-16 (Les P'tites Nuits, two evenings): members go to one evening or both, and look for or offer tickets per evening. One card per evening covers it today (the AgendaTrad page prefills both, the second redated); a festival card would have to keep answers and tickets per evening.
 - A theme or series tag overlaps the genre and venue filters. If wanted anyway: `series (id, group_id → groups, name)` and `concerts.series_id NULL ON DELETE SET NULL`, per group; the public card never lists a series' other events (one shared link would reveal the group's agenda).
 
 ### A public API
