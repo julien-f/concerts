@@ -129,7 +129,19 @@ Ouvre le lien du groupe sur ton nouveau téléphone, puis sous « Tu utilises 
 
 ## Monitoring
 
-Nothing alerts on failure (automation: [later.md](later.md#off-server-backups-and-failure-alerts)). Check by hand now and then:
+Sources alert the operator by push ([ADR 0018](decisions/0018-source-alerts-by-push.md)), once when a failure starts and once when it recovers, through `notify` (every 15 min; at night only with « Aussi la nuit »):
+
+- a venue `down` (fetch failed, 429/503 included) 2 syncs in a row, so about 2 days late; `parser` (listing changed) or `event_pages` (event pages without date) at the sync that sees it; the sync `stale`, no completed run for 36 h.
+- What to do for each: [Venue agendas](#venue-agendas). A failing source no longer followed loses its alert.
+
+```sh
+scripts/admin set-operator <group-id> "<name>"   # alerts go to that member's account, every device of it
+scripts/admin unset-operator                     # to nobody: they wait, logged by each notify run
+scripts/admin sources                            # the operator, each source's state, failures in a row, last good read
+```
+
+- Without an operator, or with one whose account has no push subscription, `notify` logs `source alerts pending` and sends nothing.
+- Not covered: the server down altogether, or `notify` not running: nothing alerts on those (backups: [later.md](later.md#off-server-backups-and-failure-alerts)). Check by hand now and then:
 
 ```sh
 curl -fsS https://concerts.example.com/healthz
@@ -160,9 +172,9 @@ scripts/admin sync                            # run the unit now, then show its 
 ```
 
 - `admin sync` starts `concerts-sync.service`: same sandbox as the timer's runs, it waits for a run in progress instead of starting a second one, and `rollback`/`restore` stop it. A run takes minutes (crawl delays); each venue gets 2 min (La Belle Électrique 3, Austra Rocks 1, RPO 0.5), the unit 17.
-- Failed unit, logged as `venue failed` with the venue key and host: the site was down or too slow (`context deadline exceeded`), answered 429/503, or its page changed. Each venue is applied as soon as read, so the others were still imported. One failure is usually transient: the next run retries.
-- `no date on any event page` (with `event page without date` warnings): `prefill` no longer reads that venue's event pages; their times, prices and ticket links wait, retried each run. `event_pages_left` above 0 is normal for a few runs after a venue is followed (40 pages a run, about 10 for La Belle Électrique), and after the deploy of a migration that has every page read once more. Fix `internal/prefill` with a fixture of the page.
-- `no dated item, or no valid upcoming one` means the venue's parser broke: a listing with only past items is fine, but none dated or none valid is not. Fix: save the current listing (trimmed to a few items) over `internal/agenda/testdata/<key>.*`, adjust the venue's parser in `internal/agenda/parsers.go` until `go test ./internal/agenda` passes, then deploy. Until then that venue's imports just stop; nothing is deleted.
+- Failed unit, logged as `venue failed` with the venue key and host: the site was down or too slow (`context deadline exceeded`), answered 429/503, or its page changed. Each venue is applied as soon as read, so the others were still imported. One failure is usually transient: the next run retries (alert `down` only after 2 in a row).
+- `no date on any event page` (with `event page without date` warnings; alert `event_pages`): `prefill` no longer reads that venue's event pages; their times, prices and ticket links wait, retried each run. `event_pages_left` above 0 is normal for a few runs after a venue is followed (40 pages a run, about 10 for La Belle Électrique), and after the deploy of a migration that has every page read once more. Fix `internal/prefill` with a fixture of the page.
+- `no dated item, or no valid upcoming one`, or a listing that no longer parses (alert `parser`), means the venue's parser broke: a listing with only past items is fine, but none dated or none valid is not. Fix: save the current listing (trimmed to a few items) over `internal/agenda/testdata/<key>.*`, adjust the venue's parser in `internal/agenda/parsers.go` until `go test ./internal/agenda` passes, then deploy. Until then that venue's imports just stop; nothing is deleted.
 - Logs never hold URLs or a concert's text: per venue and group, counts (`inserted`, `updated`, `duplicate`, `kept`, `full`…). `full` above 0: the group has 400 upcoming concerts, imports wait.
 - `data check` (one line per run, after the imports): per kind, a count and up to 10 concert ids (`<kind>_ids`) over every group's upcoming live rows. `same_ticket`: two rows the same day and time with one ticket link; `venue_spellings`: one venue spelled two ways the form reads as one; `tracking`: a ticket or listening link with `utm_*`, `fbclid`…; `glued`: an imported description with a capital inside a word (« LiveUne »), `glued_by_hand` the same on a hand-added row. WARN when any but `glued_by_hand` is above 0. Look: `scripts/prod-query "select id, group_id, source, venue, ticket_url from concerts where id in (…)"`. Fix an imported row in its parser or `internal/prefill`, with a fixture; a hand-added row (`source` empty, `venue_spellings` with one included) is the group's to edit. A false `glued` (an album like « OurHome ») tightens the rule with a test row, never an allowlist. `updated` jumps once after a deploy that changes a compiled address or MC2's outside halls: the import rewrites its rows.
 - Cost of a run, to judge a change to the sync: `venue read` per venue and `sync done` for the run give `requests` (failed ones included), `bytes` (bodies read, decompressed), `compressed` (answers the site gzipped), `wait` (crawl delays) and `took`. Last week's: `scripts/admin logs week | grep 'sync done'`.
@@ -232,6 +244,7 @@ scripts/backup-restore backups/concerts-20261205T134159Z.db.gz   # a copy pulled
 - An older snapshot is migrated at startup; one from a newer binary is refused (`/healthz` fails, the reason is in `scripts/admin logs`).
 - A copy from off the server: only one you pulled yourself (a tampered database can hold a secret someone knows). `scripts/backup-restore` takes a `.db.gz` (for a plain database: close what has it open, then `gzip -9k -- <file>`), refuses one decompressing to over 1 GB, uploads it decompressed as `backups/offsite-*` (never pruned), and checks it on the server: the SHA-256 against the local one, a concerts database, not from a newer version than the server's; it warns when the copy has no push subscriptions (`prod.db`, a dev database), then asks for confirmation on the terminal and runs `restore`. The upload is deleted on any refusal and once restored, kept and named if the restore fails or is interrupted.
 - Snapshots hold the VAPID key and the push subscriptions: a restore may re-send the events of the last quarter hour before the snapshot; a member who turned notifications on since sees « Activer » again on the group page.
+- Snapshots hold the source alert state too: one whose last sync is over 36 h old sends a false « La synchro n'a pas tourné » alert, then its recovery after the next sync. A rollback to a binary before source alerts starts their state afresh once deployed again.
 - A snapshot older than a `rotate-secret` brings the old link back: rotate again (see [Leaked link](#leaked-link)).
 
 ## Change the base URL
