@@ -85,7 +85,7 @@ func alertOperator(ctx context.Context, st *store.Store, s *Sender, night bool, 
 	}
 	if told {
 		for _, a := range alerts {
-			if err := st.MarkTold(ctx, a.Key, a.State); err != nil {
+			if err := st.MarkTold(ctx, a); err != nil {
 				return sent, gone, failed, err
 			}
 		}

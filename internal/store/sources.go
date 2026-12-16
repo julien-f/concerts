@@ -37,7 +37,7 @@ type Source struct {
 	Since    string // when it entered State, "" if never
 	Failures int    // runs failed in a row
 	LastOK   string // its last good read, "" if none
-	Told     string // the state the operator was last told
+	Told     string // the state the operator was last told, and its kind: « failing parser »
 }
 
 // Alert is a source whose state the operator is to be told: its start (State "failing") or its
@@ -65,7 +65,8 @@ func (s *Store) SourceResult(ctx context.Context, key, kind string) error {
 // PendingAlerts marks SyncSource stale when no sync completed for staleAfter (never on a database
 // no sync completed in), then returns the alerts the operator is yet to be told, by key: a failure
 // past its threshold (downAfter runs for SourceDown, at once for the others), or the recovery of
-// one they were told. One that failed and recovered before they were told is never told.
+// one they were told. One that failed and recovered before they were told is never told. A told
+// failure turning into another kind but SourceDown is told again: it now needs a fix.
 func (s *Store) PendingAlerts(ctx context.Context) ([]Alert, error) {
 	if _, err := s.db.ExecContext(ctx, `UPDATE sources SET state = 'failing', kind = ?, since = last_ok, failures = 1
 		WHERE key = ? AND state = 'ok' AND last_ok < ?`,
@@ -74,13 +75,16 @@ func (s *Store) PendingAlerts(ctx context.Context) ([]Alert, error) {
 	}
 	return queryAll(ctx, s.db, func(a *Alert) []any { return []any{&a.Key, &a.State, &a.Kind, timestampScanner{&a.Since}} },
 		`SELECT key, state, coalesce(kind, ''), since FROM sources
-		WHERE state <> told AND (state = 'ok' OR kind <> ? OR failures >= ?) ORDER BY key`, SourceDown, downAfter)
+		WHERE state <> told AND (state = 'ok' OR kind <> ?1 OR failures >= ?2)
+			OR state = 'failing' AND told = 'failing' AND kind <> ?1 AND kind IS NOT told_kind
+		ORDER BY key`, SourceDown, downAfter)
 }
 
-// MarkTold records that the operator was told key was in state. Set whatever the source did since
-// it was read: told an alert for a source recovered since, they are still due its recovery.
-func (s *Store) MarkTold(ctx context.Context, key, state string) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE sources SET told = ? WHERE key = ?", state, key)
+// MarkTold records that the operator was told a. Set whatever the source did since it was read,
+// with no compare-and-set: told an alert for a source recovered since, they are still due its
+// recovery; only two syncs within one notify run could hide a change, and the sync runs daily.
+func (s *Store) MarkTold(ctx context.Context, a Alert) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE sources SET told = ?, told_kind = nullif(?, '') WHERE key = ?", a.State, a.Kind, a.Key)
 	return err
 }
 
@@ -99,8 +103,8 @@ func (s *Store) DropSources(ctx context.Context, keep []string) error {
 func (s *Store) Sources(ctx context.Context) ([]Source, error) {
 	return queryAll(ctx, s.db, func(x *Source) []any {
 		return []any{&x.Key, &x.State, &x.Kind, &x.Since, &x.Failures, &x.LastOK, &x.Told}
-	}, `SELECT key, state, coalesce(kind, ''), coalesce(since, ''), failures, coalesce(last_ok, ''), told
-		FROM sources ORDER BY key`)
+	}, `SELECT key, state, coalesce(kind, ''), coalesce(since, ''), failures, coalesce(last_ok, ''),
+		told || coalesce(' ' || told_kind, '') FROM sources ORDER BY key`)
 }
 
 // SetOperator makes the account holding the group's member called name the operator, who gets

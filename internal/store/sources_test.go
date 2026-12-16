@@ -57,6 +57,15 @@ func TestSourceAlerts(t *testing.T) {
 		{"parser at once", []step{{SourceParser, "v failing parser"}, {SourceParser, "-"}, {"", "v ok"}}, false},
 		{"event pages at once", []step{{SourceEventPages, "v failing event_pages"}}, false},
 		{"down then parser: alerts as parser", []step{{SourceDown, "-"}, {SourceParser, "v failing parser"}}, false},
+		{"told down, then parser: alerts again, once, then one recovery", []step{
+			{SourceDown, "-"}, {SourceDown, "v failing down"}, {SourceParser, "v failing parser"}, {SourceParser, "-"}, {"", "v ok"},
+		}, false},
+		{"told parser, then event pages: alerts again", []step{
+			{SourceParser, "v failing parser"}, {SourceEventPages, "v failing event_pages"},
+		}, false},
+		{"told parser, then down, then parser: nothing new until the recovery", []step{
+			{SourceParser, "v failing parser"}, {SourceDown, "-"}, {SourceDown, "-"}, {SourceParser, "-"}, {"", "v ok"},
+		}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -76,7 +85,7 @@ func TestSourceAlerts(t *testing.T) {
 				}
 				for _, a := range as {
 					if !tt.held {
-						if err := s.MarkTold(ctx, a.Key, a.State); err != nil {
+						if err := s.MarkTold(ctx, a); err != nil {
 							t.Fatal(err)
 						}
 					}
@@ -122,7 +131,7 @@ func TestSourceRecoveredBeforeMark(t *testing.T) {
 	if err := s.SourceResult(ctx, "v", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.MarkTold(ctx, as[0].Key, as[0].State); err != nil {
+	if err := s.MarkTold(ctx, as[0]); err != nil {
 		t.Fatal(err)
 	}
 	if got := pending(t, s); got != "v ok" {
@@ -151,7 +160,7 @@ func TestSourceStale(t *testing.T) {
 	if err != nil || len(as) != 1 || as[0].Kind != SourceStale || !as[0].Since.Equal(start) {
 		t.Fatalf("past staleAfter: %+v, %v, want stale since the last run", as, err)
 	}
-	if err := s.MarkTold(ctx, SyncSource, as[0].State); err != nil {
+	if err := s.MarkTold(ctx, as[0]); err != nil {
 		t.Fatal(err)
 	}
 	*now = now.Add(time.Hour)

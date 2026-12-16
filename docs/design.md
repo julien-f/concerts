@@ -486,7 +486,7 @@ push_keys (id PK CHECK (id = 1), private_key BLOB)  -- VAPID
 sources  (key PK,  -- a venue key, or 'sync' for the run itself (ADR 0018)
           state CHECK IN ('ok','failing'), kind NULL,  -- down, parser, event_pages, stale
           since NULL, failures DEFAULT 0, last_ok NULL,  -- failures: runs in a row
-          told DEFAULT 'ok')  -- the state the operator was last told
+          told DEFAULT 'ok', told_kind NULL)  -- the state and kind the operator was last told
 operator (id PK CHECK (id = 1), account_id → accounts)  -- who gets the source alerts
 -- members also: push_kinds (CreateMember sets 'added reminders tickets'; the column DEFAULT 'added reminders' is unused), reminded_on NULL (Paris date), after_on NULL (Paris date of the last « Après mes sorties », apart from reminded_on), seen_on NULL (Paris date of the last visit),
 --   feed_token NULL UNIQUE (the calendar feed's, in clear; cleared by rotate-secret)

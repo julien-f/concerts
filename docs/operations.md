@@ -129,7 +129,7 @@ Ouvre le lien du groupe sur ton nouveau téléphone, puis sous « Tu utilises 
 
 ## Monitoring
 
-Sources alert the operator by push ([ADR 0018](decisions/0018-source-alerts-by-push.md)), once when a failure starts and once when it recovers, through `notify` (every 15 min; at night only with « Aussi la nuit »):
+Sources alert the operator by push ([ADR 0018](decisions/0018-source-alerts-by-push.md)), once when a failure starts (again if it turns into `parser` or `event_pages`, which need a fix) and once when it recovers, through `notify` (every 15 min; at night only with « Aussi la nuit »):
 
 - a venue `down` (fetch failed, 429/503 included) 2 syncs in a row, so about 2 days late; `parser` (listing changed) or `event_pages` (event pages without date) at the sync that sees it; the sync `stale`, no completed run for 36 h.
 - What to do for each: [Venue agendas](#venue-agendas). A failing source no longer followed loses its alert.
