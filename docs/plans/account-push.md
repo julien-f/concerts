@@ -34,4 +34,4 @@ Branch: `account-push` (slice 51), merged with `--no-ff`; this file is deleted j
 
 ## Open questions
 
-- **Groups left off on purpose** (U1): after the deploy, the refresh fills in the groups a subscribed device lacks. In production that is only the owner's account (groups 1 and 3 on device 1; group 1 on devices 2 and 4; group 2 nowhere). A per-device choice can't map onto per-group kinds (F round 2): `''` silences a group on every device. Owner: accept the fill-in, or give group 2 (never subscribed) `''`.
+- **Groups left off on purpose** (U1): after the deploy, the refresh fills in the groups a subscribed device lacks. In production that is only the owner's account (groups 1 and 3 on device 1; group 1 on devices 2 and 4; group 2 nowhere). A per-device choice can't map onto per-group kinds (F round 2): `''` silences a group on every device. Decided (owner, 2026-12-16): accept the fill-in; no `''` from the migration.
