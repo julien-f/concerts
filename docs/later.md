@@ -35,6 +35,13 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 - Product questions, not bugs: MC2 imports humour, dance and theatre too, one card per date of a run; L'Ampérage's club nights read « ven. 04 déc. 00h00 – 06h00 », shown on the day after the evening one goes out.
 - Rows saved before these rules keep their spelling, links and prices until edited (or re-imported, for rows the import owns).
 
+### Accounts in the operator's CLI
+
+**Ready** (owner 2026-12-16): an account has no name, so commands acting on a person still find it through `<group-id> "<name>"`.
+- `list-accounts`: each account with its members per group (« Léa (Les Potes), Léa (Jazz) »), its device count and last visit.
+- `set-operator`, `device-code` and `sign-out` also take `<account-id>`: the table matches by argument count, so the `<group-id> "<name>"` form stays.
+- Member commands (`release`, `rename-member`, `merge-members`, `delete-member`) stay per group. No admin web page: the CLI is enough for one operator.
+
 ## Asked, to design
 
 ### Concert visuals
