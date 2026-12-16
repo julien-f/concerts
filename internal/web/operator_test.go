@@ -234,3 +234,20 @@ func dbState(t *testing.T, ts *testServer) string {
 	}
 	return s
 }
+
+func TestDevicePageOperatorLink(t *testing.T) {
+	t.Parallel()
+	e := newOperatorEnv(t)
+	tom := e.ts.browser(t)
+	tom.join(t, e.secret, "Tom")
+	const link = `<a class="button secondary block" href="/status">État du service</a>`
+	_, body := e.lea.get(t, "/g/"+e.secret+"/device")
+	assertContains(t, body, link)
+	_, body = tom.get(t, "/g/"+e.secret+"/device")
+	assertLacks(t, body, "/status")
+	if err := e.ts.store.ClearOperator(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	_, body = e.lea.get(t, "/g/"+e.secret+"/device")
+	assertLacks(t, body, "/status")
+}
