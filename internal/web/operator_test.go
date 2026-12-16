@@ -108,7 +108,7 @@ func TestOperatorStatusBackupAndStale(t *testing.T) {
 	assertOrder(t, body, "En échec",
 		"La sauvegarde a échoué le 01/06", "1 échec de suite"+nnbsp+": disque plein"+nnbsp+"? scripts/admin logs",
 		"La synchro n&#39;a pas tourné depuis le 01/06", "Timer arrêté"+nnbsp+"? scripts/admin logs")
-	assertLacks(t, body, "OK", "Aucune sauvegarde")
+	assertLacks(t, body, nnbsp+": OK", "Aucune sauvegarde") // not a bare "OK": the random secret in « Tes groupes » can hold it
 	if srcs, err := e.ts.store.Sources(context.Background()); err != nil || srcs[1].State != "ok" {
 		t.Errorf("sources %+v, %v: the page marked the sync stale", srcs, err)
 	}
@@ -119,7 +119,7 @@ func TestOperatorStatusEdges(t *testing.T) {
 	e := newOperatorEnv(t)
 	body := e.status(t)
 	assertContains(t, body, "Aucune source lue pour l'instant.", "Aucune sauvegarde de nuit enregistrée.")
-	assertLacks(t, body, "En échec", "OK")
+	assertLacks(t, body, "En échec", nnbsp+": OK")
 
 	e.source(t, "mc2", "")
 	assertContains(t, e.status(t), "1 salle"+nnbsp+": OK", "Aucune sauvegarde de nuit enregistrée.")
