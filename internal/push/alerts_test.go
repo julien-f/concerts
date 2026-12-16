@@ -202,3 +202,24 @@ func TestNotifyAlertStale(t *testing.T) {
 	e.source(store.SyncSource, "")
 	want(t, "recovered", e.run(), "[alerte] La synchro tourne de nouveau → /n/1")
 }
+
+func TestDescribeAlert(t *testing.T) {
+	t.Parallel()
+	since := time.Date(2027, 3, 1, 23, 30, 0, 0, time.UTC) // 2 March in Paris
+	for _, tc := range []struct{ key, state, kind, want string }{
+		{"belle-electrique", "failing", store.SourceDown, "La Belle Électrique ne répond plus depuis le 02/03"},
+		{"mc2", "failing", store.SourceParser, "Le programme de MC2 a changé de forme" + nnbsp + ": à corriger"},
+		{"unknown", "failing", store.SourceEventPages, "Les pages des sorties de unknown n'ont plus de date" + nnbsp + ": à corriger"},
+		{"mc2", "failing", "new", "MC2" + nnbsp + ": en échec (new) depuis le 02/03"},
+		{"mc2", "ok", "", "MC2" + nnbsp + ": rétabli"},
+		{store.SyncSource, "failing", store.SourceStale, "La synchro n'a pas tourné depuis le 02/03"},
+		{store.SyncSource, "ok", "", "La synchro tourne de nouveau"},
+		{store.BackupSource, "failing", store.SourceFailed, "La sauvegarde a échoué le 02/03"},
+		{store.BackupSource, "failing", store.SourceStale, "Pas de sauvegarde depuis le 02/03"},
+		{store.BackupSource, "ok", "", "La sauvegarde fonctionne de nouveau"},
+	} {
+		if got := describeAlert(store.Alert{Key: tc.key, State: tc.state, Kind: tc.kind, Since: since}); got != tc.want {
+			t.Errorf("%s %s %s: %q, want %q", tc.key, tc.state, tc.kind, got, tc.want)
+		}
+	}
+}

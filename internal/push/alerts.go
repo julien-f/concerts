@@ -9,6 +9,7 @@ import (
 	"net"
 	"slices"
 	"strconv"
+	"time"
 
 	"concerts/internal/agenda"
 	"concerts/internal/store"
@@ -100,27 +101,40 @@ func alertOperator(ctx context.Context, st *store.Store, s *Sender, night bool, 
 }
 
 // describeAlert phrases an alert: « La Belle Électrique ne répond plus depuis le 14/12 ».
-func describeAlert(a store.Alert) string {
-	since := a.Since.In(validate.Paris).Format("02/01")
-	if a.Key == store.SyncSource {
-		if a.State == "ok" {
+func describeAlert(a store.Alert) string { return DescribeSource(a.Key, a.State, a.Kind, a.Since) }
+
+// DescribeSource phrases a source's state, failing since since or recovered, in the alerts' words:
+// the operator's status page uses them too.
+func DescribeSource(key, state, kind string, since time.Time) string {
+	day := since.In(validate.Paris).Format("02/01")
+	switch key {
+	case store.SyncSource:
+		if state == "ok" {
 			return "La synchro tourne de nouveau"
 		}
-		return "La synchro n'a pas tourné depuis le " + since
+		return "La synchro n'a pas tourné depuis le " + day
+	case store.BackupSource:
+		switch {
+		case state == "ok":
+			return "La sauvegarde fonctionne de nouveau"
+		case kind == store.SourceFailed:
+			return "La sauvegarde a échoué le " + day
+		}
+		return "Pas de sauvegarde depuis le " + day
 	}
-	name := agenda.Name(a.Key)
+	name := agenda.Name(key)
 	if name == "" {
-		name = a.Key
+		name = key
 	}
 	switch {
-	case a.State == "ok":
+	case state == "ok":
 		return name + nnbsp + ": rétabli"
-	case a.Kind == store.SourceDown:
-		return name + " ne répond plus depuis le " + since
-	case a.Kind == store.SourceParser:
+	case kind == store.SourceDown:
+		return name + " ne répond plus depuis le " + day
+	case kind == store.SourceParser:
 		return "Le programme de " + name + " a changé de forme" + nnbsp + ": à corriger"
-	case a.Kind == store.SourceEventPages:
+	case kind == store.SourceEventPages:
 		return "Les pages des sorties de " + name + " n'ont plus de date" + nnbsp + ": à corriger"
 	}
-	return name + nnbsp + ": en échec (" + a.Kind + ") depuis le " + since
+	return name + nnbsp + ": en échec (" + kind + ") depuis le " + day
 }
