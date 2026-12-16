@@ -4,11 +4,12 @@
 // light and dark mode, saving a screenshot of each; saves the server HTML for vnu,
 // checks the colours axe cannot see (stub fills, member tones, pressed borders)
 // and checks the group page weight.
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
-const [tools, groupURL, htmlDir, maxWeight, otherURL, shotsDir] = process.argv.slice(2);
+const [tools, groupURL, htmlDir, maxWeight, otherURL, shotsDir, demoDB] = process.argv.slice(2);
 const require = createRequire(`${tools}/node_modules/`);
 const { chromium } = require("playwright-core");
 const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
@@ -261,7 +262,13 @@ const screens = [
     go: async (p) => {
       await p.goto(otherURL);
       await submit(p, '.names button:has-text("Léa")');
-      return submit(p, 'button:has-text("Oui, je suis Léa")');
+      const r = await submit(p, 'button:has-text("Oui, je suis Léa")');
+      // Her account now exists: the operator, for /status and the device page's link. Group 2 is this one.
+      execFileSync(new URL("../bin/concerts", import.meta.url).pathname, ["set-operator", "2", "Léa"], {
+        env: { ...process.env, CONCERTS_DB: demoDB },
+        stdio: ["ignore", "ignore", "inherit"],
+      });
+      return r;
     },
     check: async (p) =>
       (await p.isVisible('.banner:has-text("réservé à cet appareil") a[href$="/device"]')) ? null : "no banner after the join",
@@ -1385,13 +1392,38 @@ const screens = [
       await p.goto(groupURL);
       return submit(p, "a.switch");
     },
-    check: async (p) => ((await p.$('h1:text-is("Cet appareil")')) ? null : "the name does not lead to « Cet appareil »"),
+    check: async (p) => {
+      if (!(await p.$('h1:text-is("Cet appareil")'))) return "the name does not lead to « Cet appareil »";
+      return (await p.$('a.button[href="/status"]:text-is("État du service")')) ? null : "no « État du service » for the operator";
+    },
   },
   // The sign-out's confirmation on Léa's only device (every context so far shares its cookie): the warning.
   {
     name: "device-sign-out",
     go: (p) => submit(p, 'a:has-text("Se déconnecter de cet appareil")'),
     check: async (p) => ((await p.isVisible('p:has-text("C\'est ton seul appareil")')) ? null : "no last-device warning"),
+  },
+  // The operator's status page, from « Cet appareil »: the failing venue first, the rest on one line. Another
+  // browser gets the unknown path's page.
+  {
+    name: "status",
+    go: async (p) => {
+      await p.goto(`${groupURL}/device`);
+      return submit(p, 'a:has-text("État du service")');
+    },
+    check: async (p) => {
+      if (!(await p.$('.panel h3:has-text("Le programme de La Source a changé de forme")'))) return "no failing La Source";
+      if (!(await p.$('p:has-text("1 salle, synchro, sauvegarde")'))) return "no line of the sources ok";
+      const stranger = await browser.newContext();
+      try {
+        const sp = await stranger.newPage();
+        const r = await sp.goto(p.url());
+        if (r.status() !== 404 || !(await sp.$('h1:text-is("Page introuvable")'))) return `another browser gets HTTP ${r.status()}`;
+      } finally {
+        await stranger.close();
+      }
+      return null;
+    },
   },
   // « Ajouter un appareil »: the code, its expiry and where to type it, never cached.
   {

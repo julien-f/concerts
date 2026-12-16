@@ -166,8 +166,17 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 	if err != nil {
 		return err
 	}
-	_, err = st.CreateMember(ctx, other.ID, "Léa", 0)
-	return err
+	if _, err = st.CreateMember(ctx, other.ID, "Léa", 0); err != nil {
+		return err
+	}
+	// The operator's /status (verify-ui makes Léa the operator): one venue failing, the rest ok.
+	for key, kind := range map[string]string{"belle-electrique": "", "la-source": store.SourceParser,
+		store.SyncSource: "", store.BackupSource: ""} {
+		if err := st.SourceResult(ctx, key, kind); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // demoAgendas is what the demo's venues list: their first sync, then « late », imported 3 days
