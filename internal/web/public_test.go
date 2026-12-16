@@ -125,7 +125,8 @@ func TestAnswerWithoutGroupCookie(t *testing.T) {
 	assertContains(t, body, ", cet appareil", "Le lien montre la sortie, pas les noms du groupe.", "Y va : toi")
 }
 
-// TestPublicLinkNotFound: unknown and deleted tokens answer alike, cookie or not.
+// TestPublicLinkNotFound: unknown and deleted tokens answer alike, but a deleted concert to a member of its group,
+// who gets the group's way back.
 func TestPublicLinkNotFound(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
@@ -142,7 +143,6 @@ func TestPublicLinkNotFound(t *testing.T) {
 	assertLacks(t, want, "/g/")
 	for name, get := range map[string]func() (*http.Response, string){
 		"deleted, outsider": func() (*http.Response, string) { return ts.get(t, deleted) },
-		"deleted, member":   func() (*http.Response, string) { return lea.get(t, deleted) },
 		"unknown, member":   func() (*http.Response, string) { return lea.get(t, "/c/unknown") },
 	} {
 		resp, body := get()
@@ -150,4 +150,10 @@ func TestPublicLinkNotFound(t *testing.T) {
 			t.Errorf("%s: status %d, Vary %q, body %q; want 404, Cookie, %q", name, resp.StatusCode, resp.Header.Get("Vary"), body, want)
 		}
 	}
+
+	resp, body := lea.get(t, deleted)
+	if resp.StatusCode != http.StatusNotFound || resp.Header.Get("Vary") != "Cookie" {
+		t.Errorf("deleted, member: status %d, Vary %q; want 404, Cookie", resp.StatusCode, resp.Header.Get("Vary"))
+	}
+	assertContains(t, body, "<h1>Sortie introuvable</h1>", `<a class="button block" href="`+g+`">Revenir à notre liste</a>`)
 }

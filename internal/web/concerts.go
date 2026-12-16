@@ -314,12 +314,23 @@ func (s *server) redirectToConcert(w http.ResponseWriter, r *http.Request, gr *g
 	}
 }
 
-// byToken loads the live concert named by the {token} path value, else answers the same 404 for every miss,
-// with or without the group cookie.
+// byToken loads the live concert named by the {token} path value, else answers 404: the same page for every
+// miss, but a deleted concert of a group whose cookie the browser holds, which gets the group's way back.
 func (s *server) byToken(w http.ResponseWriter, r *http.Request) (groupID int64, c store.Concert, ok bool) {
 	groupID, id, err := s.store.ConcertByToken(r.Context(), r.PathValue("token"))
 	if err == nil {
 		c, err = s.store.Concert(r.Context(), groupID, id)
+	}
+	if err == nil && c.Deleted {
+		gr, err := s.fromCookie(w, r, groupID)
+		switch {
+		case err != nil:
+			s.fail(w, r, err)
+			return 0, c, false
+		case gr != nil:
+			s.notFound(w, r, gr)
+			return 0, c, false
+		}
 	}
 	if errors.Is(err, store.ErrNotFound) || (err == nil && c.Deleted) {
 		s.render(w, r, http.StatusNotFound, "notfound", &errorPage{groupRequest: &groupRequest{Notice: "Erreur"},
