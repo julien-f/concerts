@@ -483,6 +483,11 @@ push_subscriptions (id PK, group_id → groups ON DELETE CASCADE, member_id → 
           endpoint, p256dh BLOB, auth BLOB, created_at, notified_until,  -- events up to then sent or dropped
           UNIQUE (group_id, endpoint))  -- one browser, one endpoint for all its groups
 push_keys (id PK CHECK (id = 1), private_key BLOB)  -- VAPID
+sources  (key PK,  -- a venue key, or 'sync' for the run itself (ADR 0018)
+          state CHECK IN ('ok','failing'), kind NULL,  -- down, parser, event_pages, stale
+          since NULL, failures DEFAULT 0, last_ok NULL,  -- failures: runs in a row
+          told DEFAULT 'ok', told_kind NULL)  -- the state and kind the operator was last told
+operator (id PK CHECK (id = 1), account_id → accounts)  -- who gets the source alerts
 -- members also: push_kinds (CreateMember sets 'added reminders tickets'; the column DEFAULT 'added reminders' is unused), reminded_on NULL (Paris date), after_on NULL (Paris date of the last « Après mes sorties », apart from reminded_on), seen_on NULL (Paris date of the last visit),
 --   feed_token NULL UNIQUE (the calendar feed's, in clear; cleared by rotate-secret)
 -- statuses also: answered_at NULL (when the answer last changed; NULL before slice 22, never notified),
@@ -588,7 +593,7 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c` and push
   - Per event: inserted unless the group has the same bill or ticket link that day from elsewhere, live or deleted; a row the import owns (live, never edited; a genre-only edit is none) updated in place; imports stop at 400 upcoming concerts, 100 kept for members.
   - Event pages (La Belle Électrique, La Source, Retour de Scène, L'Ampérage, Austra Rocks): each read once through `prefill`, the hop included, kept in `event_details`, filling what the listing lacks (the listing wins, its price too); a few per run, the rest waits (`event_pages_left`). A hop cut short (budget, the venue's deadline, 429/503) leaves the page unread for the next run; any other failure keeps it read. One read before its ticketing opened is not read again by the sync: « Relire la billetterie » covers the member who cares.
   - Addresses: an event at the venue's own hall takes its compiled address (`Venue.Address`), another hall the listing's or event page's; MC2's own halls are a list of slugs (`mc2Halls`).
-  - Fails (non-zero exit) when a venue failed, or its listing had no dated item (past ones count) or no valid upcoming one: its parser's breakage sign. Logs: venue key, host, group id, counts, never a URL or a concert's text; the data check after each run names concert ids ([operations](operations.md#venue-agendas)).
+  - Fails (non-zero exit) when a venue failed, or its listing had no dated item (past ones count) or no valid upcoming one: its parser's breakage sign. Logs: venue key, host, group id, counts, never a URL or a concert's text; the data check after each run names concert ids ([operations](operations.md#venue-agendas)). Each venue read and the run itself update their source's state, which `notify` turns into the operator's alerts ([ADR 0018](decisions/0018-source-alerts-by-push.md)).
   - Genre-only edit (`concert_revisions.genre_only`): a member's genre on an import never otherwise edited does not freeze it (Edge cases); once a full revision exists every later one is full, so pruning never unfreezes a row.
 - **One concert's `.ics`**: no METHOD (Outlook would see an invitation); UID `concert-<group>-<id>` (no host, RFC 7986); timed concerts in UTC with a 3 h end, date-only ones `VALUE=DATE` with an exclusive next-day end; LOCATION « venue, address »; TEXT escaping, folding at 75 octets on rune boundaries, CRLF; golden files; `attachment`, `private, no-store`. The feed: [ADR 0015](decisions/0015-calendar-feed.md).
 - **Link previews** (WhatsApp, Signal, iMessage, Telegram…): the previewer never has the account cookie, so it gets the invitation for a group link and the public card for a concert link. `og:title`, `og:description` (never a member name), `og:url` from `CONCERTS_BASE_URL`, `og:site_name`, `twitter:card`, in partial `ogCommon`; one static `og:image` (1200×630, the stub in the central square WhatsApp's thumbnail keeps) and a 180×180 `apple-touch-icon`. Never a disallow-all `robots.txt`; a preview travels with the message, so a change never reaches links already sent.
@@ -644,6 +649,7 @@ One slice per branch, fast-forwarded when it is one commit, else merged with `--
 43. **Accounts** ([ADR 0017](decisions/0017-accounts-bound-to-the-browser.md)).
 44. **Group pages by id**, planned: [plan](plans/accounts.md).
 45. **A tapped name is confirmed**.
+46. **Source alerts** by push to the operator ([ADR 0018](decisions/0018-source-alerts-by-push.md)).
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
 

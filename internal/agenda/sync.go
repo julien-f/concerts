@@ -27,10 +27,32 @@ const (
 	venueTimeout = 2 * time.Minute
 )
 
+// What a venue's read failed on, besides a fetch (store.SourceDown): its kind of source alert.
+var (
+	errParser  = errors.New("has the page changed?")                            // store.SourceParser: the listing
+	errUndated = errors.New("no date on any event page: has the page changed?") // store.SourceEventPages
+)
+
+// sourceKind is the alert kind of a read's error, "" for none; several joined: the parser's
+// first, then the event pages', then a fetch's.
+func sourceKind(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, errParser):
+		return store.SourceParser
+	case errors.Is(err, errUndated):
+		return store.SourceEventPages
+	}
+	return store.SourceDown
+}
+
 // Sync imports the upcoming concerts of the followed venues into the groups following them,
 // venue by venue in list order (promoters last), each read within venueTimeout.
 // It returns an error when a venue failed or listed no dated item (its parser broke),
-// after applying whatever the others gave, then checks the groups' data (checkData). Logs name
+// after applying whatever the others gave, then checks the groups' data (checkData). Each
+// venue read records its outcome as a source (store.SourceResult), the venues not read lose
+// theirs, and a run not cancelled marks store.SyncSource ok. Logs name
 // venue keys, hosts, group and concert ids, never a URL or a concert's text.
 func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Venue,
 	now func() time.Time, sleep func(context.Context, time.Duration) error, log *slog.Logger,
@@ -38,7 +60,7 @@ func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Ve
 	start := now()
 	today := validate.Today(start)
 	f := &fetcher{client: client, sleep: sleep, now: now, last: map[string]time.Time{}}
-	var failed []string
+	var failed, read []string
 	details := maxDetails
 	for i := range venues {
 		v := &venues[i]
@@ -58,6 +80,10 @@ func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Ve
 		if err != nil {
 			log.ErrorContext(ctx, "venue failed", "venue", v.Key, "host", v.host(), "err", err)
 			failed = append(failed, v.Key)
+		}
+		read = append(read, v.Key)
+		if err := st.SourceResult(ctx, v.Key, sourceKind(err)); err != nil {
+			return err
 		}
 		for _, g := range groups {
 			n, err := st.ApplyImports(ctx, g, v.Key, events, today)
@@ -80,6 +106,12 @@ func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Ve
 		return err
 	}
 	checkData(ctx, st, today, log)
+	if err := st.DropSources(ctx, read); err != nil {
+		return err
+	}
+	if err := st.SourceResult(ctx, store.SyncSource, ""); err != nil {
+		return err
+	}
 	log.InfoContext(ctx, "sync done", append(f.stats.attrs(), "took", now().Sub(start), "failed", len(failed))...)
 	if len(failed) > 0 {
 		return fmt.Errorf("venues failed: %s", strings.Join(failed, ", "))
@@ -133,7 +165,7 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 		}
 	}
 	if err == nil && (!dated || len(upcoming) > 0 && len(events) == 0) {
-		err = errors.New("no dated item, or no valid upcoming one: has the page changed?")
+		err = fmt.Errorf("no dated item, or no valid upcoming one: %w", errParser)
 	}
 	log.InfoContext(ctx, "venue read", append([]any{"venue", v.Key, "host", v.host(), "pages", pages, "listed", len(items),
 		"past", past, "over_cap", len(items) - past - len(upcoming), "invalid", len(upcoming) - len(events), "event_pages", fetched,
@@ -267,7 +299,7 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 		}
 	}
 	if fetched > 0 && undated == fetched {
-		return fetched, undated, left, errors.New("no date on any event page: has the page changed?")
+		return fetched, undated, left, errUndated
 	}
 	return fetched, undated, left, nil
 }

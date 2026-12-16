@@ -1,0 +1,254 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// openClocked is openTest with a clock the test moves.
+func openClocked(t *testing.T) (*Store, *time.Time) {
+	t.Helper()
+	now := time.Date(2026, 12, 14, 6, 0, 0, 0, time.UTC)
+	s, err := Open(context.Background(), filepath.Join(t.TempDir(), "test.db"), func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	return s, &now
+}
+
+// pending lists the pending alerts as « key state kind », or « - ».
+func pending(t *testing.T, s *Store) string {
+	t.Helper()
+	as, err := s.PendingAlerts(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, a := range as {
+		out = append(out, strings.TrimSpace(a.Key+" "+a.State+" "+a.Kind))
+	}
+	if len(out) == 0 {
+		return "-"
+	}
+	return strings.Join(out, ", ")
+}
+
+func TestSourceAlerts(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	// Each step: a run's outcome for "v" ("" ok, "-" no run), then notify reading, and marking what it read as told unless "held".
+	type step struct{ kind, want string }
+	tests := []struct {
+		name  string
+		steps []step
+		held  bool // notify never delivers
+	}{
+		{"down once then ok: nothing", []step{{SourceDown, "-"}, {"", "-"}}, false},
+		{"down twice: one alert, three times: still one, then ok: one recovery", []step{
+			{SourceDown, "-"}, {SourceDown, "v failing down"}, {SourceDown, "-"}, {"", "v ok"}, {"", "-"},
+		}, false},
+		{"fail, fail, ok with no notify between: nothing", []step{{SourceDown, "-"}, {SourceDown, "v failing down"}, {"", "-"}}, true},
+		{"parser at once", []step{{SourceParser, "v failing parser"}, {SourceParser, "-"}, {"", "v ok"}}, false},
+		{"event pages at once", []step{{SourceEventPages, "v failing event_pages"}}, false},
+		{"down then parser: alerts as parser", []step{{SourceDown, "-"}, {SourceParser, "v failing parser"}}, false},
+		{"told down, then parser: alerts again, once, then one recovery", []step{
+			{SourceDown, "-"}, {SourceDown, "v failing down"}, {SourceParser, "v failing parser"}, {SourceParser, "-"}, {"", "v ok"},
+		}, false},
+		{"told parser, then event pages: alerts again", []step{
+			{SourceParser, "v failing parser"}, {SourceEventPages, "v failing event_pages"},
+		}, false},
+		{"told parser, then down, then parser: nothing new until the recovery", []step{
+			{SourceParser, "v failing parser"}, {SourceDown, "-"}, {SourceDown, "-"}, {SourceParser, "-"}, {"", "v ok"},
+		}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s, now := openClocked(t)
+			for i, st := range tt.steps {
+				*now = now.Add(24 * time.Hour)
+				if err := s.SourceResult(ctx, "v", st.kind); err != nil {
+					t.Fatal(err)
+				}
+				as, err := s.PendingAlerts(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := pending(t, s); got != st.want {
+					t.Errorf("step %d (%q): pending %q, want %q", i+1, st.kind, got, st.want)
+				}
+				for _, a := range as {
+					if !tt.held {
+						if err := s.MarkTold(ctx, a); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestSourceAlertSince(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, now := openClocked(t)
+	start := *now
+	for range 3 {
+		if err := s.SourceResult(ctx, "v", SourceDown); err != nil {
+			t.Fatal(err)
+		}
+		*now = now.Add(24 * time.Hour)
+	}
+	as, err := s.PendingAlerts(ctx)
+	if err != nil || len(as) != 1 || !as[0].Since.Equal(start) {
+		t.Fatalf("alerts = %+v, %v: want one since the first failure, %v", as, err, start)
+	}
+	srcs, err := s.Sources(ctx)
+	if err != nil || fmt.Sprintf("%+v", srcs) != "[{Key:v State:failing Kind:down Since:2026-12-14T06:00:00Z Failures:3 LastOK: Told:ok}]" {
+		t.Errorf("Sources = %+v, %v", srcs, err)
+	}
+}
+
+// A recovery between notify's read and its mark: the alert was delivered, so the recovery is due.
+func TestSourceRecoveredBeforeMark(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openClocked(t)
+	if err := s.SourceResult(ctx, "v", SourceParser); err != nil {
+		t.Fatal(err)
+	}
+	as, err := s.PendingAlerts(ctx)
+	if err != nil || len(as) != 1 {
+		t.Fatalf("alerts = %+v, %v", as, err)
+	}
+	if err := s.SourceResult(ctx, "v", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkTold(ctx, as[0]); err != nil {
+		t.Fatal(err)
+	}
+	if got := pending(t, s); got != "v ok" {
+		t.Errorf("pending %q, want the recovery", got)
+	}
+}
+
+func TestSourceStale(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, now := openClocked(t)
+	*now = now.Add(100 * time.Hour)
+	if got := pending(t, s); got != "-" {
+		t.Errorf("no sync ever: pending %q", got)
+	}
+	start := *now
+	if err := s.SourceResult(ctx, SyncSource, ""); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(staleAfter)
+	if got := pending(t, s); got != "-" {
+		t.Errorf("at staleAfter: pending %q", got)
+	}
+	*now = now.Add(time.Second)
+	as, err := s.PendingAlerts(ctx)
+	if err != nil || len(as) != 1 || as[0].Kind != SourceStale || !as[0].Since.Equal(start) {
+		t.Fatalf("past staleAfter: %+v, %v, want stale since the last run", as, err)
+	}
+	if err := s.MarkTold(ctx, as[0]); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(time.Hour)
+	if got := pending(t, s); got != "-" {
+		t.Errorf("told: pending %q", got)
+	}
+	if err := s.SourceResult(ctx, SyncSource, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := pending(t, s); got != "sync ok" {
+		t.Errorf("after a run: pending %q, want the recovery", got)
+	}
+}
+
+func TestDropSources(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openClocked(t)
+	for _, k := range []string{"a", "b", SyncSource} {
+		if err := s.SourceResult(ctx, k, SourceParser); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.DropSources(ctx, []string{"a"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := pending(t, s); got != "a failing parser, sync failing parser" {
+		t.Errorf("pending %q: b dropped, sync kept", got)
+	}
+	if err := s.DropSources(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := pending(t, s); got != "sync failing parser" {
+		t.Errorf("pending %q", got)
+	}
+}
+
+func TestOperator(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := openTest(t)
+	g1, g2 := mustGroup(t, s, "Potes", "s1"), mustGroup(t, s, "Collègues", "s2")
+	free := mustMember(t, s, g1.ID, "Tom")
+	lea, err := s.CreateMember(ctx, g2.ID, "Léa", NewAccount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateMember(ctx, g1.ID, "Léa", lea.AccountID); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := s.OperatorSubscriptions(ctx); !errors.Is(err, ErrNotFound) {
+		t.Errorf("no operator: %v, want ErrNotFound", err)
+	}
+	if _, err := s.SetOperator(ctx, g1.ID, free.Name); !errors.Is(err, ErrNotClaimed) {
+		t.Errorf("unclaimed member: %v, want ErrNotClaimed", err)
+	}
+	if _, err := s.SetOperator(ctx, g1.ID, "Nobody"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("no such member: %v, want ErrNotFound", err)
+	}
+	if id, err := s.SetOperator(ctx, g2.ID, "léa"); err != nil || id != lea.AccountID {
+		t.Fatalf("SetOperator = %d, %v, want account %d", id, err, lea.AccountID)
+	}
+
+	// The same phone in both groups: one subscription, the night kind of either member.
+	m1, _ := s.AccountMember(ctx, g1.ID, lea.AccountID)
+	const ep = "https://push.example/a"
+	for _, m := range []Member{m1, lea} {
+		if err := s.Subscribe(ctx, map[int64]int64{m1.ID: g1.ID, lea.ID: g2.ID}[m.ID], m.ID, 0, ep, []byte("k"), []byte("a"), false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Subscribe(ctx, g1.ID, free.ID, 0, "https://push.example/tom", []byte("k"), []byte("a"), false); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetPushKinds(ctx, lea.ID, []string{"night"}); err != nil {
+		t.Fatal(err)
+	}
+	subs, group, err := s.OperatorSubscriptions(ctx)
+	if err != nil || group != g1.ID || len(subs) != 1 || subs[0].Endpoint != ep || len(subs[0].IDs) != 2 ||
+		!strings.Contains(fmt.Sprint(subs[0].Kinds), "night") {
+		t.Errorf("OperatorSubscriptions = %+v, %d, %v: want one, the oldest group %d, with night", subs, group, err, g1.ID)
+	}
+
+	if err := s.ClearOperator(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Operator(ctx); !errors.Is(err, ErrNotFound) {
+		t.Errorf("after ClearOperator: %v, want ErrNotFound", err)
+	}
+}

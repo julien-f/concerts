@@ -110,11 +110,21 @@ var commands = []command{
 		help: "stop; deletes its imported concerts nobody answered or edited\n(a genre added alone is no edit)",
 		run:  func(ctx context.Context, c cli, a []string) error { return unfollowVenue(ctx, c.st, a[0], a[1]) }},
 
+	{name: "sources", section: "alerts",
+		help: "the operator (or « aucun ») and each source's state: ok or failing, why, since when,\n" +
+			"runs failed in a row, last good read, what the operator was last told",
+		run: func(ctx context.Context, c cli, _ []string) error { return listSources(ctx, c.st, c.out) }},
+	{name: "set-operator", args: `<group-id> "<name>"`, section: "alerts",
+		help: "send source alerts to the push devices of <name>'s account (claimed: see device-code)",
+		run:  func(ctx context.Context, c cli, a []string) error { return setOperator(ctx, c.st, c.out, a[0], a[1]) }},
+	{name: "unset-operator", help: "send source alerts to nobody: they wait until set-operator", section: "alerts",
+		run: func(ctx context.Context, c cli, _ []string) error { return unsetOperator(ctx, c.st, c.out) }},
+
 	{name: "sync", help: "import the followed venues' concerts (a timer runs it daily)", section: "timers",
 		run: func(ctx context.Context, c cli, _ []string) error {
 			return agenda.Sync(ctx, c.st, agenda.NewClient(), agenda.Venues, time.Now, agenda.Sleep, c.log)
 		}},
-	{name: "notify", help: "send members' push notifications (a timer runs it every 15 min)", section: "timers",
+	{name: "notify", help: "send members' push notifications and source alerts (a timer runs it every 15 min)", section: "timers",
 		needsURL: true,
 		run:      func(ctx context.Context, c cli, _ []string) error { return notify(ctx, c.st, c.baseURL, c.log) }},
 
@@ -532,6 +542,64 @@ func unfollowVenue(ctx context.Context, st *store.Store, groupID, key string) er
 	}
 	fmt.Fprintf(os.Stderr, "Deleted %d imported concerts nobody answered or edited beyond their genre.\n", n)
 	return nil
+}
+
+func setOperator(ctx context.Context, st *store.Store, w io.Writer, groupID, name string) error {
+	id, err := parseGroupID(groupID)
+	if err != nil {
+		return err
+	}
+	account, err := st.SetOperator(ctx, id, name)
+	if errors.Is(err, store.ErrNotClaimed) {
+		return fmt.Errorf("member %q of group %d: free, no account: device-code claims it", name, id)
+	}
+	if err != nil {
+		return fmt.Errorf("member %q of group %d: %w", name, id, err)
+	}
+	if err := printAccount(ctx, st, w, account); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(w, "is the operator: source alerts go to its push devices")
+	return err
+}
+
+func unsetOperator(ctx context.Context, st *store.Store, w io.Writer) error {
+	if err := st.ClearOperator(ctx); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintln(w, "no operator: source alerts wait until set-operator")
+	return err
+}
+
+func listSources(ctx context.Context, st *store.Store, w io.Writer) error {
+	account, err := st.Operator(ctx)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		_, _ = fmt.Fprintln(w, "operator: aucun")
+	case err != nil:
+		return err
+	default:
+		ms, err := st.AccountMembers(ctx, account)
+		if err != nil {
+			return err
+		}
+		names := make([]string, len(ms))
+		for i, m := range ms {
+			names[i] = fmt.Sprintf("%q in group %d", m.Name, m.Group.ID)
+		}
+		_, _ = fmt.Fprintf(w, "operator: account %d %s\n", account, cmp.Or(strings.Join(names, ", "), "holding no member: alerts go nowhere"))
+	}
+	srcs, err := st.Sources(ctx)
+	if err != nil {
+		return err
+	}
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "KEY\tSTATE\tKIND\tSINCE\tFAILURES\tLAST OK\tTOLD")
+	for _, s := range srcs {
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%s\n",
+			s.Key, s.State, cmp.Or(s.Kind, "-"), cmp.Or(s.Since, "-"), s.Failures, cmp.Or(s.LastOK, "-"), s.Told)
+	}
+	return tw.Flush()
 }
 
 func notify(ctx context.Context, st *store.Store, baseURL string, log *slog.Logger) error {

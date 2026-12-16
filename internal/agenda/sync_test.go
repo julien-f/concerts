@@ -983,3 +983,142 @@ func TestSyncVenueAddress(t *testing.T) {
 		t.Errorf("genre-only edit lost: %q", cs[2].Genre)
 	}
 }
+
+// sources lists the sources' states as « key state kind failures ».
+func (e *syncEnv) sources(t *testing.T) string {
+	t.Helper()
+	srcs, err := e.st.Sources(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, s := range srcs {
+		out = append(out, strings.TrimSpace(fmt.Sprintf("%s %s %s %d", s.Key, s.State, s.Kind, s.Failures)))
+	}
+	return strings.Join(out, ", ")
+}
+
+// TestSyncSources: each venue read records its outcome, the kind of a failure by precedence, and
+// the run marks itself ok, failed venues or not.
+func TestSyncSources(t *testing.T) {
+	t.Parallel()
+	const undated = "<html><p>Bientôt</p></html>"
+	tests := []struct {
+		name     string
+		listings []string
+		pages    map[string]string
+		want     string
+	}{
+		{"ok", []string{"/l"}, map[string]string{"/l": "a|A|2026-12-01|20:00|/e/a\n"}, "v ok  0"},
+		{"down", []string{"/l"}, nil, "v failing down 1"},
+		{"no dated item", []string{"/l"}, map[string]string{"/l": "a|A||20:00|/e/a\n"}, "v failing parser 1"},
+		{"listing unparsed", []string{"/l"}, map[string]string{"/l": "a broken line\n"}, "v failing parser 1"},
+		{"event pages undated", []string{"/l"}, map[string]string{"/l": "a|A|2026-12-01||/e/a\n", "/e/a": undated},
+			"v failing event_pages 1"},
+		{"a listing down, event pages undated", []string{"/l", "/gone"},
+			map[string]string{"/l": "a|A|2026-12-01||/e/a\n", "/e/a": undated}, "v failing event_pages 1"},
+		{"a listing unparsed, event pages undated", []string{"/l", "/bad"},
+			map[string]string{"/l": "a|A|2026-12-01||/e/a\n", "/bad": "broken\n", "/e/a": undated}, "v failing parser 1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env := newSyncEnv(t, tt.pages)
+			env.group("g", "v")
+			v := syncVenue("v", tt.listings[0], true, false)
+			v.Listings = nil
+			for _, l := range tt.listings {
+				v.Listings = append(v.Listings, "https://www.example.com"+l)
+			}
+			v.MaxPages = len(tt.listings)
+			logs, _ := env.sync([]Venue{v})
+			if got := env.sources(t); got != "sync ok  0, "+tt.want {
+				t.Errorf("sources = %q, want sync ok, %q\n%s", got, tt.want, logs)
+			}
+		})
+	}
+}
+
+// TestSyncSourceTooManyPages: listing pages past MaxPages are the parser's fault, not the site's.
+func TestSyncSourceTooManyPages(t *testing.T) {
+	t.Parallel()
+	env := newSyncEnv(t, map[string]string{"/l": "a|A|2026-12-01|20:00|/e/a\n", "/m": "b|B|2026-12-02|20:00|/e/b\n"})
+	env.group("g", "v")
+	v := syncVenue("v", "/l", false, false)
+	v.Listings = append(v.Listings, "https://www.example.com/m")
+	logs, _ := env.sync([]Venue{v})
+	if !strings.Contains(logs, "more than 1 listing pages") {
+		t.Errorf("logs lack the page cap:\n%s", logs)
+	}
+	if got := env.sources(t); got != "sync ok  0, v failing parser 1" {
+		t.Errorf("sources = %q, want v failing parser", got)
+	}
+}
+
+// TestSyncSourceRuns: a venue down two runs in a row, then back; another unfollowed while failing
+// loses its source; every event page already read is no event pages failure.
+func TestSyncSourceRuns(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	env := newSyncEnv(t, map[string]string{
+		"/a": "a|A|2026-12-01||/e/a\n", "/e/a": eventPage("2026-12-01T20:00:00+01:00"),
+		"/b": "b|B|2026-12-02|20:00|/e/b\n",
+	})
+	g := env.group("g", "a", "b")
+	venues := []Venue{syncVenue("a", "/a", true, false), syncVenue("b", "/b", false, false)}
+	env.site.status["www.example.com/b"] = http.StatusInternalServerError
+	for run, want := range []string{"a ok  0, b failing down 1, sync ok  0", "a ok  0, b failing down 2, sync ok  0"} {
+		if _, err := env.sync(venues); err == nil {
+			t.Errorf("run %d: Sync = nil, want b failed", run+1)
+		}
+		if got := env.sources(t); got != want {
+			t.Errorf("run %d: sources = %q, want %q", run+1, got, want)
+		}
+	}
+	if env.site.events != 1 {
+		t.Errorf("%d event page requests, want 1: a's page read once", env.site.events)
+	}
+	env.site.mu.Lock()
+	delete(env.site.status, "www.example.com/b")
+	env.site.mu.Unlock()
+	if _, err := env.sync(venues); err != nil {
+		t.Fatal(err)
+	}
+	if got := env.sources(t); got != "a ok  0, b ok  0, sync ok  0" {
+		t.Errorf("recovered: sources = %q", got)
+	}
+
+	env.site.status["www.example.com/b"] = http.StatusInternalServerError
+	if _, err := env.sync(venues); err == nil {
+		t.Error("Sync = nil, want b failed")
+	}
+	if _, err := env.st.Unfollow(ctx, g, "b"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.sync(venues); err != nil {
+		t.Fatal(err)
+	}
+	if got := env.sources(t); got != "a ok  0, sync ok  0" {
+		t.Errorf("b unfollowed: sources = %q", got)
+	}
+}
+
+// TestSyncSourceCancelled: a cancelled run records the venues it read, not itself.
+func TestSyncSourceCancelled(t *testing.T) {
+	t.Parallel()
+	env := newSyncEnv(t, map[string]string{"/a": "a|A|2026-12-01|20:00|/e/a\n", "/b": "b|B|2026-12-02|20:00|/e/b\n"})
+	env.group("g", "a", "b")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	env.site.before = func(r *http.Request) {
+		if r.URL.Path == "/b" {
+			cancel()
+		}
+	}
+	if _, err := env.run(ctx, []Venue{syncVenue("a", "/a", false, false), syncVenue("b", "/b", false, false)}); !errors.Is(err, context.Canceled) {
+		t.Errorf("Sync = %v, want context.Canceled", err)
+	}
+	if got := env.sources(t); got != "a ok  0" {
+		t.Errorf("sources = %q, want a's only", got)
+	}
+}

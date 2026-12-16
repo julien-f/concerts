@@ -426,6 +426,65 @@ func TestVenueCommands(t *testing.T) {
 	}
 }
 
+func TestOperatorCommands(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openStore(t)
+	g, err := st.CreateGroup(ctx, "Les copains", "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := strconv.FormatInt(g.ID, 10)
+	if _, err := st.CreateMember(ctx, g.ID, "Zoé", 0); err != nil {
+		t.Fatal(err)
+	}
+	lea, err := st.CreateMember(ctx, g.ID, "Léa", store.NewAccount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources := func() string {
+		t.Helper()
+		var out bytes.Buffer
+		if err := listSources(ctx, st, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+
+	if got := sources(); got != "operator: aucun\nKEY  STATE  KIND  SINCE  FAILURES  LAST OK  TOLD\n" {
+		t.Errorf("sources on a fresh database:\n%s", got)
+	}
+	if err := setOperator(ctx, st, io.Discard, id, "zoé"); err == nil || !strings.Contains(err.Error(), "free") {
+		t.Errorf("set-operator on a free member: %v, want one saying it is free", err)
+	}
+	var out bytes.Buffer
+	if err := setOperator(ctx, st, &out, id, "léa"); err != nil {
+		t.Fatal(err)
+	}
+	if want := "account holding:\n  \"Léa\" in group 1 \"Les copains\"\nis the operator: source alerts go to its push devices\n"; out.String() != want {
+		t.Errorf("set-operator output:\n%s\nwant:\n%s", out.String(), want)
+	}
+	if err := st.SourceResult(ctx, "mc2", store.SourceDown); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SourceResult(ctx, store.SyncSource, ""); err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("operator: account %d \"Léa\" in group 1\n", lea.AccountID) +
+		"KEY   STATE    KIND  SINCE                 FAILURES  LAST OK               TOLD\n" +
+		"mc2   failing  down  2026-06-01T12:00:00Z  1         -                     ok\n" +
+		"sync  ok       -     2026-06-01T12:00:00Z  0         2026-06-01T12:00:00Z  ok\n"
+	if got := sources(); got != want {
+		t.Errorf("sources:\n%s\nwant:\n%s", got, want)
+	}
+	if err := unsetOperator(ctx, st, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if got := sources(); !strings.HasPrefix(got, "operator: aucun\n") {
+		t.Errorf("sources after unset-operator:\n%s", got)
+	}
+}
+
 // TestCommands: each command is in the usage, and the wrong number of arguments is refused
 // before anything opens; help prints the usage without creating a database.
 func TestCommands(t *testing.T) {
