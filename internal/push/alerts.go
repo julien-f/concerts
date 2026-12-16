@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
-	"slices"
 	"time"
 
 	"concerts/internal/agenda"
@@ -23,9 +22,9 @@ const AlertTitle = "Concerts" + nnbsp + ": alerte"
 
 // alertOperator sends the pending source alerts (store.PendingAlerts) to the operator's browsers
 // in one message of their own, opening StatusPage, and marks them told once a browser got
-// it (Sent; a rejection is retried). At night, only to browsers whose members have KindNight.
+// it (Sent; a rejection is retried). Night too: the operator wants to know at once.
 // Without an operator, or a browser of theirs, nothing is sent and the alerts wait, logged once per run.
-func alertOperator(ctx context.Context, st *store.Store, s *Sender, night bool, down map[string]bool, log *slog.Logger,
+func alertOperator(ctx context.Context, st *store.Store, s *Sender, down map[string]bool, log *slog.Logger,
 ) (sent, gone, failed int, err error) {
 	alerts, err := st.PendingAlerts(ctx)
 	if err != nil || len(alerts) == 0 {
@@ -59,9 +58,6 @@ func alertOperator(ctx context.Context, st *store.Store, s *Sender, night bool, 
 	}
 	told := false
 	for _, sub := range subs {
-		if !Reaches(sub, night) {
-			continue
-		}
 		host := hostOf(sub.Endpoint)
 		out, err := Retry, fmt.Errorf("push to %s: skipped, timed out earlier in this run", host)
 		if !down[host] {
@@ -99,11 +95,6 @@ func alertOperator(ctx context.Context, st *store.Store, s *Sender, night bool, 
 		}
 	}
 	return sent, gone, failed, nil
-}
-
-// Reaches reports whether an alert goes to sub now: by day always, at night with KindNight only.
-func Reaches(sub store.OperatorSubscription, night bool) bool {
-	return !night || slices.Contains(sub.Kinds, KindNight)
 }
 
 // describeAlert phrases an alert: « La Belle Électrique ne répond plus depuis le 14/12 ».

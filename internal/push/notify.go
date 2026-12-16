@@ -71,14 +71,13 @@ func Night(now time.Time) bool {
 // Notify sends each subscription, in one message, what happened in its group since the last run.
 // At night, only to members with KindNight: the others' events wait for the first run after
 // quietUntil, and reminders for remindFrom. The operator's source alerts go first, on their own
-// (alertOperator). It fails on a
-// database error or when every send failed; one failed subscription is only logged.
+// and night too (alertOperator). It fails on a database error or when every send failed; one failed subscription is only logged.
 func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log *slog.Logger) error {
 	start := s.Now()
 	paris := now.In(validate.Paris)
 	night := Night(now)
 	down := map[string]bool{} // hosts that timed out this run
-	sent, gone, failed, err := alertOperator(ctx, st, s, night, down, log)
+	sent, gone, failed, err := alertOperator(ctx, st, s, down, log)
 	if err != nil {
 		return err
 	}

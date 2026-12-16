@@ -106,7 +106,7 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 - Where the operator's alerts lead (slice 48, [ADR 0018](decisions/0018-source-alerts-by-push.md)); read-only, no form. The header says « Sorties », as the site's root.
 - « En échec »: each failing source as a panel, in the alerts' words (« Le programme de La Source a changé de forme : à corriger »; the venue's name, never its key), then the runs failed and a next step (« 1 échec, alerte si encore demain », « réessayé à chaque synchro », « à corriger dans internal/agenda », « disque plein ? scripts/admin logs »), then what the operator was last told of it. The sync and the backup show stale from their last good run as soon as it is over 36 h old, before `notify` marks them.
 - Then the ok ones on one line (« 7 salles, synchro, sauvegarde : OK »); « Aucune sauvegarde de nuit enregistrée » with no backup row.
-- « Alertes »: « Alertes envoyées à N appareils », or why they wait (no device; the night without « Aussi la nuit »: `notify`'s rule). « Serveur »: the free space of the database's filesystem. « Tes groupes »: the operator's groups, as on the site's root.
+- « Alertes »: « Alertes envoyées à N appareils », or « Aucun appareil ne reçoit les alertes » (they wait); night and day. « Serveur »: the free space of the database's filesystem. « Tes groupes »: the operator's groups, as on the site's root.
 - Any other browser gets the same response as an unknown path (« Page introuvable », same headers), and nothing is written: the account cookie is read, never refreshed, and no old cookie migrated.
 
 ### Main (`/g/<secret>`, « Mes sorties » `/g/<secret>/mine`)

@@ -130,12 +130,12 @@ Ouvre le lien du groupe sur ton nouveau téléphone, puis sous « Tu utilises 
 
 ## Monitoring
 
-Sources alert the operator by push ([ADR 0018](decisions/0018-source-alerts-by-push.md)), once when a failure starts (again if it turns into `parser` or `event_pages`, which need a fix) and once when it recovers, through `notify` (every 15 min; at night only with « Aussi la nuit »):
+Sources alert the operator by push ([ADR 0018](decisions/0018-source-alerts-by-push.md)), once when a failure starts (again if it turns into `parser` or `event_pages`, which need a fix) and once when it recovers, through `notify` (every 15 min, night included):
 
 - a venue `down` (fetch failed, 429/503 included) 2 syncs in a row, so about 2 days late; `parser` (listing changed) or `event_pages` (event pages without date) at the sync that sees it; the sync `stale`, no completed run for 36 h.
 - the `backup`: `failed`, the nightly snapshot failed (at once); `stale`, no good nightly snapshot for 36 h. Only `nightly-backup`, the timer's command, records it: a `backup` by hand or before a deploy records nothing.
 - What to do for each: [Venue agendas](#venue-agendas), [Backup](#backup). A failing source no longer followed loses its alert.
-- An alert opens `/status`, « État du service » (also linked from « Cet appareil » for the operator): failing sources first, since when, runs failed and the next step, then the ok ones on one line, where alerts go now (or why they wait: no device, night without « Aussi la nuit »), and the database's free space. Only the operator's browsers see it; any other, including the operator's on a browser not signed in to their account, gets « Page introuvable »: sign it in with `scripts/admin device-code <group-id> "<name>"`.
+- An alert opens `/status`, « État du service » (also linked from « Cet appareil » for the operator): failing sources first, since when, runs failed and the next step, then the ok ones on one line, where alerts go now (or that they wait: no device), and the database's free space. Only the operator's browsers see it; any other, including the operator's on a browser not signed in to their account, gets « Page introuvable »: sign it in with `scripts/admin device-code <group-id> "<name>"`.
 - Still needs ssh: an error's text (`scripts/admin logs`), and a server down.
 
 ```sh

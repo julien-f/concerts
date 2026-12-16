@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"concerts/internal/push"
 	"concerts/internal/store"
 )
 
@@ -148,12 +147,8 @@ func TestOperatorStatusDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertContains(t, e.status(t), "Alertes envoyées à 1 appareil.")
-	e.ts.clock.Advance(10 * time.Hour) // 22:00 in Paris
-	assertContains(t, e.status(t), "La nuit, les alertes attendent 8"+nbsp+"h"+nnbsp+": coche « Aussi la nuit » pour les recevoir.")
-	if err := e.ts.store.SetPushKinds(ctx, e.member, []string{push.KindNight}); err != nil {
-		t.Fatal(err)
-	}
-	assertContains(t, e.status(t), "Alertes envoyées à 1 appareil.")
+	e.ts.clock.Advance(10 * time.Hour)                               // 22:00 in Paris
+	assertContains(t, e.status(t), "Alertes envoyées à 1 appareil.") // night too
 }
 
 // Any browser but the operator's gets what an unknown path gives, and writes nothing.

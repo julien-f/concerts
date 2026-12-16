@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -154,8 +153,7 @@ func (s *Store) Operator(ctx context.Context) (int64, error) {
 type OperatorSubscription struct {
 	IDs          []int64 // its rows
 	Endpoint     string
-	P256dh, Auth []byte   // its newest row's
-	Kinds        []string // its rows' members' kinds, together
+	P256dh, Auth []byte // its newest row's
 }
 
 // OperatorSubscriptions returns the browsers of the operator's members, one per endpoint;
@@ -166,12 +164,12 @@ func (s *Store) OperatorSubscriptions(ctx context.Context) ([]OperatorSubscripti
 		return nil, err
 	}
 	type row struct {
-		id              int64
-		endpoint, kinds string
-		p256dh, auth    []byte
+		id           int64
+		endpoint     string
+		p256dh, auth []byte
 	}
-	rows, err := queryAll(ctx, s.db, func(r *row) []any { return []any{&r.id, &r.endpoint, &r.p256dh, &r.auth, &r.kinds} },
-		`SELECT p.id, p.endpoint, p.p256dh, p.auth, m.push_kinds FROM push_subscriptions p JOIN members m ON m.id = p.member_id
+	rows, err := queryAll(ctx, s.db, func(r *row) []any { return []any{&r.id, &r.endpoint, &r.p256dh, &r.auth} },
+		`SELECT p.id, p.endpoint, p.p256dh, p.auth FROM push_subscriptions p JOIN members m ON m.id = p.member_id
 		WHERE m.account_id = ? ORDER BY p.id`, account)
 	if err != nil {
 		return nil, err
@@ -186,11 +184,6 @@ func (s *Store) OperatorSubscriptions(ctx context.Context) ([]OperatorSubscripti
 		sub := &subs[i]
 		sub.IDs = append(sub.IDs, r.id)
 		sub.P256dh, sub.Auth = r.p256dh, r.auth
-		for _, k := range strings.Fields(r.kinds) {
-			if !slices.Contains(sub.Kinds, k) {
-				sub.Kinds = append(sub.Kinds, k)
-			}
-		}
 	}
 	return subs, nil
 }

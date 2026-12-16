@@ -283,7 +283,7 @@ func TestOperator(t *testing.T) {
 		t.Fatalf("SetOperator = %d, %v, want account %d", id, err, lea.AccountID)
 	}
 
-	// The same phone in both groups: one subscription, the night kind of either member.
+	// The same phone in both groups: one subscription.
 	m1, _ := s.AccountMember(ctx, g1.ID, lea.AccountID)
 	const ep = "https://push.example/a"
 	for _, m := range []Member{m1, lea} {
@@ -294,13 +294,9 @@ func TestOperator(t *testing.T) {
 	if err := s.Subscribe(ctx, g1.ID, free.ID, 0, "https://push.example/tom", []byte("k"), []byte("a"), false); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetPushKinds(ctx, lea.ID, []string{"night"}); err != nil {
-		t.Fatal(err)
-	}
 	subs, err := s.OperatorSubscriptions(ctx)
-	if err != nil || len(subs) != 1 || subs[0].Endpoint != ep || len(subs[0].IDs) != 2 ||
-		!strings.Contains(fmt.Sprint(subs[0].Kinds), "night") {
-		t.Errorf("OperatorSubscriptions = %+v, %v: want one, with night", subs, err)
+	if err != nil || len(subs) != 1 || subs[0].Endpoint != ep || len(subs[0].IDs) != 2 {
+		t.Errorf("OperatorSubscriptions = %+v, %v: want one", subs, err)
 	}
 
 	// Holding no member: no browser, and no error.

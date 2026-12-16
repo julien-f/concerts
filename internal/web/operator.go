@@ -165,16 +165,7 @@ func (s *server) delivery(r *http.Request) (string, error) {
 	if len(subs) == 0 {
 		return "Aucun appareil ne reçoit les alertes\u202f: active les notifications dans un de tes groupes.", nil
 	}
-	night, n := push.Night(s.now()), 0
-	for _, sub := range subs {
-		if push.Reaches(sub, night) {
-			n++
-		}
-	}
-	if n == 0 {
-		return "La nuit, les alertes attendent 8\u00a0h\u202f: coche « Aussi la nuit » pour les recevoir.", nil
-	}
-	return "Alertes envoyées à " + plural(n, "appareil", "appareils") + ".", nil
+	return "Alertes envoyées à " + plural(len(subs), "appareil", "appareils") + ".", nil
 }
 
 func plural(n int, one, many string) string {

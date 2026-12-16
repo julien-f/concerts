@@ -1,6 +1,6 @@
 # 0018: Source alerts by push to the operator
 
-Status: accepted (2026-12-16); amended the same day (slice 48: the backup as a source, the status page).
+Status: accepted (2026-12-16); amended the same day (slice 48: the backup as a source, the status page; alerts at night too, whatever « Aussi la nuit » says).
 
 ## Context
 
@@ -10,7 +10,7 @@ Status: accepted (2026-12-16); amended the same day (slice 48: the backup as a s
 
 ## Decision
 
-- **Push to the operator**, no new dependency. The operator is an account (`set-operator <group-id> "<name>"` takes that member's account, refusing a free one), not a member: a member can be released or deleted, accounts are not. Alerts go to every browser of that account's members, one message per endpoint, titled « Concerts : alerte », never merged with group news, opening `/status`; at night only to a browser whose members ticked « Aussi la nuit ».
+- **Push to the operator**, no new dependency. The operator is an account (`set-operator <group-id> "<name>"` takes that member's account, refusing a free one), not a member: a member can be released or deleted, accounts are not. Alerts go to every browser of that account's members, one message per endpoint, titled « Concerts : alerte », never merged with group news, opening `/status`; night and day, at the next `notify` run: a group's « Aussi la nuit » is about its news, and the operator wants to know at once.
 - **What alerts**, per source (a venue key, `sync` for the run itself, `backup` for the nightly snapshot), by kind: `down` (a fetch failed, 429 and 503 included) after 2 runs in a row; `parser` (the listing no longer parses or lists no dated item) and `event_pages` (no event page read had a date) at once; `stale` (`sync` or `backup`: no good run for 36 h, checked by `notify`; never one with no good run yet, nor one already failing); `failed` (`backup`: the nightly snapshot failed) at once. Only `nightly-backup`, the timer's, records the backup: a manual or pre-deploy `backup` would hide a failing nightly one. One read giving several: `parser`, then `event_pages`, then `down`. A database error while applying imports is not the source's.
 - **State, not events**: each source keeps its state (`ok`/`failing`), kind, since when, failures in a row, last good read, and the state and kind the operator was last told (`concerts sources`). One alert when a failure passes its threshold, one when a told failure turns into another kind but `down` (it now needs a fix), one when a told failure recovers; a failure that recovers before it was told sends nothing. Told once any of the operator's browsers got it; a failed send is retried next run. Sources the sync no longer reads (venue unfollowed or dropped) are deleted, `sync` and `backup` kept.
 - **Status page** `/status`, which alerts open: to the operator's browsers only (the account cookie, read without refresh or migration); any other gets exactly an unknown path's response. Failing sources first in the alerts' words, since when, runs failed and a next step; the ok ones on one line; where alerts go now or why they wait; the database's free space. Read-only, no key: the account cookie already identifies the operator. `/n/{group}` stays for alerts already shown.
