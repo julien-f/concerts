@@ -68,7 +68,7 @@ func TestListenLinks(t *testing.T) {
 	assertContains(t, body, `href="https://soundcloud.com/kneecap" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Écouter <span class="platform"><span class="visually-hidden">sur </span>SoundCloud</span></a>`)
 	assertLacks(t, body, spotify)
 	_, body = b.get(t, g+"/concerts/1/history")
-	assertContains(t, body, "Liens d&#39;écoute", "Fontaines D.C. : "+spotify, "Kneecap : https://soundcloud.com/kneecap")
+	assertContains(t, body, "Liens d&#39;écoute ou vidéo", "Fontaines D.C. : "+spotify, "Kneecap : https://soundcloud.com/kneecap")
 	b.postRedirect(t, g+"/concerts/1/revisions/1/revert", url.Values{})
 	_, body = b.follow(t, g+"/concerts/1")
 	assertContains(t, body, want...)
@@ -156,6 +156,8 @@ func TestListenFieldsSwap(t *testing.T) {
 	}
 	// Inputs follow the new line-up, links kept by name, ignoring case.
 	assertContains(t, body,
+		`<legend>Liens d'écoute ou vidéo <span class="hint">(facultatif)</span></legend>`,
+		`<p class="hint">Spotify, YouTube, SoundCloud, Bandcamp, Deezer, Apple Music, Vimeo, Dailymotion. Sans lien`+nnbsp+`: une recherche YouTube.</p>`,
 		`<label for="listen-1">Zaz</label>
 <input id="listen-1" name="listen" type="url" value="" maxlength="2000" inputmode="url">`,
 		`<label for="listen-2">Kneecap</label>

@@ -83,7 +83,7 @@ func (s *server) changes(before, after store.Concert) []change {
 			cs = append(cs, change{b[i].Label, s.changeText(b[i].Name, b[i].Value), s.changeText(a[i].Name, a[i].Value)})
 		}
 		if b[i].Name == "artist" && before.Listen != after.Listen { // as in the form, under « Quoi »
-			cs = append(cs, change{"Liens d'écoute", listenText(before.Listen), listenText(after.Listen)})
+			cs = append(cs, change{"Liens d'écoute ou vidéo", listenText(before.Listen), listenText(after.Listen)})
 		}
 	}
 	return cs
