@@ -1,4 +1,4 @@
--- The operator's test alert and notify's last attempt to send alerts (slice 49, ADR 0018), both
+-- The operator's test alert and notify's last attempt to send alerts (slice 50, ADR 0018), both
 -- cleared when another account becomes the operator. Times are UTC RFC 3339.
 -- test_asked: when the operator asked a test alert from /status, NULL once a browser got it.
 -- tried: notify's last attempt that reached a push service; tried_sent: browsers whose service took it;
