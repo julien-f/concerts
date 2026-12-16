@@ -136,7 +136,7 @@ var commands = []command{
 	{name: "nightly-backup", args: "<file>", section: "database",
 		help: "backup, recording its outcome for the operator's alerts (the backup timer runs it):\n" +
 			"a failure alerts at once, none good for 36 h too",
-		run: func(ctx context.Context, c cli, a []string) error { return nightlyBackup(ctx, c.st, a[0]) }},
+		run: func(ctx context.Context, c cli, a []string) error { return nightlyBackup(ctx, c.st, a[0], c.log) }},
 
 	{name: "serve", help: "serve the app (run by systemd)", section: devSection, needsURL: true,
 		run: func(ctx context.Context, c cli, _ []string) error {
@@ -581,15 +581,20 @@ func backup(ctx context.Context, st *store.Store, file string) error {
 
 // nightlyBackup is backup recording its outcome as store.BackupSource. Only the nightly snapshot
 // records: a manual or pre-deploy one must not hide a failing nightly run. What cannot be
-// recorded turns stale in the end.
-func nightlyBackup(ctx context.Context, st *store.Store, file string) error {
+// recorded turns stale in the end. Only a failed snapshot exits non-zero: systemd skips the
+// unit's pruning after a failure, and a recording failure (full disk) is when it matters most.
+func nightlyBackup(ctx context.Context, st *store.Store, file string, log *slog.Logger) error {
 	err := backup(ctx, st, file)
 	kind := ""
 	if err != nil {
 		kind = store.SourceFailed
 	}
 	if rerr := st.SourceResult(ctx, store.BackupSource, kind); rerr != nil {
-		err = errors.Join(err, fmt.Errorf("record the backup's outcome: %w", rerr))
+		rerr = fmt.Errorf("record the backup's outcome: %w", rerr)
+		if err != nil {
+			return errors.Join(err, rerr)
+		}
+		log.ErrorContext(ctx, "nightly backup taken, outcome not recorded: stale alerts after 36 h", "err", rerr)
 	}
 	return err
 }

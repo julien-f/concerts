@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -733,7 +734,7 @@ func TestNightlyBackup(t *testing.T) {
 	if got := sources(st); got != "" {
 		t.Errorf("after a plain backup: sources %q, want none", got)
 	}
-	if err := nightlyBackup(ctx, st, filepath.Join(dir, "a.db")); err != nil {
+	if err := nightlyBackup(ctx, st, filepath.Join(dir, "a.db"), slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
 	if got := sources(st); got != "backup ok" {
@@ -744,12 +745,38 @@ func TestNightlyBackup(t *testing.T) {
 		"existing target":   filepath.Join(dir, "a.db"),
 	} {
 		st := openStore(t)
-		if err := nightlyBackup(ctx, st, file); err == nil {
+		if err := nightlyBackup(ctx, st, file, slog.New(slog.DiscardHandler)); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 		if got := sources(st); got != "backup failing failed" {
 			t.Errorf("%s: sources %q", name, got)
 		}
+	}
+
+	// A good snapshot whose outcome cannot be recorded exits 0, so systemd still runs the pruning.
+	db := filepath.Join(t.TempDir(), "c.db")
+	st, err := store.Open(ctx, db, func() time.Time { return time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	raw, err := sql.Open("sqlite", db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = raw.Close() })
+	if _, err := raw.ExecContext(ctx, `CREATE TRIGGER full BEFORE INSERT ON sources BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	if err := nightlyBackup(ctx, st, filepath.Join(dir, "c.db"), slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
+		t.Errorf("recording failed: err = %v, want nil", err)
+	}
+	if !strings.Contains(logs.String(), "level=ERROR") || !strings.Contains(logs.String(), "disk full") {
+		t.Errorf("recording failed: logs %q, want an error naming the cause", logs.String())
+	}
+	if _, err := os.Stat(filepath.Join(dir, "c.db")); err != nil {
+		t.Errorf("recording failed: no snapshot: %v", err)
 	}
 }
 
