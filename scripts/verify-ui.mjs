@@ -1425,6 +1425,27 @@ const screens = [
       return null;
     },
   },
+  // The test alert asked: the page says it waits for notify, without the button. Another browser's POST gets
+  // what any unknown path's POST gets.
+  {
+    name: "status-test",
+    go: (p) => submit(p, 'button:has-text("M\'envoyer une alerte d\'essai")'),
+    check: async (p) => {
+      if (new URL(p.url()).pathname !== "/status") return `the ask lands on ${p.url()}`;
+      if (!(await p.isVisible('p:has-text("Essai demandé le")'))) return "no pending test line";
+      if (await p.$('button:has-text("alerte d\'essai")')) return "the button stays once asked";
+      const stranger = await browser.newContext();
+      try {
+        const [test, unknown] = [await stranger.request.post(p.url() + "/test"), await stranger.request.post(new URL("/nope", p.url()).href)];
+        if (test.status() !== unknown.status() || test.headers().allow !== unknown.headers().allow) {
+          return `another browser's ask gets HTTP ${test.status()} (Allow ${test.headers().allow}), an unknown POST ${unknown.status()}`;
+        }
+      } finally {
+        await stranger.close();
+      }
+      return null;
+    },
+  },
   // « Ajouter un appareil »: the code, its expiry and where to type it, never cached.
   {
     name: "device-code",

@@ -62,6 +62,6 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 
 - Test expects « Qui es-tu ? » but the body has it: French templates put U+202F (narrow no-break space) before `? : ;` and inside « »; write `\u202f` in test strings and Playwright selectors, or match the words only.
 
-- `verify-ui` fails « check push-offer: bell still crossed out once on from the offer », then passes on a rerun: a flake, seen once in 2 runs, then once in 7 (2026-12-12, during style changes), cause not found yet; rerun once to tell it from a regression, and note each sighting here.
+- `verify-ui` fails « check push-offer: bell still crossed out once on from the offer », then passes on a rerun: a flake, seen once in 2 runs, then once in 7 (2026-12-12, during style changes), once in 3 (2026-12-16, a change touching no push code), cause not found yet; rerun once to tell it from a regression, and note each sighting here.
 
 - A phone testing `make demo` over the LAN (`http://<ip>:8080`) gets 403 on every POST (« cross-origin »): on plain HTTP the browser sends no `Sec-Fetch-Site`, and `Referrer-Policy: no-referrer` makes it send `Origin: null`, which `http.CrossOriginProtection` refuses. Use `scripts/demo-phone start` (HTTPS through `caddy`, accept the certificate warning on the phone), then `scripts/demo-phone stop`.

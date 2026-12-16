@@ -146,9 +146,150 @@ func TestOperatorStatusDelivery(t *testing.T) {
 	if err := e.ts.store.Subscribe(ctx, e.group, e.member, 0, "https://push.example/a", []byte("k"), []byte("a"), false); err != nil {
 		t.Fatal(err)
 	}
-	assertContains(t, e.status(t), "Alertes envoyées à 1 appareil.")
+	assertContains(t, e.status(t), "1 appareil abonné aux alertes.")
 	e.ts.clock.Advance(10 * time.Hour)                               // 22:00 in Paris
-	assertContains(t, e.status(t), "Alertes envoyées à 1 appareil.") // night too
+	assertContains(t, e.status(t), "1 appareil abonné aux alertes.") // night too
+}
+
+func (e *operatorEnv) subscribe(t *testing.T) {
+	t.Helper()
+	if err := e.ts.store.Subscribe(context.Background(), e.group, e.member, 0, "https://push.example/a", []byte("k"), []byte("a"), false); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *operatorEnv) account(t *testing.T) int64 {
+	t.Helper()
+	d, err := e.ts.store.OperatorDelivery(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d.Account
+}
+
+const testButton = "M'envoyer une alerte d'essai"
+
+func TestOperatorAskTest(t *testing.T) {
+	t.Parallel()
+	e := newOperatorEnv(t)
+	assertContains(t, e.status(t), testButton)
+	_, body := e.lea.postRedirect(t, "/status/test", nil)
+	assertContains(t, body, "Essai demandé le 01/06 à 12"+nbsp+"h"+nnbsp+": en attente d&#39;un appareil abonné.")
+	assertLacks(t, body, testButton, "En échec")
+	e.ts.clock.Advance(time.Hour)
+	assertLacks(t, e.status(t), "L&#39;essai n&#39;est pas parti") // no device: the wait is said, not a fault
+
+	e.subscribe(t)
+	e.ts.clock.Advance(-time.Hour + time.Minute)
+	assertContains(t, e.status(t), "Essai demandé le 01/06 à 12"+nbsp+"h"+nnbsp+": il part au prochain passage des notifications (15"+nbsp+"min au plus).")
+	e.lea.postRedirect(t, "/status/test", nil) // asked again at 12:01: the first time stays
+	// From 12:01, to 12:20 (not yet overdue), 12:30 and the next day.
+	for i, step := range []time.Duration{19 * time.Minute, 10 * time.Minute, 24 * time.Hour} {
+		e.ts.clock.Advance(step)
+		body := e.status(t)
+		if i == 0 {
+			assertLacks(t, body, "En échec")
+			continue
+		}
+		assertOrder(t, body, "En échec", "L&#39;essai n&#39;est pas parti",
+			"Demandé le 01/06 à 12"+nbsp+"h. Notifications arrêtées"+nnbsp+"? scripts/admin logs", "Alertes")
+	}
+}
+
+func TestOperatorStatusLastSend(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newOperatorEnv(t)
+	e.subscribe(t)
+	record := func(sent, failed int, asked string) {
+		t.Helper()
+		if err := e.ts.store.RecordAttempt(ctx, e.account(t), sent, failed, asked); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(2, 0, "")
+	body := e.status(t)
+	assertContains(t, body, "Dernier envoi le 01/06 à 12"+nbsp+"h"+nnbsp+": transmis à 2 appareils.")
+	assertLacks(t, body, "En échec", "(essai)")
+
+	if err := e.ts.store.AskTestAlert(ctx); err != nil {
+		t.Fatal(err)
+	}
+	asked, err := e.ts.store.OperatorDelivery(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.ts.clock.Advance(15 * time.Minute)
+	record(1, 1, asked.TestAsked)
+	body = e.status(t)
+	assertContains(t, body, "Dernier envoi le 01/06 à 12"+nbsp+"h"+nbsp+"15 (essai)"+nnbsp+": transmis à 1 appareil, refusé par 1.", testButton)
+	assertLacks(t, body, "En échec")
+
+	// Refused everywhere, nothing waiting: the line only.
+	record(0, 2, "")
+	body = e.status(t)
+	assertContains(t, body, "Dernier envoi le 01/06 à 12"+nbsp+"h"+nbsp+"15"+nnbsp+": refusé par 2.")
+	assertLacks(t, body, "En échec", "ne partent pas")
+
+	// An alert waits, every source else ok: the panel, first.
+	e.source(t, "mc2", store.SourceParser)
+	e.source(t, store.SyncSource, "")
+	body = e.status(t)
+	assertOrder(t, body, "En échec", "Les alertes ne partent pas",
+		"Dernier envoi le 01/06 à 12"+nbsp+"h"+nbsp+"15"+nnbsp+": refusé par 2. Réessayé à chaque passage des notifications"+nnbsp+": scripts/admin logs",
+		"Le programme de MC2 a changé de forme", "Alerte en attente d&#39;envoi", "synchro"+nnbsp+": OK")
+
+	// The test waiting is enough too.
+	e.source(t, "mc2", "")
+	if as, err := e.ts.store.DueAlerts(ctx); err != nil || len(as) != 0 {
+		t.Fatalf("due %+v, %v: an untold failure that recovered is never told", as, err)
+	}
+	assertLacks(t, e.status(t), "ne partent pas")
+	if err := e.ts.store.AskTestAlert(ctx); err != nil {
+		t.Fatal(err)
+	}
+	assertContains(t, e.status(t), "Les alertes ne partent pas")
+}
+
+// What a failing source's panel says it was told.
+func TestOperatorStatusTold(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, e *operatorEnv)
+		want  string
+	}{
+		{"under threshold", func(t *testing.T, e *operatorEnv) { e.source(t, "mc2", store.SourceDown) }, "Pas encore d&#39;alerte"},
+		{"due", func(t *testing.T, e *operatorEnv) { e.source(t, "mc2", store.SourceParser) }, "Alerte en attente d&#39;envoi"},
+		{"told", func(t *testing.T, e *operatorEnv) {
+			e.source(t, "mc2", store.SourceParser)
+			if _, err := e.ts.store.PendingAlerts(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.ts.store.MarkTold(ctx, store.Alert{Key: "mc2", State: "failing", Kind: store.SourceParser}); err != nil {
+				t.Fatal(err)
+			}
+		}, "Alerte envoyée"},
+		{"stale by time, told ok", func(t *testing.T, e *operatorEnv) {
+			e.source(t, store.SyncSource, "")
+			e.ts.clock.Advance(37 * time.Hour)
+		}, "Alerte en attente d&#39;envoi"},
+		{"stale by time, told failing stale", func(t *testing.T, e *operatorEnv) {
+			e.source(t, store.SyncSource, "")
+			if err := e.ts.store.MarkTold(ctx, store.Alert{Key: store.SyncSource, State: "failing", Kind: store.SourceStale}); err != nil {
+				t.Fatal(err)
+			}
+			e.ts.clock.Advance(37 * time.Hour)
+		}, "Alerte envoyée"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			e := newOperatorEnv(t)
+			tc.setup(t, e)
+			assertOrder(t, e.status(t), "En échec", tc.want, "Alertes")
+		})
+	}
 }
 
 // Any browser but the operator's gets what an unknown path gives, and writes nothing.
@@ -181,9 +322,9 @@ func TestOperatorStatusHidden(t *testing.T) {
 		{"htmx", e, accountCookie + "=" + tom.token(t), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			get := func(path string) (*http.Response, string) {
+			send := func(method, path string) (*http.Response, string) {
 				t.Helper()
-				req, err := http.NewRequest(http.MethodGet, tc.env.ts.URL+path, nil)
+				req, err := http.NewRequest(method, tc.env.ts.URL+path, nil)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -195,25 +336,27 @@ func TestOperatorStatusHidden(t *testing.T) {
 				}
 				return tc.env.ts.browser(t).do(t, req)
 			}
-			before := dbState(t, tc.env.ts)
-			got, gotBody := get("/status")
-			if after := dbState(t, tc.env.ts); after != before {
-				t.Errorf("/status wrote:\n%s\nthen:\n%s", before, after)
-			}
-			want, wantBody := get("/nope")
-			if got.StatusCode != want.StatusCode || gotBody != wantBody {
-				t.Errorf("/status: %d\n%s\nwant /nope's: %d\n%s", got.StatusCode, gotBody, want.StatusCode, wantBody)
-			}
-			for _, h := range []string{"Set-Cookie", "Cache-Control", "Vary", "HX-Refresh"} {
-				if g, w := got.Header.Values(h), want.Header.Values(h); strings.Join(g, "\n") != strings.Join(w, "\n") {
-					t.Errorf("%s: %q, want /nope's %q", h, g, w)
+			for _, r := range []struct{ method, path string }{{http.MethodGet, "/status"}, {http.MethodPost, "/status/test"}} {
+				before := dbState(t, tc.env.ts)
+				got, gotBody := send(r.method, r.path)
+				if after := dbState(t, tc.env.ts); after != before {
+					t.Errorf("%s %s wrote:\n%s\nthen:\n%s", r.method, r.path, before, after)
+				}
+				want, wantBody := send(r.method, "/nope")
+				if got.StatusCode != want.StatusCode || gotBody != wantBody {
+					t.Errorf("%s %s: %d\n%s\nwant /nope's: %d\n%s", r.method, r.path, got.StatusCode, gotBody, want.StatusCode, wantBody)
+				}
+				for _, h := range []string{"Set-Cookie", "Cache-Control", "Vary", "HX-Refresh", "Allow", "Content-Type"} {
+					if g, w := got.Header.Values(h), want.Header.Values(h); strings.Join(g, "\n") != strings.Join(w, "\n") {
+						t.Errorf("%s %s: %s %q, want /nope's %q", r.method, r.path, h, g, w)
+					}
 				}
 			}
 		})
 	}
 }
 
-// dbState is what a request could write: device refreshes, accounts and claims.
+// dbState is what a request could write: device refreshes, accounts and claims, the operator's row.
 func dbState(t *testing.T, ts *testServer) string {
 	t.Helper()
 	db, err := sql.Open("sqlite", ts.dbPath)
@@ -224,7 +367,8 @@ func dbState(t *testing.T, ts *testServer) string {
 	var s string
 	if err := db.QueryRow(`SELECT (SELECT count(*) FROM accounts) || ' ' ||
 		(SELECT coalesce(group_concat(id || ':' || coalesce(seen_on, ''), ','), '') FROM devices) || ' ' ||
-		(SELECT coalesce(group_concat(id || ':' || coalesce(account_id, '') || ':' || coalesce(seen_on, ''), ','), '') FROM members)`).Scan(&s); err != nil {
+		(SELECT coalesce(group_concat(id || ':' || coalesce(account_id, '') || ':' || coalesce(seen_on, ''), ','), '') FROM members) || ' ' ||
+		(SELECT coalesce(group_concat(account_id || ':' || coalesce(test_asked, '') || ':' || coalesce(tried, ''), ','), '') FROM operator)`).Scan(&s); err != nil {
 		t.Fatal(err)
 	}
 	return s
