@@ -1,6 +1,6 @@
 # A link for every outing, worded by its genre: plan
 
-Branch: `link-by-genre` (slice 51), merged with `--no-ff`; this file is deleted just before the merge, its decisions going to the merge commit's body. What lasts goes into `docs/design.md` and `docs/later.md`. Decided with the owner on 2026-12-16 (brainstorm, decisions mode). Reviewed 2026-12-16 (ids W web code, S links and privacy, U members and UI); round 1 left one item contested (Open questions).
+Branch: `link-by-genre` (slice 51), merged with `--no-ff`; this file is deleted just before the merge, its decisions going to the merge commit's body. What lasts goes into `docs/design.md` and `docs/later.md`. Decided with the owner on 2026-12-16 (brainstorm, decisions mode). Reviewed 2026-12-16 (ids W web code, S links and privacy, U members and UI); round 1 left one item contested (a member's kind's label), settled by the owner.
 
 ## Problem
 
@@ -17,7 +17,7 @@ Criteria: no concert loses or changes its button; a film or a play gets a releva
   - Any musical family (rock, pop, électro, rap, jazz, classique), or « Autres » alone (no genre or an unknown one): « Écouter », search of each artist, as today.
   - Else « Cinéma » among them: « Bande-annonce », search « <title> bande-annonce ».
   - Else « Théâtre & spectacles »: « Voir un extrait », search « <title> extrait ».
-  - A member's kind alone (« Randonnée », « Bal folk »): open question.
+  - A member's kind alone (« Randonnée », « Bal folk »): « Écouter » and artist search, as today, until other kinds of outings come back (owner, 2026-12-16, after W1: a « Bal folk » is a concert; « Voir un extrait » and U2's link-only pill dropped).
   - A music family wins over the others (« Jazz, Théâtre » is « Écouter »): a concert is never downgraded; cinema wins over a show.
   - A member's own link is always used, under the family's label. The line-up split (`validate.Lineup`, `internal/validate/listen.go:35`) applies to every kind: « Roméo + Juliette » gives two pills, accepted (rare; recorded in `docs/later.md`) (U5).
 - **« Cinéma » family**: keywords cinéma, ciné, film(s), projection, documentaire, avant-première, court(-)métrage, ciné-club. A family gets an `exclude` list of word sequences (`matches`, `genre.go:247-255`, finds « cine » inside « cine concert »): cinema excludes « cine concert » (stays scene) and « musique de film », which joins classique's keywords (a film-score concert keeps « Écouter ») (W2, W7). After « Théâtre & spectacles » in the table; « Cinéma » joins the form's genre suggestions.
@@ -35,7 +35,7 @@ Criteria: no concert loses or changes its button; a film or a play gets a releva
 3. A film in the demo's hand-added block (`cmd/concerts/demo.go:143`), genre « Cinéma », no link; `scripts/verify-ui.mjs` opens its page and checks the pill reads « Bande-annonce » and the date column has the cinema fill (W8, U6).
    Proven by: `make verify-ui` passing with that check, seen failing before item 4; the cinema card in `shots/diff/`.
 4. `listenLinks` picks label and search by family (Decisions); the pill in `internal/web/templates/partials.html:27` shows the label (visible for one title; hidden before each name for several); comments at `partials.html:20` and `concert.html:15` updated.
-   Proven by: `TestListenLinks` (`internal/web/listen_test.go:19`) as a table: no genre, « Rock », import « Musique » → « Écouter » and artist search; « Cinéma » → « Bande-annonce » and « <title> bande-annonce »; « Théâtre », one title → « Voir un extrait »; « Jazz, Théâtre » → « Écouter »; « Cinéma, Théâtre » → « Bande-annonce »; a saved Vimeo link on a film kept, labelled « Bande-annonce »; « Roméo + Juliette » on a film → two pills; a title with accents and « & » escaped in the query; a member's kind per the open question. Plus an HTTP test (`newTestServer`) on the member page and the public `/c/` page: a film shows « Bande-annonce » as text; a two-title play has « Voir un extrait » hidden before each name (U3).
+   Proven by: `TestListenLinks` (`internal/web/listen_test.go:19`) as a table: no genre, « Rock », import « Musique » → « Écouter » and artist search; « Cinéma » → « Bande-annonce » and « <title> bande-annonce »; « Théâtre », one title → « Voir un extrait »; « Jazz, Théâtre » → « Écouter »; « Cinéma, Théâtre » → « Bande-annonce »; a saved Vimeo link on a film kept, labelled « Bande-annonce »; « Roméo + Juliette » on a film → two pills; a title with accents and « & » escaped in the query; member « Randonnée » and « Bal folk » → « Écouter ». Plus an HTTP test (`newTestServer`) on the member page and the public `/c/` page: a film shows « Bande-annonce » as text; a two-title play has « Voir un extrait » hidden before each name (U3).
 5. Vimeo and Dailymotion accepted for members' links, not harvested (Decisions); `ListenError` updated.
    Proven by: `TestListenURL` (`internal/validate/listen_test.go:40`) rows: `https://vimeo.com/1`, `https://player.vimeo.com/video/1`, `https://www.dailymotion.com/video/x8abc`, `https://dai.ly/x8abc` accepted; `http://vimeo.com/1` saved as https; `https://notvimeo.com/1`, `https://evilvimeo.com/1`, `https://vimeo.com.evil.example/1`, `https://user@vimeo.com/1` refused; a 422 asserting the error names Vimeo; a `prefill` parse test where a page with a `player.vimeo.com/video/1` iframe then a YouTube iframe yields the YouTube one only (S1, S3, W5).
 6. The form's legend and hint (Decisions, `internal/web/templates/form.html:14,23`) and the history label (`internal/web/history.go:86`).
@@ -51,8 +51,9 @@ Criteria: no concert loses or changes its button; a film or a play gets a releva
 - Labels by genre but no search outside music: most films and plays would get no button.
 - Outdoor, bar and at-home outings now: not in the group's next months (owner, 2026-12-16).
 - Vimeo and Dailymotion harvested from venue pages (S1, W3): a venue's reel would replace a concert's link at the next sync.
+- For a member's kind: « Voir un extrait » (a « Bal folk » concert would lose « Écouter », W1) and a pill only once a link is saved (U2: same loss); the owner kept « Écouter ».
 - A bare « ciné » keyword without exclusion (W2): « Ciné-concert » would turn cinema.
 
 ## Open questions
 
-- A member's kind alone (« Randonnée », « Bal folk »; none in production): « Écouter » and artist search as today (W1: a member's « Folk » or « Bal folk » is a concert), « Voir un extrait » (the description the owner approved), or no search, a pill only once someone saved a link, « Voir la vidéo » (U2).
+- None.
