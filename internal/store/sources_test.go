@@ -255,7 +255,7 @@ func TestOperator(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, _, err := s.OperatorSubscriptions(ctx); !errors.Is(err, ErrNotFound) {
+	if _, err := s.OperatorSubscriptions(ctx); !errors.Is(err, ErrNotFound) {
 		t.Errorf("no operator: %v, want ErrNotFound", err)
 	}
 	if _, err := s.SetOperator(ctx, g1.ID, free.Name); !errors.Is(err, ErrNotClaimed) {
@@ -282,10 +282,20 @@ func TestOperator(t *testing.T) {
 	if err := s.SetPushKinds(ctx, lea.ID, []string{"night"}); err != nil {
 		t.Fatal(err)
 	}
-	subs, group, err := s.OperatorSubscriptions(ctx)
-	if err != nil || group != g1.ID || len(subs) != 1 || subs[0].Endpoint != ep || len(subs[0].IDs) != 2 ||
+	subs, err := s.OperatorSubscriptions(ctx)
+	if err != nil || len(subs) != 1 || subs[0].Endpoint != ep || len(subs[0].IDs) != 2 ||
 		!strings.Contains(fmt.Sprint(subs[0].Kinds), "night") {
-		t.Errorf("OperatorSubscriptions = %+v, %d, %v: want one, the oldest group %d, with night", subs, group, err, g1.ID)
+		t.Errorf("OperatorSubscriptions = %+v, %v: want one, with night", subs, err)
+	}
+
+	// Holding no member: no browser, and no error.
+	for _, g := range []int64{g1.ID, g2.ID} {
+		if err := s.ReleaseMember(ctx, g, "Léa"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if subs, err := s.OperatorSubscriptions(ctx); err != nil || len(subs) != 0 {
+		t.Errorf("operator holding no member: %+v, %v, want none", subs, err)
 	}
 
 	if err := s.ClearOperator(ctx); err != nil {

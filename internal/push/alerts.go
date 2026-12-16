@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net"
 	"slices"
-	"strconv"
 	"time"
 
 	"concerts/internal/agenda"
@@ -16,11 +15,14 @@ import (
 	"concerts/internal/validate"
 )
 
+// StatusPage is the operator's status page, which alerts open.
+const StatusPage = "/status"
+
 // AlertTitle titles the operator's source alerts: never a group's name, so never taken for its news.
 const AlertTitle = "Concerts" + nnbsp + ": alerte"
 
 // alertOperator sends the pending source alerts (store.PendingAlerts) to the operator's browsers
-// in one message of their own, opening their oldest group, and marks them told once a browser got
+// in one message of their own, opening StatusPage, and marks them told once a browser got
 // it (Sent; a rejection is retried). At night, only to browsers whose members have KindNight.
 // Without an operator, or a browser of theirs, nothing is sent and the alerts wait, logged once per run.
 func alertOperator(ctx context.Context, st *store.Store, s *Sender, night bool, down map[string]bool, log *slog.Logger,
@@ -29,7 +31,7 @@ func alertOperator(ctx context.Context, st *store.Store, s *Sender, night bool, 
 	if err != nil || len(alerts) == 0 {
 		return 0, 0, 0, err
 	}
-	subs, group, err := st.OperatorSubscriptions(ctx)
+	subs, err := st.OperatorSubscriptions(ctx)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		log.WarnContext(ctx, "source alerts pending, no operator (set-operator)", "alerts", len(alerts))
@@ -51,8 +53,7 @@ func alertOperator(ctx context.Context, st *store.Store, s *Sender, night bool, 
 		text = next
 	}
 	alerts = alerts[:n]
-	body, err := json.Marshal(Payload{Title: AlertTitle, Body: cut(text, maxBody),
-		URL: "/n/" + strconv.FormatInt(group, 10)})
+	body, err := json.Marshal(Payload{Title: AlertTitle, Body: cut(text, maxBody), URL: StatusPage})
 	if err != nil {
 		return 0, 0, 0, err
 	}

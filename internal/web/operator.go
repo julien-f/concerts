@@ -158,7 +158,7 @@ func nextStep(x store.Source) string {
 
 // delivery says where the alerts go now, or why they wait: the rule notify follows.
 func (s *server) delivery(r *http.Request) (string, error) {
-	subs, _, err := s.store.OperatorSubscriptions(r.Context())
+	subs, err := s.store.OperatorSubscriptions(r.Context())
 	if err != nil {
 		return "", err
 	}

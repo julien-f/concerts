@@ -176,7 +176,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /static/{name}", s.serveStatic)
 	mux.HandleFunc("GET /sw.js", s.serviceWorker)
-	mux.HandleFunc("GET /status", s.operatorStatus)
+	mux.HandleFunc("GET "+push.StatusPage, s.operatorStatus)
 	mux.HandleFunc("GET /n/{group}", s.openGroup(""))
 	mux.HandleFunc("GET /n/{group}/listings", s.openGroup("/listings"))
 	mux.HandleFunc("GET /n/{group}/news", s.openGroup("/news"))

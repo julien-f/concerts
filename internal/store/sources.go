@@ -158,16 +158,12 @@ type OperatorSubscription struct {
 	Kinds        []string // its rows' members' kinds, together
 }
 
-// OperatorSubscriptions returns the browsers of the operator's members, one per endpoint, and the
-// operator's oldest group (0 when they have no member); ErrNotFound if no operator is set.
-func (s *Store) OperatorSubscriptions(ctx context.Context) ([]OperatorSubscription, int64, error) {
+// OperatorSubscriptions returns the browsers of the operator's members, one per endpoint;
+// ErrNotFound if no operator is set.
+func (s *Store) OperatorSubscriptions(ctx context.Context) ([]OperatorSubscription, error) {
 	account, err := s.Operator(ctx)
 	if err != nil {
-		return nil, 0, err
-	}
-	groups, err := s.AccountGroups(ctx, account)
-	if err != nil || len(groups) == 0 {
-		return nil, 0, err
+		return nil, err
 	}
 	type row struct {
 		id              int64
@@ -178,7 +174,7 @@ func (s *Store) OperatorSubscriptions(ctx context.Context) ([]OperatorSubscripti
 		`SELECT p.id, p.endpoint, p.p256dh, p.auth, m.push_kinds FROM push_subscriptions p JOIN members m ON m.id = p.member_id
 		WHERE m.account_id = ? ORDER BY p.id`, account)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	var subs []OperatorSubscription
 	for _, r := range rows {
@@ -196,5 +192,5 @@ func (s *Store) OperatorSubscriptions(ctx context.Context) ([]OperatorSubscripti
 			}
 		}
 	}
-	return subs, groups[0].ID, nil
+	return subs, nil
 }

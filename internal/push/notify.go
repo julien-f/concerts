@@ -59,7 +59,7 @@ const nnbsp = "\xe2\x80\xaf"
 type Payload struct {
 	Title string `json:"title"`
 	Body  string `json:"body"`
-	URL   string `json:"url"` // path on this site: the concert, or /n/<group id> for the group page
+	URL   string `json:"url"` // path on this site: the concert, /n/<group id> for the group page, or StatusPage
 }
 
 // Night reports whether now is in the quiet hours, when only browsers with KindNight get anything.
