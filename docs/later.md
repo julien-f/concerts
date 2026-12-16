@@ -166,8 +166,10 @@ Asked 2026-12-04: name the guests who aren't in the group, « Je viens avec Amar
 
 ### Other kinds of events
 
-**When:** a private outing is added (its address goes public), or members trip on the kinds below. Done in slice 38 ([design](design.md#slices)): a member's genre makes its own filter, the wording says « sortie », the app is « Sorties ». Left:
+**When:** a private outing is added (its address goes public), or members trip on the kinds below. Done in slice 38 ([design](design.md#slices)): a member's genre makes its own filter, the wording says « sortie », the app is « Sorties »; in slice 51, films, plays and shows get a link worded for them (« Bande-annonce », « Voir un extrait »). Left:
+- Outdoor outings (hikes), bars and outings at someone's home: deferred by the owner on 2026-12-16, not in the group's next months. A member's kind keeps « Écouter » and an artist search until then (a « Bal folk » is a concert).
 - Privacy: a private outing (a dinner at someone's home) puts its address on the public card, the `.ics` and the map link: no public card, or no address on it.
+- A film or play title with a spaced « + » or « / » (« Roméo + Juliette ») splits into two pills, as a line-up does: accepted while rare.
 - A per-group table of kinds members manage: rejected unless the kinds' chips get noisy.
 - Typo duplicates (« Randonée » beside « Randonnée ») make two chips; the form's suggestions only reduce them.
 - Imports' odd tokens (« Musique », « Arts visuels ») stay « Autres »; a venue announcing other kinds would need keywords or its own rule.
