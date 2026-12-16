@@ -81,7 +81,7 @@ func mustDevice(t *testing.T, s *Store, accountID int64) Device {
 
 func mustSubscribeDevice(t *testing.T, s *Store, groupID, memberID, deviceID int64, endpoint string) {
 	t.Helper()
-	if err := s.Subscribe(context.Background(), groupID, memberID, deviceID, endpoint, []byte("key"), []byte("auth"), false); err != nil {
+	if err := s.Subscribe(context.Background(), deviceID, []PushTarget{{GroupID: groupID, MemberID: memberID}}, endpoint, []byte("key"), []byte("auth")); err != nil {
 		t.Fatal(err)
 	}
 }

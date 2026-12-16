@@ -15,19 +15,28 @@ const MaxMembers = 100
 type Member struct {
 	ID        int64
 	Name      string
-	PushKinds []string // the push event kinds they want (set by Member only)
+	PushKinds []string // the push event kinds they get here, effective (set by Member only)
+	Override  bool     // PushKinds is this group's own setting, not the account's (set by Member only)
 	SeenOn    string   // Paris date of their last visit, "" if none recorded (set by Member only)
 	FeedToken string   // of their calendar feed, "" if none (set by Member only)
 	AccountID int64    // the account that claimed them, 0 if none
 }
 
-const memberColumns = "id, name, push_kinds, coalesce(seen_on, ''), coalesce(feed_token, ''), coalesce(account_id, 0)"
+// DefaultPushKinds are a new account's kinds, and an unclaimed member's.
+const DefaultPushKinds = "added reminders tickets"
 
-// scanMember scans a row of memberColumns; ErrNotFound if none.
+// effectiveKinds is a member m's kinds, with a the LEFT JOINed account: ” (none for the group) is not NULL.
+const effectiveKinds = "coalesce(m.own_push_kinds, a.push_kinds, '" + DefaultPushKinds + "')"
+
+// memberSelect selects a Member from members m and its account a; its WHERE follows.
+const memberSelect = "SELECT m.id, m.name, " + effectiveKinds + ", m.own_push_kinds IS NOT NULL, coalesce(m.seen_on, ''), " +
+	"coalesce(m.feed_token, ''), coalesce(m.account_id, 0) FROM members m LEFT JOIN accounts a ON a.id = m.account_id "
+
+// scanMember scans a row of memberSelect; ErrNotFound if none.
 func scanMember(row *sql.Row) (Member, error) {
 	var m Member
 	var kinds string
-	err := row.Scan(&m.ID, &m.Name, &kinds, &m.SeenOn, &m.FeedToken, &m.AccountID)
+	err := row.Scan(&m.ID, &m.Name, &kinds, &m.Override, &m.SeenOn, &m.FeedToken, &m.AccountID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Member{}, ErrNotFound
 	}
@@ -93,8 +102,9 @@ func (s *Store) createMember(ctx context.Context, groupID int64, name string, ac
 	if accountID, err = s.account(ctx, tx, groupID, accountID, joinHash); err != nil {
 		return Member{}, "", err
 	}
-	id, err := s.insertID(ctx, tx, `INSERT INTO members (group_id, name, name_key, created_at, push_kinds, account_id)
-		VALUES (?, ?, ?, ?, 'added reminders tickets', nullif(?, 0))`,
+	// No kinds of its own, unclaimed included: a later claim or merge must not bring a silent override.
+	id, err := s.insertID(ctx, tx, `INSERT INTO members (group_id, name, name_key, created_at, account_id)
+		VALUES (?, ?, ?, ?, nullif(?, 0))`,
 		groupID, name, nameKey(name), s.timestamp(), accountID)
 	if err != nil {
 		return Member{}, "", err
@@ -110,13 +120,13 @@ func (s *Store) createMember(ctx context.Context, groupID int64, name string, ac
 // Member returns the group's member id, or ErrNotFound.
 func (s *Store) Member(ctx context.Context, groupID, id int64) (Member, error) {
 	return scanMember(s.db.QueryRowContext(ctx,
-		"SELECT "+memberColumns+" FROM members WHERE id = ? AND group_id = ?", id, groupID))
+		memberSelect+"WHERE m.id = ? AND m.group_id = ?", id, groupID))
 }
 
 // MemberNamed returns the group's member called name (case-insensitively), or ErrNotFound.
 func (s *Store) MemberNamed(ctx context.Context, groupID int64, name string) (Member, error) {
 	return scanMember(s.db.QueryRowContext(ctx,
-		"SELECT "+memberColumns+" FROM members WHERE group_id = ? AND name_key = ?", groupID, nameKey(name)))
+		memberSelect+"WHERE m.group_id = ? AND m.name_key = ?", groupID, nameKey(name)))
 }
 
 // SetSeen records date (Paris) as memberID's last visit.
@@ -133,7 +143,7 @@ type MemberSummary struct {
 	Answers   int    // statuses on live concerts
 	Added     int    // live concerts they added
 	Devices   int    // push subscriptions
-	PushKinds string // space-separated
+	PushKinds string // space-separated, effective
 	Claimed   bool   // by an account
 }
 
@@ -147,8 +157,8 @@ func (s *Store) MemberSummaries(ctx context.Context, groupID int64) ([]MemberSum
 				WHERE st.member_id = m.id AND c.deleted_at IS NULL),
 			(SELECT count(*) FROM concerts c WHERE c.created_by = m.id AND c.deleted_at IS NULL),
 			(SELECT count(*) FROM push_subscriptions p WHERE p.member_id = m.id),
-			m.push_kinds, m.account_id IS NOT NULL
-		FROM members m WHERE m.group_id = ? ORDER BY m.name_key`, groupID)
+			`+effectiveKinds+`, m.account_id IS NOT NULL
+		FROM members m LEFT JOIN accounts a ON a.id = m.account_id WHERE m.group_id = ? ORDER BY m.name_key`, groupID)
 }
 
 // GroupMember is a member with its group, as find-member lists them.
@@ -204,7 +214,7 @@ func (s *Store) RenameMember(ctx context.Context, groupID int64, name, newName s
 }
 
 // Merged is what MergeMembers moved to the kept member, and the notification kinds now applying
-// to the moved devices.
+// to the moved devices (effective).
 type Merged struct {
 	Answers, Concerts, Devices int
 	PushKinds                  string
@@ -229,7 +239,8 @@ var (
 
 // MergeMembers moves the group's member called name (case-insensitively) into the one called into:
 // their answers, the concerts and edits they made, their push devices, their calendar feed and account
-// if into has none; then deletes them. Their answer to a concert into also answered is dropped when
+// if into has none; then deletes them. The kept member's own kinds stay, or none if it follows its
+// account: the merged one's are dropped. Their answer to a concert into also answered is dropped when
 // identical or the concert is deleted; any other such concert makes it a *ConflictError, changing
 // nothing. ErrBothClaimed if both have an account, ErrLimit if into would hold more than
 // MaxSubscriptions devices; ErrNotFound naming the missing name.
@@ -245,11 +256,10 @@ func (s *Store) MergeMembers(ctx context.Context, groupID int64, name, into stri
 	for _, x := range []struct {
 		name    string
 		id      *int64
-		kinds   *string
 		account *int64
-	}{{name, &from, new(string), &fromAccount}, {into, &to, &m.PushKinds, &toAccount}} {
-		err := tx.QueryRowContext(ctx, "SELECT id, push_kinds, coalesce(account_id, 0) FROM members WHERE group_id = ? AND name_key = ?",
-			groupID, nameKey(x.name)).Scan(x.id, x.kinds, x.account)
+	}{{name, &from, &fromAccount}, {into, &to, &toAccount}} {
+		err := tx.QueryRowContext(ctx, "SELECT id, coalesce(account_id, 0) FROM members WHERE group_id = ? AND name_key = ?",
+			groupID, nameKey(x.name)).Scan(x.id, x.account)
 		if errors.Is(err, sql.ErrNoRows) {
 			return Merged{}, fmt.Errorf("%q: %w", x.name, ErrNotFound)
 		}
@@ -341,6 +351,10 @@ func (s *Store) MergeMembers(ctx context.Context, groupID int64, name, into stri
 		return Merged{}, err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM members WHERE id = ?", from); err != nil {
+		return Merged{}, err
+	}
+	if err := tx.QueryRowContext(ctx, "SELECT "+effectiveKinds+" FROM members m LEFT JOIN accounts a ON a.id = m.account_id WHERE m.id = ?",
+		to).Scan(&m.PushKinds); err != nil {
 		return Merged{}, err
 	}
 	return m, tx.Commit()

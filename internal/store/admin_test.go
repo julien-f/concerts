@@ -26,7 +26,7 @@ func mustExec(t *testing.T, s *Store, query string, args ...any) {
 
 func mustSubscribe(t *testing.T, s *Store, groupID, memberID int64, endpoint string) {
 	t.Helper()
-	if err := s.Subscribe(context.Background(), groupID, memberID, 0, endpoint, []byte("key"), []byte("auth"), false); err != nil {
+	if err := s.Subscribe(context.Background(), 0, []PushTarget{{GroupID: groupID, MemberID: memberID}}, endpoint, []byte("key"), []byte("auth")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -195,7 +195,7 @@ func TestMergeMembers(t *testing.T) {
 		mustExec(t, s, "UPDATE statuses SET answered_at = '2026-05-01T00:00:00Z', ticket = 'spare1', ticket_at = '2026-05-01T00:00:01Z' WHERE member_id = ? AND concert_id = ?", f.from.ID, mine)
 		mustExec(t, s, "UPDATE push_subscriptions SET notified_until = '2026-05-01T00:00:02Z' WHERE member_id = ?", f.from.ID)
 		mustExec(t, s, "UPDATE members SET seen_on = '2026-05-02', reminded_on = NULL, after_on = '2026-05-04', created_at = '2026-01-01T00:00:00Z' WHERE id = ?", f.from.ID)
-		mustExec(t, s, "UPDATE members SET seen_on = NULL, reminded_on = '2026-05-03', after_on = '2026-05-01', push_kinds = 'added' WHERE id = ?", f.into.ID)
+		mustExec(t, s, "UPDATE members SET seen_on = NULL, reminded_on = '2026-05-03', after_on = '2026-05-01', own_push_kinds = 'added' WHERE id = ?", f.into.ID)
 
 		got, err := s.MergeMembers(ctx, f.g, "LEA", "léa b.") // names looked up case-insensitively
 		if err != nil {

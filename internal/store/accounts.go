@@ -334,7 +334,7 @@ func (s *Store) ReleaseMember(ctx context.Context, groupID int64, name string) e
 // AccountMember returns accountID's member in the group, or ErrNotFound.
 func (s *Store) AccountMember(ctx context.Context, groupID, accountID int64) (Member, error) {
 	return scanMember(s.db.QueryRowContext(ctx,
-		"SELECT "+memberColumns+" FROM members WHERE group_id = ? AND account_id = ?", groupID, accountID))
+		memberSelect+"WHERE m.group_id = ? AND m.account_id = ?", groupID, accountID))
 }
 
 // AccountGroups returns the groups where accountID has a member, oldest first.

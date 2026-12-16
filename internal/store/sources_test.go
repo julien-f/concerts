@@ -286,12 +286,10 @@ func TestOperator(t *testing.T) {
 	// The same phone in both groups: one subscription.
 	m1, _ := s.AccountMember(ctx, g1.ID, lea.AccountID)
 	const ep = "https://push.example/a"
-	for _, m := range []Member{m1, lea} {
-		if err := s.Subscribe(ctx, map[int64]int64{m1.ID: g1.ID, lea.ID: g2.ID}[m.ID], m.ID, 0, ep, []byte("k"), []byte("a"), false); err != nil {
-			t.Fatal(err)
-		}
+	if err := s.Subscribe(ctx, 0, []PushTarget{{GroupID: g1.ID, MemberID: m1.ID}, {GroupID: g2.ID, MemberID: lea.ID}}, ep, []byte("k"), []byte("a")); err != nil {
+		t.Fatal(err)
 	}
-	if err := s.Subscribe(ctx, g1.ID, free.ID, 0, "https://push.example/tom", []byte("k"), []byte("a"), false); err != nil {
+	if err := s.Subscribe(ctx, 0, []PushTarget{{GroupID: g1.ID, MemberID: free.ID}}, "https://push.example/tom", []byte("k"), []byte("a")); err != nil {
 		t.Fatal(err)
 	}
 	subs, err := s.OperatorSubscriptions(ctx)

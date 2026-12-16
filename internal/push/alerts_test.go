@@ -120,7 +120,7 @@ func TestNotifyAlertTwoDevices(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
 	e.operator()
-	if err := e.st.Subscribe(e.ctx, e.group, e.lea, 0, e.srv.URL+"/busy", e.sub.p256dh(), e.sub.auth, false); err != nil {
+	if err := e.st.Subscribe(e.ctx, 0, []store.PushTarget{{GroupID: e.group, MemberID: e.lea}}, e.srv.URL+"/busy", e.sub.p256dh(), e.sub.auth); err != nil {
 		t.Fatal(err)
 	}
 	e.source("mc2", store.SourceParser)
@@ -163,7 +163,7 @@ func TestNotifyAlertNobody(t *testing.T) {
 	if err := e.st.ReleaseMember(e.ctx, e.group, "Léa"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.st.Subscribe(e.ctx, e.group, e.lea, 0, e.srv.URL+"/lea", e.sub.p256dh(), e.sub.auth, false); err != nil {
+	if err := e.st.Subscribe(e.ctx, 0, []store.PushTarget{{GroupID: e.group, MemberID: e.lea}}, e.srv.URL+"/lea", e.sub.p256dh(), e.sub.auth); err != nil {
 		t.Fatal(err)
 	}
 	want(t, "operator's member released", e.run())
@@ -177,7 +177,7 @@ func TestNotifyAlertOperatorUnsubscribed(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
 	e.operator()
-	if _, err := e.st.Unsubscribe(e.ctx, e.group, e.srv.URL+"/lea"); err != nil {
+	if err := e.st.Unsubscribe(e.ctx, e.srv.URL+"/lea"); err != nil {
 		t.Fatal(err)
 	}
 	e.source("mc2", store.SourceParser)
@@ -289,7 +289,7 @@ func TestNotifyTestAlert(t *testing.T) {
 		t.Parallel()
 		e := newNotifyEnv(t)
 		e.operator()
-		if err := e.st.Subscribe(e.ctx, e.group, e.lea, 0, e.srv.URL+"/busy", e.sub.p256dh(), e.sub.auth, false); err != nil {
+		if err := e.st.Subscribe(e.ctx, 0, []store.PushTarget{{GroupID: e.group, MemberID: e.lea}}, e.srv.URL+"/busy", e.sub.p256dh(), e.sub.auth); err != nil {
 			t.Fatal(err)
 		}
 		e.ask()
@@ -318,7 +318,7 @@ func TestNotifyTestAlert(t *testing.T) {
 		t.Parallel()
 		e := newNotifyEnv(t)
 		e.operator()
-		if _, err := e.st.Unsubscribe(e.ctx, e.group, e.srv.URL+"/lea"); err != nil {
+		if err := e.st.Unsubscribe(e.ctx, e.srv.URL+"/lea"); err != nil {
 			t.Fatal(err)
 		}
 		e.ask()
@@ -334,10 +334,10 @@ func TestNotifyTestAlert(t *testing.T) {
 		t.Parallel()
 		e := newNotifyEnv(t)
 		e.operator()
-		if _, err := e.st.Unsubscribe(e.ctx, e.group, e.srv.URL+"/lea"); err != nil {
+		if err := e.st.Unsubscribe(e.ctx, e.srv.URL+"/lea"); err != nil {
 			t.Fatal(err)
 		}
-		if err := e.st.Subscribe(e.ctx, e.group, e.lea, 0, e.srv.URL+"/hang", e.sub.p256dh(), e.sub.auth, false); err != nil {
+		if err := e.st.Subscribe(e.ctx, 0, []store.PushTarget{{GroupID: e.group, MemberID: e.lea}}, e.srv.URL+"/hang", e.sub.p256dh(), e.sub.auth); err != nil {
 			t.Fatal(err)
 		}
 		e.ask()

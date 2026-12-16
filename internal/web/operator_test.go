@@ -143,7 +143,7 @@ func TestOperatorStatusDelivery(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	e := newOperatorEnv(t)
-	if err := e.ts.store.Subscribe(ctx, e.group, e.member, 0, "https://push.example/a", []byte("k"), []byte("a"), false); err != nil {
+	if err := e.ts.store.Subscribe(ctx, 0, []store.PushTarget{{GroupID: e.group, MemberID: e.member}}, "https://push.example/a", []byte("k"), []byte("a")); err != nil {
 		t.Fatal(err)
 	}
 	assertContains(t, e.status(t), "1 appareil abonné aux alertes.")
@@ -153,7 +153,7 @@ func TestOperatorStatusDelivery(t *testing.T) {
 
 func (e *operatorEnv) subscribe(t *testing.T) {
 	t.Helper()
-	if err := e.ts.store.Subscribe(context.Background(), e.group, e.member, 0, "https://push.example/a", []byte("k"), []byte("a"), false); err != nil {
+	if err := e.ts.store.Subscribe(context.Background(), 0, []store.PushTarget{{GroupID: e.group, MemberID: e.member}}, "https://push.example/a", []byte("k"), []byte("a")); err != nil {
 		t.Fatal(err)
 	}
 }

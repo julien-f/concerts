@@ -149,7 +149,7 @@ func TestSubscribe(t *testing.T) {
 		t.Errorf("no identity: to %s, want the invitation", resp.Header.Get("Location"))
 	}
 
-	// Deleting tells whether another group of this browser still uses the endpoint.
+	// Deleting turns the browser off in every group.
 	other := ts.newGroup(t, "Collègues")
 	b.join(t, other, "Léa")
 	if resp, _ := b.post(t, "/g/"+other+"/push", subscription(t, ep+"a")); resp.StatusCode != http.StatusNoContent {
@@ -165,7 +165,7 @@ func TestSubscribe(t *testing.T) {
 	if resp, _ := b.post(t, "/g/"+other+"/push", refresh); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("refresh without a row: %d, want 404", resp.StatusCode)
 	}
-	for i, want := range []string{`{"elsewhere":true}`, `{"elsewhere":false}`, `{"elsewhere":false}`} {
+	for i, want := range []string{`{"elsewhere":false}`, `{"elsewhere":false}`, `{"elsewhere":false}`} {
 		if i > 0 {
 			g = "/g/" + other
 		}
@@ -205,7 +205,7 @@ func TestTestPush(t *testing.T) {
 	form := subscription(t, service.URL+"/sub")
 	p256dh, _ := base64.RawURLEncoding.DecodeString(form.Get("p256dh"))
 	// Stored directly: the form's check accepts only the real push services' hosts.
-	if err := ts.store.Subscribe(t.Context(), 1, 1, 0, form.Get("endpoint"), p256dh, make([]byte, 16), false); err != nil {
+	if err := ts.store.Subscribe(t.Context(), 0, []store.PushTarget{{GroupID: 1, MemberID: 1}}, form.Get("endpoint"), p256dh, make([]byte, 16)); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {

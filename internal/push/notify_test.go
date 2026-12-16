@@ -101,7 +101,7 @@ func newNotifyEnv(t *testing.T) *notifyEnv {
 	}))
 	t.Cleanup(e.srv.Close)
 	e.sender = testSender(t, e.srv.Client())
-	if err := st.Subscribe(e.ctx, g.ID, lea.ID, 0, e.srv.URL+"/lea", sub.p256dh(), sub.auth, false); err != nil {
+	if err := st.Subscribe(e.ctx, 0, []store.PushTarget{{GroupID: g.ID, MemberID: lea.ID}}, e.srv.URL+"/lea", sub.p256dh(), sub.auth); err != nil {
 		t.Fatal(err)
 	}
 	e.at("2027-03-01 09:00") // so what the test does next comes after the subscription
@@ -185,7 +185,7 @@ func (e *notifyEnv) answer(member, concert int64, status string) {
 
 func (e *notifyEnv) kinds(kinds ...string) {
 	e.t.Helper()
-	if err := e.st.SetPushKinds(e.ctx, e.lea, kinds); err != nil {
+	if err := e.st.SetPushKinds(e.ctx, e.lea, kinds, true); err != nil {
 		e.t.Fatal(err)
 	}
 }
@@ -800,7 +800,7 @@ func TestNotifyHangingHost(t *testing.T) {
 	e.sender.Client.Timeout = 200 * time.Millisecond
 	other := newSubscriber(t)
 	for _, p := range []string{"/hang1", "/hang2"} {
-		if err := e.st.Subscribe(e.ctx, e.group, e.lea, 0, e.srv.URL+p, other.p256dh(), other.auth, false); err != nil {
+		if err := e.st.Subscribe(e.ctx, 0, []store.PushTarget{{GroupID: e.group, MemberID: e.lea}}, e.srv.URL+p, other.p256dh(), other.auth); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -822,7 +822,7 @@ func TestNotifyReminderRetried(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
 	// Léa's second phone, failing while !e.ok.
-	if err := e.st.Subscribe(e.ctx, e.group, e.lea, 0, e.srv.URL+"/busy", e.sub.p256dh(), e.sub.auth, false); err != nil {
+	if err := e.st.Subscribe(e.ctx, 0, []store.PushTarget{{GroupID: e.group, MemberID: e.lea}}, e.srv.URL+"/busy", e.sub.p256dh(), e.sub.auth); err != nil {
 		t.Fatal(err)
 	}
 	pomme := e.concert(e.lea, "Pomme", "2027-03-02")

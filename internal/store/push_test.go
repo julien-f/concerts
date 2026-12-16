@@ -32,10 +32,10 @@ func TestSubscriptions(t *testing.T) {
 	}
 
 	// Upsert: subscribing twice keeps one row, with the new keys.
-	if err := s.Subscribe(ctx, g1.ID, lea.ID, 0, ep, key, auth, false); err != nil {
+	if err := s.Subscribe(ctx, 0, []PushTarget{{GroupID: g1.ID, MemberID: lea.ID}}, ep, key, auth); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Subscribe(ctx, g1.ID, lea.ID, 0, ep, []byte("key2"), auth, false); err != nil {
+	if err := s.Subscribe(ctx, 0, []PushTarget{{GroupID: g1.ID, MemberID: lea.ID}}, ep, []byte("key2"), auth); err != nil {
 		t.Fatal(err)
 	}
 	subs := list()
@@ -45,47 +45,30 @@ func TestSubscriptions(t *testing.T) {
 	}
 
 	// Moved within the group: the phone changed hands.
-	if err := s.Subscribe(ctx, g1.ID, tom.ID, 0, ep, key, auth, false); err != nil {
+	if err := s.Subscribe(ctx, 0, []PushTarget{{GroupID: g1.ID, MemberID: tom.ID}}, ep, key, auth); err != nil {
 		t.Fatal(err)
 	}
 	if subs := list(); len(subs) != 1 || subs[0].MemberID != tom.ID {
 		t.Fatalf("after move: %+v", subs)
 	}
 
-	// A refresh only updates a row the group has.
-	if err := s.Subscribe(ctx, g2.ID, lea2.ID, 0, ep, key, auth, true); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("refresh without a row: %v, want ErrNotFound", err)
-	}
-	if err := s.Subscribe(ctx, g1.ID, lea.ID, 0, ep, key, auth, true); err != nil {
-		t.Fatalf("refresh: %v", err)
-	}
-	if subs := list(); len(subs) != 1 || subs[0].MemberID != lea.ID {
-		t.Fatalf("after refresh: %+v", subs)
-	}
-	if err := s.Subscribe(ctx, g1.ID, tom.ID, 0, ep, key, auth, false); err != nil {
-		t.Fatal(err)
-	}
-
 	// The same endpoint in another group is another row.
-	if err := s.Subscribe(ctx, g2.ID, lea2.ID, 0, ep, key, auth, false); err != nil {
+	if err := s.Subscribe(ctx, 0, []PushTarget{{GroupID: g2.ID, MemberID: lea2.ID}}, ep, key, auth); err != nil {
 		t.Fatal(err)
 	}
 	if subs := list(); len(subs) != 2 {
 		t.Fatalf("two groups: %+v", subs)
 	}
-	elsewhere, err := s.Unsubscribe(ctx, g1.ID, ep)
-	if err != nil || !elsewhere {
-		t.Fatalf("Unsubscribe g1 = %v, %v; want true (g2 still uses it)", elsewhere, err)
-	}
-	if elsewhere, err = s.Unsubscribe(ctx, g2.ID, ep); err != nil || elsewhere {
-		t.Fatalf("Unsubscribe g2 = %v, %v; want false", elsewhere, err)
+	// Turning off is per browser: every group's row goes.
+	if err := s.Unsubscribe(ctx, ep); err != nil {
+		t.Fatal(err)
 	}
 	if subs := list(); len(subs) != 0 {
-		t.Fatalf("after both: %+v", subs)
+		t.Fatalf("after Unsubscribe: %+v", subs)
 	}
 
 	// Deleting a member deletes their subscriptions.
-	if err := s.Subscribe(ctx, g1.ID, lea.ID, 0, ep, key, auth, false); err != nil {
+	if err := s.Subscribe(ctx, 0, []PushTarget{{GroupID: g1.ID, MemberID: lea.ID}}, ep, key, auth); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.DeleteMember(ctx, g1.ID, "léa"); err != nil {
@@ -97,32 +80,15 @@ func TestSubscriptions(t *testing.T) {
 
 	// At most MaxSubscriptions per member; re-subscribing an existing one still works.
 	for i := range MaxSubscriptions {
-		if err := s.Subscribe(ctx, g1.ID, tom.ID, 0, fmt.Sprint(ep, i), key, auth, false); err != nil {
+		if err := s.Subscribe(ctx, 0, []PushTarget{{GroupID: g1.ID, MemberID: tom.ID}}, fmt.Sprint(ep, i), key, auth); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := s.Subscribe(ctx, g1.ID, tom.ID, 0, ep+"x", key, auth, false); !errors.Is(err, ErrLimit) {
+	if err := s.Subscribe(ctx, 0, []PushTarget{{GroupID: g1.ID, MemberID: tom.ID}}, ep+"x", key, auth); !errors.Is(err, ErrLimit) {
 		t.Fatalf("subscription %d: %v, want ErrLimit", MaxSubscriptions+1, err)
 	}
-	if err := s.Subscribe(ctx, g1.ID, tom.ID, 0, ep+"0", key, auth, false); err != nil {
+	if err := s.Subscribe(ctx, 0, []PushTarget{{GroupID: g1.ID, MemberID: tom.ID}}, ep+"0", key, auth); err != nil {
 		t.Fatalf("re-subscribing at the limit: %v", err)
-	}
-}
-
-func TestPushKinds(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	s := openTest(t)
-	g := mustGroup(t, s, "Potes", "s")
-	m := mustMember(t, s, g.ID, "Léa")
-	if err := s.SetPushKinds(ctx, m.ID, []string{"answers", "affiche"}); err != nil {
-		t.Fatal(err)
-	}
-	if m, err := s.Member(ctx, g.ID, m.ID); err != nil || fmt.Sprint(m.PushKinds) != "[answers affiche]" {
-		t.Fatalf("Member = %+v, %v", m, err)
-	}
-	if err := s.SetPushKinds(ctx, m.ID+1, nil); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("unknown member: %v", err)
 	}
 }
 

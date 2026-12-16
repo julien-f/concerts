@@ -136,7 +136,12 @@ func (s *server) subscribe(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		http.Error(w, "Abonnement invalide.", http.StatusBadRequest)
 		return
 	}
-	err = s.store.Subscribe(r.Context(), gr.Group.ID, gr.Me.ID, gr.device.ID, endpoint, p256dh, auth, r.PostForm.Get("refresh") == "1")
+	t := store.PushTarget{GroupID: gr.Group.ID, MemberID: gr.Me.ID}
+	if r.PostForm.Get("refresh") == "1" {
+		err = s.store.Refresh(r.Context(), gr.Me.AccountID, gr.device.ID, t, endpoint, p256dh, auth)
+	} else {
+		err = s.store.Subscribe(r.Context(), gr.device.ID, []store.PushTarget{t}, endpoint, p256dh, auth)
+	}
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		http.Error(w, "Pas de notifications pour ce groupe sur cet appareil.", http.StatusNotFound)
@@ -155,13 +160,12 @@ func (s *server) unsubscribe(w http.ResponseWriter, r *http.Request, gr *groupRe
 	if !parseForm(w, r) {
 		return
 	}
-	elsewhere, err := s.store.Unsubscribe(r.Context(), gr.Group.ID, r.PostForm.Get("endpoint"))
-	if err != nil {
+	if err := s.store.Unsubscribe(r.Context(), r.PostForm.Get("endpoint")); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]bool{"elsewhere": elsewhere})
+	_ = json.NewEncoder(w).Encode(map[string]bool{"elsewhere": false})
 }
 
 // notSubscribed answers a test for a subscription the group no longer has.
@@ -224,7 +228,7 @@ func (s *server) setPushKinds(w http.ResponseWriter, r *http.Request, gr *groupR
 		http.Error(w, "Choix invalide.", http.StatusBadRequest)
 		return
 	}
-	if err := s.store.SetPushKinds(r.Context(), gr.Me.ID, kinds); err != nil {
+	if err := s.store.SetPushKinds(r.Context(), gr.Me.ID, kinds, true); err != nil {
 		s.fail(w, r, err)
 		return
 	}
