@@ -212,10 +212,25 @@ func TestBackupFailed(t *testing.T) {
 		t.Errorf("failing long: pending %q", got)
 	}
 	srcs, err := s.Sources(ctx)
-	if err != nil || len(srcs) != 1 || srcs[0].Kind != SourceFailed {
-		t.Errorf("Sources = %+v, %v: want still failed", srcs, err)
+	if err != nil || len(srcs) != 1 || srcs[0].Kind != SourceFailed || srcs[0].LastOK != "" {
+		t.Errorf("Sources = %+v, %v: want still failed, with no last_ok", srcs, err)
+	} else if s.Stale(srcs[0]) {
+		t.Error("failing long with no last_ok: Stale, want not")
 	}
 	step("", "backup ok")
+}
+
+// No code path writes an ok row without last_ok (SourceResult sets it with every ok), but Stale's
+// guard keeps the page agreeing with PendingAlerts' SQL, where a NULL last_ok is never stale.
+func TestStaleNeedsLastOK(t *testing.T) {
+	t.Parallel()
+	s, now := openClocked(t)
+	*now = now.Add(10 * staleAfter)
+	for _, key := range []string{SyncSource, BackupSource} {
+		if s.Stale(Source{Key: key, State: "ok"}) {
+			t.Errorf("%s ok with no last_ok: Stale, want not", key)
+		}
+	}
 }
 
 func TestDropSources(t *testing.T) {
