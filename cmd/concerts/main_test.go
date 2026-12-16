@@ -603,6 +603,8 @@ esac
 		{"help", []string{"help"}, "", 0, "help\n"},
 		{"dev refused", []string{"demo"}, "", 2, ""},
 		{"passed on", []string{"list-groups"}, "", 0, "list-groups\n"},
+		{"nightly-backup passed on", []string{"nightly-backup", "backups/x.db"}, "", 0, "nightly-backup backups/x.db\n"},
+		{"deploy refused with an old backup unit", []string{"deploy"}, "", 1, ""},
 		{"delete with backup", []string{"delete-group", "2", "g"}, "", 0, "backup backups/concerts-pre-delete-group-2-\ndelete-group 2 g\n"},
 		{"merge with backup", []string{"merge-members", "2", "a", "b"}, "", 0, "backup backups/concerts-pre-merge-members-2-\nmerge-members 2 a b\n"},
 		{"failed backup stops", []string{"delete-group", "2", "g"}, "BACKUP_FAILS=1", 1, "backup backups/concerts-pre-delete-group-2-\n"},
@@ -642,6 +644,9 @@ esac
 				strings.Contains(string(out), "serve") || !strings.Contains(string(out), "admin only:")) {
 				t.Errorf("admin help:\n%s", out)
 			}
+			if tc.name == "deploy refused with an old backup unit" && !strings.Contains(string(out), "does not call nightly-backup: rerun make install") {
+				t.Errorf("deploy output:\n%s", out)
+			}
 		})
 	}
 }
@@ -668,6 +673,79 @@ func TestDeployNotifyLikeSync(t *testing.T) {
 			if want := strings.ReplaceAll(l, "-sync.", "-notify."); !slices.Contains(lines, want) {
 				t.Errorf("%s:%d names a sync unit and no notify one: %s", filepath.Base(f), i+1, l)
 			}
+		}
+	}
+}
+
+// TestDeployNightlyBackup: the backup timer records its outcome, admin's own snapshots do not, and
+// deploy refuses an installed unit that does not; admin's reset-failed lines are granted as written.
+func TestDeployNightlyBackup(t *testing.T) {
+	t.Parallel()
+	read := func(name string) string {
+		b, err := os.ReadFile("../../deploy/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	unit, admin, install := read("concerts-backup.service"), read("admin"), read("install.sh")
+	if !strings.Contains(unit, "\nExecStart=/bin/sh -c 'exec /home/@NAME@/bin/concerts nightly-backup ") {
+		t.Error("the backup unit does not call nightly-backup")
+	}
+	if n := strings.Count(admin, "bin/concerts backup "); n != 2 || strings.Contains(admin, "bin/concerts nightly-backup") {
+		t.Errorf("deploy/admin's own snapshots: %d plain backups, want 2 and no nightly-backup", n)
+	}
+	if !strings.Contains(admin, "systemctl cat $N-backup.service 2>/dev/null | grep -q '/concerts nightly-backup ' ||") {
+		t.Error("deploy/admin no longer checks the installed backup unit")
+	}
+	for _, l := range regexp.MustCompile(`\$SYSTEMCTL reset-failed .*`).FindAllString(admin, -1) {
+		grant := strings.ReplaceAll(strings.Replace(l, "$SYSTEMCTL", "$S", 1), "$N", "$NAME")
+		if !strings.Contains(install, "\t"+grant+", \\\\\n") {
+			t.Errorf("install.sh grants no %q", grant)
+		}
+	}
+}
+
+func TestNightlyBackup(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	dir := t.TempDir()
+	sources := func(st *store.Store) string {
+		t.Helper()
+		srcs, err := st.Sources(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, s := range srcs {
+			out = append(out, strings.TrimSpace(s.Key+" "+s.State+" "+s.Kind))
+		}
+		return strings.Join(out, ", ")
+	}
+
+	st := openStore(t)
+	if err := backup(ctx, st, filepath.Join(dir, "manual.db")); err != nil {
+		t.Fatal(err)
+	}
+	if got := sources(st); got != "" {
+		t.Errorf("after a plain backup: sources %q, want none", got)
+	}
+	if err := nightlyBackup(ctx, st, filepath.Join(dir, "a.db")); err != nil {
+		t.Fatal(err)
+	}
+	if got := sources(st); got != "backup ok" {
+		t.Errorf("after a nightly backup: sources %q", got)
+	}
+	for name, file := range map[string]string{
+		"missing directory": filepath.Join(dir, "none", "b.db"),
+		"existing target":   filepath.Join(dir, "a.db"),
+	} {
+		st := openStore(t)
+		if err := nightlyBackup(ctx, st, file); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+		if got := sources(st); got != "backup failing failed" {
+			t.Errorf("%s: sources %q", name, got)
 		}
 	}
 }

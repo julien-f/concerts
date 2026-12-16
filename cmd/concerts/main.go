@@ -131,11 +131,12 @@ var commands = []command{
 	{name: "backup", args: "<file>", help: "write a consistent snapshot of the database; <file> must not exist",
 		section: "database",
 		run: func(ctx context.Context, c cli, a []string) error {
-			if err := c.st.Backup(ctx, a[0]); err != nil {
-				return fmt.Errorf("backup %s: %w", a[0], err)
-			}
-			return nil
+			return backup(ctx, c.st, a[0])
 		}},
+	{name: "nightly-backup", args: "<file>", section: "database",
+		help: "backup, recording its outcome for the operator's alerts (the backup timer runs it):\n" +
+			"a failure alerts at once, none good for 36 h too",
+		run: func(ctx context.Context, c cli, a []string) error { return nightlyBackup(ctx, c.st, a[0]) }},
 
 	{name: "serve", help: "serve the app (run by systemd)", section: devSection, needsURL: true,
 		run: func(ctx context.Context, c cli, _ []string) error {
@@ -568,6 +569,28 @@ func unsetOperator(ctx context.Context, st *store.Store, w io.Writer) error {
 		return err
 	}
 	_, err := fmt.Fprintln(w, "no operator: source alerts wait until set-operator")
+	return err
+}
+
+func backup(ctx context.Context, st *store.Store, file string) error {
+	if err := st.Backup(ctx, file); err != nil {
+		return fmt.Errorf("backup %s: %w", file, err)
+	}
+	return nil
+}
+
+// nightlyBackup is backup recording its outcome as store.BackupSource. Only the nightly snapshot
+// records: a manual or pre-deploy one must not hide a failing nightly run. What cannot be
+// recorded turns stale in the end.
+func nightlyBackup(ctx context.Context, st *store.Store, file string) error {
+	err := backup(ctx, st, file)
+	kind := ""
+	if err != nil {
+		kind = store.SourceFailed
+	}
+	if rerr := st.SourceResult(ctx, store.BackupSource, kind); rerr != nil {
+		err = errors.Join(err, fmt.Errorf("record the backup's outcome: %w", rerr))
+	}
 	return err
 }
 
