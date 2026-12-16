@@ -1,6 +1,7 @@
 package push
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -199,6 +200,183 @@ func TestNotifyAlertStale(t *testing.T) {
 	want(t, "sent once", e.run())
 	e.source(store.SyncSource, "")
 	want(t, "recovered", e.run(), "[alerte] La synchro tourne de nouveau → /status")
+}
+
+func (e *notifyEnv) ask() {
+	e.t.Helper()
+	if err := e.st.AskTestAlert(e.ctx); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *notifyEnv) setStatus(code int) {
+	e.mu.Lock()
+	e.status = code
+	e.mu.Unlock()
+}
+
+// attempt is the operator's delivery as « asked sent/failed test », the last attempt « - » if none.
+func (e *notifyEnv) attempt() string {
+	e.t.Helper()
+	d, err := e.st.OperatorDelivery(e.ctx)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	asked := "no ask"
+	if d.TestAsked != "" {
+		asked = "asked"
+	}
+	if d.Tried == "" {
+		return asked + " -"
+	}
+	return fmt.Sprintf("%s %d/%d test=%v", asked, d.Sent, d.Failed, d.Test)
+}
+
+// runFailing runs Notify, which fails when every send failed.
+func (e *notifyEnv) runFailing() {
+	e.t.Helper()
+	if err := Notify(e.ctx, e.st, e.sender, e.now, slog.New(slog.NewTextHandler(e.logs, nil))); err == nil {
+		e.t.Error("every send failed: want an error")
+	}
+}
+
+func TestNotifyTestAlert(t *testing.T) {
+	t.Parallel()
+	const test = "[alerte] " + TestAlert
+	const mc2 = "Le programme de MC2 a changé de forme" + nnbsp + ": à corriger → /status"
+	t.Run("alone", func(t *testing.T) {
+		t.Parallel()
+		e := newNotifyEnv(t)
+		e.operator()
+		want(t, "nothing asked", e.run())
+		if got := e.attempt(); got != "no ask -" {
+			t.Errorf("nothing sent: %s", got)
+		}
+		e.ask()
+		want(t, "asked", e.run(), test+" → /status")
+		if got := e.attempt(); got != "no ask 1/0 test=true" {
+			t.Errorf("after the test: %s", got)
+		}
+		want(t, "sent once", e.run())
+	})
+	t.Run("with an alert", func(t *testing.T) {
+		t.Parallel()
+		e := newNotifyEnv(t)
+		e.operator()
+		e.ask()
+		e.source("mc2", store.SourceParser)
+		want(t, "both", e.run(), test+". "+mc2)
+		want(t, "both told", e.run())
+	})
+	t.Run("refused", func(t *testing.T) {
+		t.Parallel()
+		e := newNotifyEnv(t)
+		e.operator()
+		e.ask()
+		e.source("mc2", store.SourceParser)
+		e.setStatus(http.StatusForbidden)
+		e.runFailing()
+		if got := e.attempt(); got != "asked 0/1 test=true" {
+			t.Errorf("refused: %s", got)
+		}
+		e.setStatus(http.StatusCreated)
+		want(t, "sent next run", e.run(), test+". "+mc2)
+		if got := e.attempt(); got != "no ask 1/0 test=true" {
+			t.Errorf("then taken: %s", got)
+		}
+	})
+	t.Run("one device of two refuses", func(t *testing.T) {
+		t.Parallel()
+		e := newNotifyEnv(t)
+		e.operator()
+		if err := e.st.Subscribe(e.ctx, e.group, e.lea, 0, e.srv.URL+"/busy", e.sub.p256dh(), e.sub.auth, false); err != nil {
+			t.Fatal(err)
+		}
+		e.ask()
+		e.source("mc2", store.SourceParser)
+		want(t, "one device", e.run(), test+". "+mc2)
+		if got := e.attempt(); got != "no ask 1/1 test=true" {
+			t.Errorf("mixed: %s", got)
+		}
+		want(t, "both told", e.run())
+	})
+	t.Run("only gone", func(t *testing.T) {
+		t.Parallel()
+		e := newNotifyEnv(t)
+		e.operator()
+		e.ask()
+		e.setStatus(http.StatusGone)
+		e.run()
+		if got := e.attempt(); got != "asked -" {
+			t.Errorf("gone: %s, want nothing recorded", got)
+		}
+		if subs, err := e.st.OperatorSubscriptions(e.ctx); err != nil || len(subs) != 0 {
+			t.Errorf("gone subscription kept: %+v, %v", subs, err)
+		}
+	})
+	t.Run("no subscription", func(t *testing.T) {
+		t.Parallel()
+		e := newNotifyEnv(t)
+		e.operator()
+		if _, err := e.st.Unsubscribe(e.ctx, e.group, e.srv.URL+"/lea"); err != nil {
+			t.Fatal(err)
+		}
+		e.ask()
+		want(t, "none", e.run())
+		if got := e.attempt(); got != "asked -" {
+			t.Errorf("no subscription: %s", got)
+		}
+		if !strings.Contains(e.logs.String(), "test=true") {
+			t.Errorf("the waiting test is not logged:\n%s", e.logs)
+		}
+	})
+	t.Run("cancelled", func(t *testing.T) {
+		t.Parallel()
+		e := newNotifyEnv(t)
+		e.operator()
+		if _, err := e.st.Unsubscribe(e.ctx, e.group, e.srv.URL+"/lea"); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.st.Subscribe(e.ctx, e.group, e.lea, 0, e.srv.URL+"/hang", e.sub.p256dh(), e.sub.auth, false); err != nil {
+			t.Fatal(err)
+		}
+		e.ask()
+		ctx, cancel := context.WithCancel(e.ctx)
+		defer cancel()
+		e.mu.Lock()
+		e.onHang = cancel
+		e.mu.Unlock()
+		if err := Notify(ctx, e.st, e.sender, e.now, slog.New(slog.NewTextHandler(e.logs, nil))); err == nil {
+			t.Error("cancelled run: want an error")
+		}
+		if got := e.attempt(); got != "asked -" {
+			t.Errorf("cancelled: %s, want the ask kept, nothing recorded", got)
+		}
+	})
+	t.Run("past max body", func(t *testing.T) {
+		t.Parallel()
+		e := newNotifyEnv(t)
+		e.operator()
+		e.ask()
+		const n = 40
+		for i := range n {
+			e.source(fmt.Sprintf("venue-%02d-%s", i, strings.Repeat("x", 60)), store.SourceParser)
+		}
+		got := e.run()
+		if len(got) != 1 || !strings.HasPrefix(got[0], test+". ") || strings.Contains(got[0], "…") {
+			t.Fatalf("first run: %q, want the test first and whole alerts", got)
+		}
+		parts := strings.Split(strings.TrimSuffix(got[0], " → /status"), ". ")
+		last := parts[len(parts)-1]
+		if !strings.HasSuffix(last, "à corriger") {
+			t.Errorf("last alert cut: %q", last)
+		}
+		left := fmt.Sprintf("venue-%02d-", len(parts)-1) // parts[0] is the test
+		next := e.run()
+		if len(next) != 1 || !strings.Contains(strings.Split(next[0], ". ")[0], left) {
+			t.Errorf("second run: %q, want the first left out, %s…, first", next, left)
+		}
+	})
 }
 
 func TestDescribeAlert(t *testing.T) {

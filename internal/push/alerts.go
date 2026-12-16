@@ -20,30 +20,52 @@ const StatusPage = "/status"
 // AlertTitle titles the operator's source alerts: never a group's name, so never taken for its news.
 const AlertTitle = "Concerts" + nnbsp + ": alerte"
 
-// alertOperator sends the pending source alerts (store.PendingAlerts) to the operator's browsers
-// in one message of their own, opening StatusPage, and marks them told once a browser got
-// it (Sent; a rejection is retried). Night too: the operator wants to know at once.
+// TestAlert is the test alert the operator asks from StatusPage, first in its message.
+const TestAlert = "Essai" + nnbsp + ": les alertes arrivent sur cet appareil"
+
+// alertOperator sends the pending source alerts (store.PendingAlerts), after the test alert when
+// the operator asked one, to the operator's browsers in one message of their own, opening
+// StatusPage, and marks them told once a browser got it (Sent; a rejection is retried), recording
+// the attempt for StatusPage. Night too: the operator wants to know at once.
 // Without an operator, or a browser of theirs, nothing is sent and the alerts wait, logged once per run.
 func alertOperator(ctx context.Context, st *store.Store, s *Sender, down map[string]bool, log *slog.Logger,
 ) (sent, gone, failed int, err error) {
 	alerts, err := st.PendingAlerts(ctx)
-	if err != nil || len(alerts) == 0 {
+	if err != nil {
 		return 0, 0, 0, err
 	}
+	d, err := st.OperatorDelivery(ctx)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		if len(alerts) > 0 {
+			log.WarnContext(ctx, "source alerts pending, no operator (set-operator)", "alerts", len(alerts))
+		}
+		return 0, 0, 0, nil
+	case err != nil:
+		return 0, 0, 0, err
+	case len(alerts) == 0 && d.TestAsked == "":
+		return 0, 0, 0, nil
+	}
+	// Read after the delivery's account: an operator set in between gets nothing recorded (RecordAttempt).
 	subs, err := st.OperatorSubscriptions(ctx)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		log.WarnContext(ctx, "source alerts pending, no operator (set-operator)", "alerts", len(alerts))
 		return 0, 0, 0, nil
 	case err != nil:
 		return 0, 0, 0, err
 	case len(subs) == 0:
-		log.WarnContext(ctx, "source alerts pending, the operator has no push subscription", "alerts", len(alerts))
+		log.WarnContext(ctx, "source alerts pending, the operator has no push subscription",
+			"alerts", len(alerts), "test", d.TestAsked != "")
 		return 0, 0, 0, nil
 	}
 	// Whole alerts up to maxBody: those left out wait for the next run, so none is marked told unsent.
-	text := describeAlert(alerts[0])
-	n := 1
+	var text string
+	n := 0
+	if d.TestAsked != "" {
+		text = TestAlert
+	} else {
+		text, n = describeAlert(alerts[0]), 1
+	}
 	for ; n < len(alerts); n++ {
 		next := text + ". " + describeAlert(alerts[n])
 		if len(next) > maxBody {
@@ -92,6 +114,12 @@ func alertOperator(ctx context.Context, st *store.Store, s *Sender, down map[str
 			if err := st.MarkTold(ctx, a); err != nil {
 				return sent, gone, failed, err
 			}
+		}
+	}
+	// Gone browsers are deleted, not refused: a run with none left to try records nothing.
+	if sent+failed > 0 {
+		if err := st.RecordAttempt(ctx, d.Account, sent, failed, d.TestAsked); err != nil {
+			return sent, gone, failed, err
 		}
 	}
 	return sent, gone, failed, nil
