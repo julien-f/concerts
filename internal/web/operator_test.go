@@ -196,6 +196,29 @@ func TestOperatorAskTest(t *testing.T) {
 	}
 }
 
+// A test notify tried and every device refused did leave notify: « ne partent pas », not « pas parti ».
+func TestOperatorStatusTestRefused(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newOperatorEnv(t)
+	e.subscribe(t)
+	if err := e.ts.store.AskTestAlert(ctx); err != nil {
+		t.Fatal(err)
+	}
+	d, err := e.ts.store.OperatorDelivery(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.ts.clock.Advance(15 * time.Minute)
+	if err := e.ts.store.RecordAttempt(ctx, d.Account, 0, 1, d.TestAsked); err != nil {
+		t.Fatal(err)
+	}
+	e.ts.clock.Advance(15 * time.Minute)
+	body := e.status(t)
+	assertOrder(t, body, "En échec", "Les alertes ne partent pas", "Alertes")
+	assertLacks(t, body, "pas parti")
+}
+
 func TestOperatorStatusLastSend(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -228,7 +251,7 @@ func TestOperatorStatusLastSend(t *testing.T) {
 	// Refused everywhere, nothing waiting: the line only.
 	record(0, 2, "")
 	body = e.status(t)
-	assertContains(t, body, "Dernier envoi le 01/06 à 12"+nbsp+"h"+nbsp+"15"+nnbsp+": refusé par 2.")
+	assertContains(t, body, "Dernier envoi le 01/06 à 12"+nbsp+"h"+nbsp+"15"+nnbsp+": refusé par 2 appareils.")
 	assertLacks(t, body, "En échec", "ne partent pas")
 
 	// An alert waits, every source else ok: the panel, first.
@@ -236,7 +259,7 @@ func TestOperatorStatusLastSend(t *testing.T) {
 	e.source(t, store.SyncSource, "")
 	body = e.status(t)
 	assertOrder(t, body, "En échec", "Les alertes ne partent pas",
-		"Dernier envoi le 01/06 à 12"+nbsp+"h"+nbsp+"15"+nnbsp+": refusé par 2. Réessayé à chaque passage des notifications"+nnbsp+": scripts/admin logs",
+		"Dernier envoi le 01/06 à 12"+nbsp+"h"+nbsp+"15"+nnbsp+": refusé par 2 appareils. Réessayé à chaque passage des notifications"+nnbsp+": scripts/admin logs",
 		"Le programme de MC2 a changé de forme", "Alerte en attente d&#39;envoi", "synchro"+nnbsp+": OK")
 
 	// The test waiting is enough too.

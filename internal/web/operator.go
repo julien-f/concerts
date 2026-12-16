@@ -206,8 +206,11 @@ func (s *server) delivery(r *http.Request, p *statusPage, waiting bool) error {
 		if d.Sent > 0 {
 			out = append(out, "transmis à "+plural(d.Sent, "appareil", "appareils"))
 		}
-		if d.Failed > 0 {
+		switch {
+		case d.Failed > 0 && d.Sent > 0:
 			out = append(out, "refusé par "+strconv.Itoa(d.Failed))
+		case d.Failed > 0:
+			out = append(out, "refusé par "+plural(d.Failed, "appareil", "appareils"))
 		}
 		p.LastSend = at + "\u202f: " + strings.Join(out, ", ") + "."
 		if d.Sent == 0 && (waiting || d.TestAsked != "") {
@@ -221,7 +224,8 @@ func (s *server) delivery(r *http.Request, p *statusPage, waiting bool) error {
 			p.TestAsked += "en attente d'un appareil abonné."
 		} else {
 			p.TestAsked += "il part au prochain passage des notifications (15\u00a0min au plus)."
-			if s.now().Sub(asked) > testOverdue {
+			// Tried since the ask: notify runs, « ne partent pas » says the rest. Both UTC RFC 3339: they sort as times.
+			if s.now().Sub(asked) > testOverdue && d.Tried < d.TestAsked {
 				first = append(first, failingSource{Text: "L'essai n'est pas parti",
 					Detail: "Demandé " + dayTime(asked) + ". Notifications arrêtées\u202f? scripts/admin logs"})
 			}
