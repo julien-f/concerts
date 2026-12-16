@@ -196,7 +196,7 @@ func (f *fetcher) listing(ctx context.Context, v *Venue, today string) ([]listed
 			continue // a loop, or a link off the venue's site
 		}
 		if pages == v.MaxPages {
-			return items, pages, fmt.Errorf("more than %d listing pages", v.MaxPages)
+			return items, pages, fmt.Errorf("more than %d listing pages: %w", v.MaxPages, errParser)
 		}
 		done[u.String()] = true
 		pages++
@@ -206,7 +206,7 @@ func (f *fetcher) listing(ctx context.Context, v *Venue, today string) ([]listed
 		}
 		got, next, err := v.parse(final, body, today)
 		if err != nil {
-			return items, pages, err
+			return items, pages, fmt.Errorf("%w: %w", err, errParser)
 		}
 		items = append(items, got...)
 		queue = append(queue, next...)
