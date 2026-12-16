@@ -1,6 +1,7 @@
 package push
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -62,6 +63,37 @@ func TestNotifyAlertRetried(t *testing.T) {
 	e.status = http.StatusCreated
 	e.mu.Unlock()
 	want(t, "retried", e.run(), "[alerte] Le programme de MC2 a changé de forme : à corriger → /n/1")
+}
+
+// More alerts than one body holds: those left out wait for the next run, none is lost.
+func TestNotifyAlertsPastMaxBody(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.operator()
+	const n = 40
+	for i := range n {
+		e.source(fmt.Sprintf("venue-%02d-%s", i, strings.Repeat("x", 60)), store.SourceParser)
+	}
+	seen := map[string]bool{}
+	for run := 1; len(seen) < n && run <= 3; run++ {
+		got := e.run()
+		if len(got) != 1 {
+			t.Fatalf("run %d: %d messages, want 1", run, len(got))
+		}
+		if strings.Contains(got[0], "…") {
+			t.Errorf("run %d: an alert cut: %q", run, got[0])
+		}
+		for _, line := range strings.Split(strings.TrimSuffix(got[0], " → /n/1"), ". ") {
+			if seen[line] {
+				t.Errorf("run %d: %q sent twice", run, line)
+			}
+			seen[line] = true
+		}
+	}
+	if len(seen) != n {
+		t.Errorf("%d alerts delivered in 3 runs, want %d", len(seen), n)
+	}
+	want(t, "all told", e.run())
 }
 
 // A rejection (e.g. a 403 for our own VAPID clock fault) is not delivery: the alert stays pending.

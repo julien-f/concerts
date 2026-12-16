@@ -9,7 +9,6 @@ import (
 	"net"
 	"slices"
 	"strconv"
-	"strings"
 
 	"concerts/internal/agenda"
 	"concerts/internal/store"
@@ -40,11 +39,18 @@ func alertOperator(ctx context.Context, st *store.Store, s *Sender, night bool, 
 		log.WarnContext(ctx, "source alerts pending, the operator has no push subscription", "alerts", len(alerts))
 		return 0, 0, 0, nil
 	}
-	lines := make([]string, len(alerts))
-	for i, a := range alerts {
-		lines[i] = describeAlert(a)
+	// Whole alerts up to maxBody: those left out wait for the next run, so none is marked told unsent.
+	text := describeAlert(alerts[0])
+	n := 1
+	for ; n < len(alerts); n++ {
+		next := text + ". " + describeAlert(alerts[n])
+		if len(next) > maxBody {
+			break
+		}
+		text = next
 	}
-	body, err := json.Marshal(Payload{Title: AlertTitle, Body: cut(strings.Join(lines, ". "), maxBody),
+	alerts = alerts[:n]
+	body, err := json.Marshal(Payload{Title: AlertTitle, Body: cut(text, maxBody),
 		URL: "/n/" + strconv.FormatInt(group, 10)})
 	if err != nil {
 		return 0, 0, 0, err
