@@ -64,5 +64,4 @@ Branches: `source-alerts` (slice 46, items 1–6) then `almost-full` (slice 47, 
 
 ## Open questions
 
-- Should the interface say elsewhere that « J'y vais » means having one's ticket (owner, 2026-12-16)? This plan says it only in the new kind's hint (item 11); a line under the answers or in « J'y vais »'s confirmation waits for the owner.
-- Turning `full` on by default for members having `tickets` (U1) differs from the first draft (off): the owner confirms.
+- None. Decided 2026-12-16 by the owner: « J'y vais » means having one's ticket is said only in the new kind's hint (item 11), nowhere else; `full` is on by default, and added to members having `tickets` (U1).
