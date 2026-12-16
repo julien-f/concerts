@@ -283,6 +283,7 @@ func TestPushOffer(t *testing.T) {
 		kinds                  []string
 		want                   string // the kinds named once on, "" for no offer
 	}{
+		// A new member has no kinds of their own: their account's, which bring reminders.
 		{"list", "1", "going", "list", nil, "sorties ajoutées, rappels et places en trop."},
 		{"affiche", "1", "going", "affiche", nil, "sorties ajoutées, rappels et places en trop."},
 		{"concert", "1", "going", "concert", nil, "sorties ajoutées, rappels et places en trop."},

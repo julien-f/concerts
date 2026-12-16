@@ -41,12 +41,12 @@ function post(path, sub, extra = {}) {
   return fetch(base + path, { method: "POST", body: new URLSearchParams({ endpoint: sub.endpoint, ...sub.toJSON().keys, ...extra }) });
 }
 
-// forget deletes this group's row, and the browser's subscription once no other group uses it.
+// forget turns this browser off in every group, then drops its subscription; resolves to the server's outcome.
 async function forget(sub) {
   const res = await post("/push/delete", sub);
-  if (!res.ok || res.redirected) return;
-  const { elsewhere } = await res.json();
-  if (!elsewhere) await sub.unsubscribe();
+  if (!res.ok || res.redirected) return "";
+  await sub.unsubscribe();
+  return (await res.json()).message;
 }
 
 function serverKey() {
@@ -140,8 +140,7 @@ async function test(button) {
 
 async function disable() {
   const sub = await current();
-  if (sub) await forget(sub);
-  show("off", "Notifications désactivées.");
+  show("off", (sub && (await forget(sub))) || "Notifications désactivées.");
 }
 
 const bell = document.querySelector(".bell");
