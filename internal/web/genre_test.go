@@ -128,6 +128,24 @@ func TestMemberGenreFamilies(t *testing.T) {
 	}
 }
 
+// TestCinemaFamily: films get their family, but a ciné-concert stays a show and a film score a concert.
+func TestCinemaFamily(t *testing.T) {
+	t.Parallel()
+	for genre, want := range map[string]string{
+		"Cinéma": "cinema", "Ciné": "cinema", "Film": "cinema", "Documentaire": "cinema",
+		"Avant-première": "cinema", "Projection": "cinema", "Court-métrage": "cinema", "Court métrage": "cinema",
+		"Ciné-club": "cinema", "Films": "cinema",
+		"Ciné-concert": "scene", "Ciné Concert": "scene", "Musique de film": "classique",
+		"Rock": "rock", "Théâtre": "scene", "Cinéma, Théâtre": "scene cinema",
+	} {
+		for _, member := range []bool{false, true} {
+			if got := familyKeys(genreFamilies(genre, member)); got != want {
+				t.Errorf("genreFamilies(%q, %v) = %q, want %q", genre, member, got, want)
+			}
+		}
+	}
+}
+
 // TestValidKey: a family key in a URL or a form is [a-z0-9-]{1,120}.
 func TestValidKey(t *testing.T) {
 	t.Parallel()

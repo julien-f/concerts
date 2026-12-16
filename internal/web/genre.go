@@ -18,6 +18,7 @@ type family struct {
 	Key, Label string
 	Dynamic    bool
 	keywords   []string
+	exclude    []string // word sequences ignored before matching keywords: « cine concert » is no film
 }
 
 // kindTones is the number of fam-kN classes a dynamic family's colour is picked from (style.css).
@@ -40,27 +41,32 @@ const otherFamily = "autres"
 
 var families = foldKeywords([]family{
 	{"rock", "Rock & métal", false, []string{"rock", "punk", "metal", "metalcore", "hardcore", "alternative",
-		"psychedelique", "grunge"}},
-	{"pop", "Pop & chanson", false, []string{"pop", "synthpop", "electropop", "chanson", "chansons", "variete"}},
+		"psychedelique", "grunge"}, nil},
+	{"pop", "Pop & chanson", false, []string{"pop", "synthpop", "electropop", "chanson", "chansons", "variete"}, nil},
 	{"electro", "Électro", false, []string{"electro", "electronic", "electronique", "electroniques", "techno", "tekno",
 		"house", "trance", "psytrance", "psytechno", "club", "dj", "drum", "bass", "breakbeat", "downtempo",
-		"ambiant", "ambient", "hitech", "darkpsy", "full on", "eurodance", "dance", "dubstep", "electroacoustique"}},
-	{"rap", "Rap & RnB", false, []string{"rap", "hip hop", "trap", "r&b", "rnb"}},
+		"ambiant", "ambient", "hitech", "darkpsy", "full on", "eurodance", "dance", "dubstep", "electroacoustique"},
+		[]string{"cine club"}},
+	{"rap", "Rap & RnB", false, []string{"rap", "hip hop", "trap", "r&b", "rnb"}, nil},
 	{"jazz", "Jazz & monde", false, []string{"jazz", "soul", "funk", "blues", "reggae", "dub", "dancehall", "shatta",
 		"du monde", "latin", "latino", "cumbia", "afro", "afrobeat", "afrobeats", "maghreb", "rai", "reggaeton",
-		"fanfare", "gospel"}},
+		"fanfare", "gospel"}, nil},
 	// Not « symphonique »: « Métal symphonique » is rock.
 	{"classique", "Classique", false, []string{"classique", "baroque", "opera", "lyrique", "orchestre",
-		"musique de chambre", "oratorio", "requiem", "choeur", "choeurs", "chorale", "chorales", "sacre", "sacres", "sacree", "sacrees"}},
+		"musique de chambre", "oratorio", "requiem", "choeur", "choeurs", "chorale", "chorales", "sacre", "sacres", "sacree", "sacrees",
+		"musique de film"}, nil},
 	{"scene", "Théâtre & spectacles", false, []string{"theatre", "danse", "humour", "cabaret", "cine concert",
-		"recit concert", "conte", "spectacle", "spectacles", "scene"}},
-	{otherFamily, "Autres", false, nil},
+		"recit concert", "conte", "spectacle", "spectacles", "scene"}, nil},
+	// A ciné-concert is a show and a film score a concert: both keep their family, and « Écouter ».
+	{"cinema", "Cinéma", false, []string{"cinema", "cine", "film", "films", "projection", "documentaire",
+		"avant premiere", "court metrage", "cine club"}, []string{"cine concert", "musique de film"}},
+	{otherFamily, "Autres", false, nil, nil},
 })
 
 // genreSuggestions are offered when a member adds a missing genre: each falls in a family, so the
 // concert leaves « Autres ».
 var genreSuggestions = []string{"Rock", "Métal", "Pop", "Chanson", "Électro", "Rap", "Jazz", "Musiques du monde",
-	"Classique", "Opéra", "Théâtre", "Danse", "Humour"}
+	"Classique", "Opéra", "Théâtre", "Danse", "Humour", "Cinéma"}
 
 // genreChoices are the genres the forms offer: genreSuggestions, then the group's kinds (ks) by
 // label, each once by key.
@@ -126,7 +132,7 @@ func genreFamilies(genre string, member bool) []family {
 	var fs []family
 	for _, f := range families {
 		// A token keyed as a compiled family (« Jazzñ » is jazz) is that family, not a dynamic twin.
-		if matches(words, f.keywords) || f.Key != otherFamily && slices.Contains(keys, f.Key) {
+		if f.matches(words) || f.Key != otherFamily && slices.Contains(keys, f.Key) {
 			fs = append(fs, f)
 		}
 	}
@@ -233,20 +239,27 @@ func (ks kinds) sorted() []family {
 	return fs
 }
 
-// foldKeywords turns fs' keywords into genreWords once, so they compare with a genre's as is.
+// foldKeywords turns fs' keywords and exclusions into genreWords once, so they compare with a genre's as is.
 func foldKeywords(fs []family) []family {
 	for i := range fs {
 		for j, k := range fs[i].keywords {
 			fs[i].keywords[j] = genreWords(k)
 		}
+		for j, x := range fs[i].exclude {
+			fs[i].exclude[j] = genreWords(x)
+		}
 	}
 	return fs
 }
 
-// matches reports whether one of words, a genre's tokens as genreWords, holds one of keywords.
-func matches(words, keywords []string) bool {
+// matches reports whether one of words, a genre's tokens as genreWords, holds one of f's keywords
+// once f's exclusions are taken out.
+func (f family) matches(words []string) bool {
 	for _, w := range words {
-		for _, k := range keywords {
+		for _, x := range f.exclude {
+			w = strings.ReplaceAll(w, x, " ")
+		}
+		for _, k := range f.keywords {
 			if strings.Contains(w, k) {
 				return true
 			}
