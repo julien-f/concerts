@@ -1039,6 +1039,22 @@ func TestSyncSources(t *testing.T) {
 	}
 }
 
+// TestSyncSourceTooManyPages: listing pages past MaxPages are the parser's fault, not the site's.
+func TestSyncSourceTooManyPages(t *testing.T) {
+	t.Parallel()
+	env := newSyncEnv(t, map[string]string{"/l": "a|A|2026-12-01|20:00|/e/a\n", "/m": "b|B|2026-12-02|20:00|/e/b\n"})
+	env.group("g", "v")
+	v := syncVenue("v", "/l", false, false)
+	v.Listings = append(v.Listings, "https://www.example.com/m")
+	logs, _ := env.sync([]Venue{v})
+	if !strings.Contains(logs, "more than 1 listing pages") {
+		t.Errorf("logs lack the page cap:\n%s", logs)
+	}
+	if got := env.sources(t); got != "sync ok  0, v failing parser 1" {
+		t.Errorf("sources = %q, want v failing parser", got)
+	}
+}
+
 // TestSyncSourceRuns: a venue down two runs in a row, then back; another unfollowed while failing
 // loses its source; every event page already read is no event pages failure.
 func TestSyncSourceRuns(t *testing.T) {
