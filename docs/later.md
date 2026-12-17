@@ -110,6 +110,10 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 **When:** imports are seen missing a description or on-sale date because their billetterie failed during the sync (5xx, reset, timeout): today such a hop is stored as read and never retried, « Relire la billetterie » covering the member who cares. A retry would need a cap (a count of failures per row, say) so a page broken for good isn't fetched every run.
 
+### Prefill: a ticket link apart from the page read
+
+**When:** members find the extra click a nuisance, or another page type hits it. Since 2026-12-17 a pasted page (AgendaTrad, L'Ampérage, a sold-out La Belle Électrique) naming a link never read (HelloAsso, Shotgun, Reelax) stays the ticket link, so « Relire la billetterie » can read it again; buying takes one click more on that page. Lead: keep the page read and the billetterie apart (a column for the page, the card's button to the billetterie), a migration and a form field.
+
 ### Sold-out concerts that keep their billetterie link
 
 **When:** a member finds the billetterie's « Complet » page where Reelax still sold places; then read the venue page again when an import turns sold out. A La Belle Électrique concert saved with its billetterie link before selling out keeps it: the billetterie's page then says « Complet » and names no Reelax link, and an event page read once is never read again, so a Reelax link also stays after the billetterie reopens (accepted 2026-12-06).
