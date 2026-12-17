@@ -63,14 +63,11 @@ func (s *server) otherYear(d time.Time) string {
 
 // frDate formats a YYYY-MM-DD date as « sam. 14 mars », adding the year when it is not now's.
 func (s *server) frDate(date string) string {
-	d, err := time.Parse(time.DateOnly, date)
-	if err != nil {
-		return date
-	}
-	st := stubOf(date)
-	out := st.Weekday + " " + st.Day + " " + st.Month
-	if y := s.otherYear(d); y != "" {
-		out += " " + y
+	out := validate.FrDate(date)
+	if d, err := time.Parse(time.DateOnly, date); err == nil {
+		if y := s.otherYear(d); y != "" {
+			out += " " + y
+		}
 	}
 	return out
 }
