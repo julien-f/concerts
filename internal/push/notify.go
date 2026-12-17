@@ -70,7 +70,7 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 	if err != nil {
 		return err
 	}
-	var sent, gone, failed int         // members' browsers, recorded for /status apart from the alerts
+	var sent, gone, failed int         // members' browsers alone, recorded for /status
 	subs, err := st.Subscriptions(ctx) // after the alerts, which delete the subscriptions gone
 	if err != nil {
 		return err
@@ -158,11 +158,11 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 			return err
 		}
 	}
-	sent, gone, failed = sent+opSent, gone+opGone, failed+opFailed
-	if sent+gone+failed > 0 {
-		log.InfoContext(ctx, "notify", "sent", sent, "gone", gone, "failed", failed, "duration", s.Now().Sub(start).Round(time.Millisecond))
+	allSent, allGone, allFailed := sent+opSent, gone+opGone, failed+opFailed
+	if allSent+allGone+allFailed > 0 {
+		log.InfoContext(ctx, "notify", "sent", allSent, "gone", allGone, "failed", allFailed, "duration", s.Now().Sub(start).Round(time.Millisecond))
 	}
-	if failed > 0 && sent == 0 {
+	if allFailed > 0 && allSent == 0 {
 		return errors.New("every push failed")
 	}
 	return nil
