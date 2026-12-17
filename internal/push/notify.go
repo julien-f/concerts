@@ -18,29 +18,24 @@ import (
 	"concerts/internal/validate"
 )
 
-// Kinds a member can choose, in the settings' order: events, then KindNight.
+// Kinds stored in a member's setting (ADR 0019). KindTodo is in every list but « Rien pour ce groupe » (”).
 const (
-	KindAdded     = "added"     // « Nouveautés de notre liste »: added by hand, or an import's first answer
-	KindAnswers   = "answers"   // « Toutes les réponses »
-	KindJoins     = "joins"     // « Quelqu'un te rejoint »: answers on concerts I added or go to
-	KindAffiche   = "affiche"   // « Nouveautés à l'affiche »
-	KindReminders = "reminders" // « Rappels avant mes concerts »: the day before if going, 7 days before if interested
-	KindAfter     = "after"     // « Après mes sorties »: the day after an unrated « J'y vais », to rate it
-	KindTickets   = "tickets"   // « Places en trop »: spare places on a concert I'm interested in
-	KindNight     = "night"     // « Aussi la nuit »: no event, sends the others from quietFrom to quietUntil too
+	KindTodo     = "todo"     // « À faire », no checkbox: reminders, spare places, changes to my « J'y vais », the day after
+	KindAdded    = "added"    // « Sorties ajoutées à notre liste »: added by hand, or an import's first answer
+	KindActivity = "activity" // « Activités sur mes sorties »: others' answers and changes on concerts I go to or am interested in
+	KindAffiche  = "affiche"  // « Nouveautés des salles suivies »: always in the daily run
+	KindDigest   = "digest"   // « Résumé »: added and activity in the daily run; without it, « Tout de suite »
 )
 
-// Kinds lists every kind, in the settings' order.
-var Kinds = []string{KindAdded, KindAnswers, KindJoins, KindAffiche, KindReminders, KindAfter, KindTickets, KindNight}
+// Kinds lists the « Pour info » choices, in the settings' order.
+var Kinds = []string{KindAdded, KindActivity, KindAffiche, KindDigest}
 
 const (
 	lag             = time.Minute    // events this recent wait: a write may commit with an older time
 	maxAge          = 24 * time.Hour // older events are dropped, as a push service would drop them
-	quietFrom       = 22             // Paris hour from which nothing is sent…
-	quietUntil      = 8              // …until this one
-	remindFrom      = 10             // Paris hour from which reminders go
+	dailyAt         = 10             // Paris hour of the daily run, which ends its window
 	interestedAhead = 7              // days before a concert one is interested in, its « tu y vas ? » reminder
-	maxBody         = 2 << 10        // bytes of body text, so the payload stays in one record
+	maxBody         = 2 << 10        // bytes of body text, changes aside, so the payload stays in one record
 	maxNamed        = 3              // added concerts or answers named one by one; more are counted
 )
 
@@ -62,20 +57,14 @@ type Payload struct {
 	URL   string `json:"url"` // path on this site: the concert, /n/<group id> for the group page, or StatusPage
 }
 
-// Night reports whether now is in the quiet hours, when only browsers with KindNight get anything.
-func Night(now time.Time) bool {
-	h := now.In(validate.Paris).Hour()
-	return h >= quietFrom || h < quietUntil
-}
-
-// Notify sends each subscription, in one message, what happened in its group since the last run.
-// At night, only to members with KindNight: the others' events wait for the first run after
-// quietUntil, and reminders for remindFrom. The operator's source alerts go first, on their own
-// and night too (alertOperator). It fails on a database error or when every send failed; one failed subscription is only logged.
+// Notify sends each subscription, in one message, what happened in its group since the last run:
+// at once, from its cursor, spare places and members' changes (« À faire »), and in « Tout de suite »
+// the « Pour info » news; once a day from dailyAt, over the day's fixed window, the reminders, the
+// sync's changes, the venues' news and in « Résumé » the other news. The operator's source alerts go
+// first, on their own (alertOperator). It fails on a database error or when every send failed; one
+// failed subscription is only logged.
 func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log *slog.Logger) error {
 	start := s.Now()
-	paris := now.In(validate.Paris)
-	night := Night(now)
 	down := map[string]bool{} // hosts that timed out this run
 	sent, gone, failed, err := alertOperator(ctx, st, s, down, log)
 	if err != nil {
@@ -85,37 +74,23 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 	if err != nil {
 		return err
 	}
-	today := validate.Today(now)
-	tomorrow := paris.AddDate(0, 0, 1).Format(time.DateOnly)
-	yesterday := paris.AddDate(0, 0, -1).Format(time.DateOnly)
-	ahead := paris.AddDate(0, 0, interestedAhead).Format(time.DateOnly)
+	d := newDay(now)
 	to := now.Add(-lag)
-	concerts := map[int64][]store.Concert{} // per group, for « Nouveautés à l'affiche »
+	concerts := map[int64][]store.Concert{} // per group, for « Nouveautés des salles suivies »
 	for _, sub := range subs {
-		if night && !slices.Contains(sub.Kinds, KindNight) {
-			continue
-		}
 		from := sub.NotifiedUntil
 		if oldest := now.Add(-maxAge); from.Before(oldest) {
 			from = oldest
 		}
 		m := message{group: sub.GroupID}
 		if from.Before(to) {
-			if err := m.collect(ctx, st, sub, from, to, today, concerts, now); err != nil {
+			if err := m.atOnce(ctx, st, sub, from, to, d.today); err != nil {
 				return err
 			}
 		}
-		daily := !night && paris.Hour() >= remindFrom && sub.DailyOn < today
-		if slices.Contains(sub.Kinds, KindReminders) && daily {
-			if m.reminders, err = st.Answered(ctx, sub.GroupID, sub.MemberID, tomorrow, tomorrow, store.Going, false); err != nil {
-				return err
-			}
-			if m.interested, err = st.Answered(ctx, sub.GroupID, sub.MemberID, ahead, ahead, store.Interested, false); err != nil {
-				return err
-			}
-		}
-		if slices.Contains(sub.Kinds, KindAfter) && daily {
-			if m.after, err = st.Answered(ctx, sub.GroupID, sub.MemberID, yesterday, yesterday, store.Going, true); err != nil {
+		daily := d.due && sub.DailyOn < d.today
+		if daily {
+			if err := m.daily(ctx, st, sub, d, concerts, now); err != nil {
 				return err
 			}
 		}
@@ -126,7 +101,7 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 				}
 			}
 			if daily {
-				if err := st.SetDaily(ctx, sub.ID, today); err != nil {
+				if err := st.SetDaily(ctx, sub.ID, d.today); err != nil {
 					return err
 				}
 			}
@@ -171,8 +146,8 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 				return err
 			}
 		}
-		if daily && out != Retry {
-			if err := st.SetDaily(ctx, sub.ID, today); err != nil {
+		if daily && out != Retry { // this device alone retries the daily run
+			if err := st.SetDaily(ctx, sub.ID, d.today); err != nil {
 				return err
 			}
 		}
@@ -186,6 +161,30 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 	return nil
 }
 
+// day is a run's Paris dates and its daily window.
+type day struct {
+	today, tomorrow, yesterday, ahead string
+	due                               bool      // from dailyAt: the daily run is due, for subscriptions without it today
+	from, to                          time.Time // the daily window: (yesterday dailyAt, today dailyAt], both lag earlier
+}
+
+// newDay returns now's day. The window is shifted by lag so the dailyAt run still sends at dailyAt while a
+// write stamped just before lands in the next window; on a clock change day it lasts 23 or 25 h.
+func newDay(now time.Time) day {
+	paris := now.In(validate.Paris)
+	y, mo, dd := paris.Date()
+	at := time.Date(y, mo, dd, dailyAt, 0, 0, 0, validate.Paris)
+	return day{
+		today:     validate.Today(now),
+		tomorrow:  paris.AddDate(0, 0, 1).Format(time.DateOnly),
+		yesterday: paris.AddDate(0, 0, -1).Format(time.DateOnly),
+		ahead:     paris.AddDate(0, 0, interestedAhead).Format(time.DateOnly),
+		due:       !now.Before(at),
+		from:      time.Date(y, mo, dd-1, dailyAt, 0, 0, 0, validate.Paris).Add(-lag),
+		to:        at.Add(-lag),
+	}
+}
+
 func hostOf(endpoint string) string {
 	if u, err := neturl.Parse(endpoint); err == nil {
 		return u.Host
@@ -196,8 +195,9 @@ func hostOf(endpoint string) string {
 // message is one subscription's events of a run.
 type message struct {
 	group      int64
-	added      []store.PushEvent
-	answers    []store.PushEvent
+	changes    []store.Change    // moves, deletions and restores of concerts the member answered
+	added      []store.PushEvent // sorties ajoutées
+	answers    []store.PushEvent // others' answers on concerts the member answered
 	affiche    []store.Concert   // new imports
 	tickets    []store.PushEvent // spare places on a concert the member is interested in
 	reminders  []store.PushEvent // « J'y vais » tomorrow
@@ -205,9 +205,91 @@ type message struct {
 	after      []store.PushEvent // unrated « J'y vais » yesterday
 }
 
-func (m *message) collect(ctx context.Context, st *store.Store, sub store.Subscription, from, to time.Time, today string,
-	concerts map[int64][]store.Concert, now time.Time,
-) (err error) {
+// atOnce collects the events in (from, to] sent at once: spare places and members' changes to a concert
+// the member goes to (« À faire »); in « Tout de suite », the news and changes to one they're interested in.
+func (m *message) atOnce(ctx context.Context, st *store.Store, sub store.Subscription, from, to time.Time, today string) (err error) {
+	has := func(k string) bool { return slices.Contains(sub.Kinds, k) }
+	if has(KindTodo) {
+		if m.tickets, err = st.Tickets(ctx, sub.GroupID, sub.MemberID, from, to, today, true); err != nil {
+			return err
+		}
+	}
+	now := !has(KindDigest)
+	if err := m.addChanges(ctx, st, sub, from, to, today, false, has(KindTodo), now && has(KindActivity)); err != nil {
+		return err
+	}
+	if now {
+		return m.news(ctx, st, sub, from, to, today)
+	}
+	return nil
+}
+
+// daily collects the daily run's events: the reminders and the sync's changes (« À faire »), the venues'
+// news, and in « Résumé » the news and members' changes to concerts the member is interested in.
+func (m *message) daily(ctx context.Context, st *store.Store, sub store.Subscription, d day, concerts map[int64][]store.Concert, now time.Time) (err error) {
+	has := func(k string) bool { return slices.Contains(sub.Kinds, k) }
+	if has(KindTodo) {
+		if m.reminders, err = st.Answered(ctx, sub.GroupID, sub.MemberID, d.tomorrow, d.tomorrow, store.Going, false); err != nil {
+			return err
+		}
+		if m.interested, err = st.Answered(ctx, sub.GroupID, sub.MemberID, d.ahead, d.ahead, store.Interested, false); err != nil {
+			return err
+		}
+		if m.after, err = st.Answered(ctx, sub.GroupID, sub.MemberID, d.yesterday, d.yesterday, store.Going, true); err != nil {
+			return err
+		}
+	}
+	if err := m.addChanges(ctx, st, sub, d.from, d.to, d.today, true, has(KindTodo), has(KindActivity)); err != nil {
+		return err
+	}
+	if has(KindDigest) {
+		if err := m.addChanges(ctx, st, sub, d.from, d.to, d.today, false, false, has(KindActivity)); err != nil {
+			return err
+		}
+		if err := m.news(ctx, st, sub, d.from, d.to, d.today); err != nil {
+			return err
+		}
+	}
+	if has(KindAffiche) {
+		cs, ok := concerts[sub.GroupID]
+		if !ok {
+			if cs, err = st.Concerts(ctx, sub.GroupID); err != nil {
+				return err
+			}
+			concerts[sub.GroupID] = cs
+		}
+		isNew := store.NewImports(cs, now)
+		for _, c := range cs {
+			if c.Date >= d.today && c.CreatedAt.After(d.from) && !c.CreatedAt.After(d.to) && isNew(c) {
+				m.affiche = append(m.affiche, c)
+			}
+		}
+	}
+	return nil
+}
+
+// addChanges adds the changes in (from, to], the sync's or the members', to concerts the member goes to
+// if going, and to those they're interested in if interested.
+func (m *message) addChanges(ctx context.Context, st *store.Store, sub store.Subscription, from, to time.Time, today string,
+	bySync, going, interested bool,
+) error {
+	if !going && !interested {
+		return nil
+	}
+	cs, err := st.Changes(ctx, sub.GroupID, sub.MemberID, from, to, today, bySync)
+	if err != nil {
+		return err
+	}
+	for _, c := range cs {
+		if c.Status == store.Going && going || c.Status == store.Interested && interested {
+			m.changes = append(m.changes, c)
+		}
+	}
+	return nil
+}
+
+// news collects the « Pour info » events in (from, to]: concerts added, and others' answers.
+func (m *message) news(ctx context.Context, st *store.Store, sub store.Subscription, from, to time.Time, today string) (err error) {
 	if slices.Contains(sub.Kinds, KindAdded) {
 		added, err := st.Added(ctx, sub.GroupID, sub.MemberID, from, to, today)
 		if err != nil {
@@ -221,57 +303,28 @@ func (m *message) collect(ctx context.Context, st *store.Store, sub store.Subscr
 		m.added = slices.Concat(added, first)
 		slices.SortStableFunc(m.added, func(a, b store.PushEvent) int { return a.At.Compare(b.At) })
 	}
-	// Every answer covers the joins, told once.
-	answers := st.Answers
-	if !slices.Contains(sub.Kinds, KindAnswers) {
-		answers = st.Joins
-	}
-	if slices.Contains(sub.Kinds, KindAnswers) || slices.Contains(sub.Kinds, KindJoins) {
-		if m.answers, err = answers(ctx, sub.GroupID, sub.MemberID, from, to, today); err != nil {
+	if slices.Contains(sub.Kinds, KindActivity) {
+		if m.answers, err = st.Activity(ctx, sub.GroupID, sub.MemberID, from, to, today); err != nil {
 			return err
-		}
-		// A first answer already told as the concert entering « Notre liste » is not told twice.
-		m.answers = slices.DeleteFunc(m.answers, func(a store.PushEvent) bool {
-			return slices.ContainsFunc(m.added, func(e store.PushEvent) bool {
-				return e.Status != "" && e.ID == a.ID && e.Member == a.Member
-			})
-		})
-	}
-	if slices.Contains(sub.Kinds, KindTickets) {
-		if m.tickets, err = st.Tickets(ctx, sub.GroupID, sub.MemberID, from, to, today, true); err != nil {
-			return err
-		}
-		// Spare places tell their member's « J'y vais » too.
-		m.answers = slices.DeleteFunc(m.answers, func(a store.PushEvent) bool {
-			return slices.ContainsFunc(m.tickets, func(e store.PushEvent) bool { return e.ID == a.ID && e.Member == a.Member })
-		})
-	}
-	if slices.Contains(sub.Kinds, KindAffiche) {
-		cs, ok := concerts[sub.GroupID]
-		if !ok {
-			if cs, err = st.Concerts(ctx, sub.GroupID); err != nil {
-				return err
-			}
-			concerts[sub.GroupID] = cs
-		}
-		isNew := store.NewImports(cs, now)
-		for _, c := range cs {
-			if c.Date >= today && c.CreatedAt.After(from) && !c.CreatedAt.After(to) && isNew(c) {
-				m.affiche = append(m.affiche, c)
-			}
 		}
 	}
 	return nil
 }
 
 func (m *message) empty() bool {
-	return len(m.added)+len(m.answers)+len(m.affiche)+len(m.tickets)+len(m.reminders)+len(m.interested)+len(m.after) == 0
+	return len(m.changes)+len(m.added)+len(m.answers)+len(m.affiche)+len(m.tickets)+len(m.reminders)+len(m.interested)+len(m.after) == 0
 }
 
-// payload merges the events into one notification: each kind's event, or its count when
-// several, after the reminder of tomorrow's concerts. Tickets, rare and the most actionable,
-// come first and are all named.
+// payload merges the events into one notification: the changes first, then the reminders, then each
+// news kind's event, or its count when several. Tickets, rare and the most actionable, come first among
+// the news and are all named.
 func (m *message) payload(group string) Payload {
+	// A first answer already told as the concert entering « Notre liste » is not told twice; spare places
+	// tell their member's « J'y vais » too.
+	answers := slices.DeleteFunc(slices.Clone(m.answers), func(a store.PushEvent) bool {
+		return slices.ContainsFunc(m.added, func(e store.PushEvent) bool { return e.Status != "" && e.ID == a.ID && e.Member == a.Member }) ||
+			slices.ContainsFunc(m.tickets, func(e store.PushEvent) bool { return e.ID == a.ID && e.Member == a.Member })
+	})
 	var news []string
 	for _, e := range m.tickets {
 		news = append(news, Describe(e))
@@ -292,11 +345,11 @@ func (m *message) payload(group string) Payload {
 		}
 		byMember.fill(news, " a ajouté ")
 	}
-	switch n := len(m.answers); {
+	switch n := len(answers); {
 	case n > maxNamed:
 		news = append(news, strconv.Itoa(n)+" réponses")
 	default:
-		for _, e := range m.answers {
+		for _, e := range answers {
 			news = append(news, Describe(e))
 		}
 	}
@@ -311,56 +364,102 @@ func (m *message) payload(group string) Payload {
 		byVenue.fill(news, " a annoncé ")
 	}
 	body := strings.Join(news, ", ")
-	if n := len(m.tickets) + len(m.added) + len(m.answers) + len(m.affiche); len(news) > 1 {
+	if n := len(m.tickets) + len(m.added) + len(answers) + len(m.affiche); len(news) > 1 {
 		body = fmt.Sprintf("%d nouveautés%s: %s", n, nnbsp, body)
 	}
-	var reminders []string
+	var parts []string
 	if len(m.reminders) > 0 {
-		reminders = append(reminders, "Demain"+nnbsp+": "+concertList(m.reminders))
+		parts = append(parts, "Demain"+nnbsp+": "+concertList(m.reminders))
 	}
 	if len(m.interested) > 0 {
-		reminders = append(reminders, "Dans "+strconv.Itoa(interestedAhead)+" jours"+nnbsp+": "+concertList(m.interested)+". Tu y vas"+nnbsp+"?")
+		parts = append(parts, "Dans "+strconv.Itoa(interestedAhead)+" jours"+nnbsp+": "+concertList(m.interested)+". Tu y vas"+nnbsp+"?")
 	}
 	if len(m.after) > 0 {
 		artists := make([]string, len(m.after))
 		for i, e := range m.after {
 			artists[i] = e.Artist
 		}
-		reminders = append(reminders, "Alors, "+FrList(artists)+" hier"+nnbsp+"?")
+		parts = append(parts, "Alors, "+FrList(artists)+" hier"+nnbsp+"?")
 	}
 	if body != "" {
-		reminders = append(reminders, body)
+		parts = append(parts, body)
 	}
-	body = ""
-	for i, part := range reminders {
-		if i > 0 && !strings.HasSuffix(body, "?") {
-			body += "."
-		}
-		if i > 0 {
-			body += " "
-		}
-		body += part
+	var changes []string
+	for _, c := range m.changes {
+		changes = append(changes, describeChange(c))
 	}
+	body = sentences(append(changes, cut(sentences(parts), maxBody)))
 
 	url := "/n/" + strconv.FormatInt(m.group, 10)
 	tokens := map[string]bool{}
-	for _, es := range [][]store.PushEvent{m.added, m.answers, m.tickets, m.reminders, m.interested, m.after} {
+	for _, es := range [][]store.PushEvent{m.added, answers, m.tickets, m.reminders, m.interested, m.after} {
 		for _, e := range es {
 			tokens[e.Token] = true
 		}
 	}
+	var deleted []int64 // their page is a 404: the group page's banner offers the undo
+	for _, c := range m.changes {
+		if c.Kind == store.Deleted {
+			deleted = append(deleted, c.ID)
+		} else {
+			tokens[c.Token] = true
+		}
+	}
 	switch {
-	case len(tokens) == 1 && len(m.affiche) == 0:
+	case len(tokens)+len(deleted) == 1 && len(m.affiche) == 0:
 		for t := range tokens {
 			url = "/c/" + t
 		}
-	case len(tokens) == 0:
+		for _, id := range deleted {
+			url += "?deleted=" + strconv.FormatInt(id, 10)
+		}
+	case len(tokens)+len(deleted) == 0:
 		url += NewAtVenues
-	// Reminders only stay on the main screen: « Quoi de neuf » lists none of my « J'y vais ».
-	case len(m.added) > 0 || len(m.answers) > 0 || len(m.tickets) > 0 || len(m.affiche) > 0:
+	// Reminders and changes only stay on the main screen: « Quoi de neuf » lists none of them.
+	case len(m.added) > 0 || len(answers) > 0 || len(m.tickets) > 0 || len(m.affiche) > 0:
 		url += News
 	}
-	return Payload{Title: group, Body: cut(body, maxBody), URL: url}
+	return Payload{Title: group, Body: body, URL: url}
+}
+
+// sentences joins parts as sentences: a period after each but one ending in « ? », then a space.
+func sentences(parts []string) string {
+	var body string
+	for _, part := range parts {
+		if part == "" {
+			continue
+		}
+		if body != "" && !strings.HasSuffix(body, "?") {
+			body += "."
+		}
+		if body != "" {
+			body += " "
+		}
+		body += part
+	}
+	return body
+}
+
+// describeChange phrases a change, as notifications show it: « Tom a modifié Pomme : jeu. 8 janv. (20 h,
+// La Cigale) »; without an author (the sync, or a member since deleted), « Changement pour Pomme : … ».
+func describeChange(c store.Change) string {
+	when := validate.FrDate(c.Date) + " (" + c.Venue + ")"
+	if c.Time != "" {
+		when = validate.FrDate(c.Date) + " (" + validate.FrTime(c.Time) + ", " + c.Venue + ")"
+	}
+	switch {
+	case c.Kind == store.Deleted && c.Member == "":
+		return "Sortie supprimée" + nnbsp + ": " + c.Artist
+	case c.Kind == store.Deleted:
+		return c.Member + " a supprimé " + c.Artist
+	case c.Kind == store.Restored && c.Member == "":
+		return "Sortie remise" + nnbsp + ": " + c.Artist + ", " + when
+	case c.Kind == store.Restored:
+		return c.Member + " a remis " + c.Artist + nnbsp + ": " + when
+	case c.Member == "":
+		return "Changement pour " + c.Artist + nnbsp + ": " + when
+	}
+	return c.Member + " a modifié " + c.Artist + nnbsp + ": " + when
 }
 
 // lines gathers items under one line per key, placed where the key's first item came.

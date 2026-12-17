@@ -277,6 +277,21 @@ func KnownVenue(v string, known []string) string {
 	return v
 }
 
+// Weekdays and Months are their French abbreviations, from Sunday and January.
+var (
+	Weekdays = [...]string{"dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."}
+	Months   = [...]string{"janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."}
+)
+
+// FrDate formats a YYYY-MM-DD date as « jeu. 8 janv. ».
+func FrDate(date string) string {
+	d, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return date
+	}
+	return Weekdays[d.Weekday()] + " " + strconv.Itoa(d.Day()) + " " + Months[d.Month()-1]
+}
+
 // FrTime formats HH:MM as « 20 h » or « 20 h 30 », with no-break spaces.
 func FrTime(hm string) string {
 	t, err := time.Parse("15:04", hm)

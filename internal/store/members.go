@@ -24,7 +24,7 @@ type Member struct {
 
 // DefaultPushKinds are a new account's kinds, which both account inserts set (migration 0035: the column's
 // default is unused), and an unclaimed member's.
-const DefaultPushKinds = "added reminders tickets"
+const DefaultPushKinds = "todo added activity"
 
 // effectiveKinds is a member m's kinds, with a the LEFT JOINed account: ” (none for the group) is not NULL.
 const effectiveKinds = "coalesce(m.own_push_kinds, a.push_kinds, '" + DefaultPushKinds + "')"

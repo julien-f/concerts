@@ -366,8 +366,8 @@ func TestMemberSummaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []MemberSummary{
-		{Name: lea.Name, CreatedAt: "2026-01-02T03:04:05Z", PushKinds: "added reminders tickets"},
-		{Name: "Zoé", CreatedAt: "2026-01-02T03:04:05Z", SeenOn: "2026-01-03", Answers: 1, Added: 1, Devices: 1, PushKinds: "added reminders tickets"},
+		{Name: lea.Name, CreatedAt: "2026-01-02T03:04:05Z", PushKinds: "todo added activity"},
+		{Name: "Zoé", CreatedAt: "2026-01-02T03:04:05Z", SeenOn: "2026-01-03", Answers: 1, Added: 1, Devices: 1, PushKinds: "todo added activity"},
 	}
 	if !slices.Equal(ms, want) {
 		t.Errorf("MemberSummaries =\n%+v, want\n%+v", ms, want)

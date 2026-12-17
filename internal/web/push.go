@@ -23,31 +23,24 @@ var serviceWorkerJS string
 
 // kindLabels name push.Kinds in the settings.
 var kindLabels = map[string]string{
-	push.KindAdded:     "Sorties ajoutées à notre liste",
-	push.KindAnswers:   "Toutes les réponses du groupe",
-	push.KindJoins:     "Réponses aux sorties où je vais ou que j'ai ajoutées",
-	push.KindAffiche:   "Nouvelles sorties à l'affiche des salles suivies",
-	push.KindReminders: "Rappels avant mes sorties (la veille, ou 7 jours avant si ça m'intéresse)",
-	push.KindAfter:     "Le lendemain de mes sorties, pour donner mon avis",
-	push.KindTickets:   "Places en trop pour une sortie qui m'intéresse",
-	push.KindNight:     "Aussi la nuit (22\xc2\xa0h – 8\xc2\xa0h)",
+	push.KindAdded:    "Sorties ajoutées à notre liste",
+	push.KindActivity: "Activités sur mes sorties",
+	push.KindAffiche:  "Nouveautés des salles suivies (à 10\xc2\xa0h)",
+	push.KindDigest:   "Recevoir ces infos en un seul résumé, à 10\xc2\xa0h",
 }
 
-// kindNames are push.Kinds' short names, for « Notifications activées : rappels et places en trop. ».
+// kindNames are the kinds' short names, for « Notifications activées : rappels et sorties ajoutées. ».
 var kindNames = map[string]string{
-	push.KindAdded:     "sorties ajoutées",
-	push.KindAnswers:   "réponses",
-	push.KindJoins:     "réponses à mes sorties",
-	push.KindAffiche:   "nouveautés à l'affiche",
-	push.KindReminders: "rappels",
-	push.KindAfter:     "avis après mes sorties",
-	push.KindTickets:   "places en trop",
+	push.KindTodo:     "rappels",
+	push.KindAdded:    "sorties ajoutées",
+	push.KindActivity: "activités sur mes sorties",
+	push.KindAffiche:  "nouveautés à l'affiche",
 }
 
 // pushDone says which of kinds a new subscription brings: the member's own, not only the eve's reminder.
 func pushDone(kinds []string) string {
 	var names []string
-	for _, k := range push.Kinds {
+	for _, k := range append([]string{push.KindTodo}, push.Kinds...) {
 		if n, ok := kindNames[k]; ok && slices.Contains(kinds, k) {
 			names = append(names, n)
 		}
@@ -70,10 +63,10 @@ func pushKinds(kinds []string, affiche bool) []kindOption {
 	return opts
 }
 
-// pushQuiet reports whether kinds send nothing: none, or only « Aussi la nuit ». push.js then crosses
-// the bell out, as when off.
+// pushQuiet reports whether kinds send nothing: « Rien pour ce groupe », without « À faire ». push.js then
+// crosses the bell out, as when off.
 func pushQuiet(kinds []string) bool {
-	return !slices.ContainsFunc(kinds, func(k string) bool { return k != push.KindNight })
+	return !slices.Contains(kinds, push.KindTodo)
 }
 
 // pushScope is « Pour <groupe> » on « Quoi de neuf », for an account in several groups or whose
@@ -329,6 +322,12 @@ func (s *server) testPush(w http.ResponseWriter, r *http.Request, gr *groupReque
 	}
 }
 
+// oldKinds maps the words of pages from before ADR 0019 to today's, "" for those « À faire » now covers.
+var oldKinds = map[string]string{
+	"answers": push.KindActivity, "joins": push.KindActivity,
+	"reminders": "", "tickets": "", "after": "", "night": "", push.KindTodo: "",
+}
+
 // setPushKinds saves the member's kinds at the form's scope: account (« Comme mes autres groupes »:
 // the account's setting, which this group then follows), group (this group's own) or none (« Rien
 // pour ce groupe »). Without scope, a form from before them: where the member's kinds come from.
@@ -348,15 +347,21 @@ func (s *server) setPushKinds(w http.ResponseWriter, r *http.Request, gr *groupR
 		http.Error(w, "Choix invalide.", http.StatusBadRequest)
 		return
 	}
-	var kinds []string
-	for _, k := range push.Kinds {
-		if slices.Contains(r.PostForm["kind"], k) {
+	kinds := []string{push.KindTodo} // « À faire » has no checkbox: always, but under « Rien »
+	for _, k := range r.PostForm["kind"] {
+		if k, ok := oldKinds[k]; ok { // a page from before ADR 0019 (ADR 0016: still accepted)
+			if k != "" && !slices.Contains(kinds, k) {
+				kinds = append(kinds, k)
+			}
+			continue
+		}
+		if !slices.Contains(push.Kinds, k) {
+			http.Error(w, "Choix invalide.", http.StatusBadRequest)
+			return
+		}
+		if !slices.Contains(kinds, k) {
 			kinds = append(kinds, k)
 		}
-	}
-	if len(kinds) != len(r.PostForm["kind"]) {
-		http.Error(w, "Choix invalide.", http.StatusBadRequest)
-		return
 	}
 	if scope == "none" {
 		kinds = nil

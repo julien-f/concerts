@@ -309,7 +309,7 @@ func TestPushKinds(t *testing.T) {
 		do     func()
 		a1, a2 string
 	}{
-		{func() {}, "[added reminders tickets] false", "[added reminders tickets] false"},
+		{func() {}, "[todo added activity] false", "[todo added activity] false"},
 		{func() { set(f.a1, false, "answers") }, "[answers] false", "[answers] false"},
 		{func() { set(f.a2, true) }, "[answers] false", "[] true"}, // « Rien pour ce groupe », not the account's
 		{func() { set(f.a1, false, "added") }, "[added] false", "[] true"},
@@ -321,7 +321,7 @@ func TestPushKinds(t *testing.T) {
 			t.Errorf("a1 %s, a2 %s; want %s, %s", got1, got2, step.a1, step.a2)
 		}
 	}
-	if got := kinds(f.g1, u); got != "[added reminders tickets] false" {
+	if got := kinds(f.g1, u); got != "[todo added activity] false" {
 		t.Errorf("unclaimed: %s, want the default", got)
 	}
 	if err := s.SetPushKinds(ctx, u.ID, []string{"answers"}, false); !errors.Is(err, ErrNotClaimed) {
@@ -349,7 +349,7 @@ func TestPushKinds(t *testing.T) {
 	for _, sub := range subs {
 		got = append(got, fmt.Sprint(sub.MemberID, sub.Kinds))
 	}
-	if want := []string{fmt.Sprint(f.a2.ID, " []"), fmt.Sprint(f.b2.ID, " [added reminders tickets]")}; !slices.Equal(got, want) {
+	if want := []string{fmt.Sprint(f.a2.ID, " []"), fmt.Sprint(f.b2.ID, " [todo added activity]")}; !slices.Equal(got, want) {
 		t.Errorf("Subscriptions' kinds %q, want %q", got, want)
 	}
 	sums, err := s.MemberSummaries(ctx, f.g1)

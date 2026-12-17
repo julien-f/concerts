@@ -12,7 +12,7 @@ func TestNewMemberGetsTickets(t *testing.T) {
 	s := openTest(t)
 	g := mustGroup(t, s, "Potes", "s")
 	m, err := s.Member(context.Background(), g.ID, mustMember(t, s, g.ID, "Léa").ID)
-	if err != nil || fmt.Sprint(m.PushKinds) != "[added reminders tickets]" {
+	if err != nil || fmt.Sprint(m.PushKinds) != "[todo added activity]" {
 		t.Fatalf("Member = %+v, %v", m, err)
 	}
 }

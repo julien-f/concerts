@@ -186,7 +186,7 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 	if err != nil {
 		return err
 	}
-	if err := st.SetPushKinds(ctx, sam, []string{push.KindReminders, push.KindTickets}, true); err != nil {
+	if err := st.SetPushKinds(ctx, sam, []string{push.KindTodo}, true); err != nil {
 		return err
 	}
 	if err := st.SetPushKinds(ctx, samChoir.ID, nil, true); err != nil {

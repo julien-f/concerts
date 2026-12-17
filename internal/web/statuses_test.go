@@ -300,20 +300,20 @@ func TestPushOffer(t *testing.T) {
 		want                   string // the kinds named once on, "" for no offer
 	}{
 		// A new member has no kinds of their own: their account's, which bring reminders.
-		{"list", "1", "going", "list", "", nil, "sorties ajoutées, rappels et places en trop."},
-		{"affiche", "1", "going", "affiche", "", nil, "sorties ajoutées, rappels et places en trop."},
-		{"concert", "1", "going", "concert", "", nil, "sorties ajoutées, rappels et places en trop."},
+		{"list", "1", "going", "list", "", nil, "rappels, sorties ajoutées et activités sur mes sorties."},
+		{"affiche", "1", "going", "affiche", "", nil, "rappels, sorties ajoutées et activités sur mes sorties."},
+		{"concert", "1", "going", "concert", "", nil, "rappels, sorties ajoutées et activités sur mes sorties."},
 		{"reminders only", "1", "going", "list", "", []string{"reminders"}, "rappels."},
 		{"news", "1", "going", "news", "", nil, ""},
 		{"interested", "1", "interested", "list", "", nil, ""},
 		{"cleared", "1", "", "list", "", nil, ""},
 		{"today", "2", "going", "list", "", nil, ""},
 		{"past", "3", "going", "list", "", nil, ""},
-		{"no reminders", "1", "going", "list", "", []string{"added", "tickets"}, ""},
+		{"nothing here", "1", "going", "list", "none", []string{"added"}, ""},
 		// Following the account (no kinds of its own here): the account's reminders bring the offer.
 		{"account's reminders", "1", "going", "list", "account", []string{"reminders"}, "rappels."},
 		// This group's own kinds win over the account's.
-		{"own kinds without reminders", "1", "going", "list", "group", []string{"added"}, ""},
+		{"own kinds", "1", "going", "list", "group", []string{"added"}, "rappels et sorties ajoutées."},
 	} {
 		if tt.kinds != nil {
 			form := url.Values{"kind": tt.kinds}
@@ -322,7 +322,7 @@ func TestPushOffer(t *testing.T) {
 			}
 			lea.postRedirect(t, g+"/push/kinds", form)
 		}
-		if got, want := override(), tt.scope == "group"; got != want {
+		if got, want := override(), tt.scope == "group" || tt.scope == "none"; got != want {
 			t.Fatalf("%s: kinds of its own %v, want %v", tt.name, got, want)
 		}
 		body := answer(tt.id, tt.status, tt.back)

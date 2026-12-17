@@ -286,13 +286,6 @@ func (s *Store) Activity(ctx context.Context, groupID, memberID int64, from, to 
 		groupID, memberID, from, to, today)
 }
 
-// Joins is Answers limited to concerts memberID added or answers « J'y vais »: someone joins them.
-func (s *Store) Joins(ctx context.Context, groupID, memberID int64, from, to time.Time, today string) ([]PushEvent, error) {
-	return s.answers(ctx, `AND (c.created_by = ?3 OR EXISTS (SELECT 1 FROM statuses me
-		WHERE me.concert_id = s.concert_id AND me.member_id = ?3 AND me.status = 'going'))`,
-		groupID, memberID, from, to, today)
-}
-
 // answers is Answers with the extra condition where on s, the statuses row, and c, its concert;
 // where can name ?1 the group, ?2 today, ?3 the member, ?4 from and ?5 to.
 func (s *Store) answers(ctx context.Context, where string, groupID, memberID int64, from, to time.Time, today string) ([]PushEvent, error) {

@@ -486,7 +486,7 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 			notes = append(notes, "Places en trop retirées.")
 		}
 		// The eve's reminder, for an upcoming outing; « Quoi de neuf » has its own « Activer ».
-		if status == store.Going && c.Date > s.today() && slices.Contains(gr.Me.PushKinds, push.KindReminders) && back != "news" {
+		if status == store.Going && c.Date > s.today() && slices.Contains(gr.Me.PushKinds, push.KindTodo) && back != "news" {
 			b.OfferPush = pushDone(gr.Me.PushKinds)
 		}
 		b.Note = strings.TrimSpace(strings.Join(notes, " "))

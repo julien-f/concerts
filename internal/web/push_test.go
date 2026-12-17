@@ -363,22 +363,23 @@ func TestPushKinds(t *testing.T) {
 	g := "/g/" + secret
 	_, body := b.get(t, g+"/news")
 	assertContains(t, body, `<section id="push" class="push panel" hidden`,
-		`value="added" checked> Sorties ajoutées à notre liste</label>`, `value="answers">`, `value="joins">`, `value="reminders" checked>`, `value="after"> Le lendemain de mes sorties, pour donner mon avis</label>`, `value="night"> Aussi la nuit (22`+"\xc2\xa0"+`h`)
+		`value="added" checked> Sorties ajoutées à notre liste</label>`, `value="activity" checked> Activités sur mes sorties</label>`, `value="digest">`)
 	assertLacks(t, body, `value="affiche"`, `name="scope"`, "data-quiet") // no venue followed; one group, no kinds of its own
 
 	// Without JS, the save returns to « Quoi de neuf », where the form is.
 	if resp, _ := b.post(t, g+"/push/kinds", url.Values{"kind": {"added"}}); location(t, resp) != g+"/news" {
 		t.Errorf("no-JS save: to %s, want %s/news", resp.Header.Get("Location"), g)
 	}
+	// The words of a page from before ADR 0019 are still accepted.
 	_, body = b.postRedirect(t, g+"/push/kinds", url.Values{"kind": {"reminders", "answers", "joins", "night"}})
-	assertContains(t, body, `value="added">`, `value="answers" checked>`, `value="joins" checked>`, `value="reminders" checked>`, `value="night" checked>`)
+	assertContains(t, body, `value="added">`, `value="activity" checked>`)
 	req := b.postRequest(t, g+"/push/kinds", url.Values{})
 	req.Header.Set("HX-Request", "true")
 	if resp, _ := b.do(t, req); resp.StatusCode != http.StatusNoContent {
 		t.Errorf("htmx: %d, want 204", resp.StatusCode)
 	}
 	_, body = b.get(t, g+"/news")
-	assertContains(t, body, `value="added">`, `value="answers">`, `value="reminders">`)
+	assertContains(t, body, `value="added">`, `value="activity">`)
 	// A kind the page hides (no venue followed) stays as chosen through a save.
 	b.postRedirect(t, g+"/push/kinds", url.Values{"kind": {"affiche", "added"}})
 	_, body = b.get(t, g+"/news")
@@ -407,11 +408,11 @@ func TestPushKinds(t *testing.T) {
 		form      url.Values
 		g, others string
 	}{
-		{url.Values{"scope": {"account"}, "kind": {"joins"}}, "[joins] false", "[joins] false"},
-		{url.Values{"scope": {"group"}, "kind": {"after"}}, "[after] true", "[joins] false"},
-		{url.Values{"kind": {"answers"}}, "[answers] true", "[joins] false"}, // without scope: this group's own, as it has one
-		{url.Values{"scope": {"none"}, "kind": {"added"}}, "[] true", "[joins] false"},
-		{url.Values{"scope": {"account"}, "kind": {"added"}}, "[added] false", "[added] false"},
+		{url.Values{"scope": {"account"}, "kind": {"joins"}}, "[todo activity] false", "[todo activity] false"},
+		{url.Values{"scope": {"group"}, "kind": {"after"}}, "[todo] true", "[todo activity] false"},
+		{url.Values{"kind": {"answers"}}, "[todo activity] true", "[todo activity] false"}, // without scope: this group's own, as it has one
+		{url.Values{"scope": {"none"}, "kind": {"added"}}, "[] true", "[todo activity] false"},
+		{url.Values{"scope": {"account"}, "kind": {"added"}}, "[todo added] false", "[todo added] false"},
 	} {
 		if resp, _ := b.post(t, g+"/push/kinds", step.form); resp.StatusCode != http.StatusSeeOther {
 			t.Fatalf("%v: %d, want 303", step.form, resp.StatusCode)
