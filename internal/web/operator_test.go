@@ -88,10 +88,30 @@ func TestOperatorStatus(t *testing.T) {
 		"Alerte envoyée"+nnbsp+": « Le programme de MC2 a changé de forme"+nnbsp+": à corriger »",
 		"2 salles, synchro, sauvegarde"+nnbsp+": OK",
 		"Dernier passage"+nnbsp+": synchro le 02/06 à 12"+nbsp+"h, sauvegarde le 02/06 à 12"+nbsp+"h.",
-		"Aucun appareil ne reçoit les alertes", "Espace libre"+nnbsp+": ",
+		"Aucun appareil ne reçoit les alertes",
+		"<h2>Serveur</h2>", "Aucune erreur depuis le démarrage du 01/06 à 22"+nbsp+"h.", "Espace libre"+nnbsp+": ",
 		"Tes groupes", `href="/g/`+e.secret+`">g</a>`)
 	assertLacks(t, body, "Aucune sauvegarde", "Aucune source", "mc2", "belle-electrique")
 	assertContains(t, e.ts.logs.String(), `route="GET /status"`)
+}
+
+// The server's own errors are counted, by route pattern, never the path; a 404 is not one.
+func TestOperatorStatusErrors(t *testing.T) {
+	t.Parallel()
+	e := newOperatorEnv(t)
+	if resp, _ := e.lea.get(t, "/nope"); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("GET /nope: %d", resp.StatusCode)
+	}
+	e.ts.exec(t, "DROP TABLE statuses")
+	e.ts.clock.Advance(time.Hour)
+	if resp, _ := e.lea.get(t, "/g/"+e.secret); resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("group page without statuses: %d", resp.StatusCode)
+	}
+	body := e.status(t)
+	server, _, _ := strings.Cut(body[strings.Index(body, "<h2>Serveur</h2>"):], "Tes groupes")
+	assertContains(t, server, "1 erreur depuis le démarrage du 01/06 à 22"+nbsp+"h, la dernière le 01/06 à 13"+nbsp+"h (GET /g/{secret})"+nnbsp+": scripts/admin logs")
+	assertLacks(t, server, e.secret)
+	assertLacks(t, e.ts.logs.String(), e.secret)
 }
 
 // The sync and the backup show stale from their last good run, before any notify marks them.

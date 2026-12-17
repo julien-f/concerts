@@ -24,7 +24,9 @@ type statusPage struct {
 	Delivery  string // where alerts go, or why they wait
 	LastSend  string // notify's last attempt, "" if none
 	TestAsked string // the test alert waiting, "" if none: the button shows instead
-	Free      string // free space on the database's filesystem
+	Free      string // free space on the database's filesystem, "" if unreadable
+	Errors    string // the server's own errors since it started
+	Version   string // the build's commit, "" if unknown
 	Groups    []knownGroup
 }
 
@@ -131,6 +133,7 @@ func (s *server) operatorStatus(w http.ResponseWriter, r *http.Request) {
 	} else {
 		p.Free = bytesFr(free)
 	}
+	p.Errors, p.Version = s.errs.String(), s.version
 	if p.Groups, err = s.knownGroups(r, d, 0); err != nil {
 		s.fail(w, r, err)
 		return
