@@ -466,6 +466,13 @@ textarea { resize: vertical; }
 /* History: the editor's disc before the name. */
 .panel .by { margin: 0; font-size: var(--text-md); font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 
+/* Component: .new-dot */
+/* « Quoi de neuf »: not shown to the member yet, the bell's dot's sign. The border stays in forced colors. */
+.new-dot {
+  display: inline-block; width: 0.75rem; height: 0.75rem; /* literal: the bell's dot's size */
+  margin-right: var(--space-2); border: 2px solid var(--paper); border-radius: 50%; background: var(--accent); vertical-align: middle;
+}
+
 /* Component: .diff */
 /* An edit's changes: each field's label in the shared caps, the old value struck and muted, the new one
    bold; a link changed (ticket, listening) must not widen the page. */

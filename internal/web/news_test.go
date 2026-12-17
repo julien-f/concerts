@@ -13,10 +13,13 @@ import (
 
 const nbsp = "\xc2\xa0" // in « 20 h »
 
+// newDot marks a « Quoi de neuf » item the member wasn't shown yet.
+const newDot = `<span class="new-dot" aria-hidden="true"></span><span class="visually-hidden">Nouveau` + "\u202f" + `: </span>`
+
 // newsBlocks lists the blocks of a page part, in order: the artist, then under « Cette semaine » why it is there.
 func newsBlocks(body string) []string {
 	var items []string
-	re := regexp.MustCompile(`<h3><a href="[^"]+">([^<]+)</a></h3>\n<p class="meta">.*</p>\n(?:<p class="meta">([^<]+)</p>)?`)
+	re := regexp.MustCompile(`<h3>(?:<span class="new-dot"[^>]*></span><span class="visually-hidden">[^<]*</span>)?<a href="[^"]+">([^<]+)</a></h3>\n<p class="meta">.*</p>\n(?:<p class="meta">([^<]+)</p>)?`)
 	for _, m := range re.FindAllStringSubmatch(body, -1) {
 		item := m[1]
 		if m[2] != "" {
@@ -278,7 +281,7 @@ func TestNewsChanges(t *testing.T) {
 	}, " | "); got != want {
 		t.Errorf("Cette semaine = %q, want %q", got, want)
 	}
-	assertContains(t, week, `<h3><a href="`+g+`?deleted=2">Zaz</a></h3>`, `<p class="meta">mer. 1 juil. · 22`+nbsp+`h, V</p>`)
+	assertContains(t, week, `<h3>`+newDot+`<a href="`+g+`?deleted=2">Zaz</a></h3>`, `<p class="meta">mer. 1 juil. · 22`+nbsp+`h, V</p>`)
 	assertContains(t, body, `data-latest="2026-06-01T20:05:00Z"`)
 }
 
@@ -287,8 +290,8 @@ func TestNewsAffiche(t *testing.T) {
 	ts := newTestServer(t)
 	b, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
-	line := func(text string) string {
-		return `<p><a href="` + g + `/listings?new=1">` + text + `</a></p>`
+	line := func(dot, text string) string {
+		return `<p>` + dot + `<a href="` + g + `/listings?new=1">` + text + `</a></p>`
 	}
 	_, body := b.get(t, g+"/news")
 	assertLacks(t, body, "new=1", `value="affiche"`)
@@ -302,11 +305,12 @@ func TestNewsAffiche(t *testing.T) {
 	ts.clock.Advance(24 * time.Hour)
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Neuf", Date: "2026-07-02", Venue: "Salle A"})
 	_, body = b.get(t, g+"/news")
-	assertContains(t, body, line("1 nouvelle sortie à l'affiche cette semaine"))
+	assertContains(t, body, line(newDot, "1 nouvelle sortie à l'affiche cette semaine"))
 	assertLacks(t, body, "Rien de neuf")
+	// At the time already shown: no dot.
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Neuf 2", Date: "2026-07-03", Venue: "Salle A"})
 	_, body = b.get(t, g+"/news")
-	assertContains(t, body, line("2 nouvelles sorties à l'affiche cette semaine"))
+	assertContains(t, body, line("", "2 nouvelles sorties à l'affiche cette semaine"))
 }
 
 func TestNewsIdentity(t *testing.T) {
@@ -332,7 +336,7 @@ func TestBell(t *testing.T) {
 	lea, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
 	bell := `<a class="bell" href="` + g + `/news" aria-label="Quoi de neuf"`
-	latest := regexp.MustCompile(`<a class="bell"[^>]* data-latest="([^"]*)" data-group="1" data-member="1">`)
+	latest := regexp.MustCompile(`<a class="bell"[^>]* data-latest="([^"]*)"(?: data-seen="[^"]*")? data-group="1" data-member="1">`)
 	latestOf := func(path string) string {
 		t.Helper()
 		_, body := lea.get(t, path)
@@ -385,5 +389,115 @@ func TestBell(t *testing.T) {
 		if strings.Contains(body, `class="bell"`) {
 			t.Errorf("%s: bell shown", name)
 		}
+	}
+}
+
+// « Quoi de neuf » dots what the member wasn't shown yet, on any device: the server keeps the newest shown.
+func TestNewsSeen(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t) // 2026-06-01 20:00 UTC
+	ctx := t.Context()
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	tom := ts.browser(t)
+	tom.join(t, secret, "Tom")
+	dotted := func(path string) string {
+		t.Helper()
+		_, body := lea.get(t, path)
+		var out []string
+		for _, m := range regexp.MustCompile(`<h3><span class="new-dot" aria-hidden="true"></span><span class="visually-hidden">Nouveau\x{202f}: </span><a href="[^"]+">([^<]+)</a>`).FindAllStringSubmatch(body, -1) {
+			out = append(out, m[1])
+		}
+		return strings.Join(out, ", ")
+	}
+	seenOf := func(path string) string {
+		t.Helper()
+		_, body := lea.get(t, path)
+		m := regexp.MustCompile(`<a class="bell"[^>]* data-seen="([^"]*)"`).FindStringSubmatch(body)
+		if m == nil {
+			t.Fatalf("%s: no data-seen", path)
+		}
+		return m[1]
+	}
+	step := func() { t.Helper(); ts.clock.Advance(time.Minute) }
+	answer := func(b *browser, id string) {
+		t.Helper()
+		step()
+		b.postRedirect(t, g+"/concerts/"+id+"/status", url.Values{"status": {"going"}, "back": {"list"}})
+	}
+
+	// Nothing yet: nothing stored.
+	_, _ = lea.get(t, g+"/news")
+	if got := seenOf(g); got != "" {
+		t.Errorf("empty week: data-seen %q", got)
+	}
+	step()
+	tom.postRedirect(t, g+"/concerts", concertValues("Un", "2026-07-01", "", "V", "", ""))
+	step()
+	tom.postRedirect(t, g+"/concerts", concertValues("Deux", "2026-07-02", "", "V", "", ""))
+
+	// A member created since the migration: all new the first time, then nothing, an event at exactly the stored time included.
+	if got := dotted(g + "/news"); got != "Deux, Un" {
+		t.Errorf("first look: dots on %q", got)
+	}
+	if got := seenOf(g); got != "2026-06-01T20:02:00Z" {
+		t.Errorf("after the first look: data-seen %q", got)
+	}
+	if got := dotted(g + "/news"); got != "" {
+		t.Errorf("second look: dots on %q", got)
+	}
+	answer(tom, "1")
+	if got := dotted(g + "/news"); got != "Un" {
+		t.Errorf("after Tom's answer: dots on %q", got)
+	}
+
+	// Neither HEAD nor « Nouvelle adresse »'s reload store anything.
+	answer(tom, "2")
+	req, err := http.NewRequest(http.MethodHead, ts.URL+g+"/news", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lea.do(t, req)
+	_, _ = lea.get(t, g+"/news?agenda=new")
+	if got := dotted(g + "/news"); got != "Deux" {
+		t.Errorf("after HEAD and ?agenda: dots on %q", got)
+	}
+
+	// Added and changed: one block, one dot.
+	step()
+	tom.postRedirect(t, g+"/concerts", concertValues("Trois", "2026-07-03", "", "V", "", "")) // 3
+	lea.postRedirect(t, g+"/concerts/3/status", url.Values{"status": {"going"}, "back": {"list"}})
+	step()
+	c, err := ts.store.Concert(ctx, 1, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Time = "21:00"
+	if _, err := ts.store.UpdateConcert(ctx, 1, 2, 3, c, "2026-06-01"); err != nil {
+		t.Fatal(err)
+	}
+	_, body := lea.get(t, g+"/news")
+	if got := strings.Count(body, `class="new-dot"`); got != 1 {
+		t.Errorf("added and changed: %d dots, want 1", got)
+	}
+	assertContains(t, body, "modifiée par Tom · ajoutée par Tom · aujourd&#39;hui")
+
+	// Another group: its own state; new imports alone dot their line and are stored.
+	secretB := ts.newGroup(t, "B")
+	gb := "/g/" + secretB
+	lea.join(t, secretB, "Léa")
+	ts.importInto(t, secretB, "salle-a", store.Concert{Artist: "Premier", Date: "2026-07-01", Venue: "Salle A"})
+	ts.clock.Advance(24 * time.Hour)
+	ts.importInto(t, secretB, "salle-a", store.Concert{Artist: "Neuf", Date: "2026-07-02", Venue: "Salle A"})
+	seenA := seenOf(g)
+	_, body = lea.get(t, gb+"/news")
+	assertContains(t, body, `<p><span class="new-dot" aria-hidden="true"></span><span class="visually-hidden">Nouveau`+"\u202f"+`: </span><a href="`+gb+`/listings?new=1">1 nouvelle sortie`)
+	if got := seenOf(gb); got != "2026-06-02T20:06:00Z" {
+		t.Errorf("group B after imports: data-seen %q", got)
+	}
+	_, body = lea.get(t, gb+"/news")
+	assertLacks(t, body, `class="new-dot"`)
+	if got := seenOf(g); got != seenA {
+		t.Errorf("group A moved with B: %q, was %q", got, seenA)
 	}
 }

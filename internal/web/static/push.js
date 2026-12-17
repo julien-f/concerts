@@ -165,8 +165,9 @@ function setPushOff(off) {
   labelBell();
 }
 
-// The bell's dot: news newer than this phone last saw on « Quoi de neuf ». Both times are the
-// server's (RFC 3339 UTC, comparable as strings): a phone's clock running fast would hide news.
+// The bell's dot: news newer than the member last saw on « Quoi de neuf », on any device (data-seen,
+// the server's) or on this phone (storage: a cached page's data-seen is stale on the back button). All
+// times are the server's (RFC 3339 UTC, comparable as strings): a phone's clock running fast would hide news.
 function checkBell() {
   const key = "seen:" + bell.dataset.group + ":" + bell.dataset.member;
   const latest = bell.dataset.latest;
@@ -177,6 +178,7 @@ function checkBell() {
   } catch {
     return; // no storage: no dot
   }
+  if ((bell.dataset.seen || "") > seen) seen = bell.dataset.seen;
   unseen = bell.getAttribute("aria-current") !== "page" && latest > seen;
   bell.querySelector(".dot").hidden = !unseen;
   labelBell();

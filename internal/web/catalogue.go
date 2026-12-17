@@ -134,6 +134,7 @@ func (s *server) catalogue(w http.ResponseWriter, r *http.Request) {
 	tempest.SoldOut = true
 	p.Week = s.newsBlock(event(tempest))
 	p.Week.Href = "/c/" + tempest.Token
+	p.Week.New = true
 	p.Week.Why = "modifiée par Léa · ajoutée par Tom · Nina, Inès ont répondu · hier"
 	p.Week.Lines = statusLines(roster, answers(11, going, interested, [3]string{}, [3]string{}, going, [3]string{}, [3]string{store.Going, "", store.Spare2}), gr.Me.ID, true)
 	p.Diff = []change{{"Où", "La Cigale", "Le Trianon"}, {"Heure", "", "20\u00a0h\u00a030"}, {"Prix", "39,90 €", ""}}

@@ -435,7 +435,7 @@ const screens = [
       // A block per concert: its artist, why it is there, its status lines.
       const yuksek = await p.$$eval("[aria-labelledby=week-title] .panel", (ps) =>
         ps
-          .filter((b) => b.querySelector("h3").textContent === "Yuksek")
+          .filter((b) => b.querySelector("h3 a").textContent === "Yuksek")
           .map((b) => ({ text: b.textContent.replace(/\s+/g, " "), lines: b.querySelectorAll(".who").length })),
       );
       if (yuksek.length !== 1) return `${yuksek.length} Yuksek blocks in « Cette semaine »`;
@@ -487,8 +487,23 @@ const screens = [
       if (!answered) return `Paul's answer to concert ${id} failed`;
       await p.goto(groupURL);
       const back = await bellDot(p);
+      // Léa's other device, its storage empty: the dot until « Quoi de neuf » is seen on any of them.
+      const otherDevice = async () => {
+        const ctx = await browser.newContext({ storageState: { cookies: await p.context().cookies(), origins: [] } });
+        const op = await ctx.newPage();
+        await op.goto(groupURL);
+        const dot = await bellDot(op);
+        await ctx.close();
+        return dot;
+      };
+      const before = await otherDevice();
       await p.goto(`${groupURL}/news`);
       if (!back) return "no dot after another member answered";
+      if (!before) return "no dot on another device before « Quoi de neuf »";
+      if ((await p.$$("[aria-labelledby=week-title] .new-dot")).length !== 1) return "« Quoi de neuf » does not dot Paul's answer alone";
+      if (await otherDevice()) return "dot on another device after « Quoi de neuf »";
+      await p.reload();
+      if (await p.$(".new-dot")) return "dots left on « Quoi de neuf » once seen";
       // What Léa saw says nothing of Paul's news (his own answer, the newest, is not one of them): Paul signed in
       // on this phone, its storage kept, sees the dot.
       const phone = await browser.newContext({ storageState: { cookies: paulCookies, origins: (await p.context().storageState()).origins } });
@@ -1373,6 +1388,14 @@ const screens = [
       if (await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth))
         problems.push("at 320 px the page scrolls horizontally");
       await p.setViewportSize({ width: 390, height: 844 });
+      // « Quoi de neuf »'s dot keeps its border where forced colors drop its fill.
+      await p.emulateMedia({ forcedColors: "active" });
+      const dotKept = await p.$eval(".new-dot", (d) => {
+        const s = getComputedStyle(d);
+        return s.borderTopStyle === "solid" && parseFloat(s.borderTopWidth) > 0;
+      });
+      await p.emulateMedia({ forcedColors: "none" });
+      if (!dotKept) problems.push("in forced colors the new-dot has no border");
       const stubs = await p.$$eval(".stub", (ss) =>
         ss.map((s) => ({ narrow: !!s.closest(".cat-narrow"), band: s.offsetWidth > s.offsetHeight })),
       );
