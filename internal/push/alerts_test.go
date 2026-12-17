@@ -23,6 +23,18 @@ func (e *notifyEnv) operator() {
 	}
 }
 
+// unsubscribe turns Léa's browser off, as the operator's account.
+func (e *notifyEnv) unsubscribe() {
+	e.t.Helper()
+	m, err := e.st.Member(e.ctx, e.group, e.lea)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if err := e.st.Unsubscribe(e.ctx, m.AccountID, 0, e.srv.URL+"/lea"); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 func (e *notifyEnv) source(key, kind string) {
 	e.t.Helper()
 	if err := e.st.SourceResult(e.ctx, key, kind); err != nil {
@@ -177,9 +189,7 @@ func TestNotifyAlertOperatorUnsubscribed(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
 	e.operator()
-	if err := e.st.Unsubscribe(e.ctx, e.srv.URL+"/lea"); err != nil {
-		t.Fatal(err)
-	}
+	e.unsubscribe()
 	e.source("mc2", store.SourceParser)
 	want(t, "first run", e.run())
 	want(t, "second run", e.run())
@@ -318,9 +328,7 @@ func TestNotifyTestAlert(t *testing.T) {
 		t.Parallel()
 		e := newNotifyEnv(t)
 		e.operator()
-		if err := e.st.Unsubscribe(e.ctx, e.srv.URL+"/lea"); err != nil {
-			t.Fatal(err)
-		}
+		e.unsubscribe()
 		e.ask()
 		want(t, "none", e.run())
 		if got := e.attempt(); got != "asked -" {
@@ -334,9 +342,7 @@ func TestNotifyTestAlert(t *testing.T) {
 		t.Parallel()
 		e := newNotifyEnv(t)
 		e.operator()
-		if err := e.st.Unsubscribe(e.ctx, e.srv.URL+"/lea"); err != nil {
-			t.Fatal(err)
-		}
+		e.unsubscribe()
 		if err := e.st.Subscribe(e.ctx, 0, []store.PushTarget{{GroupID: e.group, MemberID: e.lea}}, e.srv.URL+"/hang", e.sub.p256dh(), e.sub.auth); err != nil {
 			t.Fatal(err)
 		}

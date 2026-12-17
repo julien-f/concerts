@@ -59,8 +59,15 @@ func TestSubscriptions(t *testing.T) {
 	if subs := list(); len(subs) != 2 {
 		t.Fatalf("two groups: %+v", subs)
 	}
-	// Turning off is per browser: every group's row goes.
-	if err := s.Unsubscribe(ctx, ep); err != nil {
+	// Turning off is per browser: every group's row of the account goes (one person, a name per group).
+	acc, err := s.ClaimMember(ctx, g1.ID, tom.ID, NewAccount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ClaimMember(ctx, g2.ID, lea2.ID, acc); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Unsubscribe(ctx, acc, 0, ep); err != nil {
 		t.Fatal(err)
 	}
 	if subs := list(); len(subs) != 0 {

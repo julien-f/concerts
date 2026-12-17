@@ -121,10 +121,12 @@ func (s *Store) subscribe(ctx context.Context, tx *sql.Tx, deviceID int64, t Pus
 	return err
 }
 
-// Unsubscribe deletes every row of endpoint, in every group and from any device: notifications are
-// turned off per browser.
-func (s *Store) Unsubscribe(ctx context.Context, endpoint string) error {
-	_, err := s.db.ExecContext(ctx, "DELETE FROM push_subscriptions WHERE endpoint = ?", endpoint)
+// Unsubscribe deletes endpoint's rows of deviceID and of accountID's members (from before accounts
+// included), in every group: notifications are turned off per browser. Another account's rows stay, so
+// knowing an endpoint cannot turn someone off elsewhere.
+func (s *Store) Unsubscribe(ctx context.Context, accountID, deviceID int64, endpoint string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE endpoint = ?1
+		AND (device_id = ?2 OR member_id IN (SELECT id FROM members WHERE account_id = ?3))`, endpoint, deviceID, accountID)
 	return err
 }
 

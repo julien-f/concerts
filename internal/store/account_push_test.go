@@ -190,14 +190,19 @@ func TestRefresh(t *testing.T) {
 		t.Errorf("refresh of another account's legacy row: %v, want ErrNotFound", err)
 	}
 
-	// Turning off deletes the endpoint's rows from any device, none included.
+	// Turning off deletes the endpoint's rows of this device and of the account's members, none included,
+	// never another account's: knowing an endpoint must not cut someone off elsewhere.
+	g3, g4 := mustGroup(t, s, "Voisins", "s3").ID, mustGroup(t, s, "Famille", "s4").ID
+	tom3, tom4 := mustClaimed(t, s, g3, "Tom", f.accB), mustClaimed(t, s, g4, "Tom", f.accB)
 	mustSubscribeDevice(t, s, f.g1, f.a1.ID, f.d1.ID, "https://push.example/mixed")
 	mustSubscribeDevice(t, s, f.g2, f.a2.ID, 0, "https://push.example/mixed")
-	if err := s.Unsubscribe(ctx, "https://push.example/mixed"); err != nil {
+	mustSubscribeDevice(t, s, g3, tom3.ID, f.db.ID, "https://push.example/mixed")
+	mustSubscribeDevice(t, s, g4, tom4.ID, 0, "https://push.example/mixed")
+	if err := s.Unsubscribe(ctx, f.accountA, f.d1.ID, "https://push.example/mixed"); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.devices(t, "https://push.example/mixed"); got != "[]" {
-		t.Errorf("after Unsubscribe: %s, want none", got)
+	if got, want := f.devices(t, "https://push.example/mixed"), fmt.Sprintf("[%d:%d %d:0]", g3, f.db.ID, g4); got != want {
+		t.Errorf("after Unsubscribe: %s, want %s, the other account's", got, want)
 	}
 }
 

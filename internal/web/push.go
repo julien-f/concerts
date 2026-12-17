@@ -270,7 +270,7 @@ func (s *server) unsubscribe(w http.ResponseWriter, r *http.Request, gr *groupRe
 	if !parseForm(w, r) {
 		return
 	}
-	if err := s.store.Unsubscribe(r.Context(), r.PostForm.Get("endpoint")); err != nil {
+	if err := s.store.Unsubscribe(r.Context(), gr.Me.AccountID, gr.device.ID, r.PostForm.Get("endpoint")); err != nil {
 		s.fail(w, r, err)
 		return
 	}
