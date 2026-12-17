@@ -1970,6 +1970,40 @@ for (const s of screens) {
   await ctx.close();
 }
 
+// Back links (back.js): history.back to the view a card or « Ajouter » was opened from, filters and scroll kept;
+// opened directly, their href.
+{
+  const ctx = await browser.newContext({ storageState: { cookies: leaCookies, origins: [] } });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  const back = async (from, opener) => {
+    await p.goto(from);
+    // Short pages stop before 300 px.
+    const before = await p.evaluate(() => (window.scrollTo(0, 300), window.scrollY));
+    // A script click: Playwright's would scroll the link into view first.
+    await Promise.all([p.waitForNavigation(), p.$eval(opener, (a) => a.click())]);
+    const opened = p.url();
+    await Promise.all([p.waitForNavigation(), p.click("a.back")]);
+    const scroll = await p.evaluate(() => window.scrollY);
+    if (p.url() !== from || !before || scroll !== before) {
+      failures++;
+      console.log(`back: from ${from} to ${opened}, back at ${p.url()}, scroll ${scroll}; want ${from}, ${before}`);
+    }
+    return opened;
+  };
+  const concert = await back(`${groupURL}/mine`, "#concerts .card .artist a");
+  await back(`${groupURL}/listings`, "a.add");
+  await p.goto(concert);
+  await Promise.all([p.waitForNavigation(), p.click("a.back")]);
+  if (new URL(p.url()).pathname !== new URL(groupURL).pathname || errors.length) {
+    failures++;
+    console.log(`back: opened directly, back at ${p.url()}, page errors ${JSON.stringify(errors)}; want the list`);
+  }
+  console.log("back: checked");
+  await ctx.close();
+}
+
 // Page weight: everything a list loads with an empty cache, each body gzip -9'd, for a member picked in a context
 // of its own (the screens above may have dropped cookies): the group page, and its longest views (past all open,
 // « À l'affiche » with every import).
