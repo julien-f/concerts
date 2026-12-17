@@ -500,7 +500,16 @@ const screens = [
       await p.goto(`${groupURL}/news`);
       if (!back) return "no dot after another member answered";
       if (!before) return "no dot on another device before « Quoi de neuf »";
-      if ((await p.$$("[aria-labelledby=week-title] .new-dot")).length !== 1) return "« Quoi de neuf » does not dot Paul's answer alone";
+      // Paul's answer at least (an event in an earlier look's own second may be dotted too: see below).
+      if (!(await p.$("[aria-labelledby=week-title] .new-dot"))) return "« Quoi de neuf » does not dot Paul's answer";
+      // Seen up to the last elapsed second only: reload until the page counts Paul's answer as seen.
+      for (let i = 0; ; i++) {
+        const { latest, upTo } = await p.$eval(".bell", (b) => ({ latest: b.dataset.latest, upTo: b.dataset.upTo }));
+        if (upTo >= latest) break;
+        if (i === 20) return `« Quoi de neuf » never counts its news as seen (up to ${upTo}, latest ${latest})`;
+        await p.waitForTimeout(100);
+        await p.reload();
+      }
       if (await otherDevice()) return "dot on another device after « Quoi de neuf »";
       await p.reload();
       if (await p.$(".new-dot")) return "dots left on « Quoi de neuf » once seen";
@@ -1392,7 +1401,8 @@ const screens = [
       await p.emulateMedia({ forcedColors: "active" });
       const dotKept = await p.$eval(".new-dot", (d) => {
         const s = getComputedStyle(d);
-        return s.borderTopStyle === "solid" && parseFloat(s.borderTopWidth) > 0;
+        const bg = getComputedStyle(d.closest(".panel")).backgroundColor;
+        return s.borderTopStyle === "solid" && parseFloat(s.borderTopWidth) > 0 && s.borderTopColor !== bg && s.backgroundColor === bg;
       });
       await p.emulateMedia({ forcedColors: "none" });
       if (!dotKept) problems.push("in forced colors the new-dot has no border");

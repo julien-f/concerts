@@ -226,10 +226,9 @@ type week struct {
 	newestImport time.Time // of the NewCount imports
 }
 
-// A change made before I answered a concert shows up once I answer, possibly older than what I was last
-// shown: listed without a dot, rare enough.
-
-// week gathers gr.Me's week from the group's live concerts cs and followed venues.
+// week gathers gr.Me's week from the group's live concerts cs and followed venues. A change made before I
+// answered a concert shows up once I answer, possibly older than what I was last shown: listed without a
+// dot, rare enough.
 func (s *server) week(ctx context.Context, gr *groupRequest, cs []store.Concert, followed []string) (week, error) {
 	now := s.now()
 	today := validate.Today(now)
@@ -266,10 +265,6 @@ func (s *server) week(ctx context.Context, gr *groupRequest, cs []store.Concert,
 	slices.SortStableFunc(wk.Events, func(a, b store.Change) int {
 		return cmp.Or(b.At.Compare(a.At), cmp.Compare(b.ID, a.ID))
 	})
-	var latest time.Time
-	if len(wk.Events) > 0 {
-		latest = wk.Events[0].At
-	}
 	isNew := store.NewImports(cs, now)
 	for _, c := range cs {
 		if len(followed) > 0 && c.Date >= today && isNew(c) {
@@ -277,10 +272,11 @@ func (s *server) week(ctx context.Context, gr *groupRequest, cs []store.Concert,
 			if c.CreatedAt.After(wk.newestImport) {
 				wk.newestImport = c.CreatedAt
 			}
-			if c.CreatedAt.After(latest) {
-				latest = c.CreatedAt
-			}
 		}
+	}
+	latest := wk.newestImport
+	if len(wk.Events) > 0 && wk.Events[0].At.After(latest) {
+		latest = wk.Events[0].At
 	}
 	if !latest.IsZero() {
 		wk.Latest = latest.UTC().Format(time.RFC3339)

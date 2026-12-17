@@ -19,7 +19,7 @@ const newDot = `<span class="new-dot" aria-hidden="true"></span><span class="vis
 // newsBlocks lists the blocks of a page part, in order: the artist, then under « Cette semaine » why it is there.
 func newsBlocks(body string) []string {
 	var items []string
-	re := regexp.MustCompile(`<h3>(?:<span class="new-dot"[^>]*></span><span class="visually-hidden">[^<]*</span>)?<a href="[^"]+">([^<]+)</a></h3>\n<p class="meta">.*</p>\n(?:<p class="meta">([^<]+)</p>)?`)
+	re := regexp.MustCompile(`<h3>(?:` + regexp.QuoteMeta(newDot) + `)?<a href="[^"]+">([^<]+)</a></h3>\n<p class="meta">.*</p>\n(?:<p class="meta">([^<]+)</p>)?`)
 	for _, m := range re.FindAllStringSubmatch(body, -1) {
 		item := m[1]
 		if m[2] != "" {
@@ -417,7 +417,7 @@ func TestNewsSeen(t *testing.T) {
 		t.Helper()
 		body := look(path)
 		var out []string
-		for _, m := range regexp.MustCompile(`<h3><span class="new-dot" aria-hidden="true"></span><span class="visually-hidden">Nouveau\x{202f}: </span><a href="[^"]+">([^<]+)</a>`).FindAllStringSubmatch(body, -1) {
+		for _, m := range regexp.MustCompile(`<h3>`+regexp.QuoteMeta(newDot)+`<a href="[^"]+">([^<]+)</a>`).FindAllStringSubmatch(body, -1) {
 			out = append(out, m[1])
 		}
 		return strings.Join(out, ", ")
@@ -503,11 +503,14 @@ func TestNewsSeen(t *testing.T) {
 	ts.importInto(t, secretB, "salle-a", store.Concert{Artist: "Neuf", Date: "2026-07-02", Venue: "Salle A"})
 	seenA := seenOf(g)
 	body = look(gb + "/news")
-	assertContains(t, body, `<p><span class="new-dot" aria-hidden="true"></span><span class="visually-hidden">Nouveau`+"\u202f"+`: </span><a href="`+gb+`/listings?new=1">1 nouvelle sortie`)
+	assertContains(t, body, `<p>`+newDot+`<a href="`+gb+`/listings?new=1">1 nouvelle sortie`)
 	if got := seenOf(gb); got != "2026-06-02T20:06:05Z" {
 		t.Errorf("group B after imports: data-seen %q", got)
 	}
 	assertLacks(t, look(gb+"/news"), `class="new-dot"`)
+	// Each member's own: Tom, who never looked, has none.
+	_, tomPage := tom.get(t, g)
+	assertContains(t, tomPage, `data-seen=""`)
 	if got := seenOf(g); got != seenA {
 		t.Errorf("group A moved with B: %q, was %q", got, seenA)
 	}
