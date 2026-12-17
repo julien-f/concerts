@@ -8,14 +8,16 @@ const box = document.getElementById("push");
 const base = script.dataset.base;
 const supported = "serviceWorker" in navigator && "PushManager" in window;
 
+const oneApp = "Une seule appli sur l'écran d'accueil suffit pour tous tes groupes.";
 const messages = {
   denied: "Notifications bloquées : réactive-les dans les réglages de l'appareil ou du navigateur (iPhone : Réglages → Notifications → cette appli).",
   // The menu differs between iOS versions (share button in the toolbar, or under « ⋯ »): both are named.
-  ios: "Sur iPhone, les notifications passent par l'appli de l'écran d'accueil : touche le bouton Partager (ou « ⋯ » puis Partager), puis « Sur l'écran d'accueil ». Ouvre ensuite l'appli depuis sa nouvelle icône et touche ton nom.",
+  ios: "Sur iPhone, les notifications passent par l'appli de l'écran d'accueil : touche le bouton Partager (ou « ⋯ » puis Partager), puis « Sur l'écran d'accueil ». Ouvre ensuite l'appli depuis sa nouvelle icône et touche ton nom.\n" + oneApp,
   failed: "Impossible d'activer les notifications ici.",
 };
 
 let pushState; // this phone's for this group, once known: on, off, denied or ios
+let quiet = "quiet" in script.dataset; // this group's kinds send nothing
 
 // show reveals the control in one state: off (what they bring, « Activer les notifications »), on (kinds,
 // « Désactiver »), or a message only.
@@ -27,7 +29,7 @@ function show(state, message = messages[state] || "") {
   box.querySelector("[data-push-off]").hidden = state !== "on";
   box.querySelector("[data-push-test]").hidden = state !== "on";
   box.querySelector("[data-push-kinds]").hidden = state !== "on";
-  box.querySelector("[role=status]").textContent = message;
+  box.querySelector("[role=status]").innerText = message;
   box.hidden = false;
 }
 
@@ -65,7 +67,10 @@ function subscribe() {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: serverKey() });
       const res = await post("/push", sub);
-      if (res.status !== 204) return { state: "off", message: res.redirected ? messages.failed : await res.text() };
+      if (!res.ok || res.redirected) return { state: "off", message: res.redirected ? messages.failed : await res.text() };
+      // The groups subscribed, then those without a link here.
+      let { message } = await res.json();
+      if (navigator.standalone) message += "\n" + oneApp;
       // Shows at once what they look like, and that this phone displays them.
       const group = document.querySelector(".brand");
       reg
@@ -75,7 +80,7 @@ function subscribe() {
           icon: script.dataset.icon,
         })
         .catch(() => {});
-      return { state: "on", message: "Notifications activées." };
+      return { state: "on", message };
     })
     .catch(() => ({ state: "off", message: messages.failed }));
 }
@@ -154,9 +159,9 @@ function labelBell() {
 // The bell is crossed out while this phone gets none of this group's notifications.
 function setPushOff(off) {
   if (!bell) return;
-  pushOff = off;
-  bell.classList.toggle("off", off);
-  bell.querySelector("use").setAttribute("href", off ? "#i-bell-off" : "#i-bell");
+  pushOff = off || quiet;
+  bell.classList.toggle("off", pushOff);
+  bell.querySelector("use").setAttribute("href", pushOff ? "#i-bell-off" : "#i-bell");
   labelBell();
 }
 
@@ -217,9 +222,14 @@ document.addEventListener("htmx:load", revealOffers);
 
 // The kinds save on change (htmx, 204): say so, since nothing else on the page changes.
 if (box) {
+  const form = box.querySelector("[data-push-kinds]");
+  // A scope shows its kinds alone, disabling the others' before htmx reads the form (capture).
+  form.addEventListener("change", (e) => e.target.name === "scope" && form.querySelectorAll(".push-scoped").forEach((f) => (f.disabled = f.hidden = !f.previousElementSibling.firstChild.checked)), true);
   box.addEventListener("htmx:afterRequest", (event) => {
-    if (!event.target.matches("[data-push-kinds]")) return;
+    if (event.target !== form) return;
     box.querySelector("[role=status]").textContent = event.detail.successful ? "Enregistré." : "Non enregistré : réessaie.";
+    if (event.detail.successful) quiet = !new FormData(form).getAll("kind").some((k) => k !== "night");
+    setPushOff(pushState !== "on");
   });
 }
 

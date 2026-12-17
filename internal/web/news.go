@@ -31,6 +31,7 @@ type newsPage struct {
 	week
 	Blocks      []newsBlock  // week.Events by concert, ordered by each one's newest
 	AfficheLink bool         // as homePage's: « Nouveautés à l'affiche » among the kinds
+	PushScope   *pushScope   // nil: the kinds alone, the account's
 	Agenda      *agendaLinks // my calendar feed, nil without one
 	AgendaNew   bool         // the banner after « Nouvelle adresse »
 }
@@ -43,6 +44,11 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	today := validate.Today(now)
 	date := func(days int) string { return paris.AddDate(0, 0, days).Format(time.DateOnly) }
 	p := &newsPage{groupRequest: gr}
+	var err error
+	if p.PushScope, err = s.newPushScope(ctx, gr); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	if gr.Me.FeedToken != "" {
 		p.Agenda = s.agendaLinks(gr.Me.FeedToken)
 		if r.URL.Query().Has("agenda") {

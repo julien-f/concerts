@@ -1105,8 +1105,19 @@ func TestDemo(t *testing.T) {
 		t.Fatal(err)
 	}
 	gs, err := st.Groups(ctx)
-	if err != nil || len(gs) != 2 || gs[1].Name != "Les collègues" {
-		t.Fatalf("groups = %+v, %v; want the demo group, then Léa's colleagues", gs, err)
+	if err != nil || len(gs) != 3 || gs[1].Name != "Les collègues" || gs[2].Name != "La chorale" {
+		t.Fatalf("groups = %+v, %v; want the demo group, then Léa's colleagues, then Sam's choir", gs, err)
+	}
+	// Notification kinds of every scope: the account's, a group's own, « Rien ».
+	for _, tc := range []struct {
+		group int
+		name  string
+		want  string
+	}{{0, "Marc", "[added reminders tickets] false"}, {0, "Sam", "[reminders tickets] true"}, {2, "Sam", "[] true"}} {
+		m, err := st.MemberNamed(ctx, gs[tc.group].ID, tc.name)
+		if got := fmt.Sprint(m.PushKinds, " ", m.Override); err != nil || got != tc.want {
+			t.Errorf("%s in %s: kinds %s, %v; want %s", tc.name, gs[tc.group].Name, got, err, tc.want)
+		}
 	}
 	// demo also runs on the live database (deploy/admin): it must never reach members' phones.
 	if subs, err := st.Subscriptions(ctx); err != nil || len(subs) != 0 {

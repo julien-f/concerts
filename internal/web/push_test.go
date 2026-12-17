@@ -122,8 +122,8 @@ func TestSubscribe(t *testing.T) {
 		form url.Values
 		want int
 	}{
-		{"valid", subscription(t, ep+"a"), http.StatusNoContent},
-		{"padded keys", with("auth", "AAAAAAAAAAAAAAAAAAAAAA=="), http.StatusNoContent},
+		{"valid", subscription(t, ep+"a"), http.StatusOK},
+		{"padded keys", with("auth", "AAAAAAAAAAAAAAAAAAAAAA=="), http.StatusOK},
 		{"http endpoint", with("endpoint", "http://fcm.googleapis.com/x"), http.StatusBadRequest},
 		{"unknown host", with("endpoint", "https://example.com/x"), http.StatusBadRequest},
 		{"port", with("endpoint", "https://fcm.googleapis.com:444/x"), http.StatusBadRequest},
@@ -137,7 +137,7 @@ func TestSubscribe(t *testing.T) {
 		}
 	}
 	for i := range 8 { // 2 so far
-		if resp, _ := b.post(t, g+"/push", subscription(t, fmt.Sprint(ep, i))); resp.StatusCode != http.StatusNoContent {
+		if resp, _ := b.post(t, g+"/push", subscription(t, fmt.Sprint(ep, i))); resp.StatusCode != http.StatusOK {
 			t.Fatalf("subscription %d: %d", i+3, resp.StatusCode)
 		}
 	}
@@ -163,7 +163,7 @@ func TestSubscribe(t *testing.T) {
 		t.Errorf("row in the other group after a refused tap: %v", err)
 	}
 	// An endpoint g already has is no new device there.
-	if resp, _ := b.post(t, "/g/"+other+"/push", subscription(t, ep+"a")); resp.StatusCode != http.StatusNoContent {
+	if resp, _ := b.post(t, "/g/"+other+"/push", subscription(t, ep+"a")); resp.StatusCode != http.StatusOK {
 		t.Fatal(resp.StatusCode)
 	}
 	subscribed := func(endpoint string) string {
@@ -274,8 +274,17 @@ func TestSubscribeCookies(t *testing.T) {
 				tc.after(b, groups)
 			}
 			ep := "https://fcm.googleapis.com/fcm/send/" + strings.ReplaceAll(tc.name, " ", "-")
-			if resp, body := b.post(t, "/g/"+groups[0]+"/push", subscription(t, ep)); resp.StatusCode != http.StatusNoContent {
+			resp, body := b.post(t, "/g/"+groups[0]+"/push", subscription(t, ep))
+			if resp.StatusCode != http.StatusOK {
 				t.Fatalf("subscribe: %d %s", resp.StatusCode, body)
+			}
+			// What push.js says: the groups subscribed, then those without a link here.
+			want := `{"message":"Activées pour Potes et Collègues."}`
+			if !tc.want[1] {
+				want = `{"message":"Activées pour Potes.\nCollègues` + nnbsp + `: ouvre son lien sur cet appareil."}`
+			}
+			if strings.TrimSpace(body) != want {
+				t.Errorf("subscribe: %s, want %s", body, want)
 			}
 			for i, id := range ids {
 				_, err := ts.store.GroupSubscription(ctx, id, ep)
@@ -355,7 +364,7 @@ func TestPushKinds(t *testing.T) {
 	_, body := b.get(t, g+"/news")
 	assertContains(t, body, `<section id="push" class="push panel" hidden`,
 		`value="added" checked> Sorties ajoutées à notre liste</label>`, `value="answers">`, `value="joins">`, `value="reminders" checked>`, `value="after"> Le lendemain de mes sorties, pour donner mon avis</label>`, `value="night"> Aussi la nuit (22`+"\xc2\xa0"+`h`)
-	assertLacks(t, body, `value="affiche"`) // the group follows no venue
+	assertLacks(t, body, `value="affiche"`, `name="scope"`, "data-quiet") // no venue followed; one group, no kinds of its own
 
 	// Without JS, the save returns to « Quoi de neuf », where the form is.
 	if resp, _ := b.post(t, g+"/push/kinds", url.Values{"kind": {"added"}}); location(t, resp) != g+"/news" {
@@ -414,6 +423,27 @@ func TestPushKinds(t *testing.T) {
 	if resp, _ := b.post(t, g+"/push/kinds", url.Values{"scope": {"everywhere"}}); resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("unknown scope: %d, want 400", resp.StatusCode)
 	}
+
+	// The form, in several groups: the scopes, the kinds under the checked one, the others' disabled.
+	scoped := func(kinds string) string { return `<fieldset class="push-scoped"` + kinds + `><legend` }
+	_, body = b.get(t, g+"/news")
+	assertContains(t, body, `<legend>Pour g</legend>`, `value="account" checked>Comme mes autres groupes</label>`,
+		scoped("")+` class="hint">S'applique aussi à Collègues</legend>`, scoped(" disabled hidden")+` class="visually-hidden">`,
+		`value="group">Réglages à part pour g</label>`, `value="none">Rien pour g</label>`, `Désactiver sur cet appareil</button>`)
+	assertLacks(t, body, "data-quiet")
+	b.postRedirect(t, g+"/push/kinds", url.Values{"scope": {"group"}, "kind": {"after"}})
+	_, body = b.get(t, g+"/news")
+	assertContains(t, body, `value="group" checked>`, scoped(" disabled hidden")+` class="hint">`, scoped("")+` class="visually-hidden">`)
+	// Its own kinds here: Collègues alone follows the account, for groups joined later too.
+	_, body = b.get(t, "/g/"+other+"/news")
+	assertContains(t, body, `value="account" checked>`, `S'applique aussi aux groupes que tu rejoindras</legend>`)
+	// « Rien »: no kinds shown, « Réglages à part » starting from the account's; the bell crossed out.
+	b.postRedirect(t, g+"/push/kinds", url.Values{"scope": {"none"}})
+	_, body = b.get(t, g+"/news")
+	assertContains(t, body, `value="none" checked>`, " data-quiet defer>")
+	_, own, _ := strings.Cut(body, scoped(" disabled hidden")+` class="visually-hidden">`)
+	own, _, _ = strings.Cut(own, "</fieldset>")
+	assertContains(t, own, `value="added" checked>`)
 }
 
 // A notification about the whole group opens /n/<id>, which the group cookie turns into its link.

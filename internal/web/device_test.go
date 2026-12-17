@@ -149,7 +149,7 @@ func TestDeviceCodeSignedIn(t *testing.T) {
 	lea.join(t, secret, "Léa")
 	shared := ts.browser(t)
 	shared.join(t, other, "Marc")
-	if resp, _ := shared.post(t, "/g/"+other+"/push", subscription(t, "https://fcm.googleapis.com/fcm/send/marc")); resp.StatusCode != http.StatusNoContent {
+	if resp, _ := shared.post(t, "/g/"+other+"/push", subscription(t, "https://fcm.googleapis.com/fcm/send/marc")); resp.StatusCode != http.StatusOK {
 		t.Fatal(resp.StatusCode)
 	}
 	old := shared.token(t)
@@ -252,11 +252,11 @@ func TestSignOut(t *testing.T) {
 		t.Fatal(resp.StatusCode)
 	}
 	for _, s := range []string{secret, other} {
-		if resp, _ := lea.post(t, "/g/"+s+"/push", subscription(t, "https://fcm.googleapis.com/fcm/send/lea")); resp.StatusCode != http.StatusNoContent {
+		if resp, _ := lea.post(t, "/g/"+s+"/push", subscription(t, "https://fcm.googleapis.com/fcm/send/lea")); resp.StatusCode != http.StatusOK {
 			t.Fatal(resp.StatusCode)
 		}
 	}
-	if resp, _ := phone.post(t, g+"/push", subscription(t, "https://fcm.googleapis.com/fcm/send/phone")); resp.StatusCode != http.StatusNoContent {
+	if resp, _ := phone.post(t, g+"/push", subscription(t, "https://fcm.googleapis.com/fcm/send/phone")); resp.StatusCode != http.StatusOK {
 		t.Fatal(resp.StatusCode)
 	}
 

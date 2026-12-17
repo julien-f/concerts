@@ -547,7 +547,8 @@ const screens = [
     name: "push-on",
     go: async (p) => {
       await p.click("[data-push-on]");
-      await p.waitForSelector('#push [role=status]:has-text("Notifications activées")');
+      // Léa's two groups, both with their link in this browser.
+      await p.waitForSelector('#push [role=status]:has-text("Activées pour Les copains du concert et Les collègues.")');
       if (!(await bellOff(p, false))) throw new Error("push-on: bell still crossed out once on");
       if (await p.isVisible("[data-push-on]")) throw new Error("push-on: « Activer » still shown");
       // A first notification shows at once, as proof this phone displays them.
@@ -557,16 +558,16 @@ const screens = [
       });
       return null;
     },
-    // Unticking a kind saves it (htmx), says so, and the reloaded page shows it.
+    // Unticking a kind saves it (htmx), says so, and the reloaded page shows it; then the scopes.
     check: async (p) => {
-      if (!(await p.isChecked('#push input[value="tickets"]'))) return "« Places en trop » not on by default";
+      if (!(await p.isChecked('#push input[value="tickets"]:enabled'))) return "« Places en trop » not on by default";
       const saved = p.waitForResponse((r) => r.url().endsWith("/push/kinds") && r.status() === 204);
-      await p.uncheck('#push input[value="added"]');
+      await p.uncheck('#push input[value="added"]:enabled');
       await saved;
       await p.waitForSelector('#push [role=status]:text-is("Enregistré.")');
       await p.goto(`${groupURL}/news`);
       await p.waitForSelector("[data-push-off]:visible");
-      if (await p.isChecked('#push input[value="added"]')) return "the unticked kind was not saved";
+      if (await p.isChecked('#push input[value="added"]:enabled')) return "the unticked kind was not saved";
       // The main screen, without the settings, still re-posts the subscription for whoever is picked here.
       const refresh = p
         .waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/push") && r.postData()?.includes("refresh=1"), { timeout: 2000 })
@@ -576,8 +577,36 @@ const screens = [
       if (!(await bellOff(p, false))) return "bell crossed out on the main screen while on";
       await p.goto(`${groupURL}/news`);
       await p.waitForSelector("[data-push-off]:visible");
-      if (await p.isChecked('#push input[value="added"]')) return "Léa's kinds were lost on the way";
+      if (await p.isChecked('#push input[value="added"]:enabled')) return "Léa's kinds were lost on the way";
+      // Two groups: this one follows the account's kinds, shown under « Comme mes autres groupes ».
+      if (!(await p.isChecked('#push input[name=scope][value="account"]'))) return "« Comme mes autres groupes » not checked";
+      if (!(await p.isVisible('#push legend:has-text("S\'applique aussi à Les collègues")'))) return "no « S'applique aussi à Les collègues »";
+      const scope = async (value) => {
+        const saved = p.waitForResponse((r) => r.url().endsWith("/push/kinds") && r.status() === 204);
+        await p.check(`#push input[name=scope][value="${value}"]`);
+        await saved;
+        await p.waitForSelector('#push [role=status]:text-is("Enregistré.")');
+      };
+      await scope("none");
+      if (await p.isVisible('#push input[value="tickets"]')) return "kinds shown under « Rien »";
+      if (!(await bellOff(p, true))) return "bell not crossed out with « Rien »";
+      await scope("group");
+      if (!(await bellOff(p, false))) return "bell still crossed out with « Réglages à part »";
+      await p.goto(`${groupURL}/news`);
+      await p.waitForSelector("[data-push-off]:visible");
+      if (!(await p.isChecked('#push input[name=scope][value="group"]'))) return "« Réglages à part » not saved";
+      if (!(await p.isChecked('#push input[value="tickets"]:enabled'))) return "« Réglages à part » did not start from the account's kinds";
+      await scope("account");
       await p.goto(groupURL);
+      return null;
+    },
+  },
+  // On, in two groups: the scopes, the kinds under « Comme mes autres groupes », for axe and the screenshots.
+  {
+    name: "push-scope",
+    go: async (p) => {
+      await p.goto(`${groupURL}/news`);
+      await p.waitForSelector("[data-push-off]:visible");
       return null;
     },
   },
@@ -1511,7 +1540,7 @@ const screens = [
       await p.waitForSelector("[data-push-on]:visible, [data-push-off]:visible");
       if (await p.isVisible("[data-push-on]")) {
         await p.click("[data-push-on]");
-        await p.waitForSelector('#push [role=status]:has-text("Notifications activées")');
+        await p.waitForSelector('#push [role=status]:has-text("Activées pour")');
       }
       if (!(await p.evaluate(() => localStorage.getItem("pushSub")))) throw new Error("signed-out: no subscription to drop");
       await p.goto(`${groupURL}/device/sign-out`);
