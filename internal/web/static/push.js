@@ -201,8 +201,8 @@ function status(state) {
 if (navigator.standalone === false) {
   status("ios"); // iPhone Safari: push only works in the home-screen app
 } else if (supported) {
-  // Re-posted on each member page, settings shown or not: only refreshed, so a subscription made for another group,
-  // or turned off here, stays off here.
+  // Re-posted on each member page, settings shown or not: adds this group only where this device already subscribed,
+  // so a group joined later follows, and a browser turned off stays off.
   current()
     .then(async (sub) => {
       const on = sub && (await post("/push", sub, { refresh: "1" })).status === 204;
