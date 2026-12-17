@@ -35,8 +35,8 @@ const (
 	maxAge          = 24 * time.Hour // older events are dropped, as a push service would drop them
 	dailyAt         = 10             // Paris hour of the daily run, which ends its window
 	interestedAhead = 7              // days before a concert one is interested in, its « tu y vas ? » reminder
-	maxBody         = 2 << 10        // bytes of body text, changes aside, so the payload stays in one record
-	maxNamed        = 3              // added concerts or answers named one by one; more are counted
+	maxBody         = 2 << 10        // bytes of body text, so the payload stays in one record
+	maxNamed        = 3              // changes, added concerts or answers named one by one; more are counted
 )
 
 // NewAtVenues is « À l'affiche » limited to its new imports, under the group page and /n/<group id>:
@@ -385,10 +385,16 @@ func (m *message) payload(group string) Payload {
 		parts = append(parts, body)
 	}
 	var changes []string
-	for _, c := range m.changes {
+	for _, c := range m.changes[:min(len(m.changes), maxNamed)] {
 		changes = append(changes, describeChange(c))
 	}
-	body = sentences(append(changes, cut(sentences(parts), maxBody)))
+	switch n := len(m.changes) - maxNamed; {
+	case n == 1:
+		changes = append(changes, "Et 1 autre changement")
+	case n > 1:
+		changes = append(changes, "Et "+strconv.Itoa(n)+" autres changements")
+	}
+	body = cut(sentences(append(changes, parts...)), maxBody)
 
 	url := "/n/" + strconv.FormatInt(m.group, 10)
 	tokens := map[string]bool{}

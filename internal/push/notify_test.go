@@ -1134,6 +1134,28 @@ func TestCut(t *testing.T) {
 	}
 }
 
+// A burst of the sync's changes (times given to many answered imports) still fits one record and keeps
+// the day's reminders.
+func TestPayloadManyChanges(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("é", validate.MaxTextRunes)
+	m := message{group: 1, reminders: []store.PushEvent{{Artist: "Pomme", Venue: "La Cigale", Token: "t"}}}
+	for i := range 25 {
+		m.changes = append(m.changes, store.Change{PushEvent: store.PushEvent{
+			ID: int64(i), Artist: long, Venue: long, Date: "2027-04-01", Time: "20:00", Token: strconv.Itoa(i),
+		}})
+	}
+	p := m.payload("Les amis")
+	if len(p.Body) > maxBody {
+		t.Errorf("body: %d bytes, want at most %d", len(p.Body), maxBody)
+	}
+	for _, s := range []string{"Et 22 autres changements", "Demain\u202f: Pomme"} {
+		if !strings.Contains(p.Body, s) {
+			t.Errorf("body lacks %q: %q", s, p.Body)
+		}
+	}
+}
+
 func TestDescribe(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
