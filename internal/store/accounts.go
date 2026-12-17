@@ -320,7 +320,8 @@ func (s *Store) ReleaseMember(ctx context.Context, groupID int64, name string) e
 	}
 	for _, q := range []string{
 		"DELETE FROM push_subscriptions WHERE member_id = ?",
-		"UPDATE members SET account_id = NULL WHERE id = ?",
+		// own_push_kinds was the released account's choice: whoever claims the name next follows their own.
+		"UPDATE members SET account_id = NULL, own_push_kinds = NULL WHERE id = ?",
 	} {
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {
 			return err

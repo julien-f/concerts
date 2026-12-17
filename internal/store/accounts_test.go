@@ -559,6 +559,9 @@ func TestReleaseMember(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := s.SetPushKinds(ctx, lea.ID, nil, true); err != nil { // « Rien pour ce groupe »
+		t.Fatal(err)
+	}
 
 	if err := s.ReleaseMember(ctx, g.ID, "LÉA"); err != nil {
 		t.Fatal(err)
@@ -573,6 +576,10 @@ func TestReleaseMember(t *testing.T) {
 	// The account keeps its device; the member is claimable again.
 	if _, err := s.ClaimMember(ctx, g.ID, lea.ID, NewAccount); err != nil {
 		t.Errorf("claim after release: %v", err)
+	}
+	// The new owner follows their account, not the previous owner's setting for the group.
+	if m, err := s.Member(ctx, g.ID, lea.ID); err != nil || m.Override || !slices.Equal(m.PushKinds, []string{"added", "reminders", "tickets"}) {
+		t.Errorf("reclaimed member = %+v, %v; want the account's kinds", m, err)
 	}
 	if n := count(t, s, "SELECT count(*) FROM devices WHERE id = ?", d.ID); n != 1 {
 		t.Errorf("%d devices, want the old account's kept", n)
