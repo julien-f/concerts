@@ -360,24 +360,26 @@ func (s *server) setPushKinds(w http.ResponseWriter, r *http.Request, gr *groupR
 		http.Error(w, "Choix invalide.", http.StatusBadRequest)
 		return
 	}
-	kinds := []string{push.KindTodo} // « À faire » has no checkbox: always, but under « Rien »
+	posted := map[string]bool{}
 	for _, k := range r.PostForm["kind"] {
-		if k, ok := oldKinds[k]; ok { // a page from before ADR 0019 (ADR 0016: still accepted)
-			if k != "" && !slices.Contains(kinds, k) {
-				kinds = append(kinds, k)
-			}
+		if old, ok := oldKinds[k]; ok { // a page from before ADR 0019 (ADR 0016: still accepted)
+			posted[old] = true
 			continue
 		}
 		if !slices.Contains(push.Kinds, k) {
 			http.Error(w, "Choix invalide.", http.StatusBadRequest)
 			return
 		}
-		if !slices.Contains(kinds, k) {
-			kinds = append(kinds, k)
-		}
+		posted[k] = true
 	}
-	if scope == "none" {
-		kinds = nil
+	var kinds []string
+	if scope != "none" {
+		kinds = []string{push.KindTodo} // « À faire » has no checkbox: always, but under « Rien »
+		for _, k := range push.Kinds {
+			if posted[k] {
+				kinds = append(kinds, k)
+			}
+		}
 	}
 	if err := s.store.SetPushKinds(r.Context(), gr.Me.ID, kinds, scope != "account"); err != nil {
 		s.fail(w, r, err)

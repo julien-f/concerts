@@ -388,6 +388,7 @@ func TestPushKinds(t *testing.T) {
 		{url.Values{"kind": {"added", "activity", "digest"}}, "[todo added activity digest]"},
 		{url.Values{"kind": {"answers", "joins", "reminders", "after", "tickets", "night"}}, "[todo activity]"},
 		{url.Values{"kind": {"todo", "added", "added"}}, "[todo added]"},
+		{url.Values{"kind": {"activity", "added"}}, "[todo added activity]"}, // push.Kinds' order
 		{url.Values{"scope": {"none"}, "kind": {"added"}}, "[]"},
 	} {
 		b.postRedirect(t, g+"/push/kinds", tc.form)
