@@ -21,11 +21,10 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 ### Notifications
 
 **Ready:** left from the review of [Web Push](decisions/0013-web-push.md) (2026-12-04), most worth doing first. The aims: discover concerts, and think of getting tickets in time. Then, 1 member of 13 had turned notifications on, kinds `added reminders`; 2 of 16 on 2026-12-07.
-- **Asked** (2026-12-17): the settings redesigned as « À faire » (always sent) and « Pour info » (a rhythm per kind), spec and open questions in [ADR 0019](decisions/0019-notifications-act-or-inform.md), proposed; it would settle the « Nouveautés à l'affiche » item below and the moved or deleted part of the followed-concert one.
-- « Nouveautés à l'affiche », the discovery kind, stays opt-in (decided 2026-12-05: not on by default). If a member finds it too much: let each member pick the venues it tells (the group follows them all; La Belle Électrique was half the imports).
-- A one-off message in the WhatsApp group about notifications, nothing to build. Brought on if subscriptions stay rare after slice 39's offer.
+- « Nouveautés des salles suivies », the discovery kind, stays off by default and comes only in the 10:00 run (decided 2026-12-05, kept by [ADR 0019](decisions/0019-notifications-act-or-inform.md)). If a member finds it too much: let each member pick the venues it tells (the group follows them all; La Belle Électrique was half the imports).
+- A one-off message in the WhatsApp group about notifications, nothing to build. Brought on if subscriptions stay rare after slice 39's offer. Since slice 53 the 3 subscribers also get « Alors, Pomme hier ? » and news at night: a word on « Résumé » may go with it (owner's call).
 - An on-sale reminder would help little: 1 concert of 170 had an on-sale date.
-- A followed concert sold out, deleted or moved: 12 upcoming concerts of 170 were « Complet ».
+- A followed concert sold out: 12 upcoming concerts of 170 were « Complet ». Moved or deleted ones are told since slice 53 ([ADR 0019](decisions/0019-notifications-act-or-inform.md)).
 - The operator's problem notifications: the backup alerts and the status page `/status` came in slice 48 ([ADR 0018](decisions/0018-source-alerts-by-push.md)). A test alert and refused alerts on `/status` in slice 50. Left: the sync alerting when `notify` has not run for an hour (a stopped `notify` is caught today only by a test alert that never leaves; proposed, not chosen, owner 2026-12-16); an outside uptime check for a server down or a stopped `notify` (an outside account; not now, owner 2026-12-16); an alert on low disk space, worth proposing if a backup ever fails for it (`/status` shows the free space).
 - iPhone: preselect the member in the home-screen app (its start URL), so one needn't pick a name again there; unverified whether Safari keeps the URL as given.
 
