@@ -67,6 +67,11 @@ func TestConcertLifecycle(t *testing.T) {
 
 	_, body = b.postRedirect(t, g+"/concerts/1/delete", nil)
 	assertContains(t, body, "Sortie supprimée pour tout le groupe\u202f: Fontaines D.C.", `/concerts/1/restore"><button class="button secondary">Annuler la suppression</button>`, "Aucune sortie")
+	// Another member, from the deletion's notification (/n/<group>?deleted=1), is told who did it.
+	tom := ts.browser(t)
+	tom.join(t, secret, "Tom")
+	_, body = tom.get(t, g+"?deleted=1")
+	assertContains(t, body, "<p>Léa a supprimé Fontaines D.C..</p>", `/concerts/1/restore"><button`)
 	if resp, _ := b.get(t, g+"/concerts/1"); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("deleted concert page: status = %d, want 404", resp.StatusCode)
 	}

@@ -103,6 +103,7 @@ a.brand { display: inline-flex; align-items: center; min-height: var(--target); 
 .push p { margin: var(--space-1) 0; }
 .push fieldset { display: flex; flex-direction: column; border: 0; margin: 0; padding: 0; }
 .push legend { padding: 0; }
+.push .check .hint { display: block; } /* under its label, which keeps the line beside the box */
 .push .push-scoped { padding-inline-start: calc(1.375rem + var(--space-2)); } /* literal: .check input's width */
 .others a { display: inline-flex; align-items: center; min-height: var(--target-min); color: inherit; }
 h1 { font-size: var(--text-xl); margin: var(--space-4) 0; }
