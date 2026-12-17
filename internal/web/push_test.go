@@ -354,6 +354,12 @@ func TestTestPush(t *testing.T) {
 	if resp, _ := ts.browser(t).post(t, g+"/push/test", url.Values{"endpoint": {form.Get("endpoint")}}); location(t, resp) != g {
 		t.Errorf("no identity: to %s, want the invitation", resp.Header.Get("Location"))
 	}
+	// A push service's refusal (502) is not the server's error on /status.
+	if _, err := ts.store.SetOperator(t.Context(), 1, "Léa"); err != nil {
+		t.Fatal(err)
+	}
+	_, body := b.get(t, "/status")
+	assertContains(t, body, "Aucune erreur depuis le démarrage")
 }
 
 func TestPushKinds(t *testing.T) {
