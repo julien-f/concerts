@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -278,25 +279,51 @@ func TestPushOffer(t *testing.T) {
 		return body
 	}
 
+	gid := ts.groupID(t, secret)
+	ms, err := ts.store.Members(context.Background(), gid)
+	if err != nil || len(ms) != 1 {
+		t.Fatalf("members = %v, %v", ms, err)
+	}
+	override := func() bool {
+		t.Helper()
+		m, err := ts.store.Member(context.Background(), gid, ms[0].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.Override
+	}
+
 	for _, tt := range []struct {
 		name, id, status, back string
+		scope                  string // of kinds, "" as the form from before scopes
 		kinds                  []string
 		want                   string // the kinds named once on, "" for no offer
 	}{
 		// A new member has no kinds of their own: their account's, which bring reminders.
-		{"list", "1", "going", "list", nil, "sorties ajoutées, rappels et places en trop."},
-		{"affiche", "1", "going", "affiche", nil, "sorties ajoutées, rappels et places en trop."},
-		{"concert", "1", "going", "concert", nil, "sorties ajoutées, rappels et places en trop."},
-		{"reminders only", "1", "going", "list", []string{"reminders"}, "rappels."},
-		{"news", "1", "going", "news", nil, ""},
-		{"interested", "1", "interested", "list", nil, ""},
-		{"cleared", "1", "", "list", nil, ""},
-		{"today", "2", "going", "list", nil, ""},
-		{"past", "3", "going", "list", nil, ""},
-		{"no reminders", "1", "going", "list", []string{"added", "tickets"}, ""},
+		{"list", "1", "going", "list", "", nil, "sorties ajoutées, rappels et places en trop."},
+		{"affiche", "1", "going", "affiche", "", nil, "sorties ajoutées, rappels et places en trop."},
+		{"concert", "1", "going", "concert", "", nil, "sorties ajoutées, rappels et places en trop."},
+		{"reminders only", "1", "going", "list", "", []string{"reminders"}, "rappels."},
+		{"news", "1", "going", "news", "", nil, ""},
+		{"interested", "1", "interested", "list", "", nil, ""},
+		{"cleared", "1", "", "list", "", nil, ""},
+		{"today", "2", "going", "list", "", nil, ""},
+		{"past", "3", "going", "list", "", nil, ""},
+		{"no reminders", "1", "going", "list", "", []string{"added", "tickets"}, ""},
+		// Following the account (no kinds of its own here): the account's reminders bring the offer.
+		{"account's reminders", "1", "going", "list", "account", []string{"reminders"}, "rappels."},
+		// This group's own kinds win over the account's.
+		{"own kinds without reminders", "1", "going", "list", "group", []string{"added"}, ""},
 	} {
 		if tt.kinds != nil {
-			lea.postRedirect(t, g+"/push/kinds", url.Values{"kind": tt.kinds})
+			form := url.Values{"kind": tt.kinds}
+			if tt.scope != "" {
+				form.Set("scope", tt.scope)
+			}
+			lea.postRedirect(t, g+"/push/kinds", form)
+		}
+		if got, want := override(), tt.scope == "group"; got != want {
+			t.Fatalf("%s: kinds of its own %v, want %v", tt.name, got, want)
 		}
 		body := answer(tt.id, tt.status, tt.back)
 		if tt.want == "" {

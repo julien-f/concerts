@@ -1,6 +1,6 @@
 # Notifications per device and per account: plan
 
-Branch: `account-push` (slice 51), merged with `--no-ff`; this file is deleted just before the merge, its decisions moving to the merge commit and `docs/design.md`.
+Branch: `account-push` (slice 52), merged with `--no-ff`; this file is deleted just before the merge, its decisions moving to the merge commit and `docs/design.md`.
 
 ## Problem
 
@@ -23,7 +23,7 @@ Branch: `account-push` (slice 51), merged with `--no-ff`; this file is deleted j
 2. **Handlers**: `…/push` takes the request's group cookies through `cookieGroup`, keeps the account's groups; `…/push/delete` per endpoint, JSON without `elsewhere`; `…/push/kinds` takes the scope (`account`, `group`, `none`). Proven by: `newTestServer` table tests (cookies of 2 groups; one of a group the account isn't in; a stale secret; more cookies than the cap; none), the no-JS POST still 303, the operator's « Désactiver » wording, the « J'y vais » offer shown for a member with NULL kinds (U4).
 3. **`push.js` and templates**: one « Activer » subscribes all; the scope choice; groups without cookie named; bell crossed out on empty effective kinds. Proven by: `make verify-ui` and `make shots-diff`, the demo seeding a two-group account with one override and one `''` group, and a one-group account (U8).
 4. **Notifier**: effective kinds. Proven by: `internal/push` tests: override `''` sends nothing while the account's kinds are set (F3); NULL follows the account; an override replaces it.
-5. **Docs**: `docs/design.md` (Notifications sur cet appareil, its line 254 now false; schema; routes; slice 51), the comment at `push.js:200`, ADR 0013's « opt-in per device » line, `docs/later.md` if an item is done. Proven by: `make check` (doc links) and a read of each changed section against the code.
+5. **Docs**: `docs/design.md` (Notifications sur cet appareil, its line 254 now false; schema; routes; slice 52), the comment at `push.js:200`, ADR 0013's « opt-in per device » line, `docs/later.md` if an item is done. Proven by: `make check` (doc links) and a read of each changed section against the code.
 
 ## Dropped
 

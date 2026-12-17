@@ -204,13 +204,13 @@ func (s *server) subscribe(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{"message": subscribed(gr, ms, names)})
+		_ = json.NewEncoder(w).Encode(map[string]string{"message": subscribed(ms, names)})
 	}
 }
 
 // subscribed is what push.js says after « Activer »: the groups it subscribed (names), and how to add the
 // account's others (ms), which this browser has no link of.
-func subscribed(gr *groupRequest, ms []store.Membership, names map[int64]string) string {
+func subscribed(ms []store.Membership, names map[int64]string) string {
 	var on, missing []string
 	for _, m := range ms {
 		if _, ok := names[m.Group.ID]; ok {
@@ -218,9 +218,6 @@ func subscribed(gr *groupRequest, ms []store.Membership, names map[int64]string)
 		} else {
 			missing = append(missing, m.Group.Name+"\u202f: ouvre son lien sur cet appareil.")
 		}
-	}
-	if len(on) == 0 { // not the account's group: refused by inGroup first
-		on = []string{gr.Group.Name}
 	}
 	return strings.Join(append([]string{"Activées pour " + push.FrList(on) + "."}, missing...), "\n")
 }

@@ -28,9 +28,12 @@ const DefaultPushKinds = "added reminders tickets"
 // effectiveKinds is a member m's kinds, with a the LEFT JOINed account: ” (none for the group) is not NULL.
 const effectiveKinds = "coalesce(m.own_push_kinds, a.push_kinds, '" + DefaultPushKinds + "')"
 
+// membersAccounts is the FROM clause effectiveKinds reads: members m and their account a, if any.
+const membersAccounts = " FROM members m LEFT JOIN accounts a ON a.id = m.account_id "
+
 // memberSelect selects a Member from members m and its account a; its WHERE follows.
 const memberSelect = "SELECT m.id, m.name, " + effectiveKinds + ", m.own_push_kinds IS NOT NULL, coalesce(m.seen_on, ''), " +
-	"coalesce(m.feed_token, ''), coalesce(m.account_id, 0) FROM members m LEFT JOIN accounts a ON a.id = m.account_id "
+	"coalesce(m.feed_token, ''), coalesce(m.account_id, 0)" + membersAccounts
 
 // scanMember scans a row of memberSelect; ErrNotFound if none.
 func scanMember(row *sql.Row) (Member, error) {
@@ -157,8 +160,7 @@ func (s *Store) MemberSummaries(ctx context.Context, groupID int64) ([]MemberSum
 				WHERE st.member_id = m.id AND c.deleted_at IS NULL),
 			(SELECT count(*) FROM concerts c WHERE c.created_by = m.id AND c.deleted_at IS NULL),
 			(SELECT count(*) FROM push_subscriptions p WHERE p.member_id = m.id),
-			`+effectiveKinds+`, m.account_id IS NOT NULL
-		FROM members m LEFT JOIN accounts a ON a.id = m.account_id WHERE m.group_id = ? ORDER BY m.name_key`, groupID)
+			`+effectiveKinds+`, m.account_id IS NOT NULL`+membersAccounts+`WHERE m.group_id = ? ORDER BY m.name_key`, groupID)
 }
 
 // GroupMember is a member with its group, as find-member lists them.
@@ -353,7 +355,7 @@ func (s *Store) MergeMembers(ctx context.Context, groupID int64, name, into stri
 	if _, err := tx.ExecContext(ctx, "DELETE FROM members WHERE id = ?", from); err != nil {
 		return Merged{}, err
 	}
-	if err := tx.QueryRowContext(ctx, "SELECT "+effectiveKinds+" FROM members m LEFT JOIN accounts a ON a.id = m.account_id WHERE m.id = ?",
+	if err := tx.QueryRowContext(ctx, "SELECT "+effectiveKinds+membersAccounts+"WHERE m.id = ?",
 		to).Scan(&m.PushKinds); err != nil {
 		return Merged{}, err
 	}
