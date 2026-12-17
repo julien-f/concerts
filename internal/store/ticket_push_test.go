@@ -12,7 +12,7 @@ func TestNewMemberGetsTickets(t *testing.T) {
 	s := openTest(t)
 	g := mustGroup(t, s, "Potes", "s")
 	m, err := s.Member(context.Background(), g.ID, mustMember(t, s, g.ID, "Léa").ID)
-	if err != nil || fmt.Sprint(m.PushKinds) != "[added reminders tickets]" {
+	if err != nil || fmt.Sprint(m.PushKinds) != "[todo added activity]" {
 		t.Fatalf("Member = %+v, %v", m, err)
 	}
 }
@@ -133,7 +133,7 @@ func TestTicketEvents(t *testing.T) {
 	deleted := concert("Supprimé", "2026-07-01")
 	set(deleted, me, Interested, "")
 	set(deleted, seller, Going, Spare1)
-	if err := s.DeleteConcert(ctx, g.ID, deleted); err != nil {
+	if err := s.DeleteConcert(ctx, g.ID, 0, deleted); err != nil {
 		t.Fatal(err)
 	}
 	cleared := concert("Effacé", "2026-07-01")

@@ -149,7 +149,7 @@ func TestNotifyAlertNight(t *testing.T) {
 	e.operator()
 	e.at("2027-03-01 23:00")
 	e.source("mc2", store.SourceParser)
-	want(t, "sent at night without « Aussi la nuit »", e.run(), "[alerte] Le programme de MC2 a changé de forme : à corriger → /status")
+	want(t, "sent at night", e.run(), "[alerte] Le programme de MC2 a changé de forme : à corriger → /status")
 }
 
 // Without an operator, or a browser of theirs, alerts wait, logged once per run.

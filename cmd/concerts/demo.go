@@ -172,8 +172,8 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 	if _, err = st.CreateMember(ctx, other.ID, "Léa", 0); err != nil {
 		return err
 	}
-	// Notification kinds of every scope: Marc follows his account's in his one group; Sam, in two, has his own here
-	// and « Rien » in his choir.
+	// Notification kinds of every scope: Marc follows his account's in his one group, « Résumé » with the venues;
+	// Sam, in two, has his own here (« À faire » only) and « Rien » in his choir.
 	samHere, err := st.Member(ctx, g.ID, sam) // for his account
 	if err != nil {
 		return err
@@ -186,7 +186,10 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 	if err != nil {
 		return err
 	}
-	if err := st.SetPushKinds(ctx, sam, []string{push.KindReminders, push.KindTickets}, true); err != nil {
+	if err := st.SetPushKinds(ctx, marc, []string{push.KindTodo, push.KindAdded, push.KindActivity, push.KindAffiche, push.KindDigest}, false); err != nil {
+		return err
+	}
+	if err := st.SetPushKinds(ctx, sam, []string{push.KindTodo}, true); err != nil {
 		return err
 	}
 	if err := st.SetPushKinds(ctx, samChoir.ID, nil, true); err != nil {

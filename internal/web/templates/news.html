@@ -3,10 +3,11 @@
 <script src="{{static "share.js"}}" defer></script>
 {{end}}
 {{define "bell"}} aria-current="page" data-latest="{{.Latest}}" data-group="{{.Group.ID}}" data-member="{{.Me.ID}}"{{end}}
-{{- /* The settings' checkboxes, from pushKinds. */}}
-{{define "pushChecks"}}{{range .}}{{if .Shown}}<label class="check"><input type="checkbox" name="kind" value="{{.Value}}"{{if .Checked}} checked{{end}}> {{.Label}}</label>
+{{- /* « Pour info »'s checkboxes, from pushKinds, described by the « À faire » sentence (#push-todo). */}}
+{{define "pushChecks"}}<fieldset class="push-info" aria-describedby="push-todo"><legend>Pour info</legend>
+{{range .}}{{if .Shown}}<label class="check"><input type="checkbox" name="kind" value="{{.Value}}"{{if .Checked}} checked{{end}}> {{if .Hint}}<span>{{.Label}}<span class="hint">{{.Hint}}</span></span>{{else}}{{.Label}}{{end}}</label>
 {{else if .Checked}}<input type="hidden" name="kind" value="{{.Value}}">
-{{end}}{{end}}{{end}}
+{{end}}{{end}}</fieldset>{{end}}
 {{define "content"}}
 <p><a class="back" href="{{.Base}}">← Notre liste</a></p>
 <h1>Quoi de neuf</h1>
@@ -30,22 +31,23 @@
 <h2 id="push-title">Notifications sur cet appareil</h2>
 <p role="status"></p>
 {{- /* Off only: what turning them on brings, the kinds a new member starts with (CreateMember). */}}
-<p id="push-what" data-push-what hidden>Reçois une notification quand une sortie rejoint la liste d'un de tes groupes, avant tes sorties, et quand quelqu'un a des places en trop pour une sortie qui t'intéresse. Tu choisis ensuite quoi recevoir.</p>
+<p id="push-what" data-push-what hidden>Reçois une notification la veille de tes sorties, quand quelqu'un a des places en trop pour une sortie qui t'intéresse, et quand une sortie rejoint la liste. Tu choisis ensuite quoi recevoir.</p>
 <button type="button" class="button secondary" data-push-on aria-describedby="push-what" hidden>Activer les notifications</button>
 {{- /* With several groups or kinds of its own here: where this group's come from (setPushKinds' scope), the kinds
      under the checked one; push.js disables the others' kinds, which the server renders disabled. */}}
 <form method="post" action="{{.Base}}/push/kinds" data-hx-post="{{.Base}}/push/kinds" data-hx-trigger="change" data-hx-swap="none" data-push-kinds hidden>
+{{- /* « À faire » (ADR 0019): no setting, sent except under « Rien pour ce groupe », where push.js hides it. */}}
+<p id="push-todo"{{if pushQuiet .Me.PushKinds}} hidden{{end}}>On te prévient toujours : la veille de tes sorties, 7 jours avant celles qui t'intéressent, quand quelqu'un a des places en trop pour l'une d'elles, si une sortie où tu vas change ou est supprimée, et le lendemain pour ton avis.</p>
 {{with .PushScope}}<fieldset><legend>Pour {{$.Group.Name}}</legend>
 <label class="check"><input type="radio" name="scope" value="account"{{if eq .Scope "account"}} checked{{end}}>Comme mes autres groupes</label>
 <fieldset class="push-scoped"{{if ne .Scope "account"}} disabled hidden{{end}}><legend class="hint">{{with .Others}}S'applique aussi à {{.}}{{else}}S'applique aussi aux groupes que tu rejoindras{{end}}</legend>
 {{template "pushChecks" (pushKinds .Account $.AfficheLink)}}</fieldset>
 <label class="check"><input type="radio" name="scope" value="group"{{if eq .Scope "group"}} checked{{end}}>Réglages à part pour {{$.Group.Name}}</label>
-<fieldset class="push-scoped"{{if ne .Scope "group"}} disabled hidden{{end}}><legend class="visually-hidden">Me prévenir pour</legend>
+<fieldset class="push-scoped"{{if ne .Scope "group"}} disabled hidden{{end}}>
 {{template "pushChecks" (pushKinds .Own $.AfficheLink)}}</fieldset>
 <label class="check"><input type="radio" name="scope" value="none"{{if eq .Scope "none"}} checked{{end}}>Rien pour {{$.Group.Name}}</label>
 </fieldset>
-{{else}}<fieldset><legend>Me prévenir pour</legend>
-{{template "pushChecks" (pushKinds .Me.PushKinds .AfficheLink)}}</fieldset>
+{{else}}{{template "pushChecks" (pushKinds .Me.PushKinds .AfficheLink)}}
 {{end}}</form>
 <button type="button" class="link" data-push-test hidden>M'envoyer un essai</button>
 <button type="button" class="link" data-push-off hidden>Désactiver sur cet appareil</button>

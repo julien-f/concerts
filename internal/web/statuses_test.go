@@ -270,7 +270,9 @@ func TestPushOffer(t *testing.T) {
 	lea.postRedirect(t, g+"/concerts", validConcert())                                        // 1, upcoming
 	lea.postRedirect(t, g+"/concerts", concertValues("Today", "2026-06-01", "", "V", "", "")) // 2
 	lea.postRedirect(t, g+"/concerts", concertValues("Past", "2026-05-31", "", "V", "", ""))  // 3
-	done := "Notifications activées\u202f: "
+	done := "Notifications activées\u202f: rappels, places en trop et changements de tes sorties."
+	defaults := " Pour info\u202f: sorties ajoutées et activités sur tes sorties."
+	digest := " Pour info\u202f: sorties ajoutées et activités sur tes sorties, en un résumé à 10\u00a0h."
 	answer := func(id, status, back string) string {
 		t.Helper()
 		req := lea.postRequest(t, g+"/concerts/"+id+"/status", url.Values{"status": {status}, "back": {back}})
@@ -299,21 +301,21 @@ func TestPushOffer(t *testing.T) {
 		kinds                  []string
 		want                   string // the kinds named once on, "" for no offer
 	}{
-		// A new member has no kinds of their own: their account's, which bring reminders.
-		{"list", "1", "going", "list", "", nil, "sorties ajoutées, rappels et places en trop."},
-		{"affiche", "1", "going", "affiche", "", nil, "sorties ajoutées, rappels et places en trop."},
-		{"concert", "1", "going", "concert", "", nil, "sorties ajoutées, rappels et places en trop."},
-		{"reminders only", "1", "going", "list", "", []string{"reminders"}, "rappels."},
+		// A new member has no kinds of their own: their account's, « À faire » with additions and activities.
+		{"list", "1", "going", "list", "", nil, done + defaults},
+		{"affiche", "1", "going", "affiche", "", nil, done + defaults},
+		{"concert", "1", "going", "concert", "", nil, done + defaults},
+		{"todo only", "1", "going", "list", "", []string{"reminders"}, done},
 		{"news", "1", "going", "news", "", nil, ""},
 		{"interested", "1", "interested", "list", "", nil, ""},
 		{"cleared", "1", "", "list", "", nil, ""},
 		{"today", "2", "going", "list", "", nil, ""},
 		{"past", "3", "going", "list", "", nil, ""},
-		{"no reminders", "1", "going", "list", "", []string{"added", "tickets"}, ""},
-		// Following the account (no kinds of its own here): the account's reminders bring the offer.
-		{"account's reminders", "1", "going", "list", "account", []string{"reminders"}, "rappels."},
+		{"nothing here", "1", "going", "list", "none", []string{"added"}, ""},
+		// Following the account (no kinds of its own here): the account's « Résumé ».
+		{"account's digest", "1", "going", "list", "account", []string{"added", "activity", "digest"}, done + digest},
 		// This group's own kinds win over the account's.
-		{"own kinds without reminders", "1", "going", "list", "group", []string{"added"}, ""},
+		{"own kinds", "1", "going", "list", "group", []string{"affiche"}, done + " Pour info\u202f: nouveautés des salles suivies."},
 	} {
 		if tt.kinds != nil {
 			form := url.Values{"kind": tt.kinds}
@@ -322,7 +324,7 @@ func TestPushOffer(t *testing.T) {
 			}
 			lea.postRedirect(t, g+"/push/kinds", form)
 		}
-		if got, want := override(), tt.scope == "group"; got != want {
+		if got, want := override(), tt.scope == "group" || tt.scope == "none"; got != want {
 			t.Fatalf("%s: kinds of its own %v, want %v", tt.name, got, want)
 		}
 		body := answer(tt.id, tt.status, tt.back)
@@ -331,10 +333,10 @@ func TestPushOffer(t *testing.T) {
 		} else {
 			assertContains(t, body, `<p class="note" data-push-offer data-said="Te rappeler la veille`,
 				`hidden><span>Te rappeler la veille`+"\u202f"+`? <button type="button" class="link" data-push-offer-on>Activer<span class="visually-hidden"> les notifications</span></button></span>`,
-				`<span hidden>`+done+tt.want+` <a href="`+g+`/news#push">Choisir quoi recevoir</a></span></p>`)
+				`<span hidden>`+tt.want+` <a href="`+g+`/news#push">Choisir quoi recevoir</a></span></p>`)
 		}
 		if tt.kinds != nil {
-			lea.postRedirect(t, g+"/push/kinds", url.Values{"kind": {"added", "reminders", "tickets"}})
+			lea.postRedirect(t, g+"/push/kinds", url.Values{"scope": {"account"}, "kind": {"added", "activity"}})
 		}
 	}
 

@@ -10,7 +10,7 @@ case $since in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo "usage: $0
 WITH up AS (SELECT * FROM concerts WHERE deleted_at IS NULL AND date >= '$today'),
 	imp AS (SELECT * FROM up WHERE source IS NOT NULL),
 	-- each member's effective kinds, as the store computes them (effectiveKinds, internal/store/members.go)
-	kinds AS (SELECT coalesce(m.own_push_kinds, a.push_kinds, 'added reminders tickets') AS k
+	kinds AS (SELECT coalesce(m.own_push_kinds, a.push_kinds, 'todo added activity') AS k
 		FROM members m LEFT JOIN accounts a ON a.id = m.account_id)
 SELECT 'as of' AS figure, '$today' AS value
 UNION ALL SELECT 'active groups (with an event) / groups',
@@ -28,9 +28,10 @@ UNION ALL SELECT 'since $since: raters / members going',
 	(SELECT count(DISTINCT CASE WHEN s.rating IS NOT NULL THEN s.member_id END) || ' / ' || count(DISTINCT s.member_id)
 		FROM statuses s JOIN concerts c ON c.id = s.concert_id
 		WHERE s.status = 'going' AND c.deleted_at IS NULL AND c.date >= '$since' AND c.date < '$today')
-UNION ALL SELECT 'members with « Après mes sorties » / « Quelqu''un te rejoint »',
-	(SELECT count(*) FROM kinds WHERE ' ' || k || ' ' LIKE '% after %') || ' / ' ||
-		(SELECT count(*) FROM kinds WHERE ' ' || k || ' ' LIKE '% joins %')
+UNION ALL SELECT 'members with « Résumé » / « Activités sur mes sorties » / « Nouveautés des salles suivies »',
+	(SELECT count(*) FROM kinds WHERE ' ' || k || ' ' LIKE '% digest %') || ' / ' ||
+		(SELECT count(*) FROM kinds WHERE ' ' || k || ' ' LIKE '% activity %') || ' / ' ||
+		(SELECT count(*) FROM kinds WHERE ' ' || k || ' ' LIKE '% affiche %')
 UNION ALL SELECT 'upcoming events / imported', (SELECT count(*) FROM up) || ' / ' || (SELECT count(*) FROM imp)
 UNION ALL SELECT 'upcoming imports without address', (SELECT count(*) FROM imp WHERE coalesce(address, '') = '')
 UNION ALL SELECT 'upcoming sold out', (SELECT count(*) FROM up WHERE sold_out);

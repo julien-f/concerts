@@ -62,7 +62,7 @@ func (s *Store) account(ctx context.Context, tx *sql.Tx, groupID, accountID int6
 	case 0:
 		return 0, nil
 	case NewAccount:
-		return s.insertID(ctx, tx, "INSERT INTO accounts (created_at, join_hash) VALUES (?, ?)", s.timestamp(), joinHash)
+		return s.insertID(ctx, tx, "INSERT INTO accounts (created_at, join_hash, push_kinds) VALUES (?, ?, ?)", s.timestamp(), joinHash, DefaultPushKinds)
 	}
 	var has bool
 	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM members WHERE group_id = ? AND account_id = ?)",
@@ -234,7 +234,7 @@ func (s *Store) MigrateMembers(ctx context.Context, memberIDs []int64) (string, 
 	if len(free) == 0 {
 		return "", nil
 	}
-	accountID, err := s.insertID(ctx, tx, "INSERT INTO accounts (created_at) VALUES (?)", s.timestamp())
+	accountID, err := s.insertID(ctx, tx, "INSERT INTO accounts (created_at, push_kinds) VALUES (?, ?)", s.timestamp(), DefaultPushKinds)
 	if err != nil {
 		return "", err
 	}

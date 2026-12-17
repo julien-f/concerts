@@ -267,7 +267,7 @@ func TestMergeMembersCommand(t *testing.T) {
 	if err := mergeMembers(ctx, st, &out, noSnapshot, id, "Lea", "Zoé"); err != nil {
 		t.Fatal(err)
 	}
-	if want := "\"Lea\" merged into \"Zoé\": 0 answers, 1 concerts, 0 devices moved (notifications: added reminders tickets);\n" +
+	if want := "\"Lea\" merged into \"Zoé\": 0 answers, 1 concerts, 0 devices moved (notifications: todo added activity);\n" +
 		"browsers signed in as \"Lea\" are now \"Zoé\", unless \"Zoé\" had an account: then they get the invitation\n"; out.String() != want {
 		t.Errorf("output %q, want %q", out.String(), want)
 	}
@@ -292,7 +292,7 @@ func TestListMembers(t *testing.T) {
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
 	if len(lines) != 3 || !strings.HasPrefix(lines[0], "NAME") ||
-		strings.Join(strings.Fields(lines[1]), " ") != "léa compte 2026-06-01 - 0 0 0 added reminders tickets" ||
+		strings.Join(strings.Fields(lines[1]), " ") != "léa compte 2026-06-01 - 0 0 0 todo added activity" ||
 		!strings.HasPrefix(lines[2], "Zoé  ") || strings.Fields(lines[2])[1] != "libre" {
 		t.Errorf("list-members output:\n%s", out.String())
 	}
@@ -1113,7 +1113,7 @@ func TestDemo(t *testing.T) {
 		group int
 		name  string
 		want  string
-	}{{0, "Marc", "[added reminders tickets] false"}, {0, "Sam", "[reminders tickets] true"}, {2, "Sam", "[] true"}} {
+	}{{0, "Marc", "[todo added activity affiche digest] false"}, {0, "Sam", "[todo] true"}, {2, "Sam", "[] true"}} {
 		m, err := st.MemberNamed(ctx, gs[tc.group].ID, tc.name)
 		if got := fmt.Sprint(m.PushKinds, " ", m.Override); err != nil || got != tc.want {
 			t.Errorf("%s in %s: kinds %s, %v; want %s", tc.name, gs[tc.group].Name, got, err, tc.want)

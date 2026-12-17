@@ -189,7 +189,7 @@ scripts/admin sync                            # run the unit now, then show its 
 
 ## Notifications
 
-`concerts-notify.timer` runs `concerts notify` every 15 min (caught up after downtime): each push subscription gets one message merging what happened in its group since its last one, nothing from 22:00 to 08:00 (Paris) but to members who ticked « Aussi la nuit », reminders and « Après mes sorties » after 10:00 ([ADR 0013](decisions/0013-web-push.md)).
+`concerts-notify.timer` runs `concerts notify` every 15 min (caught up after downtime): each push subscription gets one message merging what happened in its group since its last one; the first run from 10:00 (Paris) adds the day's reminders, the sync's changes, the venues' news and, in « Résumé », the day's other news, once per device (`push_subscriptions.daily_on`); no quiet hours ([ADR 0013](decisions/0013-web-push.md), [ADR 0019](decisions/0019-notifications-act-or-inform.md)).
 
 ```sh
 scripts/admin notify    # run the unit now, then show its log
@@ -197,7 +197,7 @@ scripts/admin notify    # run the unit now, then show its log
 
 - A log line `notify` with `sent`, `gone` (subscriptions the push service dropped, now deleted) and `failed` appears only when a run sent something or failed; warnings name the push service's host, never the endpoint.
 - Failed unit: a database error, or every send of the run failed (push services down or refusing, network). A busy push service (429, 5xx) is retried at the next runs; events older than a day are dropped.
-- Who gets what: `scripts/prod-query "SELECT p.group_id, m.name, coalesce(m.own_push_kinds, a.push_kinds, 'added reminders tickets') AS kinds, p.notified_until FROM push_subscriptions p JOIN members m ON m.id = p.member_id LEFT JOIN accounts a ON a.id = m.account_id"` (`own_push_kinds` NULL: the account's kinds; `''`: none for that group).
+- Who gets what: `scripts/prod-query "SELECT p.group_id, m.name, coalesce(m.own_push_kinds, a.push_kinds, 'todo added activity') AS kinds, p.notified_until, p.daily_on FROM push_subscriptions p JOIN members m ON m.id = p.member_id LEFT JOIN accounts a ON a.id = m.account_id"` (`own_push_kinds` NULL: the account's kinds; `''`: none for that group).
 
 ## Backup
 

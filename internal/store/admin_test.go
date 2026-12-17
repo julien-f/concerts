@@ -60,7 +60,7 @@ func TestDeleteGroup(t *testing.T) {
 		c := mustConcert(t, s, gid, m.ID, Concert{Artist: "A", Date: "2027-01-01", Venue: "V"}, testToday)
 		gone := mustConcert(t, s, gid, m.ID, Concert{Artist: "B", Date: "2027-01-02", Venue: "V"}, testToday)
 		mustUpdate(t, s, gid, m.ID, c, Concert{Artist: "A2", Date: "2027-01-01", Venue: "V"})
-		if err := s.DeleteConcert(ctx, gid, gone); err != nil {
+		if err := s.DeleteConcert(ctx, gid, 0, gone); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.SetStatus(ctx, gid, c, m.ID, Going); err != nil {
@@ -178,7 +178,7 @@ func TestMergeMembers(t *testing.T) {
 		mine := mustConcert(t, s, f.g, f.from.ID, Concert{Artist: "Mine", Date: "2027-02-01", Venue: "V"}, testToday)
 		deletedMine := mustConcert(t, s, f.g, f.from.ID, Concert{Artist: "Gone", Date: "2027-02-02", Venue: "V"}, testToday)
 		mustUpdate(t, s, f.g, f.from.ID, deletedMine, Concert{Artist: "Gone2", Date: "2027-02-02", Venue: "V"})
-		if err := s.DeleteConcert(ctx, f.g, deletedMine); err != nil {
+		if err := s.DeleteConcert(ctx, f.g, 0, deletedMine); err != nil {
 			t.Fatal(err)
 		}
 		status(t, f, mine, f.from, Going)
@@ -188,14 +188,14 @@ func TestMergeMembers(t *testing.T) {
 		deleted := f.concert("2027-03-02") // a deleted concert: nothing to fix there
 		status(t, f, deleted, f.from, Going)
 		status(t, f, deleted, f.into, Interested)
-		if err := s.DeleteConcert(ctx, f.g, deleted); err != nil {
+		if err := s.DeleteConcert(ctx, f.g, 0, deleted); err != nil {
 			t.Fatal(err)
 		}
 		mustSubscribe(t, s, f.g, f.from.ID, "https://push.example/1")
 		mustExec(t, s, "UPDATE statuses SET answered_at = '2026-05-01T00:00:00Z', ticket = 'spare1', ticket_at = '2026-05-01T00:00:01Z' WHERE member_id = ? AND concert_id = ?", f.from.ID, mine)
 		mustExec(t, s, "UPDATE push_subscriptions SET notified_until = '2026-05-01T00:00:02Z' WHERE member_id = ?", f.from.ID)
-		mustExec(t, s, "UPDATE members SET seen_on = '2026-05-02', reminded_on = NULL, after_on = '2026-05-04', created_at = '2026-01-01T00:00:00Z' WHERE id = ?", f.from.ID)
-		mustExec(t, s, "UPDATE members SET seen_on = NULL, reminded_on = '2026-05-03', after_on = '2026-05-01', own_push_kinds = 'added' WHERE id = ?", f.into.ID)
+		mustExec(t, s, "UPDATE members SET seen_on = '2026-05-02', created_at = '2026-01-01T00:00:00Z' WHERE id = ?", f.from.ID)
+		mustExec(t, s, "UPDATE members SET seen_on = NULL, own_push_kinds = 'added' WHERE id = ?", f.into.ID)
 
 		got, err := s.MergeMembers(ctx, f.g, "LEA", "léa b.") // names looked up case-insensitively
 		if err != nil {
@@ -215,7 +215,7 @@ func TestMergeMembers(t *testing.T) {
 			"edits":                          count(t, s, "SELECT min(count(*), 1) FROM concert_revisions WHERE edited_by = ? AND concert_id = ?", f.into.ID, deletedMine),
 			"device, notified_until kept":    count(t, s, "SELECT count(*) FROM push_subscriptions WHERE member_id = ? AND notified_until = '2026-05-01T00:00:02Z'", f.into.ID),
 			"earlier join":                   count(t, s, "SELECT count(*) FROM members WHERE id = ? AND created_at = '2026-01-01T00:00:00Z'", f.into.ID),
-			"later dates":                    count(t, s, "SELECT count(*) FROM members WHERE id = ? AND seen_on = '2026-05-02' AND reminded_on = '2026-05-03' AND after_on = '2026-05-04'", f.into.ID),
+			"later seen_on":                  count(t, s, "SELECT count(*) FROM members WHERE id = ? AND seen_on = '2026-05-02'", f.into.ID),
 		} {
 			if n == 0 {
 				t.Errorf("%s: not moved", what)
@@ -258,7 +258,7 @@ func TestMergeMembers(t *testing.T) {
 		if err != nil || got.Answers+got.Concerts+got.Devices != 0 {
 			t.Fatalf("Merged = %+v, %v; want nothing moved", got, err)
 		}
-		if n := count(t, f.s, "SELECT count(*) FROM members WHERE id = ? AND seen_on = '2026-05-02' AND reminded_on IS NULL", f.into.ID); n != 1 {
+		if n := count(t, f.s, "SELECT count(*) FROM members WHERE id = ? AND seen_on = '2026-05-02'", f.into.ID); n != 1 {
 			t.Error("kept member's dates changed by an absorbed member with none")
 		}
 	})

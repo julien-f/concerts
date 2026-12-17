@@ -56,11 +56,11 @@ func TestFeedConcerts(t *testing.T) {
 	answer(lea, past, Interested)
 	answer(tom, others, Going)
 	for _, id := range []int64{deleted, restored} {
-		if err := s.DeleteConcert(ctx, g.ID, id); err != nil {
+		if err := s.DeleteConcert(ctx, g.ID, 0, id); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := s.RestoreConcert(ctx, g.ID, restored, testToday); err != nil {
+	if err := s.RestoreConcert(ctx, g.ID, 0, restored, testToday); err != nil {
 		t.Fatal(err)
 	}
 

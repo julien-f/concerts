@@ -15,22 +15,7 @@ import (
 func TestMigrateAccountPush(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	ms, err := migrations()
-	if err != nil {
-		t.Fatal(err)
-	}
-	i := slices.IndexFunc(ms, func(m migration) bool { return m.name == "0034_account_push.sql" })
-	if i < 0 {
-		t.Fatal("no migration 0034_account_push.sql")
-	}
-	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "old.db")+"?_pragma=foreign_keys(1)")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	if err := migrate(ctx, db, ms[:i]); err != nil {
-		t.Fatal(err)
-	}
+	db, apply := migrateBefore(t, "0034_account_push.sql")
 	const at = "'2026-01-01T00:00:00Z'"
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO groups (id, name, secret_hash, created_at) VALUES (1, 'A', x'01', `+at+`), (2, 'B', x'02', `+at+`), (3, 'C', x'03', `+at+`);
@@ -56,9 +41,7 @@ func TestMigrateAccountPush(t *testing.T) {
 			VALUES (1, 3, 'https://push.example/1', x'01', x'02', `+at+`, `+at+`), (2, 9, 'https://push.example/2', x'01', x'02', `+at+`, `+at+`);`); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrate(ctx, db, ms[:i+1]); err != nil {
-		t.Fatal(err)
-	}
+	apply()
 	rows := func(query string) string {
 		t.Helper()
 		xs, err := queryAll(ctx, db, func(s *string) []any { return []any{s} }, query)
@@ -77,6 +60,102 @@ func TestMigrateAccountPush(t *testing.T) {
 	}
 	if got := rows("SELECT (SELECT count(*) FROM statuses) || ' ' || (SELECT count(*) FROM push_subscriptions)"); got != `["2 2"]` {
 		t.Errorf("statuses and push rows: %s, want 2 2", got)
+	}
+}
+
+// TestMigrateNotifyTodoInfo: migration 0035 rewrites every kinds list to todo plus the « Pour info » words,
+// fills push_subscriptions.daily_on from the member's last reminder, and loses no answer nor push row.
+func TestMigrateNotifyTodoInfo(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db, apply := migrateBefore(t, "0035_notify_todo_info.sql")
+	const at = "'2026-01-01T00:00:00Z'"
+	lists := []string{"added reminders tickets", "added answers reminders tickets night", "answers joins", "joins", "affiche",
+		"reminders", "night", "after", "tickets affiche night added answers", ""}
+	if _, err := db.ExecContext(ctx, `INSERT INTO groups (id, name, secret_hash, created_at) VALUES (1, 'A', x'01', `+at+`)`); err != nil {
+		t.Fatal(err)
+	}
+	for i, k := range lists {
+		if _, err := db.ExecContext(ctx, `INSERT INTO accounts (id, created_at, push_kinds) VALUES (?1, `+at+`, ?2);
+			INSERT INTO members (id, group_id, name, name_key, created_at, account_id, own_push_kinds) VALUES (?1, 1, ?3, ?3, `+at+`, ?1, ?2);`,
+			i+1, k, fmt.Sprint("m", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed := `
+		-- following the account; with reminded_on today and two devices; with after_on only
+		INSERT INTO members (id, group_id, name, name_key, created_at, own_push_kinds, reminded_on, after_on) VALUES
+			(20, 1, 'n', 'n', ` + at + `, NULL, '2026-12-17', '2026-12-16'), (21, 1, 'o', 'o', ` + at + `, NULL, NULL, '2026-12-15');
+		INSERT INTO concerts (id, group_id, token, artist, date, venue, created_by, created_at)
+			VALUES (1, 1, '0123456789abcdef01234567', 'A', '2026-03-14', 'V', 20, ` + at + `);
+		INSERT INTO statuses (concert_id, member_id, status) VALUES (1, 20, 'going'), (1, 21, 'interested');
+		INSERT INTO push_subscriptions (id, group_id, member_id, endpoint, p256dh, auth, created_at, notified_until) VALUES
+			(1, 1, 20, 'https://push.example/1', x'01', x'02', ` + at + `, ` + at + `),
+			(2, 1, 20, 'https://push.example/2', x'01', x'02', ` + at + `, ` + at + `),
+			(3, 1, 21, 'https://push.example/3', x'01', x'02', ` + at + `, ` + at + `),
+			(4, 1, 1, 'https://push.example/4', x'01', x'02', ` + at + `, ` + at + `);`
+	if _, err := db.ExecContext(ctx, seed); err != nil {
+		t.Fatal(err)
+	}
+	apply()
+	rows := func(query string) string {
+		t.Helper()
+		xs, err := queryAll(ctx, db, func(s *string) []any { return []any{s} }, query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf("%q", xs)
+	}
+	const want = `["todo added" "todo added activity" "todo activity" "todo activity" "todo affiche" "todo" "todo" "todo" "todo added activity affiche" ""]`
+	if got := rows("SELECT push_kinds FROM accounts ORDER BY id"); got != want {
+		t.Errorf("accounts:\n got %s\nwant %s", got, want)
+	}
+	if got := rows("SELECT own_push_kinds FROM members WHERE id < 20 ORDER BY id"); got != want {
+		t.Errorf("members' own kinds:\n got %s\nwant %s", got, want)
+	}
+	if got := rows("SELECT coalesce(own_push_kinds, 'NULL') FROM members WHERE id >= 20 ORDER BY id"); got != `["NULL" "NULL"]` {
+		t.Errorf("members following their account: %s", got)
+	}
+	if got, want := rows("SELECT id || ':' || coalesce(daily_on, 'NULL') FROM push_subscriptions ORDER BY id"),
+		`["1:2026-12-17" "2:2026-12-17" "3:2026-12-15" "4:NULL"]`; got != want {
+		t.Errorf("daily_on:\n got %s\nwant %s", got, want)
+	}
+	if got := rows("SELECT (SELECT count(*) FROM statuses) || ' ' || (SELECT count(*) FROM push_subscriptions)"); got != `["2 4"]` {
+		t.Errorf("statuses and push rows: %s, want 2 4", got)
+	}
+	if got := rows("SELECT \"table\" FROM pragma_foreign_key_check"); got != "[]" {
+		t.Errorf("foreign key violations: %s", got)
+	}
+	if got := rows("SELECT name FROM pragma_table_info('members') WHERE name IN ('reminded_on', 'after_on')"); got != "[]" {
+		t.Errorf("members still has %s", got)
+	}
+}
+
+// migrateBefore returns a database migrated up to the migration name, excluded, and apply, which runs it.
+func migrateBefore(t *testing.T, name string) (db *sql.DB, apply func()) {
+	t.Helper()
+	ctx := context.Background()
+	ms, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(ms, func(m migration) bool { return m.name == name })
+	if i < 0 {
+		t.Fatal("no migration " + name)
+	}
+	db, err = sql.Open("sqlite", filepath.Join(t.TempDir(), "old.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := migrate(ctx, db, ms[:i]); err != nil {
+		t.Fatal(err)
+	}
+	return db, func() {
+		t.Helper()
+		if err := migrate(ctx, db, ms[:i+1]); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -230,7 +309,7 @@ func TestPushKinds(t *testing.T) {
 		do     func()
 		a1, a2 string
 	}{
-		{func() {}, "[added reminders tickets] false", "[added reminders tickets] false"},
+		{func() {}, "[todo added activity] false", "[todo added activity] false"},
 		{func() { set(f.a1, false, "answers") }, "[answers] false", "[answers] false"},
 		{func() { set(f.a2, true) }, "[answers] false", "[] true"}, // « Rien pour ce groupe », not the account's
 		{func() { set(f.a1, false, "added") }, "[added] false", "[] true"},
@@ -242,7 +321,7 @@ func TestPushKinds(t *testing.T) {
 			t.Errorf("a1 %s, a2 %s; want %s, %s", got1, got2, step.a1, step.a2)
 		}
 	}
-	if got := kinds(f.g1, u); got != "[added reminders tickets] false" {
+	if got := kinds(f.g1, u); got != "[todo added activity] false" {
 		t.Errorf("unclaimed: %s, want the default", got)
 	}
 	if err := s.SetPushKinds(ctx, u.ID, []string{"answers"}, false); !errors.Is(err, ErrNotClaimed) {
@@ -270,7 +349,7 @@ func TestPushKinds(t *testing.T) {
 	for _, sub := range subs {
 		got = append(got, fmt.Sprint(sub.MemberID, sub.Kinds))
 	}
-	if want := []string{fmt.Sprint(f.a2.ID, " []"), fmt.Sprint(f.b2.ID, " [added reminders tickets]")}; !slices.Equal(got, want) {
+	if want := []string{fmt.Sprint(f.a2.ID, " []"), fmt.Sprint(f.b2.ID, " [todo added activity]")}; !slices.Equal(got, want) {
 		t.Errorf("Subscriptions' kinds %q, want %q", got, want)
 	}
 	sums, err := s.MemberSummaries(ctx, f.g1)

@@ -21,59 +21,65 @@ import (
 //go:embed sw.js
 var serviceWorkerJS string
 
-// kindLabels name push.Kinds in the settings.
+// kindLabels name push.Kinds in the settings; labels say « je », sentences to the member « tu ».
 var kindLabels = map[string]string{
-	push.KindAdded:     "Sorties ajoutées à notre liste",
-	push.KindAnswers:   "Toutes les réponses du groupe",
-	push.KindJoins:     "Réponses aux sorties où je vais ou que j'ai ajoutées",
-	push.KindAffiche:   "Nouvelles sorties à l'affiche des salles suivies",
-	push.KindReminders: "Rappels avant mes sorties (la veille, ou 7 jours avant si ça m'intéresse)",
-	push.KindAfter:     "Le lendemain de mes sorties, pour donner mon avis",
-	push.KindTickets:   "Places en trop pour une sortie qui m'intéresse",
-	push.KindNight:     "Aussi la nuit (22\xc2\xa0h – 8\xc2\xa0h)",
+	push.KindAdded:    "Sorties ajoutées à notre liste",
+	push.KindActivity: "Activités sur mes sorties",
+	push.KindAffiche:  "Nouveautés des salles suivies (à 10\xc2\xa0h)",
+	push.KindDigest:   "Recevoir ces infos en un seul résumé, à 10\xc2\xa0h",
 }
 
-// kindNames are push.Kinds' short names, for « Notifications activées : rappels et places en trop. ».
+// activityHint says what « Activités sur mes sorties » covers.
+const activityHint = "Les réponses des autres et les changements, pour les sorties où je vais ou qui m'intéressent"
+
+// kindNames are the « Pour info » kinds' short names, for « Pour info : sorties ajoutées et activités sur tes sorties. ».
 var kindNames = map[string]string{
-	push.KindAdded:     "sorties ajoutées",
-	push.KindAnswers:   "réponses",
-	push.KindJoins:     "réponses à mes sorties",
-	push.KindAffiche:   "nouveautés à l'affiche",
-	push.KindReminders: "rappels",
-	push.KindAfter:     "avis après mes sorties",
-	push.KindTickets:   "places en trop",
+	push.KindAdded:    "sorties ajoutées",
+	push.KindActivity: "activités sur tes sorties",
+	push.KindAffiche:  "nouveautés des salles suivies",
 }
 
-// pushDone says which of kinds a new subscription brings: the member's own, not only the eve's reminder.
+// pushDone says what a new subscription brings: « À faire », always, then the « Pour info » chosen and their rhythm.
 func pushDone(kinds []string) string {
+	done := "Notifications activées\xe2\x80\xaf: rappels, places en trop et changements de tes sorties."
 	var names []string
 	for _, k := range push.Kinds {
 		if n, ok := kindNames[k]; ok && slices.Contains(kinds, k) {
 			names = append(names, n)
 		}
 	}
-	return "Notifications activées\u202f: " + push.FrList(names) + "."
+	if len(names) == 0 {
+		return done
+	}
+	done += " Pour info\xe2\x80\xaf: " + push.FrList(names)
+	if slices.Contains(kinds, push.KindDigest) {
+		done += ", en un résumé à 10\xc2\xa0h"
+	}
+	return done + "."
 }
 
 type kindOption struct {
-	Value, Label   string
-	Checked, Shown bool
+	Value, Label, Hint string
+	Checked, Shown     bool
 }
 
-// pushKinds lists the kinds for the settings' checkboxes, checked as in kinds; « Nouveautés à
-// l'affiche » shown only where the group has imports (affiche), else kept as chosen.
+// pushKinds lists the « Pour info » checkboxes, checked as in kinds; « Nouveautés des salles suivies »
+// shown only where the group follows a venue (affiche), else kept as chosen.
 func pushKinds(kinds []string, affiche bool) []kindOption {
 	opts := make([]kindOption, len(push.Kinds))
 	for i, k := range push.Kinds {
-		opts[i] = kindOption{k, kindLabels[k], slices.Contains(kinds, k), k != push.KindAffiche || affiche}
+		opts[i] = kindOption{Value: k, Label: kindLabels[k], Checked: slices.Contains(kinds, k), Shown: k != push.KindAffiche || affiche}
+		if k == push.KindActivity {
+			opts[i].Hint = activityHint
+		}
 	}
 	return opts
 }
 
-// pushQuiet reports whether kinds send nothing: none, or only « Aussi la nuit ». push.js then crosses
-// the bell out, as when off.
+// pushQuiet reports whether kinds send nothing: « Rien pour ce groupe », without « À faire ». push.js then
+// crosses the bell out, as when off.
 func pushQuiet(kinds []string) bool {
-	return !slices.ContainsFunc(kinds, func(k string) bool { return k != push.KindNight })
+	return !slices.Contains(kinds, push.KindTodo)
 }
 
 // pushScope is « Pour <groupe> » on « Quoi de neuf », for an account in several groups or whose
@@ -329,6 +335,12 @@ func (s *server) testPush(w http.ResponseWriter, r *http.Request, gr *groupReque
 	}
 }
 
+// oldKinds maps the words of pages from before ADR 0019 to today's, "" for those « À faire » now covers.
+var oldKinds = map[string]string{
+	"answers": push.KindActivity, "joins": push.KindActivity,
+	"reminders": "", "tickets": "", "after": "", "night": "", push.KindTodo: "",
+}
+
 // setPushKinds saves the member's kinds at the form's scope: account (« Comme mes autres groupes »:
 // the account's setting, which this group then follows), group (this group's own) or none (« Rien
 // pour ce groupe »). Without scope, a form from before them: where the member's kinds come from.
@@ -348,18 +360,26 @@ func (s *server) setPushKinds(w http.ResponseWriter, r *http.Request, gr *groupR
 		http.Error(w, "Choix invalide.", http.StatusBadRequest)
 		return
 	}
-	var kinds []string
-	for _, k := range push.Kinds {
-		if slices.Contains(r.PostForm["kind"], k) {
-			kinds = append(kinds, k)
+	posted := map[string]bool{}
+	for _, k := range r.PostForm["kind"] {
+		if old, ok := oldKinds[k]; ok { // a page from before ADR 0019 (ADR 0016: still accepted)
+			posted[old] = true
+			continue
 		}
+		if !slices.Contains(push.Kinds, k) {
+			http.Error(w, "Choix invalide.", http.StatusBadRequest)
+			return
+		}
+		posted[k] = true
 	}
-	if len(kinds) != len(r.PostForm["kind"]) {
-		http.Error(w, "Choix invalide.", http.StatusBadRequest)
-		return
-	}
-	if scope == "none" {
-		kinds = nil
+	var kinds []string
+	if scope != "none" {
+		kinds = []string{push.KindTodo} // « À faire » has no checkbox: always, but under « Rien »
+		for _, k := range push.Kinds {
+			if posted[k] {
+				kinds = append(kinds, k)
+			}
+		}
 	}
 	if err := s.store.SetPushKinds(r.Context(), gr.Me.ID, kinds, scope != "account"); err != nil {
 		s.fail(w, r, err)
@@ -399,6 +419,11 @@ func (s *server) openGroup(path string) http.HandlerFunc {
 				to += push.NewAtVenues
 			case path == "" && r.URL.RawQuery == "news":
 				to += push.News
+			// A deletion's notification: the group page's banner offers the undo.
+			case path == "" && r.URL.Query().Has("deleted"):
+				if id, err := strconv.ParseInt(r.URL.Query().Get("deleted"), 10, 64); err == nil {
+					to += "?deleted=" + strconv.FormatInt(id, 10)
+				}
 			}
 			if gr.Welcome { // migrated by this request: the banner goes with it
 				to = withWelcome(to)

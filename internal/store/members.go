@@ -22,8 +22,9 @@ type Member struct {
 	AccountID int64    // the account that claimed them, 0 if none
 }
 
-// DefaultPushKinds are a new account's kinds, and an unclaimed member's.
-const DefaultPushKinds = "added reminders tickets"
+// DefaultPushKinds are a new account's kinds, which both account inserts set (migration 0035: the column's
+// default is unused), and an unclaimed member's.
+const DefaultPushKinds = "todo added activity"
 
 // effectiveKinds is a member m's kinds, with a the LEFT JOINed account: ” (none for the group) is not NULL.
 const effectiveKinds = "coalesce(m.own_push_kinds, a.push_kinds, '" + DefaultPushKinds + "')"
@@ -310,13 +311,15 @@ func (s *Store) MergeMembers(ctx context.Context, groupID int64, name, into stri
 	}{
 		{"UPDATE statuses SET member_id = ?2 WHERE member_id = ?1", &m.Answers},
 		{"UPDATE concerts SET created_by = ?2 WHERE created_by = ?1", &m.Concerts},
+		// Its author is never told of its own move, deletion or restore.
+		{"UPDATE concerts SET moved_by = ?2 WHERE moved_by = ?1", nil},
+		{"UPDATE concerts SET deleted_by = ?2 WHERE deleted_by = ?1", nil},
+		{"UPDATE concerts SET restored_by = ?2 WHERE restored_by = ?1", nil},
 		{"UPDATE concert_revisions SET edited_by = ?2 WHERE edited_by = ?1", nil},
 		{"UPDATE push_subscriptions SET member_id = ?2 WHERE member_id = ?1", &m.Devices},
 		// max() with a NULL is NULL: '' stands for none, every date sorts after it.
 		{`UPDATE members SET
 			seen_on = nullif(max(coalesce(seen_on, ''), coalesce((SELECT seen_on FROM members WHERE id = ?1), '')), ''),
-			reminded_on = nullif(max(coalesce(reminded_on, ''), coalesce((SELECT reminded_on FROM members WHERE id = ?1), '')), ''),
-			after_on = nullif(max(coalesce(after_on, ''), coalesce((SELECT after_on FROM members WHERE id = ?1), '')), ''),
 			created_at = min(created_at, (SELECT created_at FROM members WHERE id = ?1))
 			WHERE id = ?2`, nil},
 	} {

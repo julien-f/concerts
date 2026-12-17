@@ -578,7 +578,7 @@ func TestReleaseMember(t *testing.T) {
 		t.Errorf("claim after release: %v", err)
 	}
 	// The new owner follows their account, not the previous owner's setting for the group.
-	if m, err := s.Member(ctx, g.ID, lea.ID); err != nil || m.Override || !slices.Equal(m.PushKinds, []string{"added", "reminders", "tickets"}) {
+	if m, err := s.Member(ctx, g.ID, lea.ID); err != nil || m.Override || !slices.Equal(m.PushKinds, []string{"todo", "added", "activity"}) {
 		t.Errorf("reclaimed member = %+v, %v; want the account's kinds", m, err)
 	}
 	if n := count(t, s, "SELECT count(*) FROM devices WHERE id = ?", d.ID); n != 1 {

@@ -116,6 +116,7 @@ func (s *Store) subscribe(ctx context.Context, tx *sql.Tx, deviceID int64, t Pus
 		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, nullif(?7, 0))
 		ON CONFLICT (group_id, endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth,
 			notified_until = CASE WHEN member_id = excluded.member_id THEN notified_until ELSE excluded.notified_until END,
+			daily_on = CASE WHEN member_id = excluded.member_id THEN daily_on END,
 			member_id = excluded.member_id, device_id = excluded.device_id`,
 		t.GroupID, t.MemberID, endpoint, p256dh, auth, now, deviceID)
 	return err
@@ -187,8 +188,7 @@ type Subscription struct {
 	P256dh, Auth  []byte
 	NotifiedUntil time.Time
 	Kinds         []string
-	RemindedOn    string // Paris date of the member's last reminder, "" if none
-	AfterOn       string // Paris date of the member's last « Après mes sorties », "" if none
+	DailyOn       string // Paris date of its last daily run, "" if none
 }
 
 // Subscriptions lists every push subscription, by group then member.
@@ -198,9 +198,9 @@ func (s *Store) Subscriptions(ctx context.Context) ([]Subscription, error) {
 		until, kinds string
 	}
 	rows, err := queryAll(ctx, s.db, func(r *row) []any {
-		return []any{&r.ID, &r.GroupID, &r.GroupName, &r.MemberID, &r.Endpoint, &r.P256dh, &r.Auth, &r.until, &r.kinds, &r.RemindedOn, &r.AfterOn}
+		return []any{&r.ID, &r.GroupID, &r.GroupName, &r.MemberID, &r.Endpoint, &r.P256dh, &r.Auth, &r.until, &r.kinds, &r.DailyOn}
 	}, `SELECT p.id, p.group_id, g.name, p.member_id, p.endpoint, p.p256dh, p.auth, p.notified_until, `+effectiveKinds+`,
-		coalesce(m.reminded_on, ''), coalesce(m.after_on, '')
+		coalesce(p.daily_on, '')
 		FROM push_subscriptions p JOIN groups g ON g.id = p.group_id JOIN members m ON m.id = p.member_id
 		LEFT JOIN accounts a ON a.id = m.account_id
 		ORDER BY p.group_id, p.member_id, p.id`)
@@ -230,15 +230,9 @@ func (s *Store) DeleteSubscription(ctx context.Context, subID int64) error {
 	return err
 }
 
-// SetReminded records the Paris date of memberID's last reminder.
-func (s *Store) SetReminded(ctx context.Context, memberID int64, date string) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE members SET reminded_on = ? WHERE id = ?", date, memberID)
-	return err
-}
-
-// SetAfter records the Paris date of memberID's last « Après mes sorties ».
-func (s *Store) SetAfter(ctx context.Context, memberID int64, date string) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE members SET after_on = ? WHERE id = ?", date, memberID)
+// SetDaily records date (Paris) as the day sub's daily run went through.
+func (s *Store) SetDaily(ctx context.Context, subID int64, date string) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE push_subscriptions SET daily_on = ? WHERE id = ?", date, subID)
 	return err
 }
 
@@ -286,10 +280,9 @@ func (s *Store) FirstAnswers(ctx context.Context, groupID, memberID int64, from,
 		groupID, memberID, from, to, today)
 }
 
-// Joins is Answers limited to concerts memberID added or answers « J'y vais »: someone joins them.
-func (s *Store) Joins(ctx context.Context, groupID, memberID int64, from, to time.Time, today string) ([]PushEvent, error) {
-	return s.answers(ctx, `AND (c.created_by = ?3 OR EXISTS (SELECT 1 FROM statuses me
-		WHERE me.concert_id = s.concert_id AND me.member_id = ?3 AND me.status = 'going'))`,
+// Activity is Answers limited to concerts memberID answered, « J'y vais » or « Ça m'intéresse ».
+func (s *Store) Activity(ctx context.Context, groupID, memberID int64, from, to time.Time, today string) ([]PushEvent, error) {
+	return s.answers(ctx, `AND EXISTS (SELECT 1 FROM statuses me WHERE me.concert_id = s.concert_id AND me.member_id = ?3)`,
 		groupID, memberID, from, to, today)
 }
 
@@ -324,6 +317,40 @@ func (s *Store) Tickets(ctx context.Context, groupID, memberID int64, from, to t
 			AND (NOT ?6 OR EXISTS (SELECT 1 FROM statuses me WHERE me.concert_id = s.concert_id AND me.member_id = ?3
 				AND me.status = 'interested'))
 		ORDER BY s.ticket_at, c.id, s.member_id`, groupID, today, memberID, utc(from), utc(to), concerned)
+}
+
+// Change kinds: what happened to a concert a member answered.
+const (
+	Moved    = "moved"    // its date, time or venue changed
+	Deleted  = "deleted"  // and is still deleted
+	Restored = "restored" // a deletion undone
+)
+
+// Change is a concert's move, deletion or restore that a member who answered it may be told: Member is
+// its author, "" for the sync or a deleted member; Status the recipient's answer; At when it happened.
+type Change struct {
+	PushEvent
+	Kind string // Moved, Deleted or Restored
+}
+
+// Changes lists what others did in (from, to] to the group's concerts dated today or later that memberID
+// answered, oldest first: with bySync, the sync's moves; else members' moves, deletions of concerts still
+// deleted, and restores of a deletion up to from, which a member was thus told. Unlike its neighbours, it
+// reads deleted rows; a concert moved then deleted is listed as deleted only.
+func (s *Store) Changes(ctx context.Context, groupID, memberID int64, from, to time.Time, today string, bySync bool) ([]Change, error) {
+	sel := func(at, kind, by string) string {
+		return pushEventSelect + `coalesce(a.name, ''), me.status, '', c.` + at + `, '` + kind + `'
+			FROM concerts c JOIN statuses me ON me.concert_id = c.id AND me.member_id = ?3 LEFT JOIN members a ON a.id = c.` + by + `
+			WHERE c.group_id = ?1 AND c.date >= ?2 AND c.` + at + ` > ?4 AND c.` + at + ` <= ?5 AND c.` + by + ` IS NOT ?3 `
+	}
+	q := sel("moved_at", Moved, "moved_by") + "AND c.deleted_at IS NULL AND c.moved_by_sync = ?6"
+	if !bySync { // imports never delete nor restore
+		q += " UNION ALL " + sel("deleted_at", Deleted, "deleted_by") +
+			" UNION ALL " + sel("restored_at", Restored, "restored_by") +
+			"AND c.deleted_at IS NULL AND c.restored_from <= ?4 AND c.deleted_by IS NOT ?3"
+	}
+	return queryAll(ctx, s.db, func(c *Change) []any { return append(pushEventFields(&c.PushEvent), &c.Kind) },
+		q+" ORDER BY 12, 1", groupID, today, memberID, utc(from), utc(to), bySync)
 }
 
 func pushEventFields(e *PushEvent) []any {

@@ -223,12 +223,21 @@ document.addEventListener("htmx:load", revealOffers);
 // The kinds save on change (htmx, 204): say so, since nothing else on the page changes.
 if (box) {
   const form = box.querySelector("[data-push-kinds]");
-  // A scope shows its kinds alone, disabling the others' before htmx reads the form (capture).
-  form.addEventListener("change", (e) => e.target.name === "scope" && form.querySelectorAll(".push-scoped").forEach((f) => (f.disabled = f.hidden = !f.previousElementSibling.firstChild.checked)), true);
+  // A scope shows its kinds alone, disabling the others' before htmx reads the form (capture); « Rien » hides
+  // the « À faire » sentence, which it stops too.
+  form.addEventListener(
+    "change",
+    (e) => {
+      if (e.target.name !== "scope") return;
+      form.querySelectorAll(".push-scoped").forEach((f) => (f.disabled = f.hidden = !f.previousElementSibling.firstChild.checked));
+      form.querySelector("#push-todo").hidden = e.target.value === "none";
+    },
+    true,
+  );
   box.addEventListener("htmx:afterRequest", (event) => {
     if (event.target !== form) return;
     box.querySelector("[role=status]").textContent = event.detail.successful ? "Enregistré." : "Non enregistré : réessaie.";
-    if (event.detail.successful) quiet = !new FormData(form).getAll("kind").some((k) => k !== "night");
+    if (event.detail.successful) quiet = new FormData(form).get("scope") === "none"; // « À faire » is sent but there
     setPushOff(pushState !== "on");
   });
 }

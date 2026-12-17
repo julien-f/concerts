@@ -39,7 +39,7 @@ func TestTickets(t *testing.T) {
 	if _, err := s.db.ExecContext(ctx, "INSERT INTO statuses (concert_id, member_id, status) VALUES (?, ?, 'going')", upcoming, intrus.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeleteConcert(ctx, g.ID, deleted); err != nil {
+	if err := s.DeleteConcert(ctx, g.ID, 0, deleted); err != nil {
 		t.Fatal(err)
 	}
 	row := func(concert, member int64) Status {
@@ -159,10 +159,10 @@ func TestTickets(t *testing.T) {
 	}
 
 	// Kept across delete and restore, and across a move to the past (web hides it there).
-	if err := s.DeleteConcert(ctx, g.ID, today); err != nil {
+	if err := s.DeleteConcert(ctx, g.ID, 0, today); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RestoreConcert(ctx, g.ID, today, testToday); err != nil {
+	if err := s.RestoreConcert(ctx, g.ID, 0, today, testToday); err != nil {
 		t.Fatal(err)
 	}
 	c, err := s.Concert(ctx, g.ID, today)

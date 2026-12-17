@@ -9,8 +9,6 @@ import (
 )
 
 var (
-	weekdays = [...]string{"dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."}
-	months   = [...]string{"janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."}
 	// fullMonths name the month headings of the list.
 	// fullWeekdays name a recent outing's day: « Alors, Pomme samedi ? ».
 	fullWeekdays = [...]string{"dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"}
@@ -52,7 +50,7 @@ type stub struct{ Weekday, Day, Month, Year, Time string }
 
 func stubOf(date string) stub {
 	d, _ := time.Parse(time.DateOnly, date)
-	return stub{Weekday: weekdays[d.Weekday()], Day: strconv.Itoa(d.Day()), Month: months[d.Month()-1]}
+	return stub{Weekday: validate.Weekdays[d.Weekday()], Day: strconv.Itoa(d.Day()), Month: validate.Months[d.Month()-1]}
 }
 
 // otherYear is d's year when it is not now's, else "".
@@ -65,14 +63,11 @@ func (s *server) otherYear(d time.Time) string {
 
 // frDate formats a YYYY-MM-DD date as « sam. 14 mars », adding the year when it is not now's.
 func (s *server) frDate(date string) string {
-	d, err := time.Parse(time.DateOnly, date)
-	if err != nil {
-		return date
-	}
-	st := stubOf(date)
-	out := st.Weekday + " " + st.Day + " " + st.Month
-	if y := s.otherYear(d); y != "" {
-		out += " " + y
+	out := validate.FrDate(date)
+	if d, err := time.Parse(time.DateOnly, date); err == nil {
+		if y := s.otherYear(d); y != "" {
+			out += " " + y
+		}
 	}
 	return out
 }

@@ -66,8 +66,8 @@ func TestConcerts(t *testing.T) {
 	_, updateErr := s.UpdateConcert(ctx, other.ID, lea.ID, late, upd, testToday)
 	for name, err := range map[string]error{
 		"update":  updateErr,
-		"delete":  s.DeleteConcert(ctx, other.ID, late),
-		"restore": s.RestoreConcert(ctx, other.ID, late, testToday),
+		"delete":  s.DeleteConcert(ctx, other.ID, 0, late),
+		"restore": s.RestoreConcert(ctx, other.ID, 0, late, testToday),
 	} {
 		if !errors.Is(err, ErrNotFound) {
 			t.Errorf("%s from another group: err = %v, want ErrNotFound", name, err)
@@ -75,7 +75,7 @@ func TestConcerts(t *testing.T) {
 	}
 
 	// Soft delete hides the concert from the list and from writes, until restored.
-	if err := s.DeleteConcert(ctx, g.ID, late); err != nil {
+	if err := s.DeleteConcert(ctx, g.ID, 0, late); err != nil {
 		t.Fatal(err)
 	}
 	if c, err := s.Concert(ctx, g.ID, late); err != nil || !c.Deleted || c.Artist != "Later" {
@@ -84,16 +84,16 @@ func TestConcerts(t *testing.T) {
 	if _, err := s.UpdateConcert(ctx, g.ID, lea.ID, late, upd, testToday); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("update of a deleted concert: %v", err)
 	}
-	if err := s.DeleteConcert(ctx, g.ID, late); !errors.Is(err, ErrNotFound) {
+	if err := s.DeleteConcert(ctx, g.ID, 0, late); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("second delete: %v", err)
 	}
 	if cs, _ := s.Concerts(ctx, g.ID); len(cs) != 2 {
 		t.Fatalf("list still has %d concerts", len(cs))
 	}
-	if err := s.RestoreConcert(ctx, g.ID, late, testToday); err != nil {
+	if err := s.RestoreConcert(ctx, g.ID, 0, late, testToday); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RestoreConcert(ctx, g.ID, late, testToday); !errors.Is(err, ErrNotFound) {
+	if err := s.RestoreConcert(ctx, g.ID, 0, late, testToday); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("second restore: %v", err)
 	}
 
@@ -117,7 +117,7 @@ func TestConcertErrorIsEmpty(t *testing.T) {
 	s := openTest(t)
 	g := mustGroup(t, s, "g", "s")
 	id := mustConcert(t, s, g.ID, mustMember(t, s, g.ID, "Léa").ID, Concert{Artist: "A", Date: "2026-07-01", Venue: "V"}, testToday)
-	if err := s.DeleteConcert(ctx, g.ID, id); err != nil {
+	if err := s.DeleteConcert(ctx, g.ID, 0, id); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.db.ExecContext(ctx, "DROP TABLE concert_revisions"); err != nil {
@@ -175,7 +175,7 @@ func TestConcertLimit(t *testing.T) {
 
 	// Deleted and past concerts do not count against the limit; a concert dated today does.
 	deleted := mustCreate(later)
-	if err := s.DeleteConcert(ctx, g.ID, deleted); err != nil {
+	if err := s.DeleteConcert(ctx, g.ID, 0, deleted); err != nil {
 		t.Fatal(err)
 	}
 	pastID := mustCreate(past)
@@ -189,7 +189,7 @@ func TestConcertLimit(t *testing.T) {
 	mustCreate(past)
 
 	// Restoring or editing a concert into the future cannot exceed the limit; into the past can.
-	if err := s.RestoreConcert(ctx, g.ID, deleted, testToday); !errors.Is(err, ErrLimit) {
+	if err := s.RestoreConcert(ctx, g.ID, 0, deleted, testToday); !errors.Is(err, ErrLimit) {
 		t.Fatalf("restore past the limit: err = %v, want ErrLimit", err)
 	}
 	if c, _ := s.Concert(ctx, g.ID, deleted); !c.Deleted {
@@ -210,10 +210,10 @@ func TestConcertLimit(t *testing.T) {
 	if err := update(upcoming, past); err != nil {
 		t.Fatalf("edit into the past at the limit: %v", err)
 	}
-	if err := s.DeleteConcert(ctx, g.ID, upcoming); err != nil {
+	if err := s.DeleteConcert(ctx, g.ID, 0, upcoming); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RestoreConcert(ctx, g.ID, upcoming, testToday); err != nil {
+	if err := s.RestoreConcert(ctx, g.ID, 0, upcoming, testToday); err != nil {
 		t.Fatalf("restore a past concert at the limit: %v", err)
 	}
 
@@ -259,7 +259,7 @@ func TestSameConcert(t *testing.T) {
 		return mustConcert(t, s, groupID, lea.ID, Concert{Artist: artist, Date: date, Venue: "V"}, testToday)
 	}
 	deleted := add(g.ID, "Émilie Simon", "2027-03-14")
-	if err := s.DeleteConcert(ctx, g.ID, deleted); err != nil {
+	if err := s.DeleteConcert(ctx, g.ID, 0, deleted); err != nil {
 		t.Fatal(err)
 	}
 	first := add(g.ID, "Émilie Simon", "2027-03-14")

@@ -75,7 +75,7 @@ func TestApplyImports(t *testing.T) {
 		{"tombstone never revived",
 			func(t *testing.T, s *Store, g, _ int64) {
 				mustApply(t, s, g, "src", testToday, ev("a", "A", later))
-				if err := s.DeleteConcert(ctx, g, importedID(t, s, g, "src", "a")); err != nil {
+				if err := s.DeleteConcert(ctx, g, 0, importedID(t, s, g, "src", "a")); err != nil {
 					t.Fatal(err)
 				}
 			},
@@ -144,7 +144,7 @@ func TestApplyImports(t *testing.T) {
 				mustApply(t, s, g, "src", testToday, ev("a", "A", later))
 				id := importedID(t, s, g, "src", "a")
 				mustUpdate(t, s, g, m, id, Concert{Artist: "A", Date: later, Venue: "V", Genre: "Jazz"})
-				if err := s.DeleteConcert(ctx, g, id); err != nil {
+				if err := s.DeleteConcert(ctx, g, 0, id); err != nil {
 					t.Fatal(err)
 				}
 			},
@@ -153,7 +153,7 @@ func TestApplyImports(t *testing.T) {
 			func(t *testing.T, s *Store, g, _ int64) {
 				other := mustGroup(t, s, "other", "s2")
 				mustApply(t, s, other.ID, "src", testToday, ev("a", "A", later))
-				if err := s.DeleteConcert(ctx, other.ID, importedID(t, s, other.ID, "src", "a")); err != nil {
+				if err := s.DeleteConcert(ctx, other.ID, 0, importedID(t, s, other.ID, "src", "a")); err != nil {
 					t.Fatal(err)
 				}
 			},
@@ -277,7 +277,7 @@ func TestSetGenre(t *testing.T) {
 	if c, _ := s.Concert(ctx, g.ID, id); c.Genre != "Jazz" {
 		t.Errorf("genre = %q after a refused SetGenre", c.Genre)
 	}
-	if err := s.DeleteConcert(ctx, g.ID, id); err != nil {
+	if err := s.DeleteConcert(ctx, g.ID, 0, id); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.SetGenre(ctx, g.ID, m.ID, id, "Rock"); !errors.Is(err, ErrNotFound) {
@@ -384,7 +384,7 @@ func TestApplyImportsDedup(t *testing.T) {
 				id = importedID(t, s, g.ID, tt.source, "old")
 			}
 			if tt.deleted {
-				if err := s.DeleteConcert(ctx, g.ID, id); err != nil {
+				if err := s.DeleteConcert(ctx, g.ID, 0, id); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -487,7 +487,7 @@ func TestPurgeOrder(t *testing.T) {
 			}
 		}
 		if deleted {
-			if err := s.DeleteConcert(ctx, g.ID, id); err != nil {
+			if err := s.DeleteConcert(ctx, g.ID, 0, id); err != nil {
 				t.Fatal(err)
 			}
 		}

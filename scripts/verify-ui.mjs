@@ -560,11 +560,20 @@ const screens = [
     },
     // Unticking a kind saves it (htmx), says so, and the reloaded page shows it; then the scopes.
     check: async (p) => {
-      if (!(await p.isChecked('#push input[value="tickets"]:enabled'))) return "« Places en trop » not on by default";
-      const saved = p.waitForResponse((r) => r.url().endsWith("/push/kinds") && r.status() === 204);
-      await p.uncheck('#push input[value="added"]:enabled');
-      await saved;
-      await p.waitForSelector('#push [role=status]:text-is("Enregistré.")');
+      if (!(await p.isChecked('#push input[value="activity"]:enabled'))) return "« Activités sur mes sorties » not on by default";
+      if (!(await p.isVisible("#push-todo"))) return "no « On te prévient toujours » once on";
+      const tick = async (value, on) => {
+        const saved = p.waitForResponse((r) => r.url().endsWith("/push/kinds") && r.status() === 204);
+        await p.setChecked(`#push input[value="${value}"]:enabled`, on);
+        await saved;
+        await p.waitForSelector('#push [role=status]:text-is("Enregistré.")');
+        await p.evaluate(() => (document.querySelector("#push [role=status]").textContent = ""));
+      };
+      await tick("added", false);
+      // Every « Pour info » box unticked: « À faire » is still sent, so the bell stays.
+      await tick("activity", false);
+      if (!(await bellOff(p, false))) return "bell crossed out with every box unticked";
+      await tick("activity", true);
       await p.goto(`${groupURL}/news`);
       await p.waitForSelector("[data-push-off]:visible");
       if (await p.isChecked('#push input[value="added"]:enabled')) return "the unticked kind was not saved";
@@ -588,14 +597,20 @@ const screens = [
         await p.waitForSelector('#push [role=status]:text-is("Enregistré.")');
       };
       await scope("none");
-      if (await p.isVisible('#push input[value="tickets"]')) return "kinds shown under « Rien »";
+      if (await p.isVisible('#push input[value="activity"]')) return "kinds shown under « Rien »";
+      if (await p.isVisible("#push-todo")) return "« On te prévient toujours » shown under « Rien »";
       if (!(await bellOff(p, true))) return "bell not crossed out with « Rien »";
+      // Saved, then loaded: the sentence is hidden from the start, not once push.js runs.
+      await p.goto(`${groupURL}/news`);
+      await p.waitForSelector("[data-push-off]:visible");
+      if (await p.isVisible("#push-todo")) return "« On te prévient toujours » shown under a saved « Rien »";
       await scope("group");
+      if (!(await p.isVisible("#push-todo"))) return "« On te prévient toujours » not back with « Réglages à part »";
       if (!(await bellOff(p, false))) return "bell still crossed out with « Réglages à part »";
       await p.goto(`${groupURL}/news`);
       await p.waitForSelector("[data-push-off]:visible");
       if (!(await p.isChecked('#push input[name=scope][value="group"]'))) return "« Réglages à part » not saved";
-      if (!(await p.isChecked('#push input[value="tickets"]:enabled'))) return "« Réglages à part » did not start from the account's kinds";
+      if (!(await p.isChecked('#push input[value="activity"]:enabled'))) return "« Réglages à part » did not start from the account's kinds";
       await scope("account");
       await p.goto(groupURL);
       return null;
