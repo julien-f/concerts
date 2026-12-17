@@ -20,6 +20,9 @@
 {{- with .OK}}
 <p>{{.}}</p>
 {{- end}}
+{{- with .LastRuns}}
+<p class="hint">{{.}}</p>
+{{- end}}
 {{- if .NoBackup}}
 <p>Aucune sauvegarde de nuit enregistrée.</p>
 {{- end}}

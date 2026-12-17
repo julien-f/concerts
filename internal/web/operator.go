@@ -18,6 +18,7 @@ type statusPage struct {
 	*groupRequest
 	Failing   []failingSource
 	OK        string // « 7 salles, synchro, sauvegarde : OK », "" if none is
+	LastRuns  string // « Dernier passage : synchro le 17/12 à 6 h 02, sauvegarde … », of the ok ones
 	NoSource  bool
 	NoBackup  bool   // no nightly snapshot recorded yet
 	Delivery  string // where alerts go, or why they wait
@@ -66,7 +67,7 @@ func (s *server) operatorStatus(w http.ResponseWriter, r *http.Request) {
 	waiting := len(due) > 0 // an alert notify is to send
 	p := &statusPage{groupRequest: &groupRequest{}, NoSource: len(srcs) == 0, NoBackup: true}
 	var venues int
-	var syncOK, backupOK bool
+	var syncOK, backupOK string // their last good run, "" unless ok
 	for _, x := range srcs {
 		if x.Key == store.BackupSource {
 			p.NoBackup = false
@@ -75,9 +76,9 @@ func (s *server) operatorStatus(w http.ResponseWriter, r *http.Request) {
 		if x.State == "ok" && !stale {
 			switch x.Key {
 			case store.SyncSource:
-				syncOK = true
+				syncOK = x.LastOK
 			case store.BackupSource:
-				backupOK = true
+				backupOK = x.LastOK
 			default:
 				venues++
 			}
@@ -106,14 +107,20 @@ func (s *server) operatorStatus(w http.ResponseWriter, r *http.Request) {
 	if venues > 0 {
 		ok = append(ok, plural(venues, "salle", "salles"))
 	}
-	if syncOK {
+	var last []string
+	if syncOK != "" {
 		ok = append(ok, "synchro")
+		last = append(last, lastRun("synchro", syncOK))
 	}
-	if backupOK {
+	if backupOK != "" {
 		ok = append(ok, "sauvegarde")
+		last = append(last, lastRun("sauvegarde", backupOK))
 	}
 	if len(ok) > 0 {
 		p.OK = strings.Join(ok, ", ") + "\u202f: OK"
+	}
+	if len(last) > 0 {
+		p.LastRuns = "Dernier passage\u202f: " + strings.Join(last, ", ") + "."
 	}
 	if err := s.delivery(r, p, waiting); err != nil {
 		s.fail(w, r, err)
@@ -256,9 +263,21 @@ func (s *server) askTest(w http.ResponseWriter, r *http.Request) {
 }
 
 // dayTime is t as the status page says it: « le 16/12 à 14 h 15 ».
-func dayTime(t time.Time) string {
+func dayTime(t time.Time) string { return "le " + dayTimeBare(t) }
+
+// lastRun is « synchro le 17/12 à 6 h 02 », from a source's last good run (RFC 3339).
+func lastRun(name, at string) string {
+	t, err := time.Parse(time.RFC3339, at)
+	if err != nil {
+		return name
+	}
+	return name + " " + dayTime(t)
+}
+
+// dayTimeBare is dayTime without « le »: « 16/12 à 14 h 15 ».
+func dayTimeBare(t time.Time) string {
 	t = t.In(validate.Paris)
-	return "le " + t.Format("02/01") + " à " + validate.FrTime(t.Format("15:04"))
+	return t.Format("02/01") + " à " + validate.FrTime(t.Format("15:04"))
 }
 
 func plural(n int, one, many string) string {

@@ -87,6 +87,7 @@ func TestOperatorStatus(t *testing.T) {
 		"MC2 ne répond plus depuis le 01/06", "2 échecs de suite, réessayé à chaque synchro",
 		"Alerte envoyée"+nnbsp+": « Le programme de MC2 a changé de forme"+nnbsp+": à corriger »",
 		"2 salles, synchro, sauvegarde"+nnbsp+": OK",
+		"Dernier passage"+nnbsp+": synchro le 02/06 à 12"+nbsp+"h, sauvegarde le 02/06 à 12"+nbsp+"h.",
 		"Aucun appareil ne reçoit les alertes", "Espace libre"+nnbsp+": ",
 		"Tes groupes", `href="/g/`+e.secret+`">g</a>`)
 	assertLacks(t, body, "Aucune sauvegarde", "Aucune source", "mc2", "belle-electrique")
@@ -102,13 +103,14 @@ func TestOperatorStatusBackupAndStale(t *testing.T) {
 	e.ts.clock.Advance(36 * time.Hour)
 	body := e.status(t)
 	assertLacks(t, body, "La synchro n&#39;a pas tourné")
-	assertContains(t, body, "synchro"+nnbsp+": OK")
+	assertContains(t, body, "synchro"+nnbsp+": OK", "Dernier passage"+nnbsp+": synchro le 01/06 à 12"+nbsp+"h.")
+	assertLacks(t, body, "sauvegarde le")
 	e.ts.clock.Advance(time.Second)
 	body = e.status(t)
 	assertOrder(t, body, "En échec",
 		"La sauvegarde a échoué le 01/06", "1 échec de suite"+nnbsp+": disque plein"+nnbsp+"? scripts/admin logs",
 		"La synchro n&#39;a pas tourné depuis le 01/06", "Timer arrêté"+nnbsp+"? scripts/admin logs")
-	assertLacks(t, body, nnbsp+": OK", "Aucune sauvegarde") // not a bare "OK": the random secret in « Tes groupes » can hold it
+	assertLacks(t, body, nnbsp+": OK", "Dernier passage", "Aucune sauvegarde") // not a bare "OK": the random secret in « Tes groupes » can hold it
 	if srcs, err := e.ts.store.Sources(context.Background()); err != nil || srcs[1].State != "ok" {
 		t.Errorf("sources %+v, %v: the page marked the sync stale", srcs, err)
 	}
