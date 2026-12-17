@@ -16,18 +16,20 @@ import (
 // statusPage is the operator's view of the sources, where alerts lead (ADR 0018).
 type statusPage struct {
 	*groupRequest
-	Failing   []failingSource
-	OK        string // « 7 salles, synchro, sauvegarde : OK », "" if none is
-	LastRuns  string // « Dernier passage : synchro le 17/12 à 6 h 02, sauvegarde … », of the ok ones
-	NoSource  bool
-	NoBackup  bool   // no nightly snapshot recorded yet
-	Delivery  string // where alerts go, or why they wait
-	LastSend  string // notify's last attempt, "" if none
-	TestAsked string // the test alert waiting, "" if none: the button shows instead
-	Free      string // free space on the database's filesystem, "" if unreadable
-	Errors    string // the server's own errors since it started
-	Version   string // the build's commit, "" if unknown
-	Groups    []knownGroup
+	Failing     []failingSource
+	OK          string // « 7 salles, synchro, sauvegarde : OK », "" if none is
+	LastRuns    string // « Dernier passage : synchro le 17/12 à 6 h 02, sauvegarde … », of the ok ones
+	NoSource    bool
+	NoBackup    bool   // no nightly snapshot recorded yet
+	Delivery    string // where alerts go, or why they wait
+	LastSend    string // notify's last attempt, "" if none
+	TestAsked   string // the test alert waiting, "" if none: the button shows instead
+	Members     string // notify's last run to members' browsers
+	MembersSent string // its last send some browser took, when the last run had none
+	Free        string // free space on the database's filesystem, "" if unreadable
+	Errors      string // the server's own errors since it started
+	Version     string // the build's commit, "" if unknown
+	Groups      []knownGroup
 }
 
 // failingSource is a failing source in the alerts' words, with what to do.
@@ -128,6 +130,10 @@ func (s *server) operatorStatus(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if err := s.members(r, p); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	if free, err := s.store.FreeSpace(); err != nil {
 		s.log.WarnContext(ctx, "free space", "err", err)
 	} else {
@@ -212,17 +218,7 @@ func (s *server) delivery(r *http.Request, p *statusPage, waiting bool) error {
 		if d.Test {
 			at += " (essai)"
 		}
-		var out []string
-		if d.Sent > 0 {
-			out = append(out, "transmis à "+plural(d.Sent, "appareil", "appareils"))
-		}
-		switch {
-		case d.Failed > 0 && d.Sent > 0:
-			out = append(out, "refusé par "+strconv.Itoa(d.Failed))
-		case d.Failed > 0:
-			out = append(out, "refusé par "+plural(d.Failed, "appareil", "appareils"))
-		}
-		p.LastSend = at + "\u202f: " + strings.Join(out, ", ") + "."
+		p.LastSend = at + "\u202f: " + sendParts(d.Sent, 0, d.Failed) + "."
 		if d.Sent == 0 && (waiting || d.TestAsked != "") {
 			first = append(first, failingSource{Text: "Les alertes ne partent pas",
 				Detail: p.LastSend + " Réessayé à chaque passage des notifications\u202f: scripts/admin logs"})
@@ -242,6 +238,51 @@ func (s *server) delivery(r *http.Request, p *statusPage, waiting bool) error {
 		}
 	}
 	p.Failing = append(first, p.Failing...)
+	return nil
+}
+
+// sendParts is what a send's browsers did: « transmis à 9 appareils, refusé par 2, 1 abonnement
+// expiré retiré », each part only when non-zero.
+func sendParts(sent, gone, failed int) string {
+	var out []string
+	if sent > 0 {
+		out = append(out, "transmis à "+plural(sent, "appareil", "appareils"))
+	}
+	switch {
+	case failed > 0 && sent > 0:
+		out = append(out, "refusé par "+strconv.Itoa(failed))
+	case failed > 0:
+		out = append(out, "refusé par "+plural(failed, "appareil", "appareils"))
+	}
+	if gone > 0 {
+		out = append(out, plural(gone, "abonnement expiré retiré", "abonnements expirés retirés"))
+	}
+	return strings.Join(out, ", ")
+}
+
+// members fills the members' notifications: notify's last run to their browsers, and its last
+// send some browser took when this one had none.
+func (s *server) members(r *http.Request, p *statusPage) error {
+	run, err := s.store.LastPushRun(r.Context())
+	if errors.Is(err, store.ErrNotFound) {
+		p.Members = "Aucun envoi enregistré."
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	at, err := time.Parse(time.RFC3339, run.At)
+	if err != nil {
+		return err
+	}
+	p.Members = "Dernier envoi " + dayTime(at) + "\u202f: " + sendParts(run.Sent, run.Gone, run.Failed) + "."
+	if run.Sent == 0 {
+		if last, err := time.Parse(time.RFC3339, run.LastSent); err == nil {
+			p.MembersSent = "Dernier envoi réussi " + dayTime(last) + "."
+		} else {
+			p.MembersSent = "Aucun envoi réussi enregistré."
+		}
+	}
 	return nil
 }
 

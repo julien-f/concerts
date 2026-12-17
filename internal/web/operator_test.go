@@ -95,6 +95,37 @@ func TestOperatorStatus(t *testing.T) {
 	assertContains(t, e.ts.logs.String(), `route="GET /status"`)
 }
 
+// The members' notifications: notify's last run to their browsers, each part only when non-zero.
+func TestOperatorStatusMembers(t *testing.T) {
+	t.Parallel()
+	e := newOperatorEnv(t)
+	assertContains(t, e.status(t), "<h2>Notifications des membres</h2>\n<p>Aucun envoi enregistré.</p>")
+	at := "Dernier envoi le 01/06 à 12" + nbsp + "h" + nnbsp + ": "
+	for _, tc := range []struct {
+		name               string
+		sent, gone, failed int
+		want, lacks        string
+	}{
+		{"none took it yet", 0, 0, 2, at + "refusé par 2 appareils.", "Aucun envoi réussi enregistré."},
+		{"all", 9, 3, 2, at + "transmis à 9 appareils, refusé par 2, 3 abonnements expirés retirés.", "Dernier envoi réussi"},
+		{"one each", 1, 1, 1, at + "transmis à 1 appareil, refusé par 1, 1 abonnement expiré retiré.", "Dernier envoi réussi"},
+		{"gone only", 0, 1, 0, at + "1 abonnement expiré retiré.", "Dernier envoi réussi le 01/06 à 12" + nbsp + "h."},
+		{"refused by one", 0, 0, 1, at + "refusé par 1 appareil.", "Dernier envoi réussi le 01/06 à 12" + nbsp + "h."},
+	} {
+		if err := e.ts.store.RecordPushRun(context.Background(), tc.sent, tc.gone, tc.failed); err != nil {
+			t.Fatal(err)
+		}
+		body := e.status(t)
+		assertOrder(t, body, "<h2>Alertes</h2>", "<h2>Notifications des membres</h2>", tc.want, "<h2>Serveur</h2>")
+		if tc.sent > 0 {
+			assertLacks(t, body, tc.lacks)
+		} else {
+			assertContains(t, body, tc.lacks)
+		}
+		assertLacks(t, body, "En échec") // a refusal is told, never a red panel
+	}
+}
+
 // The server's own errors are counted, by route pattern, never the path; a 404 is not one.
 func TestOperatorStatusErrors(t *testing.T) {
 	t.Parallel()

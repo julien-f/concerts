@@ -36,6 +36,11 @@
 {{- else}}
 <form method="post" action="/status/test"><button class="button secondary block">M'envoyer une alerte d'essai</button></form>
 {{- end}}
+<h2>Notifications des membres</h2>
+<p>{{.Members}}</p>
+{{- with .MembersSent}}
+<p class="hint">{{.}}</p>
+{{- end}}
 <h2>Serveur</h2>
 <p>{{.Errors}}</p>
 {{- with .Free}}
