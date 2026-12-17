@@ -16,7 +16,7 @@ const nbsp = "\xc2\xa0" // in « 20 h »
 // newsBlocks lists the blocks of a page part, in order: the artist, then under « Cette semaine » why it is there.
 func newsBlocks(body string) []string {
 	var items []string
-	re := regexp.MustCompile(`<h3><a href="/c/[0-9a-f]+">([^<]+)</a></h3>\n<p class="meta">.*</p>\n(?:<p class="meta">([^<]+)</p>)?`)
+	re := regexp.MustCompile(`<h3><a href="[^"]+">([^<]+)</a></h3>\n<p class="meta">.*</p>\n(?:<p class="meta">([^<]+)</p>)?`)
 	for _, m := range re.FindAllStringSubmatch(body, -1) {
 		item := m[1]
 		if m[2] != "" {
@@ -221,6 +221,65 @@ func TestNewsWhy(t *testing.T) {
 	}, " | "); got != want {
 		t.Errorf("Cette semaine = %q, want %q", got, want)
 	}
+}
+
+// Others' changes to concerts I answered, the sync's included, whatever my kinds; a deleted one leads to the undo.
+func TestNewsChanges(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t) // 2026-06-01 20:00 UTC
+	ctx := t.Context()
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	ts.browser(t).join(t, secret, "Tom")
+	const group, leaID, tomID = 1, 1, 2
+	for _, c := range []url.Values{
+		concertValues("Pomme", "2026-07-01", "20:00", "V", "", ""), // 1: going
+		concertValues("Zaz", "2026-07-02", "", "V", "", ""),        // 2: interested
+		concertValues("Air", "2026-07-03", "", "V", "", ""),        // 3: going, moved by me
+		concertValues("Autre", "2026-07-04", "", "V", "", ""),      // 4: unanswered
+	} {
+		lea.postRedirect(t, g+"/concerts", c)
+	}
+	for id, status := range map[string]string{"1": "going", "2": "interested", "3": "going"} {
+		lea.postRedirect(t, g+"/concerts/"+id+"/status", url.Values{"status": {status}, "back": {"list"}})
+	}
+	move := func(member, id int64) {
+		t.Helper()
+		ts.clock.Advance(time.Minute)
+		c, err := ts.store.Concert(ctx, group, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Time = "22:00"
+		if _, err := ts.store.UpdateConcert(ctx, group, member, id, c, "2026-06-01"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	move(tomID, 1)
+	ts.clock.Advance(time.Minute)
+	if err := ts.store.DeleteConcert(ctx, group, tomID, 2); err != nil {
+		t.Fatal(err)
+	}
+	move(leaID, 3)
+	move(tomID, 4)
+	neuf := store.Concert{Artist: "Neuf", Date: "2026-07-05", Venue: "Salle A"}
+	ts.importInto(t, secret, "salle-a", neuf) // 5
+	lea.postRedirect(t, g+"/concerts/5/status", url.Values{"status": {"going"}, "back": {"list"}})
+	ts.clock.Advance(time.Minute)
+	neuf.Date = "2026-07-06"
+	ts.importInto(t, secret, "salle-a", neuf)
+
+	_, body := lea.get(t, g+"/news")
+	_, week, _ := strings.Cut(body, "Cette semaine</h2>")
+	if got, want := strings.Join(newsBlocks(week), " | "), strings.Join([]string{
+		"Neuf: modifiée · aujourd&#39;hui",
+		"Zaz: supprimée par Tom · aujourd&#39;hui",
+		"Pomme: modifiée par Tom · aujourd&#39;hui",
+	}, " | "); got != want {
+		t.Errorf("Cette semaine = %q, want %q", got, want)
+	}
+	assertContains(t, week, `<h3><a href="`+g+`?deleted=2">Zaz</a></h3>`, `<p class="meta">mer. 1 juil. · 22`+nbsp+`h, V</p>`)
+	assertContains(t, body, `data-latest="2026-06-01T20:05:00Z"`)
 }
 
 func TestNewsAffiche(t *testing.T) {

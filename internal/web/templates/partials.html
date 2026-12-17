@@ -179,7 +179,7 @@ before the first answer so screen readers announce the change. */}}
 
 {{- /* soonBlock and weekBlock are newsBlocks of « Quoi de neuf ». « Bientôt »: no « Billetterie » once sold out (a
      24 px target in its line, as the cards' « Billets »); my
-     answers as on the cards, so one answers here. « Cette semaine »: who acted this week, then the status lines as
+     answers as on the cards, so one answers here. « Cette semaine »: what changed and who acted this week, then the status lines as
      on the concert's card. */}}
 {{define "soonBlock"}}<article class="panel">
 <h3><a href="/c/{{.Token}}">{{.Artist}}</a></h3>
@@ -187,7 +187,7 @@ before the first answer so screen readers announce the change. */}}
 {{template "statuses" .Statuses}}
 </article>{{end}}
 {{define "weekBlock"}}<article class="panel">
-<h3><a href="/c/{{.Token}}">{{.Artist}}</a></h3>
+<h3><a href="{{.Href}}">{{.Artist}}</a></h3>
 <p class="meta">{{.When}}{{if .SoldOut}} <span class="tag">Complet</span>{{end}}</p>
 <p class="meta">{{.Why}}</p>
 {{template "whoList" .Lines}}</article>{{end}}

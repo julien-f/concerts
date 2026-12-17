@@ -428,8 +428,8 @@ func (m *message) payload(group string) Payload {
 		}
 	case len(tokens)+len(deleted) == 0:
 		url += NewAtVenues
-	// Reminders and changes only stay on the main screen: « Quoi de neuf » lists none of them.
-	case len(m.added) > 0 || len(answers) > 0 || len(m.tickets) > 0 || len(m.affiche) > 0:
+	// Reminders only stay on the main screen: « Quoi de neuf » lists none of them.
+	case len(m.changes) > 0 || len(m.added) > 0 || len(answers) > 0 || len(m.tickets) > 0 || len(m.affiche) > 0:
 		url += News
 	}
 	return Payload{Title: group, Body: body, URL: url}

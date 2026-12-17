@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,7 +21,8 @@ const newsDays = 7
 type newsBlock struct {
 	store.PushEvent        // the concert's fields; of « Cette semaine », its newest event's
 	When            string // « jeu. 2 juil. · 20 h, La Cigale »
-	Why             string // « ajouté par Tom · Nina, Inès ont répondu · hier »
+	Href            string // « Cette semaine »: the concert, or for a deleted one the group page's banner
+	Why             string // « modifiée par Léa · ajoutée par Tom · Nina, Inès ont répondu · hier »
 	Lines           []statusLine
 	Statuses        statusBlock // « Bientôt »: my answer buttons, as on the cards
 }
@@ -102,10 +104,14 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	for _, st := range ss {
 		statuses[st.ConcertID] = append(statuses[st.ConcertID], st)
 	}
-	events := map[int64][]store.PushEvent{} // by concert id, newest first
+	events := map[int64][]store.Change{} // by concert id, newest first
 	for _, e := range p.Events {
 		if events[e.ID] == nil {
-			b := s.newsBlock(e)
+			b := s.newsBlock(e.PushEvent)
+			b.Href = "/c/" + e.Token
+			if e.Kind == store.Deleted { // its page is a 404: the banner offers the undo
+				b.Href = gr.Base + "?deleted=" + strconv.FormatInt(e.ID, 10)
+			}
 			b.Lines = statusLines(roster, statuses[e.ID], gr.Me.ID, true)
 			p.Blocks = append(p.Blocks, b)
 		}
@@ -126,13 +132,17 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	s.render(w, r, http.StatusOK, "news", p)
 }
 
-// why names who acted this week on one concert, from its events: « ajouté par Tom »,
+// why names who acted this week on one concert, from its events: first its changes, « modifiée par Léa »
+// (« modifiée » by the sync or a member since deleted), « supprimée », « remise », then « ajoutée par Tom »,
 // « Nina, Inès ont répondu », « Sam a des places en trop ». A member named for adding it or for
 // spare places is not named again for an answer, which the status lines show.
-func why(events []store.PushEvent) []string {
+func why(events []store.Change) []string {
 	var added, answered, spare []string
+	changes := map[string][]string{} // by kind, their authors
 	for _, e := range events {
 		switch {
+		case e.Kind != "":
+			changes[e.Kind] = append(changes[e.Kind], e.Member)
 		case e.Ticket != "":
 			spare = append(spare, e.Member)
 		case e.Status != "":
@@ -146,6 +156,15 @@ func why(events []store.PushEvent) []string {
 		return slices.Contains(added, m) || slices.Contains(spare, m)
 	})
 	var out []string
+	for _, k := range []struct{ kind, done string }{{store.Deleted, "supprimée"}, {store.Restored, "remise"}, {store.Moved, "modifiée"}} {
+		if authors, ok := changes[k.kind]; ok {
+			authors = slices.DeleteFunc(uniq(authors), func(m string) bool { return m == "" })
+			if len(authors) > 0 {
+				k.done += " par " + strings.Join(authors, ", ")
+			}
+			out = append(out, k.done)
+		}
+	}
 	if len(added) > 0 {
 		out = append(out, "ajoutée par "+added[0])
 	}
@@ -180,9 +199,9 @@ func (s *server) newsBlock(e store.PushEvent) newsBlock {
 
 // week is « Cette semaine », which the bell's dot also tells about.
 type week struct {
-	Events   []store.PushEvent // others' added concerts, answers and tickets of the last newsDays, newest first
-	NewCount int               // « Nouveau » imports, where the group follows a venue
-	Latest   string            // RFC 3339 UTC time of the newest event or new import, "" if none
+	Events   []store.Change // of the last newsDays, newest first: others' added concerts, answers and tickets (Kind ""), and changes to concerts I answered
+	NewCount int            // « Nouveau » imports, where the group follows a venue
+	Latest   string         // RFC 3339 UTC time of the newest event or new import, "" if none
 }
 
 // week gathers gr.Me's week from the group's live concerts cs and followed venues.
@@ -203,10 +222,23 @@ func (s *server) week(ctx context.Context, gr *groupRequest, cs []store.Concert,
 	if err != nil {
 		return week{}, err
 	}
-	// All oldest first: reversed, a concert's ticket comes before its answer, then its adding, at the same second.
-	wk := week{Events: slices.Concat(added, answers, tickets)}
+	// Members' and the sync's: this page is looked at, so whatever the member's kinds.
+	moves, err := s.store.Changes(ctx, gr.Group.ID, gr.Me.ID, from, now, today, false)
+	if err != nil {
+		return week{}, err
+	}
+	syncMoves, err := s.store.Changes(ctx, gr.Group.ID, gr.Me.ID, from, now, today, true)
+	if err != nil {
+		return week{}, err
+	}
+	// All oldest first: reversed, a concert's change comes before its ticket, its answer, then its adding, at the same second.
+	var wk week
+	for _, e := range slices.Concat(added, answers, tickets) {
+		wk.Events = append(wk.Events, store.Change{PushEvent: e})
+	}
+	wk.Events = slices.Concat(wk.Events, moves, syncMoves)
 	slices.Reverse(wk.Events)
-	slices.SortStableFunc(wk.Events, func(a, b store.PushEvent) int {
+	slices.SortStableFunc(wk.Events, func(a, b store.Change) int {
 		return cmp.Or(b.At.Compare(a.At), cmp.Compare(b.ID, a.ID))
 	})
 	var latest time.Time

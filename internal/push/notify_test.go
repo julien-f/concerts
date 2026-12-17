@@ -744,6 +744,13 @@ func TestNotifyChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	step("deleted, no author", "2027-03-02 11:00", fmt.Sprintf("Sortie supprimée\u202f: Pomme → /n/1?deleted=%d", pomme))
+
+	// Several concerts changed: « Quoi de neuf » lists them all.
+	e.kinds(KindTodo, KindActivity)
+	e.move(e.tom, zaz, func(c *store.Concert) { c.Time = "23:00" })
+	e.move(e.tom, air, func(c *store.Concert) { c.Time = "21:00" })
+	step("two concerts", "2027-03-02 11:15",
+		"Tom a modifié Zaz\u202f: ven. 2 avr. (23\u00a0h, La Source). Tom a modifié Air\u202f: sam. 10 avr. (21\u00a0h, V) → /n/1/news")
 }
 
 // The daily window: (yesterday 10:00, today 10:00], both a lag earlier, in Paris time.
