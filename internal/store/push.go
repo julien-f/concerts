@@ -187,8 +187,7 @@ type Subscription struct {
 	P256dh, Auth  []byte
 	NotifiedUntil time.Time
 	Kinds         []string
-	RemindedOn    string // Paris date of the member's last reminder, "" if none
-	AfterOn       string // Paris date of the member's last « Après mes sorties », "" if none
+	DailyOn       string // Paris date of its last daily run, "" if none
 }
 
 // Subscriptions lists every push subscription, by group then member.
@@ -198,9 +197,9 @@ func (s *Store) Subscriptions(ctx context.Context) ([]Subscription, error) {
 		until, kinds string
 	}
 	rows, err := queryAll(ctx, s.db, func(r *row) []any {
-		return []any{&r.ID, &r.GroupID, &r.GroupName, &r.MemberID, &r.Endpoint, &r.P256dh, &r.Auth, &r.until, &r.kinds, &r.RemindedOn, &r.AfterOn}
+		return []any{&r.ID, &r.GroupID, &r.GroupName, &r.MemberID, &r.Endpoint, &r.P256dh, &r.Auth, &r.until, &r.kinds, &r.DailyOn}
 	}, `SELECT p.id, p.group_id, g.name, p.member_id, p.endpoint, p.p256dh, p.auth, p.notified_until, `+effectiveKinds+`,
-		coalesce(m.reminded_on, ''), coalesce(m.after_on, '')
+		coalesce(p.daily_on, '')
 		FROM push_subscriptions p JOIN groups g ON g.id = p.group_id JOIN members m ON m.id = p.member_id
 		LEFT JOIN accounts a ON a.id = m.account_id
 		ORDER BY p.group_id, p.member_id, p.id`)
@@ -230,15 +229,9 @@ func (s *Store) DeleteSubscription(ctx context.Context, subID int64) error {
 	return err
 }
 
-// SetReminded records the Paris date of memberID's last reminder.
-func (s *Store) SetReminded(ctx context.Context, memberID int64, date string) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE members SET reminded_on = ? WHERE id = ?", date, memberID)
-	return err
-}
-
-// SetAfter records the Paris date of memberID's last « Après mes sorties ».
-func (s *Store) SetAfter(ctx context.Context, memberID int64, date string) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE members SET after_on = ? WHERE id = ?", date, memberID)
+// SetDaily records date (Paris) as the day sub's daily run went through.
+func (s *Store) SetDaily(ctx context.Context, subID int64, date string) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE push_subscriptions SET daily_on = ? WHERE id = ?", date, subID)
 	return err
 }
 

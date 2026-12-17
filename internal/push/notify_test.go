@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -849,7 +850,8 @@ func TestNotifyHangingHost(t *testing.T) {
 	}
 }
 
-// A member with two phones gets « La veille » on each, even when one push service fails at first.
+// A member with two phones gets « La veille » on each, even when one push service fails at first:
+// that phone alone gets it again.
 func TestNotifyReminderRetried(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
@@ -857,31 +859,38 @@ func TestNotifyReminderRetried(t *testing.T) {
 	if err := e.st.Subscribe(e.ctx, 0, []store.PushTarget{{GroupID: e.group, MemberID: e.lea}}, e.srv.URL+"/busy", e.sub.p256dh(), e.sub.auth); err != nil {
 		t.Fatal(err)
 	}
+	daily := func(step string, want ...string) {
+		t.Helper()
+		subs, err := e.st.Subscriptions(e.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, s := range subs {
+			got = append(got, s.DailyOn)
+		}
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%s: daily_on %q, want %q", step, got, want)
+		}
+	}
 	pomme := e.concert(e.lea, "Pomme", "2027-03-02")
 	e.answer(e.lea, pomme, store.Going)
 	e.at("2027-03-01 10:05")
 	want(t, "10:05", e.run(), "Demain\u202f: Pomme (La Source) → /c/"+e.token(pomme))
-	subs, err := e.st.Subscriptions(e.ctx)
-	if err != nil || len(subs) != 2 || subs[1].RemindedOn != "" {
-		t.Fatalf("after a failed reminder: %+v, %v; want Léa not marked reminded", subs, err)
-	}
+	daily("after a failed reminder", "2027-03-01", "")
 
 	// « Après mes sorties » likewise.
 	e.kinds(KindAfter)
 	e.at("2027-03-03 10:05")
-	want(t, "after, one phone failing", e.run(), "Alors, Pomme hier\u202f? → /c/"+e.token(pomme))
-	if subs, err := e.st.Subscriptions(e.ctx); err != nil || subs[1].AfterOn != "" {
-		t.Fatalf("after a failed « Après »: %+v, %v; want Léa not marked", subs, err)
-	}
+	got := "Alors, Pomme hier\u202f? → /c/" + e.token(pomme)
+	want(t, "after, one phone failing", e.run(), got)
+	daily("after a failed « Après »", "2027-03-03", "")
 	e.mu.Lock()
 	e.ok = true
 	e.mu.Unlock()
 	e.at("2027-03-03 10:20")
-	got := "Alors, Pomme hier\u202f? → /c/" + e.token(pomme)
-	want(t, "after, both phones", e.run(), got, got)
-	if subs, err := e.st.Subscriptions(e.ctx); err != nil || subs[0].AfterOn != "2027-03-03" {
-		t.Fatalf("after both sent: %+v, %v; want Léa marked", subs, err)
-	}
+	want(t, "after, the failed phone", e.run(), got)
+	daily("after both sent", "2027-03-03", "2027-03-03")
 	e.at("2027-03-03 10:35")
 	want(t, "after, once", e.run())
 }
@@ -925,18 +934,15 @@ func TestNotifyAfter(t *testing.T) {
 	going("Iliona", "2027-03-04")
 	step("with a reminder", "2027-03-03 10:05", "Demain\u202f: Iliona (La Source). Alors, Air hier\u202f? → /n/1")
 
-	// Its own bookkeeping: a « J'y vais » for tomorrow given later that day still gets its reminder.
+	// One daily run: a « J'y vais » for tomorrow given later that day gets no reminder.
 	bertrand := going("Bertrand", "2027-03-03")
 	step("after first", "2027-03-04 10:05", "Alors, Bertrand hier\u202f? → /c/"+e.token(bertrand))
-	lomepal := going("Lomepal", "2027-03-05")
-	step("reminder later that day", "2027-03-04 15:00", "Demain\u202f: Lomepal (La Source) → /c/"+e.token(lomepal))
+	going("Lomepal", "2027-03-05")
+	step("reminder later that day", "2027-03-04 15:00")
 
 	going("Oete", "2027-03-04") // Iliona too
 	e.kinds(KindAfter, KindNight)
 	step("at night", "2027-03-05 07:00")
-	e.kinds(KindReminders)
-	step("kind off", "2027-03-05 10:05")
-	e.kinds(KindAfter, KindNight)
 	step("with night", "2027-03-05 10:10", "Alors, Iliona et Oete hier\u202f? → /n/1")
 
 	// A failed send is not marked: the next run sends it.
@@ -948,15 +954,15 @@ func TestNotifyAfter(t *testing.T) {
 	if err := Notify(e.ctx, e.st, e.sender, e.now, slog.New(slog.NewTextHandler(io.Discard, nil))); err == nil {
 		t.Error("refused send: want an error")
 	}
-	if subs, err := e.st.Subscriptions(e.ctx); err != nil || subs[0].AfterOn != "2027-03-05" {
-		t.Fatalf("after a failed send: %+v, %v; want after_on unchanged", subs, err)
+	if subs, err := e.st.Subscriptions(e.ctx); err != nil || subs[0].DailyOn != "2027-03-05" {
+		t.Fatalf("after a failed send: %+v, %v; want daily_on unchanged", subs, err)
 	}
 	e.mu.Lock()
 	e.status = http.StatusCreated
 	e.mu.Unlock()
 	step("sent again", "2027-03-06 10:20", "Alors, Lomepal et Feu hier\u202f? → /n/1")
-	if subs, err := e.st.Subscriptions(e.ctx); err != nil || subs[0].AfterOn != "2027-03-06" {
-		t.Fatalf("after the send: %+v, %v; want after_on today", subs, err)
+	if subs, err := e.st.Subscriptions(e.ctx); err != nil || subs[0].DailyOn != "2027-03-06" {
+		t.Fatalf("after the send: %+v, %v; want daily_on today", subs, err)
 	}
 }
 

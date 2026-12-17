@@ -90,11 +90,7 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 	yesterday := paris.AddDate(0, 0, -1).Format(time.DateOnly)
 	ahead := paris.AddDate(0, 0, interestedAhead).Format(time.DateOnly)
 	to := now.Add(-lag)
-	var (
-		concerts = map[int64][]store.Concert{} // per group, for « Nouveautés à l'affiche »
-		reminded = map[int64]bool{}            // per member: false while one of their reminders awaits a retry
-		after    = map[int64]bool{}            // the same for « Après mes sorties »
-	)
+	concerts := map[int64][]store.Concert{} // per group, for « Nouveautés à l'affiche »
 	for _, sub := range subs {
 		if night && !slices.Contains(sub.Kinds, KindNight) {
 			continue
@@ -109,8 +105,8 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 				return err
 			}
 		}
-		day := !night && paris.Hour() >= remindFrom
-		if slices.Contains(sub.Kinds, KindReminders) && day && sub.RemindedOn < today {
+		daily := !night && paris.Hour() >= remindFrom && sub.DailyOn < today
+		if slices.Contains(sub.Kinds, KindReminders) && daily {
 			if m.reminders, err = st.Answered(ctx, sub.GroupID, sub.MemberID, tomorrow, tomorrow, store.Going, false); err != nil {
 				return err
 			}
@@ -118,7 +114,7 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 				return err
 			}
 		}
-		if slices.Contains(sub.Kinds, KindAfter) && day && sub.AfterOn < today {
+		if slices.Contains(sub.Kinds, KindAfter) && daily {
 			if m.after, err = st.Answered(ctx, sub.GroupID, sub.MemberID, yesterday, yesterday, store.Going, true); err != nil {
 				return err
 			}
@@ -126,6 +122,11 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 		if m.empty() {
 			if from.Before(to) {
 				if err := st.SetNotified(ctx, sub.ID, to); err != nil {
+					return err
+				}
+			}
+			if daily {
+				if err := st.SetDaily(ctx, sub.ID, today); err != nil {
 					return err
 				}
 			}
@@ -170,22 +171,8 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 				return err
 			}
 		}
-		if len(m.reminders)+len(m.interested) > 0 {
-			markDone(reminded, sub.MemberID, out != Retry)
-		}
-		if len(m.after) > 0 {
-			markDone(after, sub.MemberID, out != Retry)
-		}
-	}
-	for _, x := range []struct {
-		done map[int64]bool
-		set  func(context.Context, int64, string) error
-	}{{reminded, st.SetReminded}, {after, st.SetAfter}} {
-		for id, ok := range x.done {
-			if !ok {
-				continue
-			}
-			if err := x.set(ctx, id, today); err != nil {
+		if daily && out != Retry {
+			if err := st.SetDaily(ctx, sub.ID, today); err != nil {
 				return err
 			}
 		}
@@ -197,13 +184,6 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 		return errors.New("every push failed")
 	}
 	return nil
-}
-
-// markDone records whether a member's device got its message: the member is done only once
-// every device is, so one failing phone gets the message again with the others.
-func markDone(done map[int64]bool, member int64, ok bool) {
-	prev, seen := done[member]
-	done[member] = ok && (prev || !seen)
 }
 
 func hostOf(endpoint string) string {
