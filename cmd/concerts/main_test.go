@@ -1113,7 +1113,7 @@ func TestDemo(t *testing.T) {
 		group int
 		name  string
 		want  string
-	}{{0, "Marc", "[todo added activity] false"}, {0, "Sam", "[todo] true"}, {2, "Sam", "[] true"}} {
+	}{{0, "Marc", "[todo added activity affiche digest] false"}, {0, "Sam", "[todo] true"}, {2, "Sam", "[] true"}} {
 		m, err := st.MemberNamed(ctx, gs[tc.group].ID, tc.name)
 		if got := fmt.Sprint(m.PushKinds, " ", m.Override); err != nil || got != tc.want {
 			t.Errorf("%s in %s: kinds %s, %v; want %s", tc.name, gs[tc.group].Name, got, err, tc.want)
