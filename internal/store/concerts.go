@@ -38,13 +38,8 @@ type Concert struct {
 	CreatedAt   time.Time // UTC: added, or imported
 	LastRevID   int64     // newest revision, 0 if never edited (set by Concert only)
 	EditedBy    string    // first name of the member behind LastRevID, "" if deleted (set by Concert only)
-	DeletedBy   Author    // who deleted it, zero if not deleted, by a member since deleted (set by Concert only)
-}
-
-// Author is a member who did something, by id and first name.
-type Author struct {
-	ID   int64
-	Name string
+	DeletedByID int64     // member who deleted it, 0 if not deleted, by a member since deleted (set by Concert only)
+	DeletedBy   string    // that member's first name (set by Concert only)
 }
 
 // concertSelect matches concertFields; concertColumns is its column list, for queries adding their own.
@@ -97,7 +92,10 @@ func (s *Store) Concerts(ctx context.Context, groupID int64) ([]Concert, error) 
 // Concert returns the group's concert id, deleted or not, or ErrNotFound.
 func (s *Store) Concert(ctx context.Context, groupID, id int64) (Concert, error) {
 	var c Concert
-	err := s.db.QueryRowContext(ctx, concertSelect+" WHERE c.id = ? AND c.group_id = ?", id, groupID).Scan(concertFields(&c)...)
+	err := s.db.QueryRowContext(ctx, "SELECT "+concertColumns+`, coalesce(d.id, 0), coalesce(d.name, '')
+		FROM concerts c LEFT JOIN members m ON m.id = c.created_by
+		LEFT JOIN members d ON d.id = c.deleted_by AND c.deleted_at IS NOT NULL
+		WHERE c.id = ? AND c.group_id = ?`, id, groupID).Scan(append(concertFields(&c), &c.DeletedByID, &c.DeletedBy)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Concert{}, ErrNotFound
 	}
@@ -109,13 +107,6 @@ func (s *Store) Concert(ctx context.Context, groupID, id int64) (Concert, error)
 		id).Scan(&c.LastRevID, &c.EditedBy)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return Concert{}, err
-	}
-	if c.Deleted {
-		err = s.db.QueryRowContext(ctx, `SELECT coalesce(m.id, 0), coalesce(m.name, '') FROM concerts c
-			LEFT JOIN members m ON m.id = c.deleted_by WHERE c.id = ?`, id).Scan(&c.DeletedBy.ID, &c.DeletedBy.Name)
-		if err != nil {
-			return Concert{}, err
-		}
 	}
 	return c, nil
 }
