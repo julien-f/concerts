@@ -202,7 +202,8 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 			return err
 		}
 	}
-	return nil
+	// Every part of the members' last send, taken by some: no second failing panel.
+	return st.RecordPushRun(ctx, 5, 1, 2)
 }
 
 // demoAgendas is what the demo's venues list: their first sync, then « late », imported 3 days
