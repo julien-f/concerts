@@ -80,7 +80,7 @@ func TestRevisions(t *testing.T) {
 	}
 
 	// A deleted concert's history is hidden, and back once restored.
-	if err := s.DeleteConcert(ctx, g.ID, id); err != nil {
+	if err := s.DeleteConcert(ctx, g.ID, 0, id); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Revision(ctx, g.ID, id, first); !errors.Is(err, ErrNotFound) {
@@ -89,7 +89,7 @@ func TestRevisions(t *testing.T) {
 	if rs, err := s.Revisions(ctx, g.ID, id); err != nil || len(rs) != 0 {
 		t.Errorf("history of a deleted concert: %d revisions, %v", len(rs), err)
 	}
-	if err := s.RestoreConcert(ctx, g.ID, id, testToday); err != nil {
+	if err := s.RestoreConcert(ctx, g.ID, 0, id, testToday); err != nil {
 		t.Fatal(err)
 	}
 	if rs, _ := s.Revisions(ctx, g.ID, id); len(rs) != 2 {

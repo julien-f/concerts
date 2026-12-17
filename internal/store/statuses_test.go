@@ -54,7 +54,7 @@ func TestStatuses(t *testing.T) {
 	}
 
 	// A deleted concert takes no answers and hides its statuses, which come back on restore.
-	if err := s.DeleteConcert(ctx, g.ID, c1); err != nil {
+	if err := s.DeleteConcert(ctx, g.ID, 0, c1); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetStatus(ctx, g.ID, c1, lea.ID, Going); !errors.Is(err, ErrNotFound) {
@@ -63,7 +63,7 @@ func TestStatuses(t *testing.T) {
 	if got, err := s.Statuses(ctx, g.ID, 0); err != nil || len(got) != 0 {
 		t.Errorf("statuses of a deleted concert listed: %v, %v", got, err)
 	}
-	if err := s.RestoreConcert(ctx, g.ID, c1, testToday); err != nil {
+	if err := s.RestoreConcert(ctx, g.ID, 0, c1, testToday); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := s.Statuses(ctx, g.ID, 0); len(got) != 2 {

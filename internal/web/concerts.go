@@ -732,7 +732,7 @@ func differ(labels []string) string {
 
 func (s *server) deleteConcert(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	if id, ok := s.pathID(w, r, gr); ok {
-		err := s.store.DeleteConcert(r.Context(), gr.Group.ID, id)
+		err := s.store.DeleteConcert(r.Context(), gr.Group.ID, gr.Me.ID, id)
 		s.done(w, r, gr, err, fmt.Sprintf("%s?deleted=%d", gr.Base, id))
 	}
 }
@@ -742,7 +742,7 @@ func (s *server) restoreConcert(w http.ResponseWriter, r *http.Request, gr *grou
 	if !ok {
 		return
 	}
-	err := s.store.RestoreConcert(r.Context(), gr.Group.ID, id, s.today())
+	err := s.store.RestoreConcert(r.Context(), gr.Group.ID, gr.Me.ID, id, s.today())
 	target := fmt.Sprintf("%s?restored=%d#c%d", gr.Base, id, id)
 	if err == nil {
 		// An import nobody answered is back in « À l'affiche », not in the list: the banner goes with

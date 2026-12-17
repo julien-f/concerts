@@ -247,7 +247,7 @@ func TestNotifyAdded(t *testing.T) {
 	e.concert(e.tom, "Zaz", "2027-04-03")
 	e.concert(e.tom, "Past", "2027-02-01")
 	gone := e.concert(e.tom, "Gone", "2027-04-04")
-	if err := e.st.DeleteConcert(e.ctx, e.group, gone); err != nil {
+	if err := e.st.DeleteConcert(e.ctx, e.group, 0, gone); err != nil {
 		t.Fatal(err)
 	}
 	e.concert(e.tom, "Yael", "2027-04-05")
@@ -315,7 +315,7 @@ func TestNotifyAddedImport(t *testing.T) {
 	want(t, "mine first", e.run())
 
 	e.answer(e.tom, id["Gone"], store.Going)
-	if err := e.st.DeleteConcert(e.ctx, e.group, id["Gone"]); err != nil {
+	if err := e.st.DeleteConcert(e.ctx, e.group, 0, id["Gone"]); err != nil {
 		t.Fatal(err)
 	}
 	e.concert(e.tom, "Iliona", "2027-04-02")
@@ -917,7 +917,7 @@ func TestNotifyAfter(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.answer(e.lea, e.concert(e.tom, "Intéressée", "2027-02-28"), store.Interested)
-	if err := e.st.DeleteConcert(e.ctx, e.group, going("Supprimé", "2027-02-28")); err != nil {
+	if err := e.st.DeleteConcert(e.ctx, e.group, 0, going("Supprimé", "2027-02-28")); err != nil {
 		t.Fatal(err)
 	}
 	going("Avant-hier", "2027-02-27")

@@ -22,7 +22,8 @@ type Member struct {
 	AccountID int64    // the account that claimed them, 0 if none
 }
 
-// DefaultPushKinds are a new account's kinds, and an unclaimed member's.
+// DefaultPushKinds are a new account's kinds, which both account inserts set (migration 0035: the column's
+// default is unused), and an unclaimed member's.
 const DefaultPushKinds = "added reminders tickets"
 
 // effectiveKinds is a member m's kinds, with a the LEFT JOINed account: ” (none for the group) is not NULL.
@@ -310,6 +311,10 @@ func (s *Store) MergeMembers(ctx context.Context, groupID int64, name, into stri
 	}{
 		{"UPDATE statuses SET member_id = ?2 WHERE member_id = ?1", &m.Answers},
 		{"UPDATE concerts SET created_by = ?2 WHERE created_by = ?1", &m.Concerts},
+		// Its author is never told of its own move, deletion or restore.
+		{"UPDATE concerts SET moved_by = ?2 WHERE moved_by = ?1", nil},
+		{"UPDATE concerts SET deleted_by = ?2 WHERE deleted_by = ?1", nil},
+		{"UPDATE concerts SET restored_by = ?2 WHERE restored_by = ?1", nil},
 		{"UPDATE concert_revisions SET edited_by = ?2 WHERE edited_by = ?1", nil},
 		{"UPDATE push_subscriptions SET member_id = ?2 WHERE member_id = ?1", &m.Devices},
 		// max() with a NULL is NULL: '' stands for none, every date sorts after it.

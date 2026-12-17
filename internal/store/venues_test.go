@@ -48,7 +48,7 @@ func TestVenues(t *testing.T) {
 		mustConcert(t, s, g.ID, m, Concert{Artist: "A", Date: later, Venue: v}, testToday)
 	}
 	gone := mustConcert(t, s, g.ID, m, Concert{Artist: "A", Date: later, Venue: "Supprimée"}, testToday)
-	if err := s.DeleteConcert(ctx, g.ID, gone); err != nil {
+	if err := s.DeleteConcert(ctx, g.ID, 0, gone); err != nil {
 		t.Fatal(err)
 	}
 	mustConcert(t, s, other.ID, mustMember(t, s, other.ID, "Léa").ID, Concert{Artist: "A", Date: later, Venue: "Autre"}, testToday)
@@ -85,7 +85,7 @@ func TestUnfollow(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustUpdate(t, s, g.ID, m.ID, id("src", "genre"), Concert{Artist: "E", Date: later, Venue: "V", Genre: "Jazz"})
-	if err := s.DeleteConcert(ctx, g.ID, id("src", "deleted")); err != nil {
+	if err := s.DeleteConcert(ctx, g.ID, 0, id("src", "deleted")); err != nil {
 		t.Fatal(err)
 	}
 

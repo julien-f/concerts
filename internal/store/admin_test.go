@@ -60,7 +60,7 @@ func TestDeleteGroup(t *testing.T) {
 		c := mustConcert(t, s, gid, m.ID, Concert{Artist: "A", Date: "2027-01-01", Venue: "V"}, testToday)
 		gone := mustConcert(t, s, gid, m.ID, Concert{Artist: "B", Date: "2027-01-02", Venue: "V"}, testToday)
 		mustUpdate(t, s, gid, m.ID, c, Concert{Artist: "A2", Date: "2027-01-01", Venue: "V"})
-		if err := s.DeleteConcert(ctx, gid, gone); err != nil {
+		if err := s.DeleteConcert(ctx, gid, 0, gone); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.SetStatus(ctx, gid, c, m.ID, Going); err != nil {
@@ -178,7 +178,7 @@ func TestMergeMembers(t *testing.T) {
 		mine := mustConcert(t, s, f.g, f.from.ID, Concert{Artist: "Mine", Date: "2027-02-01", Venue: "V"}, testToday)
 		deletedMine := mustConcert(t, s, f.g, f.from.ID, Concert{Artist: "Gone", Date: "2027-02-02", Venue: "V"}, testToday)
 		mustUpdate(t, s, f.g, f.from.ID, deletedMine, Concert{Artist: "Gone2", Date: "2027-02-02", Venue: "V"})
-		if err := s.DeleteConcert(ctx, f.g, deletedMine); err != nil {
+		if err := s.DeleteConcert(ctx, f.g, 0, deletedMine); err != nil {
 			t.Fatal(err)
 		}
 		status(t, f, mine, f.from, Going)
@@ -188,7 +188,7 @@ func TestMergeMembers(t *testing.T) {
 		deleted := f.concert("2027-03-02") // a deleted concert: nothing to fix there
 		status(t, f, deleted, f.from, Going)
 		status(t, f, deleted, f.into, Interested)
-		if err := s.DeleteConcert(ctx, f.g, deleted); err != nil {
+		if err := s.DeleteConcert(ctx, f.g, 0, deleted); err != nil {
 			t.Fatal(err)
 		}
 		mustSubscribe(t, s, f.g, f.from.ID, "https://push.example/1")

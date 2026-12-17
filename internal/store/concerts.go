@@ -209,12 +209,13 @@ func (s *Store) UpdateConcert(ctx context.Context, groupID, memberID, id int64, 
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	revID, err = addRevision(ctx, tx, groupID, memberID, id, s.timestamp(), "NOT "+othersDiffer, others(c), differs, editable(c)...)
+	now := s.timestamp()
+	revID, err = addRevision(ctx, tx, groupID, memberID, id, now, "NOT "+othersDiffer, others(c), differs, editable(c)...)
 	if err != nil {
 		return 0, err
 	}
-	res, err := tx.ExecContext(ctx, "UPDATE concerts SET "+setEditable+" WHERE id = ? AND group_id = ? AND deleted_at IS NULL",
-		append(editable(c), id, groupID)...)
+	res, err := tx.ExecContext(ctx, "UPDATE concerts SET "+setEditable+", "+setMoved+" WHERE id = ? AND group_id = ? AND deleted_at IS NULL",
+		slices.Concat(editable(c), moved(c, now, memberID), []any{id, groupID})...)
 	if err != nil {
 		return 0, err
 	}
@@ -222,6 +223,20 @@ func (s *Store) UpdateConcert(ctx context.Context, groupID, memberID, id int64, 
 		return 0, err
 	}
 	return revID, commitWithin(ctx, tx, groupID, today)
+}
+
+// setMoved, taking moved(c, at, memberID), records a move at by memberID (0: the sync) in an UPDATE of
+// concerts setting c's fields: when c's date, time or venue differ from the row's, which SET still reads.
+const (
+	moves    = "(date IS NOT ? OR time IS NOT nullif(?, '') OR venue IS NOT ?)"
+	setMoved = "moved_at = CASE WHEN " + moves + " THEN ? ELSE moved_at END, " +
+		"moved_by = CASE WHEN " + moves + " THEN nullif(?, 0) ELSE moved_by END, " +
+		"moved_by_sync = CASE WHEN " + moves + " THEN ? ELSE moved_by_sync END"
+)
+
+func moved(c Concert, at string, memberID int64) []any {
+	where := []any{c.Date, c.Time, c.Venue}
+	return slices.Concat(where, []any{at}, where, []any{memberID}, where, []any{memberID == 0})
 }
 
 // ErrHasGenre is returned by SetGenre for a concert that already has a genre.
@@ -329,27 +344,30 @@ func commitWithin(ctx context.Context, tx *sql.Tx, groupID int64, today string) 
 	return tx.Commit()
 }
 
-// DeleteConcert soft-deletes the group's live concert id, or returns ErrNotFound.
-func (s *Store) DeleteConcert(ctx context.Context, groupID, id int64) error {
+// DeleteConcert soft-deletes the group's live concert id on behalf of memberID (0: no member, told as by a
+// deleted one), or returns ErrNotFound.
+func (s *Store) DeleteConcert(ctx context.Context, groupID, memberID, id int64) error {
 	res, err := s.db.ExecContext(ctx,
-		"UPDATE concerts SET deleted_at = ? WHERE id = ? AND group_id = ? AND deleted_at IS NULL",
-		s.timestamp(), id, groupID)
+		"UPDATE concerts SET deleted_at = ?, deleted_by = nullif(?, 0) WHERE id = ? AND group_id = ? AND deleted_at IS NULL",
+		s.timestamp(), memberID, id, groupID)
 	if err != nil {
 		return err
 	}
 	return mustAffect(res)
 }
 
-// RestoreConcert undoes DeleteConcert; ErrNotFound if the concert is not deleted, ErrLimit if the group is full.
-func (s *Store) RestoreConcert(ctx context.Context, groupID, id int64, today string) error {
+// RestoreConcert undoes DeleteConcert on behalf of memberID (0 as there), recording the deletion it undid;
+// ErrNotFound if the concert is not deleted, ErrLimit if the group is full.
+func (s *Store) RestoreConcert(ctx context.Context, groupID, memberID, id int64, today string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
 	res, err := tx.ExecContext(ctx,
-		"UPDATE concerts SET deleted_at = NULL WHERE id = ? AND group_id = ? AND deleted_at IS NOT NULL",
-		id, groupID)
+		`UPDATE concerts SET deleted_at = NULL, restored_from = deleted_at, restored_at = ?, restored_by = nullif(?, 0)
+		WHERE id = ? AND group_id = ? AND deleted_at IS NOT NULL`,
+		s.timestamp(), memberID, id, groupID)
 	if err != nil {
 		return err
 	}

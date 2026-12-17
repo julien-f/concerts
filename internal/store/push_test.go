@@ -155,7 +155,7 @@ func TestAnswered(t *testing.T) {
 	answer("Autre", "2026-01-04", "", tom, Interested)
 	answer("J'y vais", "2026-01-04", "", lea, Going)
 	gone := answer("Supprimé", "2026-01-04", "", lea, Interested)
-	if err := s.DeleteConcert(ctx, g.ID, gone); err != nil {
+	if err := s.DeleteConcert(ctx, g.ID, 0, gone); err != nil {
 		t.Fatal(err)
 	}
 	// Answers from before migration 0021 have no answered_at: the concert's creation stands in.
@@ -205,7 +205,7 @@ func TestAnsweredUnrated(t *testing.T) {
 		t.Fatal(err)
 	}
 	answer(g.ID, "Intéressée", yesterday, lea, Interested)
-	if err := s.DeleteConcert(ctx, g.ID, answer(g.ID, "Supprimé", yesterday, lea, Going)); err != nil {
+	if err := s.DeleteConcert(ctx, g.ID, 0, answer(g.ID, "Supprimé", yesterday, lea, Going)); err != nil {
 		t.Fatal(err)
 	}
 	answer(g.ID, "Avant-hier", "2026-01-03", lea, Going)

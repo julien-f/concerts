@@ -39,7 +39,7 @@ func TestRatings(t *testing.T) {
 	if _, err := s.db.ExecContext(ctx, "INSERT INTO statuses (concert_id, member_id, status) VALUES (?, ?, 'going')", yesterday, intrus.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeleteConcert(ctx, g.ID, deleted); err != nil {
+	if err := s.DeleteConcert(ctx, g.ID, 0, deleted); err != nil {
 		t.Fatal(err)
 	}
 	rating := func(concert, member int64) string {
@@ -125,10 +125,10 @@ func TestRatings(t *testing.T) {
 
 	// Kept across delete and restore, and across a move to the future (web hides it there).
 	rate(Liked)
-	if err := s.DeleteConcert(ctx, g.ID, yesterday); err != nil {
+	if err := s.DeleteConcert(ctx, g.ID, 0, yesterday); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RestoreConcert(ctx, g.ID, yesterday, testToday); err != nil {
+	if err := s.RestoreConcert(ctx, g.ID, 0, yesterday, testToday); err != nil {
 		t.Fatal(err)
 	}
 	c, err := s.Concert(ctx, g.ID, yesterday)

@@ -133,7 +133,7 @@ func TestTicketEvents(t *testing.T) {
 	deleted := concert("Supprimé", "2026-07-01")
 	set(deleted, me, Interested, "")
 	set(deleted, seller, Going, Spare1)
-	if err := s.DeleteConcert(ctx, g.ID, deleted); err != nil {
+	if err := s.DeleteConcert(ctx, g.ID, 0, deleted); err != nil {
 		t.Fatal(err)
 	}
 	cleared := concert("Effacé", "2026-07-01")

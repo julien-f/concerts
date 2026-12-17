@@ -348,7 +348,7 @@ func TestMemberSummaries(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := s.DeleteConcert(ctx, g.ID, c2); err != nil { // neither its answer nor its creation count
+	if err := s.DeleteConcert(ctx, g.ID, 0, c2); err != nil { // neither its answer nor its creation count
 		t.Fatal(err)
 	}
 	if err := s.Subscribe(ctx, 0, []PushTarget{{GroupID: g.ID, MemberID: zoe.ID}}, "https://push.example/1", []byte("k"), []byte("a")); err != nil {
