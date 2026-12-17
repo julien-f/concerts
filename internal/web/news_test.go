@@ -93,7 +93,7 @@ func TestNews(t *testing.T) {
 	assertContains(t, body, `<a class="back" href="`+g+`">← Notre liste</a>`, "<h1>Quoi de neuf</h1>", `<link rel="manifest" href="`+g+`/manifest.webmanifest">`,
 		`<section id="push" class="push panel" hidden`,
 		// Off, the button says what it turns on, described by what one then receives.
-		`<p id="push-what" data-push-what hidden>Reçois une notification quand une sortie rejoint notre liste,`,
+		`<p id="push-what" data-push-what hidden>Reçois une notification quand une sortie rejoint la liste d'un de tes groupes,`,
 		`aria-describedby="push-what" hidden>Activer les notifications</button>`)
 	if got, want := strings.Join(newsBlocks(soon), " | "), "Demain | Dans sept jours"; got != want {
 		t.Errorf("Bientôt = %q, want %q", got, want)

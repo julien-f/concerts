@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 )
 
@@ -319,7 +320,8 @@ func (s *Store) ReleaseMember(ctx context.Context, groupID int64, name string) e
 	}
 	for _, q := range []string{
 		"DELETE FROM push_subscriptions WHERE member_id = ?",
-		"UPDATE members SET account_id = NULL WHERE id = ?",
+		// own_push_kinds was the released account's choice: whoever claims the name next follows their own.
+		"UPDATE members SET account_id = NULL, own_push_kinds = NULL WHERE id = ?",
 	} {
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {
 			return err
@@ -334,7 +336,7 @@ func (s *Store) ReleaseMember(ctx context.Context, groupID int64, name string) e
 // AccountMember returns accountID's member in the group, or ErrNotFound.
 func (s *Store) AccountMember(ctx context.Context, groupID, accountID int64) (Member, error) {
 	return scanMember(s.db.QueryRowContext(ctx,
-		"SELECT "+memberColumns+" FROM members WHERE group_id = ? AND account_id = ?", groupID, accountID))
+		memberSelect+"WHERE m.group_id = ? AND m.account_id = ?", groupID, accountID))
 }
 
 // AccountGroups returns the groups where accountID has a member, oldest first.
@@ -345,15 +347,29 @@ func (s *Store) AccountGroups(ctx context.Context, accountID int64) ([]Group, er
 
 // Membership is an account's member in one group.
 type Membership struct {
-	Group Group
-	Name  string
+	Group    Group
+	ID       int64 // the member's; set by AccountMembers only
+	Name     string
+	Override bool // the member has kinds of their own, not the account's; set by AccountMembers only
 }
 
-// AccountMembers returns accountID's members, oldest group first: the operator sees whose account a code opens.
+// AccountMembers returns accountID's members, oldest group first: the operator sees whose account a code
+// opens, « Activer » subscribes them, and the settings name those following the account's kinds.
 func (s *Store) AccountMembers(ctx context.Context, accountID int64) ([]Membership, error) {
-	return queryAll(ctx, s.db, func(m *Membership) []any { return []any{&m.Group.ID, &m.Group.Name, &m.Name} },
-		"SELECT g.id, g.name, m.name FROM groups g JOIN members m ON m.group_id = g.id WHERE m.account_id = ? ORDER BY g.id",
+	return queryAll(ctx, s.db, func(m *Membership) []any { return []any{&m.Group.ID, &m.Group.Name, &m.ID, &m.Name, &m.Override} },
+		"SELECT g.id, g.name, m.id, m.name, m.own_push_kinds IS NOT NULL FROM groups g JOIN members m ON m.group_id = g.id "+
+			"WHERE m.account_id = ? ORDER BY g.id",
 		accountID)
+}
+
+// AccountPushKinds returns the kinds accountID's members follow unless they have their own, or ErrNotFound.
+func (s *Store) AccountPushKinds(ctx context.Context, accountID int64) ([]string, error) {
+	var kinds string
+	err := s.db.QueryRowContext(ctx, "SELECT push_kinds FROM accounts WHERE id = ?", accountID).Scan(&kinds)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return strings.Fields(kinds), err
 }
 
 // AccountSummary is an account as list-accounts shows it.

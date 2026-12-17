@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
@@ -59,14 +60,55 @@ type kindOption struct {
 	Checked, Shown bool
 }
 
-// pushKinds lists the kinds for the settings' checkboxes, checked as m chose; « Nouveautés à
+// pushKinds lists the kinds for the settings' checkboxes, checked as in kinds; « Nouveautés à
 // l'affiche » shown only where the group has imports (affiche), else kept as chosen.
-func pushKinds(m *store.Member, affiche bool) []kindOption {
+func pushKinds(kinds []string, affiche bool) []kindOption {
 	opts := make([]kindOption, len(push.Kinds))
 	for i, k := range push.Kinds {
-		opts[i] = kindOption{k, kindLabels[k], slices.Contains(m.PushKinds, k), k != push.KindAffiche || affiche}
+		opts[i] = kindOption{k, kindLabels[k], slices.Contains(kinds, k), k != push.KindAffiche || affiche}
 	}
 	return opts
+}
+
+// pushQuiet reports whether kinds send nothing: none, or only « Aussi la nuit ». push.js then crosses
+// the bell out, as when off.
+func pushQuiet(kinds []string) bool {
+	return !slices.ContainsFunc(kinds, func(k string) bool { return k != push.KindNight })
+}
+
+// pushScope is « Pour <groupe> » on « Quoi de neuf », for an account in several groups or whose
+// member here has its own kinds: where this group's kinds come from.
+type pushScope struct {
+	Scope   string   // "account" (« Comme mes autres groupes »), "group" (« Réglages à part ») or "none" (« Rien »)
+	Account []string // the account's kinds
+	Own     []string // this group's own; the account's while it has none, so « Réglages à part » starts from them
+	Others  string   // the account's other groups following its kinds, « A et B »
+}
+
+// newPushScope returns gr.Me's pushScope, nil for an account in this group only that follows its kinds.
+func (s *server) newPushScope(ctx context.Context, gr *groupRequest) (*pushScope, error) {
+	ms, err := s.store.AccountMembers(ctx, gr.Me.AccountID)
+	if err != nil || (len(ms) < 2 && !gr.Me.Override) {
+		return nil, err
+	}
+	p := &pushScope{Scope: "account", Account: gr.Me.PushKinds, Own: gr.Me.PushKinds}
+	if gr.Me.Override {
+		if p.Account, err = s.store.AccountPushKinds(ctx, gr.Me.AccountID); err != nil {
+			return nil, err
+		}
+		p.Scope = "group"
+		if len(gr.Me.PushKinds) == 0 {
+			p.Scope, p.Own = "none", p.Account
+		}
+	}
+	var others []string
+	for _, m := range ms {
+		if m.Group.ID != gr.Group.ID && !m.Override {
+			others = append(others, m.Group.Name)
+		}
+	}
+	p.Others = push.FrList(others)
+	return p, nil
 }
 
 type manifestIcon struct {
@@ -124,9 +166,11 @@ func subscriptionForm(r *http.Request) (endpoint string, p256dh, auth []byte, er
 	return endpoint, p256dh, auth, err
 }
 
-// subscribe records this browser's subscription for the current member. push.js posts it on
-// each load with refresh=1, which moves the group's row to this device's member and
-// creates none.
+// subscribe records this browser's subscription: « Activer » subscribes it in this group and in
+// every other group of the account whose group cookie the request carries, all or nothing, and
+// answers what push.js then says ({"message": …}, see subscribed). push.js
+// posts it again on each load with refresh=1, which adds this group only where this device is
+// already subscribed, so a group joined later follows.
 func (s *server) subscribe(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	if !parseForm(w, r) {
 		return
@@ -136,32 +180,108 @@ func (s *server) subscribe(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		http.Error(w, "Abonnement invalide.", http.StatusBadRequest)
 		return
 	}
-	err = s.store.Subscribe(r.Context(), gr.Group.ID, gr.Me.ID, gr.device.ID, endpoint, p256dh, auth, r.PostForm.Get("refresh") == "1")
+	names := map[int64]string{gr.Group.ID: gr.Group.Name}
+	var ms []store.Membership // set by « Activer », not by a refresh
+	if r.PostForm.Get("refresh") == "1" {
+		err = s.store.Refresh(r.Context(), gr.Me.AccountID, gr.device.ID, store.PushTarget{GroupID: gr.Group.ID, MemberID: gr.Me.ID},
+			endpoint, p256dh, auth)
+	} else {
+		var targets []store.PushTarget
+		if targets, ms, err = s.pushTargets(r, gr, names); err == nil {
+			err = s.store.Subscribe(r.Context(), gr.device.ID, targets, endpoint, p256dh, auth)
+		}
+	}
+	var limit *store.LimitError
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		http.Error(w, "Pas de notifications pour ce groupe sur cet appareil.", http.StatusNotFound)
-	case errors.Is(err, store.ErrLimit):
-		http.Error(w, "Trop d'appareils abonnés : désactive les notifications sur un autre.", http.StatusUnprocessableEntity)
+	case errors.As(err, &limit):
+		http.Error(w, "Trop d'appareils abonnés dans « "+names[limit.GroupID]+" » : désactive les notifications sur un autre.",
+			http.StatusUnprocessableEntity)
 	case err != nil:
 		s.fail(w, r, err)
-	default:
+	case ms == nil:
 		w.WriteHeader(http.StatusNoContent)
+	default:
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"message": subscribed(ms, names)})
 	}
 }
 
-// unsubscribe deletes this group's row for the endpoint and tells push.js whether another group
-// still uses it: only if none may the browser drop its subscription.
+// subscribed is what push.js says after « Activer »: the groups it subscribed (names), and how to add the
+// account's others (ms), which this browser has no link of.
+func subscribed(ms []store.Membership, names map[int64]string) string {
+	var on, missing []string
+	for _, m := range ms {
+		if _, ok := names[m.Group.ID]; ok {
+			on = append(on, m.Group.Name)
+		} else {
+			missing = append(missing, m.Group.Name+"\u202f: ouvre son lien sur cet appareil.")
+		}
+	}
+	return strings.Join(append([]string{"Activées pour " + push.FrList(on) + "."}, missing...), "\n")
+}
+
+// pushTargets lists the account's members to subscribe: in this group, and in each other group of
+// the account whose cookie the request carries, checked by cookieGroup (a rotated secret is skipped);
+// only the first maxOldCookies group cookies are looked at. It adds their groups' names to names, and
+// returns the account's members too.
+func (s *server) pushTargets(r *http.Request, gr *groupRequest, names map[int64]string) ([]store.PushTarget, []store.Membership, error) {
+	targets := []store.PushTarget{{GroupID: gr.Group.ID, MemberID: gr.Me.ID}}
+	ms, err := s.store.AccountMembers(r.Context(), gr.Me.AccountID)
+	if err != nil {
+		return nil, nil, err
+	}
+	mine := map[int64]store.Membership{}
+	for _, m := range ms {
+		mine[m.Group.ID] = m
+	}
+	seen := map[string]bool{}
+	for _, c := range r.Cookies() {
+		n := groupCookieName.FindStringSubmatch(c.Name)
+		if n == nil || seen[c.Name] {
+			continue
+		}
+		if seen[c.Name] = true; len(seen) > maxOldCookies {
+			break
+		}
+		id, err := strconv.ParseInt(n[1], 10, 64)
+		m, ok := mine[id]
+		if err != nil || !ok || id == gr.Group.ID {
+			continue
+		}
+		if _, secret, err := s.cookieGroup(r, id); err != nil {
+			return nil, nil, err
+		} else if secret == "" {
+			continue
+		}
+		targets = append(targets, store.PushTarget{GroupID: id, MemberID: m.ID})
+		names[id] = m.Group.Name
+	}
+	return targets, ms, nil
+}
+
+// unsubscribe turns this browser off in every group, and tells push.js what to say, the operator's
+// alerts included: the browser then drops its subscription.
 func (s *server) unsubscribe(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	if !parseForm(w, r) {
 		return
 	}
-	elsewhere, err := s.store.Unsubscribe(r.Context(), gr.Group.ID, r.PostForm.Get("endpoint"))
-	if err != nil {
+	if err := s.store.Unsubscribe(r.Context(), gr.Me.AccountID, gr.device.ID, r.PostForm.Get("endpoint")); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	message := "Notifications désactivées sur cet appareil pour tous tes groupes."
+	op, err := s.store.Operator(r.Context())
+	switch {
+	case err == nil && op == gr.Me.AccountID:
+		message = "Notifications désactivées sur cet appareil pour tous tes groupes et les alertes du service."
+	case err != nil && !errors.Is(err, store.ErrNotFound):
 		s.fail(w, r, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]bool{"elsewhere": elsewhere})
+	_ = json.NewEncoder(w).Encode(map[string]string{"message": message})
 }
 
 // notSubscribed answers a test for a subscription the group no longer has.
@@ -209,9 +329,23 @@ func (s *server) testPush(w http.ResponseWriter, r *http.Request, gr *groupReque
 	}
 }
 
-// setPushKinds saves the member's kinds: 204 for htmx, else back to « Quoi de neuf », which has the settings.
+// setPushKinds saves the member's kinds at the form's scope: account (« Comme mes autres groupes »:
+// the account's setting, which this group then follows), group (this group's own) or none (« Rien
+// pour ce groupe »). Without scope, a form from before them: where the member's kinds come from.
+// 204 for htmx, else back to « Quoi de neuf », which has the settings.
 func (s *server) setPushKinds(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	if !parseForm(w, r) {
+		return
+	}
+	scope := r.PostForm.Get("scope")
+	if scope == "" {
+		scope = "account"
+		if gr.Me.Override {
+			scope = "group"
+		}
+	}
+	if scope != "account" && scope != "group" && scope != "none" {
+		http.Error(w, "Choix invalide.", http.StatusBadRequest)
 		return
 	}
 	var kinds []string
@@ -224,7 +358,10 @@ func (s *server) setPushKinds(w http.ResponseWriter, r *http.Request, gr *groupR
 		http.Error(w, "Choix invalide.", http.StatusBadRequest)
 		return
 	}
-	if err := s.store.SetPushKinds(r.Context(), gr.Me.ID, kinds); err != nil {
+	if scope == "none" {
+		kinds = nil
+	}
+	if err := s.store.SetPushKinds(r.Context(), gr.Me.ID, kinds, scope != "account"); err != nil {
 		s.fail(w, r, err)
 		return
 	}

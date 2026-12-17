@@ -197,7 +197,7 @@ scripts/admin notify    # run the unit now, then show its log
 
 - A log line `notify` with `sent`, `gone` (subscriptions the push service dropped, now deleted) and `failed` appears only when a run sent something or failed; warnings name the push service's host, never the endpoint.
 - Failed unit: a database error, or every send of the run failed (push services down or refusing, network). A busy push service (429, 5xx) is retried at the next runs; events older than a day are dropped.
-- Who gets what: `scripts/prod-query 'SELECT p.group_id, m.name, m.push_kinds, p.notified_until FROM push_subscriptions p JOIN members m ON m.id = p.member_id'`.
+- Who gets what: `scripts/prod-query "SELECT p.group_id, m.name, coalesce(m.own_push_kinds, a.push_kinds, 'added reminders tickets') AS kinds, p.notified_until FROM push_subscriptions p JOIN members m ON m.id = p.member_id LEFT JOIN accounts a ON a.id = m.account_id"` (`own_push_kinds` NULL: the account's kinds; `''`: none for that group).
 
 ## Backup
 

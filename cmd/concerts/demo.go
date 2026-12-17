@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"concerts/internal/push"
 	"concerts/internal/store"
 )
 
@@ -23,7 +24,7 @@ type demoClock struct {
 func (c *demoClock) now() time.Time { return c.base().Add(-c.back) }
 
 // demo fills a fresh database with a group for `make demo` and scripts/verify-ui.sh:
-// members, upcoming and past concerts relative to now; then a second group.
+// members, upcoming and past concerts relative to now; then a second group, and Sam's choir.
 func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock) error {
 	now := clock.base()
 	g, err := newGroup(ctx, st, os.Stdout, baseURL, "Les copains du concert")
@@ -169,6 +170,26 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 		return err
 	}
 	if _, err = st.CreateMember(ctx, other.ID, "Léa", 0); err != nil {
+		return err
+	}
+	// Notification kinds of every scope: Marc follows his account's in his one group; Sam, in two, has his own here
+	// and « Rien » in his choir.
+	samHere, err := st.Member(ctx, g.ID, sam) // for his account
+	if err != nil {
+		return err
+	}
+	choir, err := newGroup(ctx, st, os.Stdout, baseURL, "La chorale")
+	if err != nil {
+		return err
+	}
+	samChoir, err := st.CreateMember(ctx, choir.ID, "Sam", samHere.AccountID)
+	if err != nil {
+		return err
+	}
+	if err := st.SetPushKinds(ctx, sam, []string{push.KindReminders, push.KindTickets}, true); err != nil {
+		return err
+	}
+	if err := st.SetPushKinds(ctx, samChoir.ID, nil, true); err != nil {
 		return err
 	}
 	// The operator's /status (verify-ui makes Léa the operator): one venue failing, the rest ok.

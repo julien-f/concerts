@@ -231,17 +231,17 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 	if err != nil || c.AddedBy != "Léa" || c.Price != "" || c.Description != "" || c.Source != "" || c.LastRevID != 1 || c.Token != "0123456789abcdef01234567" {
 		t.Fatalf("Concert = %+v, %v", c, err)
 	}
-	// Answers given before Web Push never notify; members inserted by hand keep the column default.
+	// Answers given before Web Push never notify; unclaimed members, whatever their kinds, follow the default.
 	var unset int
 	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM statuses WHERE answered_at IS NULL").Scan(&unset); err != nil || unset != 2 {
 		t.Errorf("statuses without answered_at: %d, %v", unset, err)
 	}
 	// A member not seen since the migration has no date yet.
 	// Nobody has a feed yet: NULL tokens, which the unique index accepts for several members.
-	if m, err := s.Member(ctx, g.ID, 1); err != nil || fmt.Sprint(m.PushKinds) != "[added reminders]" || m.SeenOn != "" || m.FeedToken != "" {
+	if m, err := s.Member(ctx, g.ID, 1); err != nil || fmt.Sprint(m.PushKinds) != "[added reminders tickets]" || m.SeenOn != "" || m.FeedToken != "" {
 		t.Errorf("Member = %+v, %v", m, err)
 	}
-	if m, err := s.Member(ctx, g.ID, 3); err != nil || len(m.PushKinds) != 0 {
+	if m, err := s.Member(ctx, g.ID, 3); err != nil || fmt.Sprint(m.PushKinds) != "[added reminders tickets]" || m.Override {
 		t.Errorf("Member = %+v, %v", m, err)
 	}
 	var tokens int
@@ -318,7 +318,7 @@ func TestMembers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprint(ms); got != fmt.Sprintf("[{%d Marc []   0} {%d Zoé []   0} {%d élodie []   0}]", marc.ID, ms[1].ID, ms[2].ID) {
+	if got := fmt.Sprint(ms); got != fmt.Sprintf("[{%d Marc [] false   0} {%d Zoé [] false   0} {%d élodie [] false   0}]", marc.ID, ms[1].ID, ms[2].ID) {
 		t.Fatalf("Members = %s", got)
 	}
 	if _, err := s.Member(ctx, other.ID, marc.ID); !errors.Is(err, ErrNotFound) {
@@ -350,7 +350,7 @@ func TestMemberSummaries(t *testing.T) {
 	if err := s.DeleteConcert(ctx, g.ID, c2); err != nil { // neither its answer nor its creation count
 		t.Fatal(err)
 	}
-	if err := s.Subscribe(ctx, g.ID, zoe.ID, 0, "https://push.example/1", []byte("k"), []byte("a"), false); err != nil {
+	if err := s.Subscribe(ctx, 0, []PushTarget{{GroupID: g.ID, MemberID: zoe.ID}}, "https://push.example/1", []byte("k"), []byte("a")); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetSeen(ctx, zoe.ID, "2026-01-03"); err != nil {

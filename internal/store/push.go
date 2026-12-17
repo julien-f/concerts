@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -43,54 +44,90 @@ func (s *Store) PushKey(ctx context.Context, candidate []byte) ([]byte, error) {
 	return key, err
 }
 
-// Subscribe records a browser's push subscription for memberID and deviceID (0: none) in the group, replacing that
-// endpoint's row in the group, even another member's (the phone changed hands). A new or moved
-// row gets no past events. It returns ErrLimit past MaxSubscriptions for the member. With
-// existing, it only refreshes a row the group already has, else returns ErrNotFound: a
-// browser's subscription for another group, or one turned off here, must not sign it up.
-func (s *Store) Subscribe(ctx context.Context, groupID, memberID, deviceID int64, endpoint string, p256dh, auth []byte, existing bool) error {
+// PushTarget is a member to subscribe, in their group.
+type PushTarget struct{ GroupID, MemberID int64 }
+
+// LimitError is Subscribe's ErrLimit: the member in GroupID already has MaxSubscriptions other rows.
+type LimitError struct{ GroupID int64 }
+
+func (e *LimitError) Error() string { return fmt.Sprintf("group %d: %v", e.GroupID, ErrLimit) }
+func (e *LimitError) Unwrap() error { return ErrLimit }
+
+// Subscribe records a browser's push subscription from deviceID (0: none) for each target, all or
+// nothing: past MaxSubscriptions for one target's member, it returns a *LimitError (an ErrLimit) and
+// changes nothing. Each replaces that endpoint's row in the target's group, even another member's
+// (the phone changed hands); a new or moved row gets no past events.
+func (s *Store) Subscribe(ctx context.Context, deviceID int64, targets []PushTarget, endpoint string, p256dh, auth []byte) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var n int
-	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM push_subscriptions WHERE member_id = ? AND NOT (group_id = ? AND endpoint = ?)",
-		memberID, groupID, endpoint).Scan(&n); err != nil {
-		return err
-	}
-	if n >= MaxSubscriptions {
-		return ErrLimit
-	}
-	if existing {
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM push_subscriptions WHERE group_id = ? AND endpoint = ?",
-			groupID, endpoint).Scan(&n); err != nil {
+	for _, t := range targets {
+		if err := s.subscribe(ctx, tx, deviceID, t, endpoint, p256dh, auth); err != nil {
 			return err
 		}
-		if n == 0 {
-			return ErrNotFound
-		}
 	}
-	now := s.timestamp()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO push_subscriptions (group_id, member_id, endpoint, p256dh, auth, created_at, notified_until, device_id)
-		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, nullif(?7, 0))
-		ON CONFLICT (group_id, endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth,
-			notified_until = CASE WHEN member_id = excluded.member_id THEN notified_until ELSE excluded.notified_until END,
-			member_id = excluded.member_id, device_id = excluded.device_id`,
-		groupID, memberID, endpoint, p256dh, auth, now, deviceID); err != nil {
+	return tx.Commit()
+}
+
+// Refresh is a page load's re-post of the browser's subscription: it subscribes t, accountID's member,
+// from deviceID as Subscribe does, only if the endpoint already has a row from deviceID, or one without
+// device (from before accounts) of accountID's members, whose rows of this endpoint then get deviceID.
+// Else ErrNotFound: a browser turned off, or only another account's or device's, must not sign up. A
+// group joined later thus follows a subscribed device.
+func (s *Store) Refresh(ctx context.Context, accountID, deviceID int64, t PushTarget, endpoint string, p256dh, auth []byte) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	const legacy = "device_id IS NULL AND member_id IN (SELECT id FROM members WHERE account_id = ?3)"
+	var on bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM push_subscriptions WHERE endpoint = ?1 AND (device_id = ?2 OR "+legacy+"))",
+		endpoint, deviceID, accountID).Scan(&on); err != nil {
+		return err
+	}
+	if !on {
+		return ErrNotFound
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE push_subscriptions SET device_id = nullif(?2, 0) WHERE endpoint = ?1 AND "+legacy,
+		endpoint, deviceID, accountID); err != nil {
+		return err
+	}
+	if err := s.subscribe(ctx, tx, deviceID, t, endpoint, p256dh, auth); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-// Unsubscribe deletes the group's row for endpoint; elsewhere reports whether another group still uses it, in which
-// case the browser must keep its subscription.
-func (s *Store) Unsubscribe(ctx context.Context, groupID int64, endpoint string) (elsewhere bool, err error) {
-	if _, err := s.db.ExecContext(ctx, "DELETE FROM push_subscriptions WHERE group_id = ? AND endpoint = ?", groupID, endpoint); err != nil {
-		return false, err
+// subscribe is Subscribe for one target, within tx.
+func (s *Store) subscribe(ctx context.Context, tx *sql.Tx, deviceID int64, t PushTarget, endpoint string, p256dh, auth []byte) error {
+	var n int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM push_subscriptions WHERE member_id = ? AND NOT (group_id = ? AND endpoint = ?)",
+		t.MemberID, t.GroupID, endpoint).Scan(&n); err != nil {
+		return err
 	}
-	err = s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM push_subscriptions WHERE endpoint = ?)", endpoint).Scan(&elsewhere)
-	return elsewhere, err
+	if n >= MaxSubscriptions {
+		return &LimitError{GroupID: t.GroupID}
+	}
+	now := s.timestamp()
+	_, err := tx.ExecContext(ctx, `INSERT INTO push_subscriptions (group_id, member_id, endpoint, p256dh, auth, created_at, notified_until, device_id)
+		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, nullif(?7, 0))
+		ON CONFLICT (group_id, endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth,
+			notified_until = CASE WHEN member_id = excluded.member_id THEN notified_until ELSE excluded.notified_until END,
+			member_id = excluded.member_id, device_id = excluded.device_id`,
+		t.GroupID, t.MemberID, endpoint, p256dh, auth, now, deviceID)
+	return err
+}
+
+// Unsubscribe deletes endpoint's rows of deviceID and of accountID's members (from before accounts
+// included), in every group: notifications are turned off per browser. Another account's rows stay, so
+// knowing an endpoint cannot turn someone off elsewhere.
+func (s *Store) Unsubscribe(ctx context.Context, accountID, deviceID int64, endpoint string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE endpoint = ?1
+		AND (device_id = ?2 OR member_id IN (SELECT id FROM members WHERE account_id = ?3))`, endpoint, deviceID, accountID)
+	return err
 }
 
 // GroupSubscription returns the group's row for endpoint (ID and keys only), or ErrNotFound.
@@ -104,13 +141,40 @@ func (s *Store) GroupSubscription(ctx context.Context, groupID int64, endpoint s
 	return sub, err
 }
 
-// SetPushKinds replaces memberID's event kinds, which web validates.
-func (s *Store) SetPushKinds(ctx context.Context, memberID int64, kinds []string) error {
-	res, err := s.db.ExecContext(ctx, "UPDATE members SET push_kinds = ? WHERE id = ?", strings.Join(kinds, " "), memberID)
+// SetPushKinds sets the event kinds memberID gets, which web validates: with own, as their group's own
+// setting (none: « Rien pour ce groupe »); else as their account's, which the member then follows,
+// ErrNotClaimed if they have none. ErrNotFound if no such member.
+func (s *Store) SetPushKinds(ctx context.Context, memberID int64, kinds []string, own bool) error {
+	joined := strings.Join(kinds, " ")
+	if own {
+		res, err := s.db.ExecContext(ctx, "UPDATE members SET own_push_kinds = ? WHERE id = ?", joined, memberID)
+		if err != nil {
+			return err
+		}
+		return mustAffect(res)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	return mustAffect(res)
+	defer func() { _ = tx.Rollback() }()
+	var account sql.NullInt64
+	err = tx.QueryRowContext(ctx, "SELECT account_id FROM members WHERE id = ?", memberID).Scan(&account)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return ErrNotFound
+	case err != nil:
+		return err
+	case !account.Valid:
+		return ErrNotClaimed
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE accounts SET push_kinds = ? WHERE id = ?", joined, account.Int64); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE members SET own_push_kinds = NULL WHERE id = ?", memberID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Subscription is a push subscription as the notifier reads it.
@@ -135,9 +199,10 @@ func (s *Store) Subscriptions(ctx context.Context) ([]Subscription, error) {
 	}
 	rows, err := queryAll(ctx, s.db, func(r *row) []any {
 		return []any{&r.ID, &r.GroupID, &r.GroupName, &r.MemberID, &r.Endpoint, &r.P256dh, &r.Auth, &r.until, &r.kinds, &r.RemindedOn, &r.AfterOn}
-	}, `SELECT p.id, p.group_id, g.name, p.member_id, p.endpoint, p.p256dh, p.auth, p.notified_until, m.push_kinds, coalesce(m.reminded_on, ''),
-		coalesce(m.after_on, '')
+	}, `SELECT p.id, p.group_id, g.name, p.member_id, p.endpoint, p.p256dh, p.auth, p.notified_until, `+effectiveKinds+`,
+		coalesce(m.reminded_on, ''), coalesce(m.after_on, '')
 		FROM push_subscriptions p JOIN groups g ON g.id = p.group_id JOIN members m ON m.id = p.member_id
+		LEFT JOIN accounts a ON a.id = m.account_id
 		ORDER BY p.group_id, p.member_id, p.id`)
 	if err != nil {
 		return nil, err

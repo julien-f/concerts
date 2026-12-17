@@ -122,8 +122,8 @@ func TestSubscribe(t *testing.T) {
 		form url.Values
 		want int
 	}{
-		{"valid", subscription(t, ep+"a"), http.StatusNoContent},
-		{"padded keys", with("auth", "AAAAAAAAAAAAAAAAAAAAAA=="), http.StatusNoContent},
+		{"valid", subscription(t, ep+"a"), http.StatusOK},
+		{"padded keys", with("auth", "AAAAAAAAAAAAAAAAAAAAAA=="), http.StatusOK},
 		{"http endpoint", with("endpoint", "http://fcm.googleapis.com/x"), http.StatusBadRequest},
 		{"unknown host", with("endpoint", "https://example.com/x"), http.StatusBadRequest},
 		{"port", with("endpoint", "https://fcm.googleapis.com:444/x"), http.StatusBadRequest},
@@ -137,7 +137,7 @@ func TestSubscribe(t *testing.T) {
 		}
 	}
 	for i := range 8 { // 2 so far
-		if resp, _ := b.post(t, g+"/push", subscription(t, fmt.Sprint(ep, i))); resp.StatusCode != http.StatusNoContent {
+		if resp, _ := b.post(t, g+"/push", subscription(t, fmt.Sprint(ep, i))); resp.StatusCode != http.StatusOK {
 			t.Fatalf("subscription %d: %d", i+3, resp.StatusCode)
 		}
 	}
@@ -149,13 +149,39 @@ func TestSubscribe(t *testing.T) {
 		t.Errorf("no identity: to %s, want the invitation", resp.Header.Get("Location"))
 	}
 
-	// Deleting tells whether another group of this browser still uses the endpoint.
+	// « Activer » in another group of the account subscribes this one too, all or nothing: Léa's 10
+	// devices in g refuse it, naming g.
+	ctx := context.Background()
 	other := ts.newGroup(t, "Collègues")
 	b.join(t, other, "Léa")
-	if resp, _ := b.post(t, "/g/"+other+"/push", subscription(t, ep+"a")); resp.StatusCode != http.StatusNoContent {
+	gid, oid := ts.groupID(t, secret), ts.groupID(t, other)
+	if resp, body := b.post(t, "/g/"+other+"/push", subscription(t, ep+"new")); resp.StatusCode != http.StatusUnprocessableEntity ||
+		!strings.Contains(body, "dans « g »") {
+		t.Errorf("past the limit in g: %d %q, want 422 naming g", resp.StatusCode, body)
+	}
+	if _, err := ts.store.GroupSubscription(ctx, oid, ep+"new"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("row in the other group after a refused tap: %v", err)
+	}
+	// An endpoint g already has is no new device there.
+	if resp, _ := b.post(t, "/g/"+other+"/push", subscription(t, ep+"a")); resp.StatusCode != http.StatusOK {
 		t.Fatal(resp.StatusCode)
 	}
-	// Each load refreshes: only a group that has the row, so one turned off stays off.
+	subscribed := func(endpoint string) string {
+		t.Helper()
+		var in []string
+		for _, id := range []int64{gid, oid} {
+			if _, err := ts.store.GroupSubscription(ctx, id, endpoint); err == nil {
+				in = append(in, fmt.Sprint(id))
+			} else if !errors.Is(err, store.ErrNotFound) {
+				t.Fatal(err)
+			}
+		}
+		return strings.Join(in, " ")
+	}
+	if got, want := subscribed(ep+"a"), fmt.Sprint(gid, " ", oid); got != want {
+		t.Errorf("rows of a in groups %q, want %q", got, want)
+	}
+	// Each load refreshes: only an endpoint this device subscribed, so one turned off stays off.
 	refresh := subscription(t, ep+"a")
 	refresh.Set("refresh", "1")
 	if resp, _ := b.post(t, "/g/"+other+"/push", refresh); resp.StatusCode != http.StatusNoContent {
@@ -165,18 +191,16 @@ func TestSubscribe(t *testing.T) {
 	if resp, _ := b.post(t, "/g/"+other+"/push", refresh); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("refresh without a row: %d, want 404", resp.StatusCode)
 	}
-	for i, want := range []string{`{"elsewhere":true}`, `{"elsewhere":false}`, `{"elsewhere":false}`} {
-		if i > 0 {
-			g = "/g/" + other
-		}
-		_, body := b.post(t, g+"/push/delete", url.Values{"endpoint": {ep + "a"}})
-		if strings.TrimSpace(body) != want {
-			t.Errorf("delete: %s, want %s", body, want)
-		}
+	// Turning off is per device, for every group, and says so.
+	_, body := b.post(t, g+"/push/delete", url.Values{"endpoint": {ep + "a"}})
+	if want := `{"message":"Notifications désactivées sur cet appareil pour tous tes groupes."}`; strings.TrimSpace(body) != want {
+		t.Errorf("delete: %s, want %s", body, want)
+	}
+	if got := subscribed(ep + "a"); got != "" {
+		t.Errorf("rows of a after delete in groups %q, want none", got)
 	}
 
 	// A subscription belongs to the browser's device: signing the device out deletes it.
-	ctx := context.Background()
 	d, err := ts.store.DeviceAccount(ctx, b.token(t))
 	if err != nil {
 		t.Fatal(err)
@@ -187,6 +211,101 @@ func TestSubscribe(t *testing.T) {
 	if _, err := ts.store.GroupSubscription(ctx, 1, ep+"0"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("subscription after its device was deleted: err = %v, want ErrNotFound", err)
 	}
+}
+
+func (ts *testServer) groupID(t *testing.T, secret string) int64 {
+	t.Helper()
+	g, err := ts.store.GroupBySecret(context.Background(), secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g.ID
+}
+
+// « Activer » subscribes the account's groups whose valid cookie the request carries, besides its own.
+func TestSubscribeCookies(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	ts := newTestServer(t)
+	u, err := url.Parse(ts.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setCookie := func(b *browser, groupID int64, value string, maxAge int) {
+		b.client.Jar.SetCookies(u, []*http.Cookie{{Name: fmt.Sprint("g", groupID), Value: value, Path: "/", MaxAge: maxAge}}) //nolint:gosec // G124: the test server is plain http
+	}
+	foreign := ts.newGroup(t, "Ailleurs") // the browser holds its link, its account no member there
+	for _, tc := range []struct {
+		name  string
+		setup func(b *browser, groups []string) // before joining groups[0] and groups[1]
+		after func(b *browser, groups []string) // after
+		want  []bool                            // a row in groups[0], groups[1], foreign
+	}{
+		{"cookies of 2 groups", nil, nil, []bool{true, true, false}},
+		{"a group the account isn't in", nil, func(b *browser, _ []string) {
+			setCookie(b, ts.groupID(t, foreign), foreign+".", 0)
+		}, []bool{true, true, false}},
+		{"a stale secret", nil, func(_ *browser, groups []string) {
+			if err := ts.store.RotateSecret(ctx, ts.groupID(t, groups[1]), "0123456789abcdefghijkl"); err != nil {
+				t.Fatal(err)
+			}
+		}, []bool{true, false, false}},
+		{"more cookies than the cap", func(b *browser, _ []string) {
+			for i := range maxOldCookies {
+				setCookie(b, int64(900+i), "x", 0) // looked at before the real ones, set later
+			}
+		}, nil, []bool{true, false, false}},
+		{"none", nil, func(b *browser, groups []string) {
+			for _, g := range groups {
+				setCookie(b, ts.groupID(t, g), "", -1)
+			}
+		}, []bool{true, false, false}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			groups := []string{ts.newGroup(t, "Potes"), ts.newGroup(t, "Collègues")}
+			b := ts.browser(t)
+			if tc.setup != nil {
+				tc.setup(b, groups)
+			}
+			b.join(t, groups[0], "Léa")
+			b.join(t, groups[1], "Léa")
+			ids := []int64{ts.groupID(t, groups[0]), ts.groupID(t, groups[1]), ts.groupID(t, foreign)}
+			if tc.after != nil {
+				tc.after(b, groups)
+			}
+			ep := "https://fcm.googleapis.com/fcm/send/" + strings.ReplaceAll(tc.name, " ", "-")
+			resp, body := b.post(t, "/g/"+groups[0]+"/push", subscription(t, ep))
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("subscribe: %d %s", resp.StatusCode, body)
+			}
+			// What push.js says: the groups subscribed, then those without a link here.
+			want := `{"message":"Activées pour Potes et Collègues."}`
+			if !tc.want[1] {
+				want = `{"message":"Activées pour Potes.\nCollègues` + nnbsp + `: ouvre son lien sur cet appareil."}`
+			}
+			if strings.TrimSpace(body) != want {
+				t.Errorf("subscribe: %s, want %s", body, want)
+			}
+			for i, id := range ids {
+				_, err := ts.store.GroupSubscription(ctx, id, ep)
+				if got := err == nil; got != tc.want[i] || (err != nil && !errors.Is(err, store.ErrNotFound)) {
+					t.Errorf("group %d: subscribed %v (%v), want %v", i, got, err, tc.want[i])
+				}
+			}
+		})
+	}
+}
+
+// The operator's « Désactiver » names the service's alerts too.
+func TestUnsubscribeOperator(t *testing.T) {
+	t.Parallel()
+	e := newOperatorEnv(t)
+	e.subscribe(t)
+	_, body := e.lea.post(t, "/g/"+e.secret+"/push/delete", url.Values{"endpoint": {"https://push.example/a"}})
+	if want := `{"message":"Notifications désactivées sur cet appareil pour tous tes groupes et les alertes du service."}`; strings.TrimSpace(body) != want {
+		t.Errorf("delete: %s, want %s", body, want)
+	}
+	assertContains(t, e.status(t), "Aucun appareil ne reçoit les alertes"+nnbsp+": active les notifications sur un de tes appareils.")
 }
 
 // « M'envoyer un essai » pushes through the stored subscription's push service and tells the outcome.
@@ -205,7 +324,7 @@ func TestTestPush(t *testing.T) {
 	form := subscription(t, service.URL+"/sub")
 	p256dh, _ := base64.RawURLEncoding.DecodeString(form.Get("p256dh"))
 	// Stored directly: the form's check accepts only the real push services' hosts.
-	if err := ts.store.Subscribe(t.Context(), 1, 1, 0, form.Get("endpoint"), p256dh, make([]byte, 16), false); err != nil {
+	if err := ts.store.Subscribe(t.Context(), 0, []store.PushTarget{{GroupID: 1, MemberID: 1}}, form.Get("endpoint"), p256dh, make([]byte, 16)); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -245,7 +364,7 @@ func TestPushKinds(t *testing.T) {
 	_, body := b.get(t, g+"/news")
 	assertContains(t, body, `<section id="push" class="push panel" hidden`,
 		`value="added" checked> Sorties ajoutées à notre liste</label>`, `value="answers">`, `value="joins">`, `value="reminders" checked>`, `value="after"> Le lendemain de mes sorties, pour donner mon avis</label>`, `value="night"> Aussi la nuit (22`+"\xc2\xa0"+`h`)
-	assertLacks(t, body, `value="affiche"`) // the group follows no venue
+	assertLacks(t, body, `value="affiche"`, `name="scope"`, "data-quiet") // no venue followed; one group, no kinds of its own
 
 	// Without JS, the save returns to « Quoi de neuf », where the form is.
 	if resp, _ := b.post(t, g+"/push/kinds", url.Values{"kind": {"added"}}); location(t, resp) != g+"/news" {
@@ -267,6 +386,64 @@ func TestPushKinds(t *testing.T) {
 	if resp, _ := b.post(t, g+"/push/kinds", url.Values{"kind": {"everything"}}); resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("unknown kind: %d, want 400", resp.StatusCode)
 	}
+
+	// The scope: the account's setting, which every group without its own follows, this group's own, or none here.
+	ctx := context.Background()
+	other := ts.newGroup(t, "Collègues")
+	b.join(t, other, "Léa")
+	d, err := ts.store.DeviceAccount(ctx, b.token(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := func(secret string) string {
+		t.Helper()
+		m, err := ts.store.AccountMember(ctx, ts.groupID(t, secret), d.AccountID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint(m.PushKinds, m.Override)
+	}
+	for _, step := range []struct {
+		form      url.Values
+		g, others string
+	}{
+		{url.Values{"scope": {"account"}, "kind": {"joins"}}, "[joins] false", "[joins] false"},
+		{url.Values{"scope": {"group"}, "kind": {"after"}}, "[after] true", "[joins] false"},
+		{url.Values{"kind": {"answers"}}, "[answers] true", "[joins] false"}, // without scope: this group's own, as it has one
+		{url.Values{"scope": {"none"}, "kind": {"added"}}, "[] true", "[joins] false"},
+		{url.Values{"scope": {"account"}, "kind": {"added"}}, "[added] false", "[added] false"},
+	} {
+		if resp, _ := b.post(t, g+"/push/kinds", step.form); resp.StatusCode != http.StatusSeeOther {
+			t.Fatalf("%v: %d, want 303", step.form, resp.StatusCode)
+		}
+		if gotG, gotO := kinds(secret), kinds(other); gotG != step.g || gotO != step.others {
+			t.Errorf("after %v: %s here, %s in the other group; want %s, %s", step.form, gotG, gotO, step.g, step.others)
+		}
+	}
+	if resp, _ := b.post(t, g+"/push/kinds", url.Values{"scope": {"everywhere"}}); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("unknown scope: %d, want 400", resp.StatusCode)
+	}
+
+	// The form, in several groups: the scopes, the kinds under the checked one, the others' disabled.
+	scoped := func(kinds string) string { return `<fieldset class="push-scoped"` + kinds + `><legend` }
+	_, body = b.get(t, g+"/news")
+	assertContains(t, body, `<legend>Pour g</legend>`, `value="account" checked>Comme mes autres groupes</label>`,
+		scoped("")+` class="hint">S'applique aussi à Collègues</legend>`, scoped(" disabled hidden")+` class="visually-hidden">`,
+		`value="group">Réglages à part pour g</label>`, `value="none">Rien pour g</label>`, `Désactiver sur cet appareil</button>`)
+	assertLacks(t, body, "data-quiet")
+	b.postRedirect(t, g+"/push/kinds", url.Values{"scope": {"group"}, "kind": {"after"}})
+	_, body = b.get(t, g+"/news")
+	assertContains(t, body, `value="group" checked>`, scoped(" disabled hidden")+` class="hint">`, scoped("")+` class="visually-hidden">`)
+	// Its own kinds here: Collègues alone follows the account, for groups joined later too.
+	_, body = b.get(t, "/g/"+other+"/news")
+	assertContains(t, body, `value="account" checked>`, `S'applique aussi aux groupes que tu rejoindras</legend>`)
+	// « Rien »: no kinds shown, « Réglages à part » starting from the account's; the bell crossed out.
+	b.postRedirect(t, g+"/push/kinds", url.Values{"scope": {"none"}})
+	_, body = b.get(t, g+"/news")
+	assertContains(t, body, `value="none" checked>`, " data-quiet defer>")
+	_, own, _ := strings.Cut(body, scoped(" disabled hidden")+` class="visually-hidden">`)
+	own, _, _ = strings.Cut(own, "</fieldset>")
+	assertContains(t, own, `value="added" checked>`)
 }
 
 // A notification about the whole group opens /n/<id>, which the group cookie turns into its link.

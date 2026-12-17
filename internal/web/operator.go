@@ -192,7 +192,7 @@ func (s *server) delivery(r *http.Request, p *statusPage, waiting bool) error {
 		return err
 	}
 	if len(subs) == 0 {
-		p.Delivery = "Aucun appareil ne reçoit les alertes\u202f: active les notifications dans un de tes groupes."
+		p.Delivery = "Aucun appareil ne reçoit les alertes\u202f: active les notifications sur un de tes appareils."
 	} else {
 		p.Delivery = plural(len(subs), "appareil abonné", "appareils abonnés") + " aux alertes."
 	}
