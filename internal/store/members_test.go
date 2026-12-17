@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestMigrateEventDetailsMore: migration 0019 marks every event page to read again, a date-only
@@ -319,7 +320,7 @@ func TestMembers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprint(ms); got != fmt.Sprintf("[{%d Marc [] false   0} {%d Zoé [] false   0} {%d élodie [] false   0}]", marc.ID, ms[1].ID, ms[2].ID) {
+	if got := fmt.Sprint(ms); got != fmt.Sprintf("[{%d Marc [] false   0 } {%d Zoé [] false   0 } {%d élodie [] false   0 }]", marc.ID, ms[1].ID, ms[2].ID) {
 		t.Fatalf("Members = %s", got)
 	}
 	if _, err := s.Member(ctx, other.ID, marc.ID); !errors.Is(err, ErrNotFound) {
@@ -456,5 +457,73 @@ func TestGroupsAndRotateSecret(t *testing.T) {
 	}
 	if err := s.RotateSecret(ctx, 999, "x"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown group: err = %v, want ErrNotFound", err)
+	}
+}
+
+// SetNewsSeen only moves forward, and AccountMember reads it; an unknown member changes nothing.
+func TestSetNewsSeen(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := openTest(t)
+	g := mustGroup(t, s, "g", "s")
+	m, err := s.CreateMember(ctx, g.ID, "Léa", NewAccount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := mustMember(t, s, g.ID, "Tom")
+	seen := func(want string) {
+		t.Helper()
+		got, err := s.AccountMember(ctx, g.ID, m.AccountID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.NewsSeenAt != want {
+			t.Errorf("NewsSeenAt = %q, want %q", got.NewsSeenAt, want)
+		}
+	}
+	seen("")
+	for _, step := range []struct{ at, want string }{
+		{"2026-06-01T20:00:00Z", "2026-06-01T20:00:00Z"},
+		{"2026-06-01T20:00:01Z", "2026-06-01T20:00:01Z"}, // later: moves
+		{"2026-06-01T19:00:00Z", "2026-06-01T20:00:01Z"}, // earlier: kept
+		{"2026-06-01T20:00:01Z", "2026-06-01T20:00:01Z"}, // equal: kept
+	} {
+		if err := s.SetNewsSeen(ctx, m.ID, step.at); err != nil {
+			t.Fatal(err)
+		}
+		seen(step.want)
+	}
+	if err := s.SetNewsSeen(ctx, 999, "2027-01-01T00:00:00Z"); err != nil {
+		t.Errorf("unknown member: %v", err)
+	}
+	seen("2026-06-01T20:00:01Z")
+	if got, err := s.Member(ctx, g.ID, other.ID); err != nil || got.NewsSeenAt != "" {
+		t.Errorf("Tom: %q, %v; want untouched", got.NewsSeenAt, err)
+	}
+}
+
+// TestMigrateNewsSeen: migration 0037 starts existing members « all seen »; later ones start NULL.
+func TestMigrateNewsSeen(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db, apply := migrateBefore(t, "0037_news_seen.sql")
+	if _, err := db.ExecContext(ctx, `INSERT INTO groups (id, name, secret_hash, created_at) VALUES (1, 'A', x'01', '2026-01-01T00:00:00Z');
+		INSERT INTO members (id, group_id, name, name_key, created_at) VALUES (1, 1, 'a', 'a', '2026-01-01T00:00:00Z');`); err != nil {
+		t.Fatal(err)
+	}
+	apply()
+	if _, err := db.ExecContext(ctx, `INSERT INTO members (id, group_id, name, name_key, created_at) VALUES (2, 1, 'b', 'b', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	var before string
+	var after sql.NullString
+	if err := db.QueryRowContext(ctx, "SELECT (SELECT news_seen_at FROM members WHERE id = 1), (SELECT news_seen_at FROM members WHERE id = 2)").Scan(&before, &after); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := time.Parse(time.RFC3339, before); err != nil || !strings.HasSuffix(before, "Z") || len(before) != len("2026-01-01T00:00:00Z") {
+		t.Errorf("existing member: news_seen_at %q, want UTC RFC 3339 in whole seconds", before)
+	}
+	if after.Valid {
+		t.Errorf("new member: news_seen_at %q, want NULL", after.String)
 	}
 }

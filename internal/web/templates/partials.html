@@ -181,13 +181,15 @@ before the first answer so screen readers announce the change. */}}
      24 px target in its line, as the cards' « Billets »); my
      answers as on the cards, so one answers here. « Cette semaine »: what changed and who acted this week, then the status lines as
      on the concert's card. */}}
+{{- /* newDot marks what the member wasn't shown yet on « Quoi de neuf », as the bell's dot does; before a link, which keeps its own name. */}}
+{{define "newDot"}}<span class="new-dot" aria-hidden="true"></span><span class="visually-hidden">Nouveau : </span>{{end}}
 {{define "soonBlock"}}<article class="panel">
 <h3><a href="/c/{{.Token}}">{{.Artist}}</a></h3>
 <p class="meta">{{.When}}{{if .SoldOut}} <span class="tag">Complet</span>{{else if .TicketURL}} · <a class="tickets" href="{{.TicketURL}}" rel="noopener noreferrer">Billetterie<span class="visually-hidden"> pour {{.Artist}}</span> ↗</a>{{end}}</p>
 {{template "statuses" .Statuses}}
 </article>{{end}}
 {{define "weekBlock"}}<article class="panel">
-<h3><a href="{{.Href}}">{{.Artist}}</a></h3>
+<h3>{{if .New}}{{template "newDot"}}{{end}}<a href="{{.Href}}">{{.Artist}}</a></h3>
 <p class="meta">{{.When}}{{if .SoldOut}} <span class="tag">Complet</span>{{end}}</p>
 <p class="meta">{{.Why}}</p>
 {{template "whoList" .Lines}}</article>{{end}}

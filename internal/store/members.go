@@ -20,6 +20,9 @@ type Member struct {
 	SeenOn    string   // Paris date of their last visit, "" if none recorded (set by Member only)
 	FeedToken string   // of their calendar feed, "" if none (set by Member only)
 	AccountID int64    // the account that claimed them, 0 if none
+	// NewsSeenAt is the UTC RFC 3339 time of the newest event shown to them on « Quoi de neuf », "" if
+	// never (set by Member only).
+	NewsSeenAt string
 }
 
 // DefaultPushKinds are a new account's kinds, which both account inserts set (migration 0035: the column's
@@ -34,13 +37,13 @@ const membersAccounts = " FROM members m LEFT JOIN accounts a ON a.id = m.accoun
 
 // memberSelect selects a Member from members m and its account a; its WHERE follows.
 const memberSelect = "SELECT m.id, m.name, " + effectiveKinds + ", m.own_push_kinds IS NOT NULL, coalesce(m.seen_on, ''), " +
-	"coalesce(m.feed_token, ''), coalesce(m.account_id, 0)" + membersAccounts
+	"coalesce(m.feed_token, ''), coalesce(m.account_id, 0), coalesce(m.news_seen_at, '')" + membersAccounts
 
 // scanMember scans a row of memberSelect; ErrNotFound if none.
 func scanMember(row *sql.Row) (Member, error) {
 	var m Member
 	var kinds string
-	err := row.Scan(&m.ID, &m.Name, &kinds, &m.Override, &m.SeenOn, &m.FeedToken, &m.AccountID)
+	err := row.Scan(&m.ID, &m.Name, &kinds, &m.Override, &m.SeenOn, &m.FeedToken, &m.AccountID, &m.NewsSeenAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Member{}, ErrNotFound
 	}
@@ -136,6 +139,14 @@ func (s *Store) MemberNamed(ctx context.Context, groupID int64, name string) (Me
 // SetSeen records date (Paris) as memberID's last visit.
 func (s *Store) SetSeen(ctx context.Context, memberID int64, date string) error {
 	_, err := s.db.ExecContext(ctx, "UPDATE members SET seen_on = ? WHERE id = ?", date, memberID)
+	return err
+}
+
+// SetNewsSeen records that the member was shown « Quoi de neuf » up to at (UTC RFC 3339, whole seconds,
+// compared as strings), never moving it back: two devices may race. An unknown member changes nothing.
+func (s *Store) SetNewsSeen(ctx context.Context, memberID int64, at string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE members SET news_seen_at = ?2
+		WHERE id = ?1 AND (news_seen_at IS NULL OR news_seen_at < ?2)`, memberID, at)
 	return err
 }
 
