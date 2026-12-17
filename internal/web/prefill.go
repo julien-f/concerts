@@ -97,6 +97,9 @@ func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.C
 		s.log.InfoContext(r.Context(), "prefill failed", "err", err)
 		return c, false, "Impossible de lire cette page : essaie le lien de la salle ou de l'organisateur, ou remplis à la main.", false
 	}
+	if prefill.KeptUnread(res.TicketURL) { // the pasted page stays the link, so « Relire la billetterie » can read it again
+		res.TicketURL = ""
+	}
 	// The page is untrusted input: the sync's rule, then the link pasted if the page's is refused.
 	c = validate.Lenient(store.Concert{Artist: res.Artist, Date: res.Date, Time: res.Time, Venue: res.Venue,
 		Address: res.Address, TicketURL: cmp.Or(res.TicketURL, u), OnSaleDate: res.OnSaleDate, Price: res.Price,

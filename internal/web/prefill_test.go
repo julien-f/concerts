@@ -17,11 +17,12 @@ import (
 )
 
 const (
-	belleVenue    = "https://www.la-belle-electrique.com/fr/agenda/les-hiboux"
-	belleAgenda   = "https://billetterie.la-belle-electrique.com/agenda/747-Les-Hiboux?session=747"
-	reelaxEvent   = "https://reelax-tickets.com/e/n/les-hiboux-la-belle-electrique"
-	amperageEvent = "https://www.amperage.fr/evenements/nova-test-8/"
-	shotgunEvent  = "https://shotgun.live/fr/events/nova-test-8"
+	belleVenue      = "https://www.la-belle-electrique.com/fr/agenda/les-hiboux"
+	belleAgenda     = "https://billetterie.la-belle-electrique.com/agenda/747-Les-Hiboux?session=747"
+	reelaxEvent     = "https://reelax-tickets.com/e/n/les-hiboux-la-belle-electrique"
+	amperageEvent   = "https://www.amperage.fr/evenements/nova-test-8/"
+	agendaTradEvent = "https://agendatrad.org/e_2026-12/week-end-exemple.x2"
+	shotgunEvent    = "https://shotgun.live/fr/events/nova-test-8"
 )
 
 // ticketSite serves the prefill fixtures, plus a blocked page and a hostile one; hits counts
@@ -80,6 +81,8 @@ func (belleSites) RoundTrip(r *http.Request) (*http.Response, error) {
 		return nil, errors.New("Reelax requested")
 	case "www.amperage.fr":
 		file = "amperage.html"
+	case "agendatrad.org":
+		file = "agendatrad-range.html"
 	case "www.la-belle-electrique.com":
 		file = "belle-electrique-site.html"
 		switch {
@@ -157,8 +160,8 @@ func TestPrefill(t *testing.T) {
 		{"sold out: « Complet » ticked", site.URL + "/soldout", []string{`id="sold_out" name="sold_out" type="checkbox" value="1" checked`}},
 		{"nothing found", site.URL + "/empty", []string{"Rien trouvé sur cette page\u202f: remplis", `aria-describedby="prefill-msg" autofocus`}},
 		{"nothing acceptable", site.URL + "/rejected", []string{"Rien trouvé sur cette page"}},
-		{"sold-out venue page: Reelax, description, « Complet » ticked", belleVenue + "-complet", []string{
-			`id="ticket_url" name="ticket_url" type="url" value="` + reelaxEvent + `"`, ">Les Hiboux\nLa musique des Hiboux",
+		{"sold-out venue page: kept, description, « Complet » ticked", belleVenue + "-complet", []string{
+			`id="ticket_url" name="ticket_url" type="url" value="` + belleVenue + `-complet"`, ">Les Hiboux\nLa musique des Hiboux",
 			`id="sold_out" name="sold_out" type="checkbox" value="1" checked`}},
 		{"Reelax link: never read", reelaxEvent, []string{"Reelax ne laisse rien lire"}},
 		// Too long: cut as the sync cuts it; an invisible character: stripped by prefill, the rest kept.
@@ -171,9 +174,12 @@ func TestPrefill(t *testing.T) {
 			`id="on_sale_date" name="on_sale_date" type="date" value=""`}},
 		{"Shotgun link: never read", shotgunEvent, []string{"Cette billetterie ne laisse pas lire ses pages\u202f: essaie la page de la sortie sur le site de la salle, ou remplis \u00e0 la main.",
 			`id="ticket_url" name="ticket_url" type="url" value="` + shotgunEvent + `"`}},
-		{"L'Amp\u00e9rage page: its Shotgun link, unread, and the price", amperageEvent, []string{"Lien de billetterie trouv\u00e9 sur cette page.",
+		// A Shotgun or HelloAsso link the page names is never read: the page stays the link, to be read again.
+		{"L'Amp\u00e9rage page: its Shotgun link not kept, the price", amperageEvent, []string{"V\u00e9rifie les champs pr\u00e9-remplis",
 			`value="2026-12-18"`, "id=\"price\" name=\"price\" type=\"text\" value=\"5\u201310 \u20ac\" maxlength=\"30\"",
-			`id="ticket_url" name="ticket_url" type="url" value="https://shotgun.live/events/nova-test-8"`}},
+			`id="ticket_url" name="ticket_url" type="url" value="` + amperageEvent + `"`}},
+		{"AgendaTrad page: its HelloAsso link not kept", agendaTradEvent, []string{`value="Week-end Exemple"`, `value="2026-12-05"`,
+			`id="ticket_url" name="ticket_url" type="url" value="` + agendaTradEvent + `"`}},
 		{"not a web link", "javascript:alert(1)", []string{"Lien invalide\u202f: il doit",
 			`id="url" name="url" type="url" value="javascript:alert(1)" maxlength="2000" inputmode="url" aria-invalid="true" aria-describedby="prefill-msg" autofocus`}},
 	}
@@ -301,18 +307,18 @@ func TestRefreshConcert(t *testing.T) {
 			{"Shotgun link", concertValues("Mine", "2027-01-25", "", "V", shotgunEvent, ""), []string{
 				"Cette billetterie ne laisse pas lire ses pages : complète à la main.", `aria-describedby="prefill-msg" autofocus>Relire la billetterie`,
 				`id="ticket_url" name="ticket_url" type="url" value="` + shotgunEvent + `"`}, nil},
-			// A sold-out venue page: Reelax as the link, unread, its description, « Complet » offered.
-			{"sold-out venue page: Reelax", concertValues("Les Hiboux + Nova Test", "2026-12-09", "20:00", "V", belleVenue+"-complet", ""), []string{
-				"Complété depuis la billetterie : Lien de billetterie, Prix, Description, Liens d&#39;écoute. 1 champ diffère : Complet.",
-				`id="ticket_url" name="ticket_url" type="url" value="` + reelaxEvent + `"`,
+			// A sold-out venue page: kept as the link (its Reelax one is never read), its description, « Complet » offered.
+			{"sold-out venue page: kept", concertValues("Les Hiboux + Nova Test", "2026-12-09", "20:00", "V", belleVenue+"-complet", ""), []string{
+				"Complété depuis la billetterie : Prix, Description, Liens d&#39;écoute. 1 champ diffère : Complet.",
+				`id="ticket_url" name="ticket_url" type="url" value="` + belleVenue + `-complet"`,
 				">Les Hiboux\nLa musique des Hiboux reflète le réel avec justesse.", "sold_out-source"}, nil},
 			{"sold-out venue page: a typed description kept", described(concertValues("Les Hiboux + Nova Test", "2026-12-09", "20:00", "V", belleVenue+"-complet", ""), "La nôtre."), []string{
 				">La nôtre.</textarea>"}, []string{"La musique des Hiboux"}},
 			{"Reelax link: never read", concertValues("Mine", "2027-01-25", "", "V", reelaxEvent, ""), []string{
 				"Reelax ne laisse rien lire : complète à la main.", `aria-describedby="prefill-msg" autofocus>Relire la billetterie`}, nil},
-			// A venue page naming its Shotgun event: the link replaced, unread.
-			{"L'Ampérage link replaced by Shotgun's", concertValues("Mine", "2026-12-18", "", "V", amperageEvent, ""), []string{
-				"Heure, Lien de billetterie, Prix.", `id="ticket_url" name="ticket_url" type="url" value="https://shotgun.live/events/nova-test-8"`}, nil},
+			// A venue page naming its Shotgun event: the page kept, to be read again.
+			{"L'Ampérage link kept, not Shotgun's", concertValues("Mine", "2026-12-18", "", "V", amperageEvent, ""), []string{
+				"Heure, Prix.", `id="ticket_url" name="ticket_url" type="url" value="` + amperageEvent + `"`}, nil},
 		}
 		for _, tt := range tests {
 			t.Run(id+": "+tt.name, func(t *testing.T) {
