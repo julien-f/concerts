@@ -206,7 +206,7 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 		INSERT INTO concerts (id, group_id, token, artist, date, venue, created_by, created_at)
 			VALUES (1, 1, '0123456789abcdef01234567', 'A', '2026-03-14', 'V', 1, '2026-01-01T00:00:00Z');
 		INSERT INTO members (id, group_id, name, name_key, created_at) VALUES (2, 1, 'Marc', 'marc', '2026-01-01T00:00:00Z');
-		INSERT INTO members (id, group_id, name, name_key, created_at, own_push_kinds) VALUES (3, 1, 'Zoé', 'zoé', '2026-01-01T00:00:00Z', 'answers reminders');
+		INSERT INTO members (id, group_id, name, name_key, created_at, own_push_kinds) VALUES (3, 1, 'Zoé', 'zoé', '2026-01-01T00:00:00Z', 'todo activity');
 		INSERT INTO statuses (concert_id, member_id, status, rating, ticket, ticket_at) VALUES (1, 1, 'going', 'hated', NULL, NULL), (1, 2, 'interested', NULL, NULL, NULL);
 		INSERT INTO concert_revisions (id, concert_id, artist, date, venue, edited_by, edited_at)
 			VALUES (1, 1, 'Before', '2026-03-14', 'V', 1, '2026-01-02T00:00:00Z');
@@ -232,7 +232,7 @@ func TestMigrateFromPreviousSlice(t *testing.T) {
 	if err != nil || c.AddedBy != "Léa" || c.Price != "" || c.Description != "" || c.Source != "" || c.LastRevID != 1 || c.Token != "0123456789abcdef01234567" {
 		t.Fatalf("Concert = %+v, %v", c, err)
 	}
-	// Answers given before Web Push never notify; an unclaimed member follows the default, or its own kinds, rewritten.
+	// Answers given before Web Push never notify; an unclaimed member follows the default, or its own kinds.
 	var unset int
 	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM statuses WHERE answered_at IS NULL").Scan(&unset); err != nil || unset != 2 {
 		t.Errorf("statuses without answered_at: %d, %v", unset, err)

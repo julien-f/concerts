@@ -242,3 +242,32 @@ func (s *Store) OperatorSubscriptions(ctx context.Context) ([]OperatorSubscripti
 	}
 	return subs, nil
 }
+
+// PushRun is notify's last run that tried members' browsers (the operator's alerts apart).
+type PushRun struct {
+	At                 string // UTC RFC 3339
+	Sent, Gone, Failed int    // browsers that took it, subscriptions gone, browsers that refused or failed
+	LastSent           string // the last run some browser took, "" if none yet
+}
+
+// RecordPushRun records a run that tried members' browsers, replacing the last one; LastSent moves
+// only when sent > 0.
+func (s *Store) RecordPushRun(ctx context.Context, sent, gone, failed int) error {
+	at := s.timestamp()
+	_, err := s.db.ExecContext(ctx, `INSERT INTO push_runs (id, at, sent, gone, failed, last_sent)
+		VALUES (1, ?1, ?2, ?3, ?4, iif(?2 > 0, ?1, NULL))
+		ON CONFLICT (id) DO UPDATE SET at = excluded.at, sent = excluded.sent, gone = excluded.gone,
+			failed = excluded.failed, last_sent = coalesce(excluded.last_sent, last_sent)`, at, sent, gone, failed)
+	return err
+}
+
+// LastPushRun returns the last run RecordPushRun recorded, or ErrNotFound.
+func (s *Store) LastPushRun(ctx context.Context) (PushRun, error) {
+	var r PushRun
+	err := s.db.QueryRowContext(ctx, "SELECT at, sent, gone, failed, coalesce(last_sent, '') FROM push_runs").
+		Scan(&r.At, &r.Sent, &r.Gone, &r.Failed, &r.LastSent)
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, ErrNotFound
+	}
+	return r, err
+}

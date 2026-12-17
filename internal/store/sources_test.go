@@ -458,3 +458,40 @@ func TestDueAlerts(t *testing.T) {
 		}
 	}
 }
+
+func TestPushRuns(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, now := openClocked(t)
+	if _, err := s.LastPushRun(ctx); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("none yet: %v, want ErrNotFound", err)
+	}
+	last := func() PushRun {
+		t.Helper()
+		r, err := s.LastPushRun(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if err := s.RecordPushRun(ctx, 0, 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	if r := last(); r != (PushRun{At: "2026-12-14T06:00:00Z", Gone: 1, Failed: 2}) {
+		t.Errorf("first, none sent: %+v", r)
+	}
+	*now = now.Add(time.Hour)
+	if err := s.RecordPushRun(ctx, 3, 0, 1); err != nil {
+		t.Fatal(err)
+	}
+	if r := last(); r != (PushRun{At: "2026-12-14T07:00:00Z", Sent: 3, Failed: 1, LastSent: "2026-12-14T07:00:00Z"}) {
+		t.Errorf("sent: %+v", r)
+	}
+	*now = now.Add(time.Hour)
+	if err := s.RecordPushRun(ctx, 0, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if r := last(); r != (PushRun{At: "2026-12-14T08:00:00Z", LastSent: "2026-12-14T07:00:00Z"}) {
+		t.Errorf("overwritten with zeros, last sent kept: %+v", r)
+	}
+}

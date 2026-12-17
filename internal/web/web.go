@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -68,6 +69,8 @@ type server struct {
 	pushKey   string       // VAPID public key, for push.js
 	pusher    *push.Sender // the « M'envoyer un essai » notification
 	sw        string       // the service worker's script
+	errs      *errCount
+	version   string // the build's commit, "" if unknown (buildVersion)
 }
 
 // Config is what the app takes from its environment.
@@ -150,7 +153,11 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	s := &server{pushKey: key.Public(), pusher: &push.Sender{Client: cfg.Push, Key: key, Subject: strings.TrimSuffix(cfg.BaseURL, "/"), Now: cfg.Now}, sw: strings.NewReplacer("@BADGE@", badge, "@ICON@", icon).Replace(serviceWorkerJS),
 		store: st, log: log, static: static,
 		secure: u.Scheme == "https", baseURL: strings.TrimSuffix(cfg.BaseURL, "/"), contact: cfg.ContactURL, now: cfg.Now,
-		fetch: cfg.Fetch, fetches: newFetchLimiter(), codes: newCodeLimiter(), venueName: cfg.VenueName}
+		fetch: cfg.Fetch, fetches: newFetchLimiter(), codes: newCodeLimiter(), venueName: cfg.VenueName,
+		errs: &errCount{started: cfg.Now()}}
+	if info, ok := debug.ReadBuildInfo(); ok {
+		s.version = buildVersion(info)
+	}
 	s.pages, err = parsePages(template.FuncMap{
 		"static":       static.url,
 		"abs":          s.abs,
@@ -322,6 +329,9 @@ func (s *server) render(w http.ResponseWriter, r *http.Request, status int, page
 // through render, which calls fail on a template error; a failed execution falls back to the text.
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	s.log.ErrorContext(r.Context(), "internal error", "err", err)
+	if r.Context().Err() == nil { // a client gone is not our error
+		s.errs.add(s.now(), cmp.Or(r.Pattern, r.Method+" (unmatched)"))
+	}
 	if navigation(r) {
 		p := &errorPage{groupRequest: &groupRequest{Notice: "Erreur"}, Title: "Ça n'a pas marché",
 			Text: "Une erreur de notre côté\u202f: réessaie dans un moment."}

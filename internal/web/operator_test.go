@@ -87,10 +87,62 @@ func TestOperatorStatus(t *testing.T) {
 		"MC2 ne répond plus depuis le 01/06", "2 échecs de suite, réessayé à chaque synchro",
 		"Alerte envoyée"+nnbsp+": « Le programme de MC2 a changé de forme"+nnbsp+": à corriger »",
 		"2 salles, synchro, sauvegarde"+nnbsp+": OK",
-		"Aucun appareil ne reçoit les alertes", "Espace libre"+nnbsp+": ",
+		"Dernier passage"+nnbsp+": synchro le 02/06 à 12"+nbsp+"h, sauvegarde le 02/06 à 12"+nbsp+"h.",
+		"Aucun appareil ne reçoit les alertes",
+		"<h2>Serveur</h2>", "Aucune erreur depuis le démarrage du 01/06 à 22"+nbsp+"h.", "Espace libre"+nnbsp+": ",
 		"Tes groupes", `href="/g/`+e.secret+`">g</a>`)
 	assertLacks(t, body, "Aucune sauvegarde", "Aucune source", "mc2", "belle-electrique")
 	assertContains(t, e.ts.logs.String(), `route="GET /status"`)
+}
+
+// The members' notifications: notify's last run to their browsers, each part only when non-zero.
+func TestOperatorStatusMembers(t *testing.T) {
+	t.Parallel()
+	e := newOperatorEnv(t)
+	assertContains(t, e.status(t), "<h2>Notifications des membres</h2>\n<p>Aucun envoi enregistré.</p>")
+	at := "Dernier envoi le 01/06 à 12" + nbsp + "h" + nnbsp + ": "
+	for _, tc := range []struct {
+		name               string
+		sent, gone, failed int
+		want, lacks        string
+	}{
+		{"none took it yet", 0, 0, 2, at + "refusé par 2 appareils.", "Aucun envoi réussi enregistré."},
+		{"all", 9, 3, 2, at + "transmis à 9 appareils, refusé par 2, 3 abonnements expirés retirés.", "Dernier envoi réussi"},
+		{"one each", 1, 1, 1, at + "transmis à 1 appareil, refusé par 1, 1 abonnement expiré retiré.", "Dernier envoi réussi"},
+		{"gone only", 0, 1, 0, at + "1 abonnement expiré retiré.", "Dernier envoi réussi le 01/06 à 12" + nbsp + "h."},
+		{"refused by one", 0, 0, 1, at + "refusé par 1 appareil.", "Dernier envoi réussi le 01/06 à 12" + nbsp + "h."},
+	} {
+		if err := e.ts.store.RecordPushRun(context.Background(), tc.sent, tc.gone, tc.failed); err != nil {
+			t.Fatal(err)
+		}
+		body := e.status(t)
+		assertOrder(t, body, "<h2>Alertes</h2>", "<h2>Notifications des membres</h2>", tc.want, "<h2>Serveur</h2>")
+		if tc.sent > 0 {
+			assertLacks(t, body, tc.lacks)
+		} else {
+			assertContains(t, body, tc.lacks)
+		}
+		assertLacks(t, body, "En échec") // a refusal is told, never a red panel
+	}
+}
+
+// The server's own errors are counted, by route pattern, never the path; a 404 is not one.
+func TestOperatorStatusErrors(t *testing.T) {
+	t.Parallel()
+	e := newOperatorEnv(t)
+	if resp, _ := e.lea.get(t, "/nope"); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("GET /nope: %d", resp.StatusCode)
+	}
+	e.ts.exec(t, "DROP TABLE statuses")
+	e.ts.clock.Advance(time.Hour)
+	if resp, _ := e.lea.get(t, "/g/"+e.secret); resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("group page without statuses: %d", resp.StatusCode)
+	}
+	body := e.status(t)
+	server, _, _ := strings.Cut(body[strings.Index(body, "<h2>Serveur</h2>"):], "Tes groupes")
+	assertContains(t, server, "1 erreur depuis le démarrage du 01/06 à 22"+nbsp+"h, la dernière le 01/06 à 13"+nbsp+"h (GET /g/{secret})"+nnbsp+": scripts/admin logs")
+	assertLacks(t, server, e.secret)
+	assertLacks(t, e.ts.logs.String(), e.secret)
 }
 
 // The sync and the backup show stale from their last good run, before any notify marks them.
@@ -102,13 +154,14 @@ func TestOperatorStatusBackupAndStale(t *testing.T) {
 	e.ts.clock.Advance(36 * time.Hour)
 	body := e.status(t)
 	assertLacks(t, body, "La synchro n&#39;a pas tourné")
-	assertContains(t, body, "synchro"+nnbsp+": OK")
+	assertContains(t, body, "synchro"+nnbsp+": OK", "Dernier passage"+nnbsp+": synchro le 01/06 à 12"+nbsp+"h.")
+	assertLacks(t, body, "sauvegarde le")
 	e.ts.clock.Advance(time.Second)
 	body = e.status(t)
 	assertOrder(t, body, "En échec",
 		"La sauvegarde a échoué le 01/06", "1 échec de suite"+nnbsp+": disque plein"+nnbsp+"? scripts/admin logs",
 		"La synchro n&#39;a pas tourné depuis le 01/06", "Timer arrêté"+nnbsp+"? scripts/admin logs")
-	assertLacks(t, body, nnbsp+": OK", "Aucune sauvegarde") // not a bare "OK": the random secret in « Tes groupes » can hold it
+	assertLacks(t, body, nnbsp+": OK", "Dernier passage", "Aucune sauvegarde") // not a bare "OK": the random secret in « Tes groupes » can hold it
 	if srcs, err := e.ts.store.Sources(context.Background()); err != nil || srcs[1].State != "ok" {
 		t.Errorf("sources %+v, %v: the page marked the sync stale", srcs, err)
 	}
