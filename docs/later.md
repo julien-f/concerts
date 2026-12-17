@@ -21,6 +21,7 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 ### Notifications
 
 **Ready:** left from the review of [Web Push](decisions/0013-web-push.md) (2026-12-04), most worth doing first. The aims: discover concerts, and think of getting tickets in time. Then, 1 member of 13 had turned notifications on, kinds `added reminders`; 2 of 16 on 2026-12-07.
+- **Asked** (2026-12-17): the settings redesigned as « À faire » (always sent) and « Pour info » (a rhythm per kind), spec and open questions in [ADR 0019](decisions/0019-notifications-act-or-inform.md), proposed; it would settle the « Nouveautés à l'affiche » item below and the moved or deleted part of the followed-concert one.
 - « Nouveautés à l'affiche », the discovery kind, stays opt-in (decided 2026-12-05: not on by default). If a member finds it too much: let each member pick the venues it tells (the group follows them all; La Belle Électrique was half the imports).
 - A one-off message in the WhatsApp group about notifications, nothing to build. Brought on if subscriptions stay rare after slice 39's offer.
 - An on-sale reminder would help little: 1 concert of 170 had an on-sale date.
