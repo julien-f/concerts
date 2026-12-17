@@ -121,8 +121,8 @@ func TestParseFixtures(t *testing.T) {
 		// No JSON-LD (modelled on live pages, 2026-12-06): the h1, « de 14:30 à 18:30 », street, venue,
 		// postcode and city (no country), « 12€ et 15€ », the link whose host follows « Billetterie: »
 		// (not the map's), « Programmation » without the comments; a full stop after inline markup
-		// glued back, the description's date not taken.
-		{"agendatrad.html", "agendatrad.org", Result{Artist: "Bal Exemple", Date: "2026-12-06", Time: "14:30",
+		// glued back, the description's date not taken; « Groupes » (a link, plain text) after the h1.
+		{"agendatrad.html", "agendatrad.org", Result{Artist: "Bal Exemple : Les Hiboux / Nova Test", Date: "2026-12-06", Time: "14:30",
 			Venue: "Salle Exemple", Address: "1 rue de l'Exemple, 38000 Villefictive", Price: "12–15 €",
 			Description: "Bal du dimanche\n14h30 > Initiation aux danses avec Les Hiboux. Puis Nova Test : violon, chant.\nLe 13 décembre 2026, un autre bal.",
 			TicketURL:   "https://billetterie.example/bal-exemple-ri1.html"}},
