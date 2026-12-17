@@ -307,8 +307,13 @@ func TestNewsAffiche(t *testing.T) {
 	_, body = b.get(t, g+"/news")
 	assertContains(t, body, line(newDot, "1 nouvelle sortie à l'affiche cette semaine"))
 	assertLacks(t, body, "Rien de neuf")
-	// At the time already shown: no dot.
+	// Imported in the same second as that look, after it: still new, as times are whole seconds.
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Neuf 2", Date: "2026-07-03", Venue: "Salle A"})
+	_, body = b.get(t, g+"/news")
+	assertContains(t, body, line(newDot, "2 nouvelles sorties à l'affiche cette semaine"))
+	// Seen a second later: no dot.
+	ts.clock.Advance(time.Second)
+	_, _ = b.get(t, g+"/news")
 	_, body = b.get(t, g+"/news")
 	assertContains(t, body, line("", "2 nouvelles sorties à l'affiche cette semaine"))
 }
@@ -336,7 +341,7 @@ func TestBell(t *testing.T) {
 	lea, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
 	bell := `<a class="bell" href="` + g + `/news" aria-label="Quoi de neuf"`
-	latest := regexp.MustCompile(`<a class="bell"[^>]* data-latest="([^"]*)"(?: data-seen="[^"]*")? data-group="1" data-member="1">`)
+	latest := regexp.MustCompile(`<a class="bell"[^>]* data-latest="([^"]*)"[^>]* data-group="1" data-member="1">`)
 	latestOf := func(path string) string {
 		t.Helper()
 		_, body := lea.get(t, path)
@@ -401,9 +406,16 @@ func TestNewsSeen(t *testing.T) {
 	g := "/g/" + secret
 	tom := ts.browser(t)
 	tom.join(t, secret, "Tom")
+	// Each look a second after the last event: what's in the current second stays new.
+	look := func(path string) string {
+		t.Helper()
+		ts.clock.Advance(time.Second)
+		_, body := lea.get(t, path)
+		return body
+	}
 	dotted := func(path string) string {
 		t.Helper()
-		_, body := lea.get(t, path)
+		body := look(path)
 		var out []string
 		for _, m := range regexp.MustCompile(`<h3><span class="new-dot" aria-hidden="true"></span><span class="visually-hidden">Nouveau\x{202f}: </span><a href="[^"]+">([^<]+)</a>`).FindAllStringSubmatch(body, -1) {
 			out = append(out, m[1])
@@ -476,7 +488,7 @@ func TestNewsSeen(t *testing.T) {
 	if _, err := ts.store.UpdateConcert(ctx, 1, 2, 3, c, "2026-06-01"); err != nil {
 		t.Fatal(err)
 	}
-	_, body := lea.get(t, g+"/news")
+	body := look(g + "/news")
 	if got := strings.Count(body, `class="new-dot"`); got != 1 {
 		t.Errorf("added and changed: %d dots, want 1", got)
 	}
@@ -490,13 +502,12 @@ func TestNewsSeen(t *testing.T) {
 	ts.clock.Advance(24 * time.Hour)
 	ts.importInto(t, secretB, "salle-a", store.Concert{Artist: "Neuf", Date: "2026-07-02", Venue: "Salle A"})
 	seenA := seenOf(g)
-	_, body = lea.get(t, gb+"/news")
+	body = look(gb + "/news")
 	assertContains(t, body, `<p><span class="new-dot" aria-hidden="true"></span><span class="visually-hidden">Nouveau`+"\u202f"+`: </span><a href="`+gb+`/listings?new=1">1 nouvelle sortie`)
-	if got := seenOf(gb); got != "2026-06-02T20:06:00Z" {
+	if got := seenOf(gb); got != "2026-06-02T20:06:05Z" {
 		t.Errorf("group B after imports: data-seen %q", got)
 	}
-	_, body = lea.get(t, gb+"/news")
-	assertLacks(t, body, `class="new-dot"`)
+	assertLacks(t, look(gb+"/news"), `class="new-dot"`)
 	if got := seenOf(g); got != seenA {
 		t.Errorf("group A moved with B: %q, was %q", got, seenA)
 	}

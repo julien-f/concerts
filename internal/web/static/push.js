@@ -174,7 +174,9 @@ function checkBell() {
   let seen;
   try {
     seen = localStorage.getItem(key) || "";
-    if (bell.getAttribute("aria-current") === "page" && latest > seen) localStorage.setItem(key, latest);
+    // « Quoi de neuf » stores what it shows as seen, up to the last elapsed second (data-up-to).
+    const upTo = bell.dataset.upTo;
+    if (bell.getAttribute("aria-current") === "page" && upTo > seen) localStorage.setItem(key, upTo);
   } catch {
     return; // no storage: no dot
   }

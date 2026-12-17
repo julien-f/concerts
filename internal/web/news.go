@@ -33,6 +33,7 @@ type newsPage struct {
 	Soon []newsBlock // « Ça m'intéresse » from tomorrow to newsDays ahead
 	week
 	Blocks      []newsBlock  // week.Events by concert, ordered by each one's newest
+	SeenUpTo    string       // what this page shows as seen, stored by the server and by its bell in the browser
 	NewCountNew bool         // the « N nouvelles sorties » line has an import newer than what the member was last shown
 	AfficheLink bool         // as homePage's: « Nouveautés à l'affiche » among the kinds
 	PushScope   *pushScope   // nil: the kinds alone, the account's
@@ -88,18 +89,24 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		s.fail(w, r, err)
 		return
 	}
-	// Seen up to Latest: what's newer than the previous value gets a dot. Not on HEAD, nor when « Nouvelle
-	// adresse » reloads the page while the member reads it; a failure only leaves a stale dot.
+	// What's newer than what the member was last shown gets a dot.
 	prev := gr.Me.NewsSeenAt
 	isNew := func(at time.Time) bool { return at.UTC().Format(time.RFC3339) > prev }
 	p.NewCountNew = p.NewCount > 0 && isNew(p.newestImport)
-	if r.Method == http.MethodGet && !r.URL.Query().Has("agenda") && p.Latest > prev {
-		if err := s.store.SetNewsSeen(ctx, gr.Me.ID, p.Latest); err != nil {
-			s.log.WarnContext(ctx, "news seen", "err", err)
+	// render stores what the page shows once nothing can fail before it: up to the last elapsed second, since
+	// times are whole seconds and an event later in this one would read as seen. Not on HEAD, nor when
+	// « Nouvelle adresse » reloads the page while the member reads it; a failure only leaves a stale dot.
+	render := func() {
+		p.SeenUpTo = min(p.Latest, now.Add(-time.Second).UTC().Format(time.RFC3339))
+		if r.Method == http.MethodGet && !r.URL.Query().Has("agenda") && p.SeenUpTo > prev {
+			if err := s.store.SetNewsSeen(ctx, gr.Me.ID, p.SeenUpTo); err != nil {
+				s.log.WarnContext(ctx, "news seen", "err", err)
+			}
 		}
+		s.render(w, r, http.StatusOK, "news", p)
 	}
 	if len(p.Events) == 0 {
-		s.render(w, r, http.StatusOK, "news", p)
+		render()
 		return
 	}
 	ss, err := s.store.Statuses(ctx, gr.Group.ID, 0)
@@ -142,7 +149,7 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		}
 		p.Blocks[i].Why = strings.Join(append(why(events[b.ID]), day), " · ")
 	}
-	s.render(w, r, http.StatusOK, "news", p)
+	render()
 }
 
 // why names who acted this week on one concert, from its events: first its changes, « modifiée par Léa »
