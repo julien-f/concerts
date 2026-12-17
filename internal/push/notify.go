@@ -66,10 +66,11 @@ type Payload struct {
 func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log *slog.Logger) error {
 	start := s.Now()
 	down := map[string]bool{} // hosts that timed out this run
-	sent, gone, failed, err := alertOperator(ctx, st, s, down, log)
+	opSent, opGone, opFailed, err := alertOperator(ctx, st, s, down, log)
 	if err != nil {
 		return err
 	}
+	var sent, gone, failed int         // members' browsers, recorded for /status apart from the alerts
 	subs, err := st.Subscriptions(ctx) // after the alerts, which delete the subscriptions gone
 	if err != nil {
 		return err
@@ -152,6 +153,12 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 			}
 		}
 	}
+	if sent+gone+failed > 0 {
+		if err := st.RecordPushRun(ctx, sent, gone, failed); err != nil {
+			return err
+		}
+	}
+	sent, gone, failed = sent+opSent, gone+opGone, failed+opFailed
 	if sent+gone+failed > 0 {
 		log.InfoContext(ctx, "notify", "sent", sent, "gone", gone, "failed", failed, "duration", s.Now().Sub(start).Round(time.Millisecond))
 	}
