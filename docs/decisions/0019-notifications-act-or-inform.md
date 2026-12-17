@@ -52,3 +52,4 @@ Who wants none of it turns notifications off, or picks « Rien pour ce groupe »
 - One sentence and 4 checkboxes instead of 8; what asks to act can no longer be cut by mistake, but under « Rien ».
 - Moves, deletions and restores become events (`concerts.moved_*`, `deleted_by`, `restored_*`); a deletion's notification opens the group page's banner with « Annuler la suppression ».
 - Switching rhythm may repeat or skip up to a day of news once, which « Quoi de neuf » still shows; a sync delayed past 10:00 leaves its changes to the next day.
+- A day whose 10:00 run never gets through before midnight (a device failing all day, the server down) loses that window, as at-once events older than 24 h are dropped; « Quoi de neuf » still shows the news.
