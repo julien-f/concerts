@@ -212,8 +212,9 @@ var agendaTradPostcode = regexp.MustCompile(`^\d{4,5}$`)
 // agendaTrad reads an AgendaTrad event (bals, festivals): the h1 as what, the heading's first date
 // and time (« du samedi 05 décembre 2026 10:00 au … », « le dimanche 06 décembre 2026 de 14:30 à
 // 18:30 »), the address block after it (street, venue, postcode, city, country), the price line,
-// the link after « Billetterie: » (its text is the link's host) and « Programmation » up to
-// « Commentaire ». The billetterie link is kept, never read in its place: anyone publishes there.
+// the link after « Billetterie: » (its text is the link's host), « Programmation » up to
+// « Commentaire » and the « Groupes » list after the h1. The billetterie link is kept, never read
+// in its place: anyone publishes there.
 func agendaTrad(p page) Result {
 	texts := p.texts
 	var res Result
@@ -262,7 +263,30 @@ func agendaTrad(p page) Result {
 			res.Description = joinBlocks(about[:e], func(text) bool { return false })
 		}
 	}
+	if groups := agendaTradGroups(texts); len(groups) > 0 {
+		res.Artist += " : " + strings.Join(groups, " / ") // « Event : A / B », each its own « Écouter » (validate.Lineup)
+	}
 	return res
+}
+
+// agendaTradGroups is the side list « Groupes », one name per item, in the page's order.
+func agendaTradGroups(texts []text) []string {
+	s := slices.IndexFunc(texts, func(t text) bool { return t.heading && t.s == "Groupes" })
+	if s < 0 {
+		return nil
+	}
+	var names []string
+	for _, t := range texts[s+1:] {
+		switch {
+		case t.heading:
+			return names
+		case t.block || len(names) == 0:
+			names = append(names, t.s)
+		default: // a name split by inline markup
+			names[len(names)-1] += " " + t.s
+		}
+	}
+	return names
 }
 
 // dateIn finds the first « [weekday] D month YYYY » in s (FrenchDate), as YYYY-MM-DD; "" if none.
