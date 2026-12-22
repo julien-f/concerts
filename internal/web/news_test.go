@@ -372,6 +372,10 @@ func TestBell(t *testing.T) {
 	}
 	_, news := lea.get(t, g+"/news")
 	assertContains(t, news, bell+` aria-current="page"`)
+	// push.js stores « seen » only from the current tab: data-up-to must sit on that same link.
+	if tag := regexp.MustCompile(regexp.QuoteMeta(bell) + `[^>]*>`).FindString(news); !strings.Contains(tag, ` data-up-to="`) {
+		t.Errorf("news tab without data-up-to: %s", tag)
+	}
 
 	// A new import newer than the newest event (after the venue's first sync).
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Premier", Date: "2026-07-01", Venue: "Salle A"})
