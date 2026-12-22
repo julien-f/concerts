@@ -458,6 +458,9 @@ func TestSettingsOperatorLink(t *testing.T) {
 	const link = `<a class="button secondary block" href="/status">État du service</a>`
 	_, body := e.lea.get(t, "/g/"+e.secret+"/settings")
 	assertContains(t, body, link)
+	if got := strings.Join(headings(body), " | "); got != "Notifications sur cet appareil | Mon agenda | Appareils | Membres du groupe | Alertes du service | Se déconnecter" {
+		t.Errorf("operator's headings = %q", got)
+	}
 	_, body = tom.get(t, "/g/"+e.secret+"/settings")
 	assertLacks(t, body, "/status")
 	if err := e.ts.store.ClearOperator(context.Background()); err != nil {
