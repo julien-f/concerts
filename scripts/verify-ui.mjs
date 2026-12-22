@@ -1517,6 +1517,19 @@ const screens = [
     go: (p) => submit(p, 'a:has-text("Se déconnecter de cet appareil")'),
     check: async (p) => ((await p.isVisible('p:has-text("C\'est ton seul appareil")')) ? null : "no last-device warning"),
   },
+  // « Comment ça marche », from « Réglages »' « Aide »: one panel per feature, the browser-tab line shown here.
+  {
+    name: "help",
+    go: async (p) => {
+      await p.goto(`${groupURL}/settings`);
+      return submit(p, 'main a.button:has-text("Comment ça marche")');
+    },
+    check: async (p) => {
+      if (!(await p.$('h1:text-is("Comment ça marche")'))) return "« Aide » does not lead to « Comment ça marche »";
+      if ((await p.$$("main section.panel")).length !== 9) return "want 9 sections";
+      return (await p.isVisible(".in-browser")) ? null : "« Tu lis ceci dans le navigateur » hidden in a browser tab";
+    },
+  },
   // The operator's status page, from « Réglages »: the failing venue first, the rest on one line. Another
   // browser gets the unknown path's page.
   {
@@ -1721,12 +1734,20 @@ await context.addInitScript(function stubPush() {
 });
 const page = await context.newPage();
 let failures = 0;
+// A script error on any screen (push.js once took the help page's #push for its box).
+let pageErrors = [];
+page.on("pageerror", (e) => pageErrors.push(e.message));
 
 for (const s of screens) {
+  pageErrors = [];
   const resp = await s.go(page);
   if (resp && resp.status() >= 500) throw new Error(`${s.name}: HTTP ${resp.status()}`);
   writeFileSync(`${htmlDir}/${s.name}.html`, resp ? await resp.text() : await page.content());
   const problem = await s.check?.(page);
+  for (const e of pageErrors) {
+    failures++;
+    console.log(`check ${s.name}: script error: ${e}`);
+  }
   if (problem) {
     failures++;
     console.log(`check ${s.name}: ${problem}`);

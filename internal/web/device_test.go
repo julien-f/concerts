@@ -57,7 +57,7 @@ func TestSettingsPage(t *testing.T) {
 	// Alone in the group: the members' list holds Léa only.
 	_, body = lea.get(t, g+"/settings")
 	assertContains(t, body, "<title>Réglages · g · Sorties</title>", `<link rel="manifest" href="`+g+`/manifest.webmanifest">`, `action="`+g+`/device/code"`, `href="`+g+`/device/sign-out"`)
-	if got := strings.Join(headings(body), " | "); got != "Notifications sur cet appareil | Mon agenda | Appareils | Membres du groupe | Se déconnecter" {
+	if got := strings.Join(headings(body), " | "); got != "Notifications sur cet appareil | Mon agenda | Appareils | Membres du groupe | Aide | Se déconnecter" {
 		t.Errorf("headings = %q", got)
 	}
 	assertOrder(t, body, "<h1>Réglages</h1>", "tu es Léa", `<section id="push" class="push panel" hidden`,

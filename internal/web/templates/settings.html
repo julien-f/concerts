@@ -64,13 +64,15 @@
 {{else}}<p id="agenda-what">Les sorties où tu vas, et celles qui t'intéressent marquées « Peut-être », dans ton agenda, mis à jour tout seuls.</p>
 <form method="post" action="{{.Base}}/agenda"><button class="button" aria-describedby="agenda-what">Mettre mes sorties dans mon agenda</button></form>
 {{end}}</section>
-<h2>Appareils</h2>
+<h2 id="devices">Appareils</h2>
 <p id="add-hint">Pour retrouver tes groupes sur un autre téléphone ou ordinateur, ou dans l'appli de l'écran d'accueil de ce téléphone : demande un code ici, puis tape-le là-bas.</p>
 <form method="post" action="{{.Base}}/device/code" class="stack"><button class="button block" aria-describedby="add-hint">Ajouter un appareil</button></form>
 <h2 id="members-title">Membres du groupe</h2>
 <ul class="names members" role="list" aria-labelledby="members-title">
 {{range .Members}}<li><span class="disc tone-{{.Tone}}" aria-hidden="true">{{.Initials}}</span>{{.Name}}{{if eq .ID $.Me.ID}} (toi){{end}}</li>
 {{end}}</ul>
+<h2>Aide</h2>
+<p><a class="button secondary block" href="{{.Base}}/help">Comment ça marche</a></p>
 {{- if .Operator}}
 <h2>Alertes du service</h2>
 <p><a class="button secondary block" href="/status">État du service</a></p>

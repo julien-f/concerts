@@ -71,7 +71,7 @@ func TestListEmptyMessages(t *testing.T) {
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Ancien", Date: "2026-05-02", Venue: "Salle A"})
 	for _, tc := range []struct{ query, want string }{
 		{"", "Aucune sortie à venir. Ajoute la prochaine\u202f!"},
-		{"/mine", "Touche « J'y vais » ou « Ça m'intéresse » sur une sortie : elle apparaîtra ici."},
+		{"/mine", "Touche « J'y vais » ou « Ça m'intéresse » sur une sortie : elle apparaîtra ici. <a href=\"" + g + "/help\">Comment ça marche</a>"},
 		{"/listings", "Rien à l'affiche pour l'instant."},
 		{"/listings?new=1", "Rien de nouveau cette semaine."},
 		{"/listings?venue=salle-a", "Rien à l'affiche pour salle-a."},

@@ -527,3 +527,40 @@ func TestMigrateNewsSeen(t *testing.T) {
 		t.Errorf("new member: news_seen_at %q, want NULL", after.String)
 	}
 }
+
+// TestMemberProgressPushDevices: push subscriptions count by device, two endpoints of one device once, a row from
+// before accounts alone; another group's rows don't count.
+func TestMemberProgressPushDevices(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := openTest(t)
+	g, other := mustGroup(t, s, "g", "s1"), mustGroup(t, s, "other", "s2")
+	lea := mustClaimed(t, s, g.ID, "Léa", NewAccount)
+	lea2 := mustClaimed(t, s, other.ID, "Léa", lea.AccountID)
+	phone, laptop := mustDevice(t, s, lea.AccountID), mustDevice(t, s, lea.AccountID)
+	const ep = "https://fcm.googleapis.com/fcm/send/"
+	for _, sub := range []struct {
+		device int64
+		target PushTarget
+		ep     string
+	}{
+		{phone.ID, PushTarget{g.ID, lea.ID}, ep + "a"},
+		{phone.ID, PushTarget{g.ID, lea.ID}, ep + "b"}, // the same phone, its endpoint renewed
+		{0, PushTarget{g.ID, lea.ID}, ep + "c"},        // from before accounts
+		{laptop.ID, PushTarget{other.ID, lea2.ID}, ep + "d"},
+	} {
+		if err := s.Subscribe(ctx, sub.device, []PushTarget{sub.target}, sub.ep, []byte("k"), []byte("a")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, err := s.MemberProgress(ctx, lea.ID, "2026-01-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (Progress{PushDevices: 2, Devices: 2}); p != want {
+		t.Errorf("MemberProgress = %+v, want %+v", p, want)
+	}
+	if _, err := s.MemberProgress(ctx, 999, "2026-01-01"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown member: err = %v, want ErrNotFound", err)
+	}
+}
