@@ -126,11 +126,12 @@ func (s *server) resolve(ctx context.Context, g store.Group, secret string, d *s
 		return nil, err
 	}
 	gr.Me = &m
-	if gr.AfficheLink, err = s.store.HasAffiche(ctx, g.ID, s.today()); err != nil {
+	today := s.today()
+	if gr.AfficheLink, err = s.store.HasAffiche(ctx, g.ID, today); err != nil {
 		return nil, err
 	}
 	// One write per member and day, not per request.
-	if today := s.today(); m.SeenOn != today {
+	if m.SeenOn != today {
 		if err := s.store.SetSeen(ctx, m.ID, today); err != nil {
 			return nil, err
 		}
