@@ -27,9 +27,10 @@ func TestHelpPage(t *testing.T) {
 		`<p class="in-browser"><strong>Tu lis ceci dans le navigateur.</strong></p>`,
 		// The install steps need the group's manifest, as on « Réglages ».
 		`<link rel="manifest" href="`+g+`/manifest.webmanifest">`)
+	assertContains(t, body, `<a class="button secondary" href="`+g+`/search">Chercher une sortie</a>`)
 	// push.js, on every member page, takes #push for « Réglages »' notifications box.
 	assertLacks(t, body, `id="push"`)
-	if got := strings.Join(headings(body), " | "); got != "Installer l'appli | Répondre | Être prévenu | Mon agenda | Places en trop | Donner son avis | Ajouter une sortie | Partager | Autres appareils" {
+	if got := strings.Join(headings(body), " | "); got != "Installer l'appli | Répondre | Chercher une sortie | Être prévenu | Mon agenda | Places en trop | Donner son avis | Ajouter une sortie | Partager | Autres appareils" {
 		t.Errorf("headings = %q", got)
 	}
 	assertOrder(t, body, "<strong>Pas encore de réponse à une sortie à venir.</strong>", "<strong>Pas encore activées.</strong>",

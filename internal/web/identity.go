@@ -406,7 +406,7 @@ type joinPage struct {
 }
 
 // nextPage keeps only a group page that can be opened by a link as the invitation's return target, so it cannot redirect elsewhere.
-var nextPage = regexp.MustCompile(`^/(concerts/(new|[0-9]+(/edit)?)|news|mine|listings)$`)
+var nextPage = regexp.MustCompile(`^/(concerts/(new|[0-9]+(/edit)?)|news|mine|listings|search)$`)
 
 func validNext(v string) string {
 	if nextPage.MatchString(v) {
