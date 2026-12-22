@@ -981,6 +981,16 @@ const screens = [
     check: async (p) => {
       if (!(await focusOn(p, "q"))) return "focus is not in the field";
       if (await p.$(".card")) return "cards without a search";
+      // The name's link is no wider than the name: a tap beside it stays on the page.
+      const spare = await p.evaluate(() => {
+        const range = document.createRange();
+        const brand = document.querySelector("a.brand");
+        brand.textContent = "Amis";
+        range.selectNodeContents(brand);
+        return brand.getBoundingClientRect().width - range.getBoundingClientRect().width;
+      });
+      await p.reload();
+      if (spare > 1) return `the group's link is ${spare} px wider than its name`;
       return (await p.textContent("#search-status")) === "" ? null : "a status without a search";
     },
   },
@@ -1009,12 +1019,26 @@ const screens = [
         await p.waitForSelector(`#${id}[aria-pressed="${want}"]`);
         if (!(await p.textContent("#answer-status")).startsWith("Pomme")) return "an answer in the results is not said";
       }
+      // Results asked for before an answer and landing after it, which would show it undone, are asked for again.
+      let hold;
+      const held = new Promise((resolve) => (hold = resolve));
+      await p.route("**/search?*", async (r) => hold([r, await r.fetch()]), { times: 1 });
+      await p.fill("#q", "pomm");
+      const [route, response] = await held;
+      const flipped = before === "true" ? "false" : "true";
+      await p.click(`#${id}`);
+      await p.waitForSelector(`#${id}[aria-pressed="${flipped}"]`);
+      await route.fulfill({ response });
+      await p.waitForFunction(() => /pomm\W+$/.test(document.getElementById("search-status").textContent));
+      if ((await p.getAttribute(`#${id}`, "aria-pressed")) !== flipped) return "results asked for before an answer show it undone";
+      await p.click(`#${id}`);
+      await p.waitForSelector(`#${id}[aria-pressed="${before}"]`);
       // A lost connection: the results left name the text they are for.
       const lost = p.waitForEvent("requestfailed");
       await p.route("**/search?*", (r) => r.abort(), { times: 1 });
       await p.locator("#q").pressSequentially("x");
       await lost;
-      if (!/pom\W+$/.test(await status())) return `after a failed request, status « ${await status()} »`;
+      if (!/pomm\W+$/.test(await status())) return `after a failed request, status « ${await status()} »`;
       // Cleared: the hint again, nothing in the status; then « pom » for the screen's checks.
       await p.fill("#q", "");
       await p.waitForSelector("#results .hint");

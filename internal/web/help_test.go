@@ -96,8 +96,8 @@ func TestHelpLinks(t *testing.T) {
 	g := "/g/" + secret
 	_, body := lea.get(t, g+"/help")
 	links := hrefAttr.FindAllStringSubmatch(mainPart.FindString(body), -1)
-	if len(links) < 9 {
-		t.Fatalf("%d links, want one per section at least", len(links))
+	if len(links) < 2*len(headings(body)) {
+		t.Fatalf("%d links, want at least two per section", len(links))
 	}
 	// Every heading links to itself, for a long press's « Copier le lien ».
 	if n, want := strings.Count(body, `<a class="self" href="#`), len(headings(body)); n != want {

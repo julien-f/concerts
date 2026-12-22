@@ -36,6 +36,9 @@ func TestSearchMatch(t *testing.T) {
 		{"manana", "Mañana", "V", true},
 		{"sigur ros", "Sigur Rós", "V", true},
 		{"mañana", "Manana", "V", true},
+		{"bregovic", "Goran Bregović", "V", true},
+		{"dvorak", "Antonín Dvořák", "V", true},
+		{"Motorhead lodz", "Motörhead", "Łódź", true},
 		{"m", "M", "V", true},
 	} {
 		if got := matches(store.Concert{Artist: tc.artist, Venue: tc.venue}, foldedWords(tc.q, validate.Unaccent)); got != tc.want {
@@ -109,7 +112,7 @@ func TestSearchPage(t *testing.T) {
 	assertContains(t, body, `value="zaz"`)
 	assertLacks(t, body, " autofocus", "Précise ta recherche")
 	_, _, body = b.found(t, g+"/search?q=a+%26+b")
-	assertContains(t, body, `<a class="button" href="`+g+`/concerts/new?artist=a&#43;%26&#43;b">+ Ajouter une sortie</a>`)
+	assertContains(t, body, `<a class="button" href="`+g+`/concerts/new?artist=a%20%26%20b">+ Ajouter une sortie</a>`)
 
 	// Cut at the longest name, counted in characters.
 	for _, n := range []int{validate.MaxTextRunes, validate.MaxTextRunes + 1} {
@@ -205,6 +208,8 @@ func TestNewConcertArtist(t *testing.T) {
 		_, body := b.get(t, g+"/concerts/new?artist="+url.QueryEscape(q))
 		assertContains(t, body, `<input id="artist" name="artist" type="text" value="`+want+`"`)
 	}
-	_, body := b.get(t, g+"/concerts/new?artist=Zaz+%2B+Pomme")
+	_, body := b.get(t, g+"/concerts/new?artist=Zaz&url=ftp://x") // a link is read first, though this one can't be
+	assertContains(t, body, `<input id="artist" name="artist" type="text" value=""`)
+	_, body = b.get(t, g+"/concerts/new?artist=Zaz+%2B+Pomme")
 	assertContains(t, body, `name="listen_artist" value="Zaz"`, `name="listen_artist" value="Pomme"`)
 }

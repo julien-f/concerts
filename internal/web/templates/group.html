@@ -2,10 +2,10 @@
 {{define "meta"}}<link rel="manifest" href="{{.Base}}/manifest.webmanifest">
 {{if .Added}}<script src="{{static "share.js"}}" defer></script>{{end}}{{end}}
 {{define "bell"}} data-latest="{{.Latest}}" data-seen="{{.Me.NewsSeenAt}}" data-group="{{.Group.ID}}" data-member="{{.Me.ID}}"{{end}}
-{{define "brand"}}<div><h1 class="brand">{{.Group.Name}}</h1>
+{{define "brand"}}<h1 class="brand">{{.Group.Name}}</h1>
 {{with .Others}}<nav class="others" aria-labelledby="others-label"><span id="others-label">Autres groupes :</span>
 {{range .}}{{if .Base}}<a href="{{.Base}}">{{.Name}}</a>{{else}}<span>{{.Name}}</span>{{end}}
-{{end}}</nav>{{end}}</div>{{end}}
+{{end}}</nav>{{end}}{{end}}
 {{- /* Past the header and the filters: a dozen keyboard stops before the first outing. */}}
 {{define "skip"}}<a class="skip" href="#concerts">Aller aux sorties</a>{{end}}
 {{define "content"}}

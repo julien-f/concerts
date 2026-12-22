@@ -113,7 +113,7 @@ func TestTabBar(t *testing.T) {
 	}
 }
 
-// TestHeader: « + » and the gear, named by their labels; the gear current on its page; the member's name gone from
+// TestHeader: the magnifier, « + » and the gear, named by their labels; the magnifier and the gear current on their page; the member's name gone from
 // the header, still first on « Réglages ».
 func TestHeader(t *testing.T) {
 	t.Parallel()

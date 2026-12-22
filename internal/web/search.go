@@ -13,14 +13,12 @@ import (
 
 type searchPage struct {
 	*groupRequest
-	Query     string
-	Max       int     // the field's maxlength
-	Asked     bool    // Query has a word to look for
-	Count     int     // outings found, past ones not shown included
-	Months    []month // upcoming, chronological
-	Past      []card  // newest first, the pastShown newest
-	PastTotal int
-	AddURL    string // the add form, « Quoi » filled with Query
+	Query    string
+	Max      int     // the field's maxlength
+	Asked    bool    // Query has a word to look for
+	Count    int     // outings found, past ones not shown included
+	Months   []month // upcoming, chronological, then « Passées (N) », the pastShown newest first
+	PastMore bool    // older past ones are not shown
 }
 
 // search is « Chercher une sortie » (/g/{secret}/search?q=): the upcoming outings, announced ones included, and
@@ -28,8 +26,7 @@ type searchPage struct {
 func (s *server) search(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	q := cleanQuery(r.URL.Query().Get("q"))
 	words := foldedWords(q, validate.Unaccent)
-	p := &searchPage{groupRequest: gr, Query: q, Max: validate.MaxTextRunes, Asked: len(words) > 0,
-		AddURL: gr.Base + "/concerts/new?artist=" + url.QueryEscape(q)}
+	p := &searchPage{groupRequest: gr, Query: q, Max: validate.MaxTextRunes, Asked: len(words) > 0}
 	if !p.Asked {
 		s.render(w, r, http.StatusOK, "search", p)
 		return
@@ -57,10 +54,14 @@ func (s *server) search(w http.ResponseWriter, r *http.Request, gr *groupRequest
 			past = append(past, c)
 		}
 	}
-	p.Months, p.PastTotal, p.Count = byMonth(upcoming), len(past), len(upcoming)+len(past)
-	slices.Reverse(past) // newest first
-	for _, c := range past[:min(len(past), pastShown)] {
-		p.Past = append(p.Past, newCard(c))
+	p.Months, p.PastMore, p.Count = byMonth(upcoming), len(past) > pastShown, len(upcoming)+len(past)
+	if len(past) > 0 {
+		m := month{Label: fmt.Sprintf("Passées (%d)", len(past))}
+		slices.Reverse(past) // newest first
+		for _, c := range past[:min(len(past), pastShown)] {
+			m.Cards = append(m.Cards, newCard(c))
+		}
+		p.Months = append(p.Months, m)
 	}
 	s.render(w, r, http.StatusOK, "search", p)
 }
