@@ -99,6 +99,13 @@ Recommended, in order:
 - Artist and date after the id (`/concerts/42-artist-2026-12-12`), the id still the key, the rest ignored; the bare id keeps working (ADR 0016).
 - The `/c/{token}` share token stays as it is: it is an access key. Group pages leave the secret for `/g/{id}-{slug}` with slice 44 ([ADR 0016](decisions/0016-url-conventions.md)).
 
+### An event's links: a source page and typed links
+
+**Asked** 2026-12-22, in two slices, the first more useful. Recommended then, to confirm when planning:
+- **A source page apart from the ticket link.** Since 2026-12-17 a pasted page (AgendaTrad, L'Ampérage, a sold-out La Belle Électrique) naming a link never read (HelloAsso, Shotgun, Reelax) stays the ticket link, so « Relire la billetterie » can read it again, and buying takes one click more; a HelloAsso or Shotgun ticket link cannot be read again at all. Production that day: 5 of 24 hand-added events are in one of these cases (3 HelloAsso, 1 Shotgun, 1 AgendaTrad). An optional field « Page de la sortie » (a column), filled by the prefill; « Relire » reads it, else the ticket link. Updates stay offered, never applied alone, so a member's corrections are kept; imports already have the daily sync.
+- **Several links per event, each with a type.** Today `listen` holds one link per artist, worded by the event's genre. Each link would have a URL, a type from a short closed list (Écouter, Vidéo, Bande-annonce, Extrait, Site), guessed and editable, and optionally its artist. Cards keep one pill per artist; the event's page shows them all. No hand-added event was a film that day, so several trailers had not come up yet.
+- Rejected: free-text tags (near-duplicates, as with genres); one list holding the ticket link and the source page too (each has its own role in the app and stays single).
+
 ### Comments on a concert
 
 **Asked:** comments on a concert, private to the group (never on the public `/c/{token}` card). Out of scope so far ([design.md](design.md)): the group already talks in WhatsApp, so first check what a comment would add there (a note that stays with the concert: meeting place, who has the tickets). Needs moderation (delete one's own; a deleted member takes theirs) and, once [notifications](#notifications) are on, whether a comment notifies.
@@ -129,10 +136,6 @@ Recommended, in order:
 ### Sync: retry a ticketing page that failed
 
 **When:** imports are seen missing a description or on-sale date because their billetterie failed during the sync (5xx, reset, timeout): today such a hop is stored as read and never retried, « Relire la billetterie » covering the member who cares. A retry would need a cap (a count of failures per row, say) so a page broken for good isn't fetched every run.
-
-### Prefill: a ticket link apart from the page read
-
-**When:** members find the extra click a nuisance, or another page type hits it. Since 2026-12-17 a pasted page (AgendaTrad, L'Ampérage, a sold-out La Belle Électrique) naming a link never read (HelloAsso, Shotgun, Reelax) stays the ticket link, so « Relire la billetterie » can read it again; buying takes one click more on that page. Lead: keep the page read and the billetterie apart (a column for the page, the card's button to the billetterie), a migration and a form field.
 
 ### Sold-out concerts that keep their billetterie link
 
