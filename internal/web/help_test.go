@@ -98,10 +98,20 @@ func TestHelpLinks(t *testing.T) {
 	if len(links) < 9 {
 		t.Fatalf("%d links, want one per section at least", len(links))
 	}
+	// Every heading links to itself, for a long press's « Copier le lien ».
+	if n, want := strings.Count(body, `<a class="self" href="#`), len(headings(body)); n != want {
+		t.Errorf("%d headings link to themselves, want all %d", n, want)
+	}
 	for _, m := range links {
 		u, err := url.Parse(html.UnescapeString(m[1]))
 		if err != nil {
 			t.Fatal(err)
+		}
+		if u.Path == "" { // a heading's link to itself
+			if !strings.Contains(body, `id="`+u.Fragment+`"><a class="self" href="#`+u.Fragment+`">`) {
+				t.Errorf("%s: no heading of the page links to itself there", u)
+			}
+			continue
 		}
 		resp, target := lea.get(t, u.RequestURI())
 		switch {

@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-var h2 = regexp.MustCompile(`<h2[^>]*>([^<]*)</h2>`)
+var h2 = regexp.MustCompile(`<h2[^>]*>(?:<a [^>]*>)?([^<]*)(?:</a>)?</h2>`)
 
 // headings returns the h2 texts of a page, in order.
 func headings(body string) []string {

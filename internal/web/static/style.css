@@ -182,6 +182,8 @@ button { cursor: pointer; }
 /* « Comment ça marche »: « Tu lis ceci dans le navigateur » in a browser tab, not in the installed app. */
 .in-browser { display: none; }
 @media (display-mode: browser) { .in-browser { display: block; } }
+/* Its headings, links to themselves for a long press's « Copier le lien »: read as headings. */
+.self { color: inherit; text-decoration: none; }
 
 /* Components: one section per role, each sampled in every state on /catalog (make demo). */
 
