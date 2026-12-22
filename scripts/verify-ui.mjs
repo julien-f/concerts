@@ -679,6 +679,7 @@ const screens = [
       await p.goto(`${groupURL}/settings`);
       await p.waitForSelector('#push [role=status]:has-text("Partager")');
       if (await p.isVisible("[data-push-on]")) throw new Error("push-ios: « Activer » shown");
+      if (!(await p.$('link[rel=manifest][href$="/manifest.webmanifest"]'))) throw new Error("push-ios: no manifest to add the app with");
       return null;
     },
     check: async (p) => {

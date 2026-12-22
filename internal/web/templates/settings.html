@@ -1,5 +1,7 @@
 {{define "title"}}Réglages · {{.Group.Name}} · Sorties{{end}}
-{{define "meta"}}<script src="{{static "share.js"}}" defer></script>
+{{- /* The manifest: the iPhone hint has members add the app from here. */}}
+{{define "meta"}}<link rel="manifest" href="{{.Base}}/manifest.webmanifest">
+<script src="{{static "share.js"}}" defer></script>
 {{end}}
 {{define "gear"}} aria-current="page"{{end}}
 {{- /* « Pour info »'s checkboxes, from pushKinds, described by the « À faire » sentence (#push-todo). */}}
