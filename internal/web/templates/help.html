@@ -22,6 +22,11 @@
 <p><strong>{{if eq .Answers 0}}Pas encore de réponse à une sortie à venir.{{else if eq .Answers 1}}Tu as répondu à 1 sortie à venir.{{else}}Tu as répondu à {{.Answers}} sorties à venir.{{end}}</strong></p>
 <p><a class="button secondary" href="{{.Base}}">Notre liste</a></p>
 </section>
+<section class="panel" aria-labelledby="search">
+<h2 id="search"><a class="self" href="#search">Chercher une sortie</a></h2>
+<p>Un nom en tête ? La loupe en haut de l'écran cherche par nom ou par lieu, dans toutes les sorties à venir et celles passées de notre liste.</p>
+<p><a class="button secondary" href="{{.Base}}/search">Chercher une sortie</a></p>
+</section>
 <section class="panel" aria-labelledby="notifications">
 <h2 id="notifications"><a class="self" href="#notifications">Être prévenu</a></h2>
 <p>Des notifications pour ce qui te concerne : tes sorties, les places en trop, les sorties ajoutées. Tu les actives sur chaque appareil, puis tu choisis quoi recevoir. Sur iPhone, dans l'appli installée seulement.</p>

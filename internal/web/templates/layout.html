@@ -20,8 +20,10 @@
 {{block "skip" .}}{{end}}
 {{template "icons"}}
 <header class="top">
-{{block "brand" .}}<a class="brand" href="{{.Base}}">{{.Group.Name}}</a>{{end}}
+{{- /* The div takes the row's free width, not the link: a tap beside a short name must not leave the page. */}}
+<div>{{block "brand" .}}<a class="brand" href="{{.Base}}">{{.Group.Name}}</a>{{end}}</div>
 {{if .Me}}<div class="me">
+<a class="search" href="{{.Base}}/search" aria-label="Chercher une sortie"{{block "search" .}}{{end}}><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></a>
 <a class="add-top" href="{{.Base}}/concerts/new" aria-label="Ajouter une sortie"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></a>
 <a class="gear" href="{{.Base}}/settings" aria-label="Réglages"{{block "gear" .}}{{end}}><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg></a>
 </div>{{end}}

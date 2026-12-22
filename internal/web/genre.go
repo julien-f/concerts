@@ -93,28 +93,34 @@ func familyOf(key string) (family, bool) {
 	return families[i], true
 }
 
-// unaccent strips French accents and ligatures from lowered text: « Chœur » is « choeur ».
+// unaccent strips French accents and ligatures from lowered text: « Chœur » is « choeur ». Fewer than
+// validate.Unaccent's: folding more would change published ?genre= keys.
 var unaccent = strings.NewReplacer(
 	"à", "a", "â", "a", "ä", "a", "é", "e", "è", "e", "ê", "e", "ë", "e", "î", "i", "ï", "i",
 	"ô", "o", "ö", "o", "ù", "u", "û", "u", "ü", "u", "ç", "c", "œ", "oe", "æ", "ae")
 
-// genreWords is s lowered, unaccented and split on anything but letters and digits, as " w1 w2 ":
-// the same for genres and keywords, so « R&B », « Rap/Hip-hop » and « Rock'n'roll » match.
-// Combining marks are dropped first: a decomposed « É » (NFD) is « e », not a word break.
+// genreWords is s's foldedWords as " w1 w2 ": the same for genres and keywords, so « R&B »,
+// « Rap/Hip-hop » and « Rock'n'roll » match.
 func genreWords(s string) string {
+	w := foldedWords(s, unaccent)
+	if len(w) == 0 {
+		return ""
+	}
+	return " " + strings.Join(w, " ") + " "
+}
+
+// foldedWords is s lowered, its accents mapped by accents, split on anything but letters and digits.
+// Combining marks are dropped first: a decomposed « É » (NFD) is « e », not a word break.
+func foldedWords(s string, accents *strings.Replacer) []string {
 	s = strings.Map(func(r rune) rune {
 		if unicode.Is(unicode.Mn, r) {
 			return -1
 		}
 		return r
 	}, s)
-	w := strings.FieldsFunc(unaccent.Replace(strings.ToLower(s)), func(r rune) bool {
+	return strings.FieldsFunc(accents.Replace(strings.ToLower(s)), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	})
-	if len(w) == 0 {
-		return ""
-	}
-	return " " + strings.Join(w, " ") + " "
 }
 
 // genreFamilies returns the families of a genre, in table order: otherFamily alone when it has

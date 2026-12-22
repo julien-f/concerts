@@ -2,10 +2,10 @@
 {{define "meta"}}<link rel="manifest" href="{{.Base}}/manifest.webmanifest">
 {{if .Added}}<script src="{{static "share.js"}}" defer></script>{{end}}{{end}}
 {{define "bell"}} data-latest="{{.Latest}}" data-seen="{{.Me.NewsSeenAt}}" data-group="{{.Group.ID}}" data-member="{{.Me.ID}}"{{end}}
-{{define "brand"}}<div><h1 class="brand">{{.Group.Name}}</h1>
+{{define "brand"}}<h1 class="brand">{{.Group.Name}}</h1>
 {{with .Others}}<nav class="others" aria-labelledby="others-label"><span id="others-label">Autres groupes :</span>
 {{range .}}{{if .Base}}<a href="{{.Base}}">{{.Name}}</a>{{else}}<span>{{.Name}}</span>{{end}}
-{{end}}</nav>{{end}}</div>{{end}}
+{{end}}</nav>{{end}}{{end}}
 {{- /* Past the header and the filters: a dozen keyboard stops before the first outing. */}}
 {{define "skip"}}<a class="skip" href="#concerts">Aller aux sorties</a>{{end}}
 {{define "content"}}
@@ -42,10 +42,7 @@
 </section>{{end}}
 {{- /* One list for every filter; « À l'affiche » has no past section (its Past is empty). */}}
 {{range .Months}}
-<h2 class="month">{{.Label}}</h2>
-{{- /* role=list: WebKit drops list semantics from unstyled lists. */}}
-<ol class="concerts" role="list">
-{{range .Cards}}{{template "card" .}}{{end}}</ol>
+{{template "month" .}}
 {{else}}
 {{- $in := ""}}{{with .Genre.Label}}{{$in = printf " dans « %s »" .}}{{end}}
 {{if .Affiche}}<p class="empty">{{if .Nouveau}}Rien de nouveau cette semaine{{$in}}.{{else if .Salle}}Rien à l'affiche pour {{venue .Salle}}{{$in}}.{{else if $in}}Rien à l'affiche{{$in}}.{{else}}Rien à l'affiche pour l'instant.{{end}}</p>

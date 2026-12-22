@@ -191,11 +191,12 @@ func (s *server) done(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 	}
 }
 
-// newConcert is the add form; with ?url= it first reads that ticketing page.
+// newConcert is the add form; with ?url= it first reads that ticketing page, else ?artist= (a search that found
+// nothing) fills « Quoi ».
 func (s *server) newConcert(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	u := validate.StripTracking(strings.TrimSpace(r.URL.Query().Get("url"))) // as the form keeps it, so c.TicketURL compares
 	if u == "" {
-		f := newConcertForm(gr, store.Concert{}, nil)
+		f := newConcertForm(gr, store.Concert{Artist: cleanQuery(r.URL.Query().Get("artist"))}, nil)
 		f.fold()
 		s.renderForm(w, r, http.StatusOK, f)
 		return

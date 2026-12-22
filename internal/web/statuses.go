@@ -82,7 +82,8 @@ type statusBlock struct {
 	Base      string
 	ConcertID int64
 	Artist    string
-	Back      string // where a no-JS answer returns: "list", "mine", "concert", "listings" or "news"
+	Back      string // where a no-JS answer returns: "list", "mine", "concert", "listings", "search" or "news"
+	Query     string // under "search", the searched text, kept by a no-JS answer or rating
 	Salle     string // under « À l'affiche », the view's venue filter, kept by a no-JS answer
 	Genre     string // in a list, the view's genre filter, kept by a no-JS answer or rating
 	Lines     []statusLine
@@ -314,18 +315,20 @@ type choice struct {
 	set            func(st *store.Store, ctx context.Context, groupID, concertID, memberID int64, value, today string) error
 	refusal        error  // set's error when the concert or my answer does not allow the value
 	refused        string // what the refusal tells the member
-	// targets is the block's back and the no-JS redirect for a posted back.
-	targets func(gr *groupRequest, id int64, back string) (string, string)
+	// targets is the block's back and the no-JS redirect for a posted form (back, q).
+	targets func(gr *groupRequest, id int64, form url.Values) (string, string)
 }
 
 var ratingChoice = choice{field: "rating", unknown: "Avis inconnu.", labels: ratingLabels, set: (*store.Store).SetRating,
 	refusal: store.ErrNotRateable, refused: notRateable,
-	targets: func(gr *groupRequest, id int64, back string) (string, string) {
-		switch back {
+	targets: func(gr *groupRequest, id int64, form url.Values) (string, string) {
+		switch form.Get("back") {
 		case "concert":
 			return "concert", fmt.Sprintf("%s/concerts/%d", gr.Base, id)
 		case "mine":
 			return "mine", fmt.Sprintf("%s/mine?past=all#c%d", gr.Base, id)
+		case "search":
+			return "search", searchURL(gr, form.Get("q"), id)
 		}
 		// Past cards are folded and may be beyond the first ones rendered: past=all opens them all.
 		return "list", fmt.Sprintf("%s?past=all#c%d", gr.Base, id)
@@ -335,7 +338,7 @@ var ratingChoice = choice{field: "rating", unknown: "Avis inconnu.", labels: rat
 // whatever was posted, so that its ticket buttons survive the swap.
 var ticketChoice = choice{field: "ticket", unknown: "Billet inconnu.", labels: spareLabels, set: (*store.Store).SetTicket,
 	refusal: store.ErrNoTicket, refused: noTicket,
-	targets: func(gr *groupRequest, id int64, _ string) (string, string) {
+	targets: func(gr *groupRequest, id int64, _ url.Values) (string, string) {
 		return "concert", fmt.Sprintf("%s/concerts/%d", gr.Base, id)
 	}}
 
@@ -359,7 +362,7 @@ func (s *server) setChoice(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		http.Error(w, ch.unknown, http.StatusBadRequest)
 		return
 	}
-	back, target := ch.targets(gr, c.ID, r.PostForm.Get("back"))
+	back, target := ch.targets(gr, c.ID, r.PostForm)
 	genre := postedGenre(r, back)
 	target = withGenre(target, genre)
 	today := s.today() // once, so a refusal at midnight comes with the block of the same day
@@ -397,7 +400,7 @@ func (s *server) setChoice(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		}
 	default:
 		b = newStatusBlock(gr, roster, c, ss, back, c.Date >= today)
-		b.Genre = genre
+		b.Genre, b.Query = genre, cleanQuery(r.PostForm.Get("q"))
 	}
 	if refused {
 		b.Note, b.Refused = ch.refused, true
@@ -425,6 +428,8 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		back, target = "mine", fmt.Sprintf("%s/mine#c%d", gr.Base, c.ID)
 	case "listings", "affiche": // affiche: the former value, still posted by open tabs (ADR 0016)
 		back = "listings"
+	case "search":
+		back, target = "search", searchURL(gr, r.PostForm.Get("q"), c.ID)
 	case "news":
 		back, target = "news", gr.Base+"/news#soon-title"
 	}
@@ -432,10 +437,10 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		target = afficheURL(gr, postedVenue(r), c.ID)
 	}
 	genre := postedGenre(r, back) // added to the redirect once it is settled
-	// Under htmx, the answers before this one: whether the import was in the list (« À l'affiche »)
+	// Under htmx, the answers before this one: whether the import was in the list (« À l'affiche », search)
 	// and whether this answer drops my spare places.
 	var before []store.Status
-	if isHTMX(r) && (back == "listings" || status == store.Interested && s.upcoming(c)) {
+	if isHTMX(r) && (back == "listings" || back == "search" || status == store.Interested && s.upcoming(c)) {
 		var err error
 		if before, err = s.store.Statuses(r.Context(), gr.Group.ID, c.ID); err != nil {
 			s.fail(w, r, err)
@@ -473,10 +478,10 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 			return
 		}
 		b := newStatusBlock(gr, roster, c, ss, back, s.upcoming(c))
-		b.Genre = genre
+		b.Genre, b.Query = genre, cleanQuery(r.PostForm.Get("q"))
 		var notes []string
 		switch {
-		case back == "listings":
+		case back == "listings", back == "search":
 			b.Salle = postedVenue(r)
 			notes = append(notes, listMove(c, ss, status, visible(c, before)))
 		case leaving && !visible(c, ss) && s.upcoming(c):
@@ -547,7 +552,7 @@ func answerText(artist, status string) string {
 	return artist + "\u202f: réponse retirée."
 }
 
-// listMove is what an answer under « À l'affiche » shows on its card, and adds to the status region:
+// listMove is what an answer under « À l'affiche » or in the search's results shows on its card, and adds to the status region:
 // whether it moved an import into or out of the list (listed: in it before the answer), "" if neither.
 func listMove(c store.Concert, ss []store.Status, status string, listed bool) string {
 	switch {

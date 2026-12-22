@@ -79,12 +79,14 @@ body {
 }
 .brand { font-size: var(--text-lg); font-weight: 700; margin: 0; color: var(--accent); text-decoration: none; }
 a.brand { display: inline-flex; align-items: center; min-height: var(--target); }
-/* « + » (Ajouter une sortie), filled in the accent, and the gear (Réglages). */
-.me { display: flex; align-items: center; gap: var(--space-1); }
+/* The magnifier (Chercher une sortie), « + » (Ajouter une sortie), filled in the accent, and the gear (Réglages). */
+/* A long name takes two lines beside the icons rather than pushing them to a row of their own, while 8rem are left. */
+.top > :first-child { flex: 1 1 8rem; } /* literal: a name's least width */
+.me { display: flex; margin-inline-start: auto; align-items: center; gap: var(--space-1); }
 .me a { display: inline-flex; align-items: center; justify-content: center; width: var(--target); height: var(--target); color: var(--ink); }
 .me .icon { width: 1.4rem; height: 1.4rem; } /* literal: the header icons' own size */
 .me .add-top { border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent); }
-.me .gear[aria-current="page"] { color: var(--accent); }
+.me [aria-current="page"] { color: var(--accent); }
 .others { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); }
 .foot { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); margin-top: var(--space-6); padding-bottom: var(--space-4); font-size: var(--text-sm); }
 .foot a { display: inline-flex; align-items: center; min-height: var(--target-min); color: var(--muted); }
@@ -124,6 +126,8 @@ button { cursor: pointer; }
 /* A duplicate concert: worth a look, nothing to correct. */
 .warning { margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--muted); border-left: var(--rule) solid var(--accent); border-radius: var(--radius-md); background: var(--paper); }
 .empty { color: var(--muted); }
+.search-status { overflow-wrap: anywhere; }
+.search-status:empty { margin: 0; }
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip-path: inset(50%); white-space: nowrap;

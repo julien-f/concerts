@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -151,6 +152,39 @@ func visible(c store.Concert, statuses []store.Status) bool {
 	return c.Source == "" || len(statuses) > 0
 }
 
+// outings loads what a list of cards needs: the group's concerts by date, their statuses by concert id, the members.
+func (s *server) outings(ctx context.Context, groupID int64) ([]store.Concert, map[int64][]store.Status, map[int64]person, error) {
+	cs, err := s.store.Concerts(ctx, groupID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	ss, err := s.store.Statuses(ctx, groupID, 0)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	statuses := map[int64][]store.Status{}
+	for _, st := range ss {
+		statuses[st.ConcertID] = append(statuses[st.ConcertID], st)
+	}
+	roster, err := s.roster(ctx, groupID)
+	return cs, statuses, roster, err
+}
+
+// byMonth groups cards, in date order, under their months.
+func byMonth(cards []card) []month {
+	var ms []month
+	last := ""
+	for _, c := range cards {
+		if c.Date[:7] != last {
+			last = c.Date[:7]
+			ms = append(ms, month{Label: monthOf(c.Date)})
+		}
+		m := &ms[len(ms)-1]
+		m.Cards = append(m.Cards, c)
+	}
+	return ms
+}
+
 // home is « Notre liste » (/g/{secret}); the views' former flags redirect to their paths.
 func (s *server) home(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	if to, ok := oldView(r.URL.Query()); ok {
@@ -209,12 +243,7 @@ func (s *server) view(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 		s.invitation(w, r, http.StatusOK, &joinPage{groupRequest: gr, Next: next})
 		return
 	}
-	cs, err := s.store.Concerts(r.Context(), gr.Group.ID)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	ss, err := s.store.Statuses(r.Context(), gr.Group.ID, 0)
+	cs, statuses, roster, err := s.outings(r.Context(), gr.Group.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -228,15 +257,6 @@ func (s *server) view(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 	if err != nil {
 		s.fail(w, r, err)
 		return
-	}
-	roster, err := s.roster(r.Context(), gr.Group.ID)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	statuses := map[int64][]store.Status{} // by concert id
-	for _, st := range ss {
-		statuses[st.ConcertID] = append(statuses[st.ConcertID], st)
 	}
 	p := &homePage{groupRequest: gr, Mine: path == "/mine", Affiche: path == "/listings", Others: others}
 	p.Nouveau = p.Affiche && q.Get("new") == "1"
@@ -310,7 +330,7 @@ func (s *server) view(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 	p.Genres = viewFamilies(ks, func(f family) bool { return present[f.Key] || f.Key == p.Genre.Key })
 
 	added, _ := strconv.ParseInt(q.Get("added"), 10, 64)
-	lastMonth := ""
+	var cards []card
 	for _, c := range upcoming {
 		cd := card{Concert: c, Upcoming: true, Added: c.ID == added}
 		cd.Statuses = newStatusBlock(gr, roster, c, statuses[c.ID], back, cd.Upcoming)
@@ -318,13 +338,9 @@ func (s *server) view(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 		if p.Affiche {
 			cd.Statuses.Salle, cd.New = p.Salle, isNew(c)
 		}
-		if c.Date[:7] == lastMonth {
-			p.Months[len(p.Months)-1].Cards = append(p.Months[len(p.Months)-1].Cards, cd)
-		} else {
-			lastMonth = c.Date[:7]
-			p.Months = append(p.Months, month{monthOf(c.Date), []card{cd}})
-		}
+		cards = append(cards, cd)
 	}
+	p.Months = byMonth(cards)
 	slices.Reverse(past) // newest first
 
 	// Banners come from the URL, so each is shown only while still true: added and

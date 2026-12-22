@@ -7,7 +7,7 @@ Two of the group page's three views were query flags with French names (`?mine=1
 ## Decision
 
 - Paths and query names are in English, whatever the interface language: `/g/S/listings?venue=…&new=1`, not `?affiche=1&salle=…&nouveau=1`.
-- A view is a path segment under its parent (`/g/S/mine`, `/g/S/listings`, `/g/S/news`, `/g/S/settings`, `/g/S/help`); a filter or a banner is a query parameter (`?genre=`, `?past=all`, `?added=`).
+- A view is a path segment under its parent (`/g/S/mine`, `/g/S/listings`, `/g/S/news`, `/g/S/settings`, `/g/S/search`, `/g/S/help`); a filter or a banner is a query parameter (`?genre=`, `?past=all`, `?added=`).
 - Access keys (`/g/{secret}`, `/c/{token}`, feed tokens) never change shape.
 - A published URL or form field is never removed: a URL is redirected, a form field still accepted. The redirect keeps every other query parameter; the browser keeps the fragment.
   - Notifications already shown keep their link: `/n/{group}` stays for the operator's alerts, which open `/status` since slice 48.

@@ -402,15 +402,21 @@ const screens = [
         await p.setViewportSize({ width: 390, height: 844 });
         if (got !== want) return `at ${width}x${height} the tab bar is ${got}`;
       }
-      // From 48 rem, the bar in the header's row, clear of the group's name.
-      await p.setViewportSize({ width: 1280, height: 800 });
-      const row = await p.evaluate(() => {
-        const [bar, top, brand] = [".tabbar", ".top", ".top > :first-child"].map((s) => document.querySelector(s).getBoundingClientRect());
-        if (bar.top < top.top || bar.bottom > top.bottom + 1) return `the bar spans ${bar.top}–${bar.bottom}, the header ${top.top}–${top.bottom}`;
-        return brand.right > bar.left ? `the group's name ends at ${brand.right}, under the bar from ${bar.left}` : null;
-      });
-      await p.setViewportSize({ width: 390, height: 844 });
-      if (row) return `at 1280 px ${row}`;
+      // From 48 rem, the bar in the header's row, clear of the group's name and of the icons.
+      for (const width of [768, 1280]) {
+        await p.setViewportSize({ width, height: 800 });
+        const row = await p.evaluate(() => {
+          const [top, brand, me, ...tabs] = [".top", ".top > :first-child", ".me", ".tabbar a:first-child", ".tabbar a:last-child"].map((s) =>
+            document.querySelector(s).getBoundingClientRect(),
+          );
+          const [first, last] = tabs;
+          if (first.top < top.top || first.bottom > top.bottom + 1) return `the bar spans ${first.top}–${first.bottom}, the header ${top.top}–${top.bottom}`;
+          if (brand.right > first.left) return `the group's name ends at ${brand.right}, under the tabs from ${first.left}`;
+          return last.right > me.left ? `the tabs end at ${last.right}, under the icons from ${me.left}` : null;
+        });
+        await p.setViewportSize({ width: 390, height: 844 });
+        if (row) return `at ${width} px ${row}`;
+      }
       // « Billets » once spilled onto the line below: a tap on the genre opened the ticketing site.
       const spill = await p.$$eval(".card:has(.tickets):has(.genre)", (cs) => {
         if (!cs.length) return "no card with « Billets » and a genre";
@@ -474,18 +480,24 @@ const screens = [
         if (!swapped) return `« ${label} » from « Bientôt » was not swapped in`;
         if (!(await p.textContent("#answer-status")).includes(label)) return `« ${label} » from « Bientôt » was not said`;
       }
-      // The header's « + » and gear on one line at 320 px.
-      await p.setViewportSize({ width: 320, height: 844 });
-      const header = await p.$eval(".me", (me) => {
-        const mids = [me.querySelector(".add-top"), me.querySelector(".gear")].map((e) => {
-          const r = e.getBoundingClientRect();
-          return r.top + r.height / 2;
-        });
-        return { oneLine: Math.max(...mids) - Math.min(...mids) < 4, wide: document.documentElement.scrollWidth > 320 };
-      });
-      await p.setViewportSize({ width: 390, height: 844 });
-      if (!header.oneLine) return "at 320 px « + » and the gear wrap";
-      if (header.wide) return "at 320 px the page scrolls horizontally";
+      // The header's magnifier, « + » and gear on one line at 320 px, text at 100 and 200 %.
+      for (const size of ["", "200%"]) {
+        await p.setViewportSize({ width: 320, height: 844 });
+        const header = await p.$eval(".me", (me, size) => {
+          document.documentElement.style.fontSize = size;
+          const mids = [...me.children].map((e) => {
+            const r = e.getBoundingClientRect();
+            return r.top + r.height / 2;
+          });
+          const wide = me.getBoundingClientRect().right > document.documentElement.clientWidth;
+          document.documentElement.style.fontSize = "";
+          return { icons: mids.length, oneLine: Math.max(...mids) - Math.min(...mids) < 4, wide };
+        }, size);
+        await p.setViewportSize({ width: 390, height: 844 });
+        const at = `at 320 px${size && `, text at ${size}`}`;
+        if (header.icons !== 3 || !header.oneLine) return `${at} the header's ${header.icons} icons (want 3) wrap`;
+        if (header.wide) return `${at} the header's icons leave the screen`;
+      }
       // Back to the main screen, its cached page included: no dot.
       await p.goBack();
       if (await bellDot(p)) return "dot still shown after « Quoi de neuf » and back";
@@ -963,8 +975,104 @@ const screens = [
     },
   },
   {
+    // Opened from the header: the field has the focus, nothing is listed.
+    name: "search",
+    go: (p) => submit(p, ".me .search"),
+    check: async (p) => {
+      if (!(await focusOn(p, "q"))) return "focus is not in the field";
+      if (await p.$(".card")) return "cards without a search";
+      // The name's link is no wider than the name: a tap beside it stays on the page.
+      const spare = await p.evaluate(() => {
+        const range = document.createRange();
+        const brand = document.querySelector("a.brand");
+        brand.textContent = "Amis";
+        range.selectNodeContents(brand);
+        return brand.getBoundingClientRect().width - range.getBoundingClientRect().width;
+      });
+      await p.reload();
+      if (spare > 1) return `the group's link is ${spare} px wider than its name`;
+      return (await p.textContent("#search-status")) === "" ? null : "a status without a search";
+    },
+  },
+  {
+    // Typed, one key at a time: the results follow, the field keeps the focus and its text, the status its node.
+    name: "search-typed",
+    go: async (p) => {
+      await p.$eval("#search-status", (e) => (e.kept = true));
+      await p.locator("#q").pressSequentially("pom");
+      await p.waitForSelector("#results .card");
+      return null;
+    },
+    check: async (p) => {
+      const names = await p.$$eval("#results .artist a", (as) => as.map((a) => a.textContent));
+      if (names.length < 2 || names.some((n) => !/pom/i.test(n))) return `results for « pom »: ${names.join(", ")}`;
+      const got = await p.evaluate(() => ({ focus: document.activeElement.id, text: q.value, url: location.search, kept: document.getElementById("search-status").kept }));
+      if (JSON.stringify(got) !== JSON.stringify({ focus: "q", text: "pom", url: "?q=pom", kept: true })) return `after typing: ${JSON.stringify(got)}`;
+      const status = () => p.textContent("#search-status");
+      if (!/sorties trouvées pour .*pom/.test(await status())) return `status « ${await status()} »`;
+      // An answer on a swapped-in card is said; pressed again, it is taken back.
+      const button = p.locator("#results .card button:has-text(\"J'y vais\")").first();
+      const before = await button.getAttribute("aria-pressed");
+      const id = await button.getAttribute("id");
+      for (const want of [before === "true" ? "false" : "true", before]) {
+        await p.click(`#${id}`);
+        await p.waitForSelector(`#${id}[aria-pressed="${want}"]`);
+        if (!(await p.textContent("#answer-status")).startsWith("Pomme")) return "an answer in the results is not said";
+      }
+      // Results asked for before an answer and landing after it, which would show it undone, are asked for again.
+      let hold;
+      const held = new Promise((resolve) => (hold = resolve));
+      await p.route("**/search?*", async (r) => hold([r, await r.fetch()]), { times: 1 });
+      await p.fill("#q", "pomm");
+      const [route, response] = await held;
+      const flipped = before === "true" ? "false" : "true";
+      await p.click(`#${id}`);
+      await p.waitForSelector(`#${id}[aria-pressed="${flipped}"]`);
+      await route.fulfill({ response });
+      await p.waitForFunction(() => /pomm\W+$/.test(document.getElementById("search-status").textContent));
+      if ((await p.getAttribute(`#${id}`, "aria-pressed")) !== flipped) return "results asked for before an answer show it undone";
+      await p.click(`#${id}`);
+      await p.waitForSelector(`#${id}[aria-pressed="${before}"]`);
+      // A lost connection: the results left name the text they are for.
+      const lost = p.waitForEvent("requestfailed");
+      await p.route("**/search?*", (r) => r.abort(), { times: 1 });
+      await p.locator("#q").pressSequentially("x");
+      await lost;
+      if (!/pomm\W+$/.test(await status())) return `after a failed request, status « ${await status()} »`;
+      // Cleared: the hint again, nothing in the status; then « pom » for the screen's checks.
+      await p.fill("#q", "");
+      await p.waitForSelector("#results .hint");
+      if ((await status()) !== "") return `cleared, status « ${await status()} »`;
+      await p.fill("#q", "pom");
+      await p.waitForSelector("#results .card");
+      return null;
+    },
+  },
+  {
+    name: "search-nothing",
+    go: (p) => p.goto(`${groupURL}/search?q=${"introuvable".repeat(9)}`),
+    check: async (p) => {
+      if (!(await p.$('#results a.button[href*="/concerts/new?artist=introuvable"]'))) return "no « Ajouter une sortie » with the name";
+      for (const size of ["", "200%"]) {
+        await p.setViewportSize({ width: 320, height: 844 });
+        const wide = await p.evaluate((size) => {
+          document.documentElement.style.fontSize = size;
+          const wide = document.querySelector("main").scrollWidth > document.querySelector("main").clientWidth;
+          document.documentElement.style.fontSize = "";
+          return wide;
+        }, size);
+        await p.setViewportSize({ width: 390, height: 844 });
+        if (wide) return `at 320 px${size && `, text at ${size}`}, a long search widens the page`;
+      }
+      return null;
+    },
+  },
+  {
     name: "affiche-nouveau",
-    go: (p) => submit(p, ".filter.accent"),
+    go: async (p) => {
+      await p.goto(`${groupURL}/listings`);
+      return submit(p, ".filter.accent");
+    },
     check: async (p) => {
       if (!(await p.$(".filter.accent[aria-current]"))) return "the count chip is not on";
       const tags = await p.$$eval(".card", (cs) => cs.map((c) => !!c.querySelector(".tag.accent")));
@@ -1526,7 +1634,7 @@ const screens = [
     },
     check: async (p) => {
       if (!(await p.$('h1:text-is("Comment ça marche")'))) return "« Aide » does not lead to « Comment ça marche »";
-      if ((await p.$$("main section.panel")).length !== 9) return "want 9 sections";
+      if ((await p.$$("main section.panel")).length !== 10) return "want 10 sections";
       return (await p.isVisible(".in-browser")) ? null : "« Tu lis ceci dans le navigateur » hidden in a browser tab";
     },
   },
@@ -2119,6 +2227,21 @@ for (const s of screens) {
   };
   const concert = await back(`${groupURL}/mine`, "#concerts .card .artist a");
   await back(`${groupURL}/listings`, "a.add-top");
+  // Results typed, not loaded: the URL the typing left brings them back, scrolled, the field without the focus.
+  {
+    await p.goto(`${groupURL}/search`);
+    await p.locator("#q").pressSequentially("la");
+    await p.waitForSelector("#results .card");
+    const before = await p.evaluate(() => (window.scrollTo(0, 300), window.scrollY));
+    await Promise.all([p.waitForNavigation(), p.$eval("#results .artist a", (a) => a.click())]);
+    await Promise.all([p.waitForNavigation(), p.click("a.back")]);
+    const got = await p.evaluate(() => ({ url: location.search, text: document.getElementById("q").value, cards: !!document.querySelector("#results .card"), scroll: window.scrollY, focus: document.activeElement.id }));
+    const want = { url: "?q=la", text: "la", cards: true, scroll: before, focus: "" };
+    if (!before || JSON.stringify(got) !== JSON.stringify(want)) {
+      failures++;
+      console.log(`back: to a typed search ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+    }
+  }
   await p.goto(concert);
   await Promise.all([p.waitForNavigation(), p.click("a.back")]);
   if (new URL(p.url()).pathname !== new URL(groupURL).pathname || errors.length) {
@@ -2131,9 +2254,9 @@ for (const s of screens) {
 
 // Page weight: everything a list loads with an empty cache, each body gzip -9'd, for a member picked in a context
 // of its own (the screens above may have dropped cookies): the group page, and its longest views (past all open,
-// « À l'affiche » with every import).
+// « À l'affiche » with every import, a search matching most of it).
 const state = { cookies: leaCookies, origins: [] };
-for (const [name, url] of [["group page", groupURL], ["past=all", `${groupURL}?past=all`], ["affiche", `${groupURL}/listings`]]) {
+for (const [name, url] of [["group page", groupURL], ["past=all", `${groupURL}?past=all`], ["affiche", `${groupURL}/listings`], ["search", `${groupURL}/search?q=l`]]) {
   const fresh = await browser.newContext({ storageState: state });
   const weightPage = await fresh.newPage();
   const sizes = {};

@@ -1,0 +1,32 @@
+{{define "title"}}Chercher une sortie · {{.Group.Name}} · Sorties{{end}}
+{{- /* search.js: results rendered before an answer was saved would show it undone, so they are dropped, then asked for
+     again once it is; one search is in flight at a time (data-hx-sync). */}}
+{{define "meta"}}<script src="{{static "search.js"}}" defer></script>{{end}}
+{{define "search"}} aria-current="page"{{end}}
+{{define "skip"}}<a class="skip" href="#results">Aller aux résultats</a>{{end}}
+{{define "content"}}
+<h1>Chercher une sortie</h1>
+{{- /* The results follow the typing, 300 ms after the last key, and again after an answer they missed (search.js); Enter, or no JS, loads the page. The field and the
+     status stay, so the focus is kept and the status is read out. The URL follows, for back links; no history
+     snapshot (data-hx-history), which would lose the typed text. */}}
+<form method="get" action="{{.Base}}/search" role="search" data-hx-history="false">
+<div class="field"><label for="q">Nom ou lieu</label>
+<input id="q" name="q" type="search" value="{{.Query}}" maxlength="{{.Max}}" enterkeyhint="search" autocomplete="off"{{if not .Query}} autofocus{{end}}
+ data-hx-get="{{.Base}}/search" data-hx-trigger="input changed delay:300ms, again" data-hx-target="#results" data-hx-select="#results" data-hx-swap="outerHTML"
+ data-hx-select-oob="#search-status:innerHTML" data-hx-replace-url="true" data-hx-sync="this:replace">
+</div>
+</form>
+{{- /* Names the text searched: results left by a slow or failed request don't pass for the new text's. */}}
+<p id="search-status" class="search-status" role="status">
+{{- if .Count}}{{.Count}} {{if eq .Count 1}}sortie trouvée{{else}}sorties trouvées{{end}} pour « {{.Query}} ».
+{{- else if .Asked}}Aucune sortie trouvée pour « {{.Query}} ».{{end}}</p>
+{{template "answerStatus"}}
+<div id="results">
+{{if not .Asked}}<p class="hint">Cherche dans notre liste{{if .AfficheLink}}, à l'affiche{{end}} et dans les sorties passées.</p>
+{{else if not .Count}}<p><a class="button" href="{{.Base}}/concerts/new?artist={{.Query}}">+ Ajouter une sortie</a></p>
+{{end}}
+{{- range .Months}}{{template "month" .}}
+{{end}}
+{{- if .PastMore}}<p class="hint">Précise ta recherche pour voir les plus anciennes.</p>
+{{end}}</div>
+{{end}}

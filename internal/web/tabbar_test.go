@@ -113,7 +113,7 @@ func TestTabBar(t *testing.T) {
 	}
 }
 
-// TestHeader: « + » and the gear, named by their labels; the gear current on its page; the member's name gone from
+// TestHeader: the magnifier, « + » and the gear, named by their labels; the magnifier and the gear current on their page; the member's name gone from
 // the header, still first on « Réglages ».
 func TestHeader(t *testing.T) {
 	t.Parallel()
@@ -121,6 +121,7 @@ func TestHeader(t *testing.T) {
 	lea, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
 	add := `<a class="add-top" href="` + g + `/concerts/new" aria-label="Ajouter une sortie"><svg`
+	search := `<a class="search" href="` + g + `/search" aria-label="Chercher une sortie"`
 	gear := `<a class="gear" href="` + g + `/settings" aria-label="Réglages"`
 	header := func(path string) string {
 		t.Helper()
@@ -130,7 +131,8 @@ func TestHeader(t *testing.T) {
 		return h
 	}
 	list := header(g)
-	assertContains(t, list, add, gear+`><svg`)
+	assertOrder(t, list, search+`><svg`, add, gear+`><svg`)
+	assertContains(t, header(g+"/search"), search+` aria-current="page"><svg`, add, gear+`><svg`)
 	assertLacks(t, list, "Léa", "aria-current")
 	assertContains(t, header(g+"/settings"), add, gear+` aria-current="page"><svg`)
 	_, settings := lea.get(t, g+"/settings")
