@@ -118,9 +118,9 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 │ Les copains       ▲•  Léa ⇄  │  ▲ bell: « Quoi de neuf »; • dot
 │ du concert                   │  if unseen news on this phone
 │ Autres groupes : Collègues   │  other groups opened here, if any
-│ ✓ Concert ajouté [Partager]  │  banner after add / delete
+│ ✓ Sortie ajoutée [Partager]  │  banner after add / delete
 │ or [Annuler la suppression]  │
-│ Notre liste  Mes concerts  À…│  view tabs, aria-current=page,
+│ Notre liste  Mes sorties  À… │  view tabs, aria-current=page,
 │ ‾‾‾‾‾‾‾‾‾‾‾                  │  a segmented control, the current on paper; one row at 390 px
 │ [Genre : tous ▾]             │  genre selector (popover)
 │ Alors, Pomme hier ?          │  the ask: my newest unrated
@@ -174,11 +174,11 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 
 ```
 ┌──────────────────────────────┐
-│ (Notre liste) (Mes concerts… │  « À l'affiche » aria-current
-│ [+ Ajouter un concert]       │  in the page, not fixed: a
+│ (Notre liste) (Mes sorties)… │  « À l'affiche » aria-current
+│ [+ Ajouter une sortie]       │  in the page, not fixed: a
 │                              │  fixed bar would cover the
 │                              │  strips; a hidden h2 follows
-│ (2 nouveaux concerts cette s…│  toggle chip for ?new=1
+│ (2 nouvelles sorties cette s…│  toggle chip for ?new=1
 │ [Annoncé par : toutes ▾]     │  venue selector, ?venue=<key>
 │ Notre liste et les annonces  │  explanation, after the filters
 │ des salles suivies. Réponds… │  so they stay at the top

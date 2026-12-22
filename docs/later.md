@@ -1,6 +1,6 @@
 # Later
 
-Ideas not scheduled, grouped by what starts them, most worth doing first within each group. Each opens with its status: **Ready** (worth doing as is), **Asked** (by the owner, to design) or **When** (the sign that brings it on). Production figures are dated; `scripts/later-figures` prints today's. Current design: [design.md](design.md).
+Ideas not scheduled, grouped by what starts them, most worth doing first within each group. Each opens with its status: **Under way** (planned, its plan linked), **Ready** (worth doing as is), **Asked** (by the owner, to design) or **When** (the sign that brings it on). Production figures are dated; `scripts/later-figures` prints today's. Current design: [design.md](design.md).
 
 ## Risks
 
@@ -16,17 +16,28 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 **When:** a leaked database or off-server copy, or before handing copies to another machine. Such a copy holds the VAPID private key: its holder can push to members' phones until the key changes. No command rotates it (a new key makes every subscription re-subscribe).
 
+## Under way
+
+### Accounts, the group link as an invitation
+
+**Under way:** slice 43 shipped ([ADR 0017](decisions/0017-accounts-bound-to-the-browser.md)). Left for slice 44 ([plan](plans/accounts.md) while it lasts), deployed about two weeks after 43:
+- Group pages move to `/g/{id}-{slug}` ([ADR 0016](decisions/0016-url-conventions.md)), behind the account; `/g/{secret}` becomes the invitation only, a member's GET redirected (303), POST served in place, htmx GET answered `HX-Redirect`; ADR 0016 amended.
+- `/c` and `/n` resolve the group from the account alone; the `g<id>` cookie is dropped.
+- The manifest's `start_url` becomes `/g/<id>-<slug>`: a rotation no longer strands a home-screen app.
+- `rotate-secret` then cuts no member off, the leaker's own member included: `delete-member` removes it.
+- The calendar feed moves to the account with [Several groups per person](#several-groups-per-person).
+- Worth doing in the same slice: [readable concert URLs](#readable-concert-urls), under the same ADR 0016 amendment.
+
 ## Ready
 
 ### Notifications
 
-**Ready:** left from the review of [Web Push](decisions/0013-web-push.md) (2026-12-04), most worth doing first. The aims: discover concerts, and think of getting tickets in time. Then, 1 member of 13 had turned notifications on, kinds `added reminders`; 2 of 16 on 2026-12-07.
+**Ready:** left from the review of [Web Push](decisions/0013-web-push.md) (2026-12-04), most worth doing first. The aims: discover concerts, and think of getting tickets in time. Then, 1 member of 13 had turned notifications on, kinds `added reminders`; 2 of 16 on 2026-12-07; 5 of 20 on 2026-12-22.
 - « Nouveautés des salles suivies », the discovery kind, stays off by default and comes only in the 10:00 run (decided 2026-12-05, kept by [ADR 0019](decisions/0019-notifications-act-or-inform.md)). If a member finds it too much: let each member pick the venues it tells (the group follows them all; La Belle Électrique was half the imports).
 - A one-off message in the WhatsApp group about notifications, nothing to build. Brought on if subscriptions stay rare after slice 39's offer. Since slice 53 the 3 subscribers also get « Alors, Pomme hier ? » and news at night: a word on « Résumé » may go with it (owner's call).
 - An on-sale reminder would help little: 1 concert of 170 had an on-sale date.
 - A followed concert sold out: 12 upcoming concerts of 170 were « Complet ». Moved or deleted ones are told since slice 53 ([ADR 0019](decisions/0019-notifications-act-or-inform.md)).
 - The operator's problem notifications: the backup alerts and the status page `/status` came in slice 48 ([ADR 0018](decisions/0018-source-alerts-by-push.md)). A test alert and refused alerts on `/status` in slice 50. Left: the sync alerting when `notify` has not run for an hour (a stopped `notify` is caught today only by a test alert that never leaves; proposed, not chosen, owner 2026-12-16); an outside uptime check for a server down or a stopped `notify` (an outside account; not now, owner 2026-12-16); an alert on low disk space, worth proposing if a backup ever fails for it (`/status` shows the free space).
-- iPhone: preselect the member in the home-screen app (its start URL), so one needn't pick a name again there; unverified whether Safari keeps the URL as given.
 
 ### Left from the production data review (2026-12-04)
 
@@ -41,14 +52,20 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 **Asked:** the venue's poster on the concert page and in the card's stub, through a cached proxy (the CSP forbids third-party images); to build later as planned: [plan](plans/concert-media.md).
 
-### Accounts, the group link as an invitation
+### Navigation and a « Comment ça marche » page
 
-**Slice 43 shipped** ([ADR 0017](decisions/0017-accounts-bound-to-the-browser.md)). Left for slice 44 ([plan](plans/accounts.md) while it lasts), deployed about two weeks after 43:
-- Group pages move to `/g/{id}-{slug}` ([ADR 0016](decisions/0016-url-conventions.md)), behind the account; `/g/{secret}` becomes the invitation only, a member's GET redirected (303), POST served in place, htmx GET answered `HX-Redirect`; ADR 0016 amended.
-- `/c` and `/n` resolve the group from the account alone; the `g<id>` cookie is dropped.
-- The manifest's `start_url` becomes `/g/<id>-<slug>`: a rotation no longer strands a home-screen app.
-- `rotate-secret` then cuts no member off, the leaker's own member included: `delete-member` removes it.
-- The calendar feed moves to the account with [Several groups per person](#several-groups-per-person).
+**Asked** 2026-12-22: make it feel like a real app, with thought-out navigation and a page explaining the features so members get the most from it. Brainstorm that day (navigation, feature discovery, product angles); mockups of the variants in `shots/mockup/` (not kept in the repo), the owner's pick pending. Found:
+- No navigation that stays: the three views read as filters; other pages are left only by « ← » links, and the iPhone home-screen app has no back button.
+- Settings misplaced: notifications and « Mon agenda » sit at the bottom of « Quoi de neuf », behind an unlabelled bell; other devices only by tapping one's own name.
+- « + Ajouter une sortie » fixed on two views, inline on « À l'affiche ».
+- Nothing explains the features, installing the app included; secondary features are little used (5 of 20 members with notifications, 1 calendar feed on 2026-12-12, about a third of past outings rated).
+
+Recommended, in order:
+- A bottom tab bar on every page (Liste, À l'affiche, Mes sorties, Nouveautés with its dot), one « + » the same everywhere; HTML and CSS only.
+- The name in the header becomes « Réglages »: Notifications and Mon agenda (moved from « Quoi de neuf »), Appareils, [the group's members](#the-groups-members), Aide; a slot for a group switcher ([several groups](#several-groups-per-person)).
+- A « Comment ça marche » page: one short section per feature ending in its action and the member's state (« activées ✓ », « 3 sorties à noter »), so it doubles as a checklist; linked from the footer, the welcome banner, « Réglages » and empty lists; an « Ajouter à l'écran d'accueil » hint outside the installed app. Kept true by reusing the pages' own buttons and a test that every link and quoted label exists. Then a WhatsApp message with its link, and the figures compared a month later.
+- Rejected: a help page alone (settings stay hidden); a first-run tour (client JS, every member already onboarded).
+- Independent of slice 44: templates build links from the group's base URL.
 
 ### Groups created by members
 
@@ -67,7 +84,7 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 - Unifying with the venues needs one shared events table that lists point to, instead of one imported row per group: rejected for now, see [several groups](#several-groups-per-person).
 - Answers stay per group, never per list, else the cross-group leak of [several groups](#several-groups-per-person).
 - Per-person and public lists need [accounts](#accounts-the-group-link-as-an-invitation); public ones raise the issues of [groups created by members](#groups-created-by-members) (dubious links under the operator's domain, legal notice).
-- Suggested order: accounts; the shared events table with no visible change (« À l'affiche » becomes a public list per venue); per-person lists, fixed or saved filters; public lists only when asked (1 active group).
+- Suggested order: accounts; per-person lists, fixed or saved filters; public lists only when asked (1 active group). The shared events table (« À l'affiche » as a public list per venue) only if [several groups](#several-groups-per-person) ever accepts it.
 
 ### Cities and distance
 
@@ -133,7 +150,7 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 ### Several groups per person
 
-**When:** a second group is active (1 of 3 on 2026-12-07; the others have one member and no event). Wanted: answering once for a concert present in several groups, the answer shared with all of them. Friends, colleagues: each link gives an independent member, possibly under another name, and no group sees anything of another. Beyond switching between them ([design.md, slice 13](design.md#slices)):
+**When:** a second group is active: 1 of 3 on 2026-12-07 (the others had one member and no event), 2 of 3 with events on 2026-12-22, so the sign may have come; re-weigh after slice 44. Wanted: answering once for a concert present in several groups, the answer shared with all of them. Friends, colleagues: each link gives an independent member, possibly under another name, and no group sees anything of another. Beyond switching between them ([design.md, slice 13](design.md#slices)):
 - Shared answers: venue imports give one row per group, so this needs the account linking members ([ADR 0017](decisions/0017-accounts-bound-to-the-browser.md)) and a cross-group match of concerts (the import's same-bill rule works within one group); a wrong propagation would show colleagues a concert one goes to with friends.
 - A « Tous mes concerts » view across one's groups, as a personal agenda: read-only, since answering needs a group. Its length meets the same limit as « À l'affiche ».
 - The calendar feed ([ADR 0015](decisions/0015-calendar-feed.md)) is per member of one group: with the account linking members, its token moves to the account (one feed across groups), a migration, and a re-subscription if the URL changes.
@@ -143,9 +160,9 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 Brainstorm of 2026-12-05 (privacy, UX and data-model angles); then 1 active group in production, so no demand yet:
 - « No other leak » cannot be fully kept against someone in both groups: two answers at the same instant (`answered_at`, « Quoi de neuf », pushes) and « N y vont » moving on both public cards show the two members are one person. The UI must say so.
-- Recommended smallest version, nothing stored: on an imported concert's page, « Répondre aussi dans <groupe> » when the browser sends that group's cookie and that group has a live row with the same `(source, source_id)`; one tap answers there as that group's own member. Never a fuzzy match (`sameBill` stays within one group), never a row created in the other group (it would expose this group's agenda), status and rating copied but never `ticket` (spare tickets are offered to one group). No new link between members.
+- Recommended smallest version, nothing stored: on an imported concert's page, « Répondre aussi dans <groupe> » when the account is a member of that group (the per-group cookie goes with slice 44) and that group has a live row with the same `(source, source_id)`; one tap answers there as that group's own member. Never a fuzzy match (`sameBill` stays within one group), never a row created in the other group (it would expose this group's agenda), status and rating copied but never `ticket` (spare tickets are offered to one group). No new link between members.
 - Rejected for now: a stored person link with automatic fan-out (`persons`, `members.person_id`, one more write in `SetStatus`): a new ADR, a person graph in a database leak, and a wrong match leaks. A shared `events` table with per-group links is worse: nearly every store query and a data migration, hard to undo; if ever wanted, do it before [event groups](#event-groups-festivals-series).
-- UX view: only members of several groups gain, one tap per concert; a read-only « Tous mes concerts » built from the browser's cookies may be worth more.
+- UX view: only members of several groups gain, one tap per concert; a read-only « Tous mes concerts » built from the account's groups may be worth more.
 
 ### A window on « À l'affiche »
 
