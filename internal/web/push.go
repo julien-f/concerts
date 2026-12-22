@@ -76,8 +76,8 @@ func pushKinds(kinds []string, affiche bool) []kindOption {
 	return opts
 }
 
-// pushQuiet reports whether kinds send nothing: « Rien pour ce groupe », without « À faire ». push.js then
-// crosses the bell out, as when off.
+// pushQuiet reports whether kinds send nothing: « Rien pour ce groupe », without « À faire », whose sentence
+// « Quoi de neuf » then hides.
 func pushQuiet(kinds []string) bool {
 	return !slices.Contains(kinds, push.KindTodo)
 }

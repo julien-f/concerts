@@ -62,7 +62,7 @@ Design and threat model: [docs/design.md](docs/design.md). Later work: [docs/lat
 
 - Test expects « Qui es-tu ? » but the body has it: French templates put U+202F (narrow no-break space) before `? : ;` and inside « »; write `\u202f` in test strings and Playwright selectors, or match the words only.
 
-- `verify-ui` fails « check push-offer: bell still crossed out once on from the offer », then passes on a rerun: a flake, seen once in 2 runs, then once in 7 (2026-12-12, during style changes), once in 3 (2026-12-16, a change touching no push code), cause not found yet; rerun once to tell it from a regression, and note each sighting here.
+- `verify-ui` fails « check push-offer: focus is not on the offer » (before 2026-12-22, now and then: « bell still crossed out once on from the offer »): its wait returned before `push.js` was done, as `:has-text` matches hidden text too and the offer's « Notifications activées » half is in the page from the start. Wait for the element `push.js` reveals, with `:visible`.
 
 - `curl` of an AgendaTrad page gets 403 (2026-12-17) while the app's fetch works: the site refuses curl's User-Agent. Pass the app's: `curl -A 'concerts (link preview)'`.
 

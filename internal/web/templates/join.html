@@ -59,7 +59,7 @@ cookie named a member it could not claim. */}}
 <form method="post" action="{{.Base}}/join/code" class="stack">
 {{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}
 <label for="code">Code à 6 chiffres</label>
-<p id="code-hint" class="hint">Sur ton téléphone, touche ton nom en haut, puis « Ajouter un appareil ».</p>
+<p id="code-hint" class="hint">Sur ton téléphone, touche Réglages (la roue en haut), puis « Ajouter un appareil ».</p>
 <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required
 {{- if .CodeError}} aria-invalid="true" aria-describedby="code-hint code-error" autofocus{{else}} aria-describedby="code-hint"{{end}}>
 {{with .CodeError}}<p id="code-error" class="error">{{.}}</p>{{end}}

@@ -17,13 +17,11 @@ const messages = {
 };
 
 let pushState; // this phone's for this group, once known: on, off, denied or ios
-let quiet = "quiet" in script.dataset; // this group's kinds send nothing
 
 // show reveals the control in one state: off (what they bring, « Activer les notifications »), on (kinds,
 // « Désactiver »), or a message only.
 function show(state, message = messages[state] || "") {
   pushState = state;
-  setPushOff(state !== "on");
   box.querySelector("[data-push-what]").hidden = state !== "off";
   box.querySelector("[data-push-on]").hidden = state !== "off";
   box.querySelector("[data-push-off]").hidden = state !== "on";
@@ -114,7 +112,6 @@ function revealOffers() {
 function offer(tapped) {
   subscribe().then(({ state, message }) => {
     pushState = state;
-    setPushOff(state !== "on");
     if (state === "on") {
       for (const o of document.querySelectorAll("[data-push-offer]")) {
         o.firstChild.hidden = true;
@@ -149,25 +146,11 @@ async function disable() {
 }
 
 const bell = document.querySelector(".bell");
-let unseen = false;
-let pushOff = false;
 
-function labelBell() {
-  bell.setAttribute("aria-label", "Quoi de neuf" + (pushOff ? ", notifications désactivées" : "") + (unseen ? ", du nouveau" : ""));
-}
-
-// The bell is crossed out while this phone gets none of this group's notifications.
-function setPushOff(off) {
-  if (!bell) return;
-  pushOff = off || quiet;
-  bell.classList.toggle("off", pushOff);
-  bell.querySelector("use").setAttribute("href", pushOff ? "#i-bell-off" : "#i-bell");
-  labelBell();
-}
-
-// The bell's dot: news newer than the member last saw on « Quoi de neuf », on any device (data-seen,
-// the server's) or on this phone (storage: a cached page's data-seen is stale on the back button). All
-// times are the server's (RFC 3339 UTC, comparable as strings): a phone's clock running fast would hide news.
+// The « Quoi de neuf » tab's dot, its hidden text « , du nouveau » heard with the tab: news newer than the member
+// last saw on « Quoi de neuf », on any device (data-seen, the server's) or on this phone (storage: a cached page's
+// data-seen is stale on the back button). All times are the server's (RFC 3339 UTC, comparable as strings): a
+// phone's clock running fast would hide news.
 function checkBell() {
   const key = "seen:" + bell.dataset.group + ":" + bell.dataset.member;
   const latest = bell.dataset.latest;
@@ -181,9 +164,7 @@ function checkBell() {
     return; // no storage: no dot
   }
   if ((bell.dataset.seen || "") > seen) seen = bell.dataset.seen;
-  unseen = bell.getAttribute("aria-current") !== "page" && latest > seen;
-  bell.querySelector(".dot").hidden = !unseen;
-  labelBell();
+  bell.querySelector(".dot").hidden = bell.getAttribute("aria-current") === "page" || latest <= seen;
 }
 
 if (bell && bell.dataset.group) {
@@ -192,12 +173,12 @@ if (bell && bell.dataset.group) {
   window.addEventListener("pageshow", (event) => event.persisted && checkBell());
 }
 
-// status shows whether this phone gets this group's notifications: the bell on every page, the
-// settings on « Quoi de neuf », first while off since they are what to do there.
+// status shows whether this phone gets this group's notifications: the settings on « Quoi de neuf », first
+// while off since they are what to do there.
 function status(state) {
   pushState = state;
   revealOffers();
-  if (!box) return setPushOff(state !== "on");
+  if (!box) return;
   show(state);
   if (state !== "on") document.querySelector("main h1").after(box);
 }
@@ -241,8 +222,6 @@ if (box) {
   box.addEventListener("htmx:afterRequest", (event) => {
     if (event.target !== form) return;
     box.querySelector("[role=status]").textContent = event.detail.successful ? "Enregistré." : "Non enregistré : réessaie.";
-    if (event.detail.successful) quiet = new FormData(form).get("scope") === "none"; // « À faire » is sent but there
-    setPushOff(pushState !== "on");
   });
 }
 

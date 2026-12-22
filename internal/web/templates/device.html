@@ -1,5 +1,6 @@
 {{define "title"}}{{if .Confirm}}Se déconnecter{{else}}Cet appareil{{end}} · {{.Group.Name}} · Sorties{{end}}
 {{define "device"}} aria-current="page"{{end}}
+{{define "tabbar"}}{{if not .Confirm}}{{template "tabs" .}}{{end}}{{end}}
 {{define "content"}}
 {{- if .Confirm}}
 <p><a class="back" href="{{.Base}}/device">← Annuler</a></p>
@@ -11,7 +12,6 @@
 {{- /* The sign-out of every group: push.js drops this browser's subscription first. */}}
 <form method="post" action="{{.Base}}/device/sign-out" data-sign-out><button class="button danger block">Me déconnecter</button></form>
 {{- else}}
-<p><a class="back" href="{{.Base}}">← Notre liste</a></p>
 <h1>Cet appareil</h1>
 <p>Sur ce téléphone ou cet ordinateur, tu es {{.Me.Name}}.</p>
 <h2>Ajouter un appareil</h2>

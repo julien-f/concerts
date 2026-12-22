@@ -36,6 +36,52 @@ func TestFollow(t *testing.T) {
 	}
 }
 
+// TestHasAffiche: a followed venue, or an upcoming live import kept after an unfollow; not a past one.
+func TestHasAffiche(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := openTest(t)
+	has := func(g Group) bool {
+		t.Helper()
+		ok, err := s.HasAffiche(ctx, g.ID, testToday)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	// keep follows venue, imports one event on date, answers it, then unfollows: the answered import stays.
+	keep := func(g Group, date string) {
+		t.Helper()
+		m := mustMember(t, s, g.ID, "Léa")
+		mustApply(t, s, g.ID, "src", min(date, testToday), ev("a", "A", date))
+		if err := s.SetStatus(ctx, g.ID, importedID(t, s, g.ID, "src", "a"), m.ID, Going); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Unfollow(ctx, g.ID, "src"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	none := mustGroup(t, s, "none", "s1")
+	// A member's own concert is not « À l'affiche ».
+	if _, err := s.CreateConcert(ctx, none.ID, mustMember(t, s, none.ID, "Tom").ID, Concert{Artist: "A", Date: later, Venue: "V"}, testToday); err != nil {
+		t.Fatal(err)
+	}
+	followed := mustGroup(t, s, "followed", "s2")
+	if err := s.Follow(ctx, followed.ID, "src"); err != nil {
+		t.Fatal(err)
+	}
+	upcoming := mustGroup(t, s, "upcoming", "s3")
+	keep(upcoming, later)
+	past := mustGroup(t, s, "past", "s4")
+	keep(past, "2026-05-31")
+	for g, want := range map[Group]bool{none: false, followed: true, upcoming: true, past: false} {
+		if got := has(g); got != want {
+			t.Errorf("%s: HasAffiche = %v, want %v", g.Name, got, want)
+		}
+	}
+}
+
 // TestVenues: the group's live venues, most used first, then by name; deleted rows and other groups' left out.
 func TestVenues(t *testing.T) {
 	t.Parallel()

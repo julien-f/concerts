@@ -28,6 +28,21 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 - The calendar feed moves to the account with [Several groups per person](#several-groups-per-person).
 - Worth doing in the same slice: [readable concert URLs](#readable-concert-urls), under the same ADR 0016 amendment.
 
+### Navigation and a « Comment ça marche » page
+
+**Under way** ([plan](plans/navigation.md); the tab bar merged 2026-12-22, then « Réglages » and the help page). Asked 2026-12-22: make it feel like a real app, with thought-out navigation and a page explaining the features so members get the most from it. Brainstorm that day (navigation, feature discovery, product angles); the owner picked board A (bottom tabs) from the mockups. Found:
+- No navigation that stays: the three views read as filters; other pages are left only by « ← » links, and the iPhone home-screen app has no back button.
+- Settings misplaced: notifications and « Mon agenda » sit at the bottom of « Quoi de neuf », behind an unlabelled bell; other devices only by tapping one's own name.
+- « + Ajouter une sortie » fixed on two views, inline on « À l'affiche ».
+- Nothing explains the features, installing the app included; secondary features are little used (5 of 20 members with notifications, 1 calendar feed on 2026-12-12, about a third of past outings rated).
+
+Recommended, in order:
+- A bottom tab bar on every page (Liste, À l'affiche, Mes sorties, Nouveautés with its dot), one « + » the same everywhere; HTML and CSS only.
+- The name in the header becomes « Réglages »: Notifications and Mon agenda (moved from « Quoi de neuf »), Appareils, [the group's members](#the-groups-members), Aide; a slot for a group switcher ([several groups](#several-groups-per-person)).
+- A « Comment ça marche » page: one short section per feature ending in its action and the member's state (« activées ✓ », « 3 sorties à noter »), so it doubles as a checklist; linked from the footer, the welcome banner, « Réglages » and empty lists; an « Ajouter à l'écran d'accueil » hint outside the installed app. Kept true by reusing the pages' own buttons and a test that every link and quoted label exists. Then a WhatsApp message with its link, and the figures compared a month later.
+- Rejected: a help page alone (settings stay hidden); a first-run tour (client JS, every member already onboarded).
+- Independent of slice 44: templates build links from the group's base URL.
+
 ## Ready
 
 ### Notifications
@@ -51,21 +66,6 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 ### Concert visuals
 
 **Asked:** the venue's poster on the concert page and in the card's stub, through a cached proxy (the CSP forbids third-party images); to build later as planned: [plan](plans/concert-media.md).
-
-### Navigation and a « Comment ça marche » page
-
-**Asked** 2026-12-22: make it feel like a real app, with thought-out navigation and a page explaining the features so members get the most from it. Brainstorm that day (navigation, feature discovery, product angles); mockups of the variants in `shots/mockup/` (not kept in the repo), the owner's pick pending. Found:
-- No navigation that stays: the three views read as filters; other pages are left only by « ← » links, and the iPhone home-screen app has no back button.
-- Settings misplaced: notifications and « Mon agenda » sit at the bottom of « Quoi de neuf », behind an unlabelled bell; other devices only by tapping one's own name.
-- « + Ajouter une sortie » fixed on two views, inline on « À l'affiche ».
-- Nothing explains the features, installing the app included; secondary features are little used (5 of 20 members with notifications, 1 calendar feed on 2026-12-12, about a third of past outings rated).
-
-Recommended, in order:
-- A bottom tab bar on every page (Liste, À l'affiche, Mes sorties, Nouveautés with its dot), one « + » the same everywhere; HTML and CSS only.
-- The name in the header becomes « Réglages »: Notifications and Mon agenda (moved from « Quoi de neuf »), Appareils, [the group's members](#the-groups-members), Aide; a slot for a group switcher ([several groups](#several-groups-per-person)).
-- A « Comment ça marche » page: one short section per feature ending in its action and the member's state (« activées ✓ », « 3 sorties à noter »), so it doubles as a checklist; linked from the footer, the welcome banner, « Réglages » and empty lists; an « Ajouter à l'écran d'accueil » hint outside the installed app. Kept true by reusing the pages' own buttons and a test that every link and quoted label exists. Then a WhatsApp message with its link, and the figures compared a month later.
-- Rejected: a help page alone (settings stay hidden); a first-run tour (client JS, every member already onboarded).
-- Independent of slice 44: templates build links from the group's base URL.
 
 ### Groups created by members
 

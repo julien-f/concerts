@@ -36,7 +36,7 @@ const scopedCSS = (css) => {
     [css] = dropBlock(css, head);
   }
   [css, phone] = dropBlock(css, "@media (width < 48rem) and (height >= 32rem)");
-  phone = phone.replace(/(html|body):has\(\.add-bar\) \{[^}]*\}[^\n]*\n/g, "").replaceAll("position: fixed;", "position: absolute;");
+  phone = phone.replace(/(html|body):has\(\.tabbar\) \{[^}]*\}[^\n]*\n/g, "").replaceAll("position: fixed;", "position: absolute;");
   return css + phone + dark.replace(":root {", ".ph.dark {");
 };
 

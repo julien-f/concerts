@@ -119,8 +119,8 @@ func TestGenreFilter(t *testing.T) {
 		{"venue and genre", "/listings?venue=salle-a&genre=rock", "5", "Rock & métal*|Pop & chanson|Électro|Rap & RnB|Autres", []string{
 			`<a href="` + g + `/listings?genre=pop&amp;venue=salle-a"><span class="swatch fam-pop" aria-hidden="true"></span>Pop &amp; chanson</a>`,
 			`<a class="picker-clear" href="` + g + `/listings?venue=salle-a">`,
-			`<a class="tab" href="` + g + `/listings" aria-current="page">À l'affiche</a>`, // the main filters drop the genre
-			`<a class="tab" href="` + g + `/mine">Mes sorties</a>`}, nil},
+			tab(g+"/listings", "À l'affiche", true), // the tabs drop the genre
+			tab(g+"/mine", "Mes sorties", false)}, nil},
 		{"venue, empty genre", "/listings?venue=salle-b&genre=electro", "", "Électro*|Jazz & monde", []string{
 			"Rien à l'affiche pour salle-b dans «\u202fÉlectro\u202f»."}, nil},
 	} {

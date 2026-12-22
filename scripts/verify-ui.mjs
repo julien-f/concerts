@@ -79,21 +79,8 @@ const sending = async (p, { click, form, ring, url, still, release }) => {
   if (still && during !== rest) return `sending moves the layout (${click}): ${rest} → ${during}`;
   return null;
 };
-// The bell's dot, shown by push.js.
-const bellDot = (p) => p.$eval(".bell .dot", (d) => !d.hidden && d.closest(".bell").ariaLabel.endsWith("du nouveau"));
-// The bell crossed out by push.js while this phone gets no notifications, label included.
-const bellOff = (p, off) =>
-  p
-    .waitForFunction(
-      (off) => {
-        const b = document.querySelector(".bell");
-        return b.classList.contains("off") === off && b.ariaLabel.includes("notifications désactivées") === off &&
-          b.querySelector("use").getAttribute("href") === (off ? "#i-bell-off" : "#i-bell");
-      },
-      off,
-      { timeout: 2000 },
-    )
-    .then(() => true, () => false);
+// The « Quoi de neuf » tab's dot, shown by push.js with its hidden « , du nouveau ».
+const bellDot = (p) => p.$eval(".bell .dot", (d) => !d.hidden && d.textContent === ", du nouveau" && !d.closest(".bell").hasAttribute("aria-label"));
 const focusOn = (p, id) =>
   p.waitForFunction((id) => document.activeElement?.id === id, id, { timeout: 2000 }).then(() => true, () => false);
 // Genre families with a stub fill (--fam-<f>-bg; « Autres » has none) and member tones (--tone-<n>), read from the
@@ -301,19 +288,19 @@ const screens = [
       leaCookies = await p.context().cookies();
       return r;
     },
-    // A card's answer buttons and « Billets » once could paint over the fixed « Ajouter » bar and take its clicks.
+    // A card's answer buttons and « Billets » once could paint over the fixed bar at the bottom and take its clicks.
     check: async (p) => {
       // Léa's account was created on the other group: no banner here.
       if (await p.$(".banner")) return "a banner after joining from an existing account";
       if (!(await p.$(`.others a[href="${new URL(otherURL).pathname}"]`))) return "no link to the other group";
-      // The three main filters on one row, so the first card shows higher.
-      const rows = await p.$$eval("nav.tabs .tab", (as) => new Set(as.map((a) => a.getBoundingClientRect().top)).size);
-      if (rows !== 1) return `at 390 px the main filters take ${rows} rows`;
-      const low = await p.$$eval("nav.tabs .tab", (as) => as.length < 3 || as.some((a) => a.getBoundingClientRect().height < 44));
-      if (low) return "a view tab is under 44 px tall";
-      // Forced colors drop the current view's paper: its Highlight border must stay, unlike its neighbours'.
+      // The tabs on one row, each 44 px tall at least.
+      const rows = await p.$$eval(".tabbar a", (as) => new Set(as.map((a) => a.getBoundingClientRect().top)).size);
+      if (rows !== 1) return `at 390 px the tabs take ${rows} rows`;
+      const low = await p.$$eval(".tabbar a", (as) => as.length < 3 || as.some((a) => a.getBoundingClientRect().height < 44));
+      if (low) return "a tab is under 44 px tall";
+      // Forced colors drop the current tab's colour: its Highlight rule must stay, unlike its neighbours'.
       await p.emulateMedia({ forcedColors: "active" });
-      const marks = await p.$$eval("nav.tabs .tab", (as) => {
+      const marks = await p.$$eval(".tabbar a", (as) => {
         const canvas = getComputedStyle(document.body).backgroundColor;
         return as.map((a) => {
           const s = getComputedStyle(a);
@@ -324,7 +311,32 @@ const screens = [
       await p.emulateMedia({ forcedColors: "none" });
       const current = marks.find((m) => m.current);
       if (!current || [current.canvas, "rgba(0, 0, 0, 0)", "none"].includes(current.border) || marks.some((m) => !m.current && m.border === current.border))
-        return `in forced colors the current view has no border of its own: ${marks.map((m) => m.border).join(" | ")}`;
+        return `in forced colors the current tab has no rule of its own: ${marks.map((m) => m.border).join(" | ")}`;
+      // Each label on one line within its tab, at 320 px, and at 200 % text, where the bar wraps instead.
+      await p.setViewportSize({ width: 320, height: 844 });
+      for (const size of ["", "200%"]) {
+        const split = await p.evaluate((size) => {
+          document.documentElement.style.fontSize = size;
+          try {
+            const range = document.createRange();
+            for (const a of document.querySelectorAll(".tabbar a")) {
+              const label = [...a.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+              range.selectNodeContents(label);
+              const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+              const [t, b] = [range.getBoundingClientRect(), a.getBoundingClientRect()];
+              if (lines !== 1 || t.left < b.left - 0.5 || t.right > b.right + 0.5) return `« ${label.textContent} » on ${lines} lines, ${t.left}–${t.right} in ${b.left}–${b.right}`;
+            }
+            return document.documentElement.scrollWidth > innerWidth ? "the page scrolls horizontally" : null;
+          } finally {
+            document.documentElement.style.fontSize = "";
+          }
+        }, size);
+        if (split) {
+          await p.setViewportSize({ width: 390, height: 844 });
+          return `at 320 px${size && ` and ${size} text`}: ${split}`;
+        }
+      }
+      await p.setViewportSize({ width: 390, height: 844 });
       // The header's band spans the viewport, its content aligned with main's column (R2), at 390 and 768 px; its
       // bottom rule stays in forced colors, where the band's fill goes.
       for (const width of [390, 768]) {
@@ -362,7 +374,7 @@ const screens = [
         }
       });
       if (bandAxe) return `at 200 % the band stub fails axe: ${bandAxe}`;
-      // Each scrolled to 30 px above the screen's bottom, where the bar is.
+      // Each scrolled to 30 px above the screen's bottom, where the tab bar is: the bar takes the tap.
       for (const sel of [".card .answer button", ".card .tickets", ".ask .answer button"]) {
         const hit = await p.$$eval(sel, (bs) => {
           // The ask sits atop the list: pushed below the first screen to meet the bar.
@@ -373,7 +385,7 @@ const screens = [
             if (!b) return null;
             scrollBy(0, b.getBoundingClientRect().top - (innerHeight - 30));
             const r = b.getBoundingClientRect();
-            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 5)?.closest(".add-bar") !== null;
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 5)?.closest(".tabbar") !== null;
             scrollTo(0, 0);
             return hit;
           } finally {
@@ -381,15 +393,24 @@ const screens = [
           }
         });
         if (hit === null) return `no ${sel} below the first screen`;
-        if (!hit) return `${sel} covers the « Ajouter » bar`;
+        if (!hit) return `${sel} covers the tab bar`;
       }
       // A screen short in rem (large text, landscape) keeps the bar in the page, not fixed over the cards.
-      for (const [height, want] of [[844, "fixed"], [480, "static"]]) {
-        await p.setViewportSize({ width: 390, height });
-        const got = await p.$eval(".add", (a) => getComputedStyle(a.parentElement).position);
+      for (const [width, height, want] of [[390, 844, "fixed"], [640, 360, "static"]]) {
+        await p.setViewportSize({ width, height });
+        const got = await p.$eval(".tabbar", (b) => getComputedStyle(b).position);
         await p.setViewportSize({ width: 390, height: 844 });
-        if (got !== want) return `at 390x${height} the « Ajouter » bar is ${got}`;
+        if (got !== want) return `at ${width}x${height} the tab bar is ${got}`;
       }
+      // From 48 rem, the bar in the header's row, clear of the group's name.
+      await p.setViewportSize({ width: 1280, height: 800 });
+      const row = await p.evaluate(() => {
+        const [bar, top, brand] = [".tabbar", ".top", ".top > :first-child"].map((s) => document.querySelector(s).getBoundingClientRect());
+        if (bar.top < top.top || bar.bottom > top.bottom + 1) return `the bar spans ${bar.top}–${bar.bottom}, the header ${top.top}–${top.bottom}`;
+        return brand.right > bar.left ? `the group's name ends at ${brand.right}, under the bar from ${bar.left}` : null;
+      });
+      await p.setViewportSize({ width: 390, height: 844 });
+      if (row) return `at 1280 px ${row}`;
       // « Billets » once spilled onto the line below: a tap on the genre opened the ticketing site.
       const spill = await p.$$eval(".card:has(.tickets):has(.genre)", (cs) => {
         if (!cs.length) return "no card with « Billets » and a genre";
@@ -453,17 +474,17 @@ const screens = [
         if (!swapped) return `« ${label} » from « Bientôt » was not swapped in`;
         if (!(await p.textContent("#answer-status")).includes(label)) return `« ${label} » from « Bientôt » was not said`;
       }
-      // The bell and the name's switch button on one line at 320 px.
+      // The header's « + » and gear on one line at 320 px.
       await p.setViewportSize({ width: 320, height: 844 });
       const header = await p.$eval(".me", (me) => {
-        const mids = [me.querySelector(".bell"), me.querySelector(".switch")].map((e) => {
+        const mids = [me.querySelector(".add-top"), me.querySelector(".gear")].map((e) => {
           const r = e.getBoundingClientRect();
           return r.top + r.height / 2;
         });
         return { oneLine: Math.max(...mids) - Math.min(...mids) < 4, wide: document.documentElement.scrollWidth > 320 };
       });
       await p.setViewportSize({ width: 390, height: 844 });
-      if (!header.oneLine) return "at 320 px the bell and the name wrap";
+      if (!header.oneLine) return "at 320 px « + » and the gear wrap";
       if (header.wide) return "at 320 px the page scrolls horizontally";
       // Back to the main screen, its cached page included: no dot.
       await p.goBack();
@@ -559,11 +580,6 @@ const screens = [
     // Off, the settings come first: « Activer » in the first screen of a phone, even with a full week.
     check: async (p) => {
       if ((await p.$eval("[data-push-on]", (b) => b.getBoundingClientRect().bottom)) > 844) return "« Activer » is below the first 844 px";
-      if (!(await bellOff(p, true))) return "bell not crossed out on « Quoi de neuf »";
-      await p.goto(groupURL);
-      if (!(await bellOff(p, true))) return "bell not crossed out on the main screen";
-      await p.goto(`${groupURL}/news`);
-      await p.waitForSelector("[data-push-on]:visible");
       return null;
     },
   },
@@ -573,7 +589,6 @@ const screens = [
       await p.click("[data-push-on]");
       // Léa's two groups, both with their link in this browser.
       await p.waitForSelector('#push [role=status]:has-text("Activées pour Les copains du concert et Les collègues.")');
-      if (!(await bellOff(p, false))) throw new Error("push-on: bell still crossed out once on");
       if (await p.isVisible("[data-push-on]")) throw new Error("push-on: « Activer » still shown");
       // A first notification shows at once, as proof this phone displays them.
       await p.waitForFunction(async () => {
@@ -594,9 +609,7 @@ const screens = [
         await p.evaluate(() => (document.querySelector("#push [role=status]").textContent = ""));
       };
       await tick("added", false);
-      // Every « Pour info » box unticked: « À faire » is still sent, so the bell stays.
       await tick("activity", false);
-      if (!(await bellOff(p, false))) return "bell crossed out with every box unticked";
       await tick("activity", true);
       await p.goto(`${groupURL}/news`);
       await p.waitForSelector("[data-push-off]:visible");
@@ -607,7 +620,6 @@ const screens = [
         .then(() => true, () => false);
       await p.goto(groupURL);
       if (!(await refresh)) return "the main screen does not re-post the subscription";
-      if (!(await bellOff(p, false))) return "bell crossed out on the main screen while on";
       await p.goto(`${groupURL}/news`);
       await p.waitForSelector("[data-push-off]:visible");
       if (await p.isChecked('#push input[value="added"]:enabled')) return "Léa's kinds were lost on the way";
@@ -623,14 +635,12 @@ const screens = [
       await scope("none");
       if (await p.isVisible('#push input[value="activity"]')) return "kinds shown under « Rien »";
       if (await p.isVisible("#push-todo")) return "« On te prévient toujours » shown under « Rien »";
-      if (!(await bellOff(p, true))) return "bell not crossed out with « Rien »";
       // Saved, then loaded: the sentence is hidden from the start, not once push.js runs.
       await p.goto(`${groupURL}/news`);
       await p.waitForSelector("[data-push-off]:visible");
       if (await p.isVisible("#push-todo")) return "« On te prévient toujours » shown under a saved « Rien »";
       await scope("group");
       if (!(await p.isVisible("#push-todo"))) return "« On te prévient toujours » not back with « Réglages à part »";
-      if (!(await bellOff(p, false))) return "bell still crossed out with « Réglages à part »";
       await p.goto(`${groupURL}/news`);
       await p.waitForSelector("[data-push-off]:visible");
       if (!(await p.isChecked('#push input[name=scope][value="group"]'))) return "« Réglages à part » not saved";
@@ -672,10 +682,9 @@ const screens = [
       return null;
     },
     check: async (p) => {
-      const off = await bellOff(p, true);
       await p.evaluate(() => localStorage.removeItem("pushStub"));
       await p.goto(groupURL);
-      return off ? null : "bell not crossed out on iPhone Safari";
+      return null;
     },
   },
   {
@@ -753,11 +762,11 @@ const screens = [
     name: "push-offer",
     go: async (p) => {
       await p.click("#c1 [data-push-offer-on]");
-      await p.waitForSelector('#c1 [data-push-offer]:has-text("Notifications activées")');
+      // Its hidden half already holds the text: wait for it shown, which push.js does just before the focus.
+      await p.waitForSelector('#c1 [data-push-offer] > span:last-child:visible:has-text("Notifications activées")');
       return null;
     },
     check: async (p) => {
-      if (!(await bellOff(p, false))) return "bell still crossed out once on from the offer";
       if (!(await p.evaluate(() => document.activeElement?.matches("[data-push-offer]")))) return "focus is not on the offer";
       if (!(await p.$('#c1 [data-push-offer] a[href$="/news#push"]'))) return "no « Choisir quoi recevoir »";
       const said = await p.textContent("#answer-status[role=status]");
@@ -930,8 +939,22 @@ const screens = [
       for (const f of (await cssNames(p)).families.filter((f) => !/^k\d+$/.test(f))) {
         if (!fams.includes(`fam-${f}`)) return `no card in fam-${f}`;
       }
-      // « Ajouter » sits after the filters here, never fixed over the answer strips.
-      if ((await p.$eval(".add", (a) => getComputedStyle(a.parentElement).position)) === "fixed") return "the « Ajouter » bar is fixed";
+      // Scrolled to the end, the footer's last link and the last card's answers clear the fixed tab bar.
+      const ends = await p.evaluate(() => {
+        scrollTo(0, document.documentElement.scrollHeight);
+        try {
+          const answers = [...document.querySelectorAll(".card .answer button")].filter((b) => b.checkVisibility());
+          for (const e of [document.querySelector(".foot a:last-child"), answers.at(-1)]) {
+            const r = e.getBoundingClientRect();
+            if (document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) !== e && !e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)))
+              return `« ${e.textContent.trim()} » is covered`;
+          }
+          return null;
+        } finally {
+          scrollTo(0, 0);
+        }
+      });
+      if (ends) return `scrolled to the end, ${ends}`;
       await p.setViewportSize({ width: 320, height: 844 });
       const wide = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       await p.setViewportSize({ width: 390, height: 844 });
@@ -1475,15 +1498,15 @@ const screens = [
       return (await p.$(".head.fam-cinema .date")) ? null : "the date column has no cinema fill";
     },
   },
-  // « Cet appareil », from the header's name.
+  // « Cet appareil », from the header's gear.
   {
     name: "device",
     go: async (p) => {
       await p.goto(groupURL);
-      return submit(p, "a.switch");
+      return submit(p, "a.gear");
     },
     check: async (p) => {
-      if (!(await p.$('h1:text-is("Cet appareil")'))) return "the name does not lead to « Cet appareil »";
+      if (!(await p.$('h1:text-is("Cet appareil")'))) return "the gear does not lead to « Cet appareil »";
       return (await p.$('a.button[href="/status"]:text-is("État du service")')) ? null : "no « État du service » for the operator";
     },
   },
@@ -1576,7 +1599,8 @@ const screens = [
     },
     check: async (p) => {
       if (await p.$('.banner:has-text("réservé à cet appareil")')) return "the account banner after a code sign-in";
-      return (await p.textContent("a.switch")).startsWith("Léa") ? null : "not signed in as Léa after the code";
+      await p.goto(`${groupURL}/device`);
+      return (await p.textContent("main")).includes("tu es Léa") ? null : "not signed in as Léa after the code";
     },
   },
   // Signing this second device out: the invitation again, the browser's push subscription dropped by push.js, and
@@ -1601,7 +1625,7 @@ const screens = [
       const first = await browser.newContext({ storageState: { cookies: leaCookies, origins: [] } });
       const fp = await first.newPage();
       await fp.goto(groupURL);
-      const still = await fp.$("a.switch");
+      const still = await fp.$("a.gear");
       await first.close();
       return still ? null : "Léa's first device was signed out too";
     },
@@ -1891,7 +1915,7 @@ for (const s of screens) {
     'button.secondary:has-text("Modifier") >> nth=0',
     "button.danger",
     '.card .answer button[aria-pressed="false"] >> nth=0',
-    '.tab:not([aria-current]) >> nth=0',
+    '.tabbar a:not([aria-current]) >> nth=0',
     ".pill >> nth=0",
   ];
   for (const colorScheme of ["light", "dark"]) {
@@ -2070,7 +2094,7 @@ for (const s of screens) {
     return opened;
   };
   const concert = await back(`${groupURL}/mine`, "#concerts .card .artist a");
-  await back(`${groupURL}/listings`, "a.add");
+  await back(`${groupURL}/listings`, "a.add-top");
   await p.goto(concert);
   await Promise.all([p.waitForNavigation(), p.click("a.back")]);
   if (new URL(p.url()).pathname !== new URL(groupURL).pathname || errors.length) {

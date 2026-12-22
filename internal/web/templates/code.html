@@ -1,4 +1,6 @@
 {{define "title"}}Ajouter un appareil · {{.Group.Name}} · Sorties{{end}}
+{{- /* No tab bar: « ← Cet appareil » instead, back from the code. */}}
+{{define "tabbar"}}{{""}}{{end}}
 {{define "content"}}
 <p><a class="back" href="{{.Base}}/device">← Cet appareil</a></p>
 <h1>Ajouter un appareil</h1>

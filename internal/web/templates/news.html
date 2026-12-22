@@ -2,14 +2,13 @@
 {{define "meta"}}<link rel="manifest" href="{{.Base}}/manifest.webmanifest">
 <script src="{{static "share.js"}}" defer></script>
 {{end}}
-{{define "bell"}} aria-current="page" data-latest="{{.Latest}}" data-up-to="{{.SeenUpTo}}" data-group="{{.Group.ID}}" data-member="{{.Me.ID}}"{{end}}
+{{define "bell"}} data-latest="{{.Latest}}" data-up-to="{{.SeenUpTo}}" data-group="{{.Group.ID}}" data-member="{{.Me.ID}}"{{end}}
 {{- /* « Pour info »'s checkboxes, from pushKinds, described by the « À faire » sentence (#push-todo). */}}
 {{define "pushChecks"}}<fieldset class="push-info" aria-describedby="push-todo"><legend>Pour info</legend>
 {{range .}}{{if .Shown}}<label class="check"><input type="checkbox" name="kind" value="{{.Value}}"{{if .Checked}} checked{{end}}> {{if .Hint}}<span>{{.Label}}<span class="hint">{{.Hint}}</span></span>{{else}}{{.Label}}{{end}}</label>
 {{else if .Checked}}<input type="hidden" name="kind" value="{{.Value}}">
 {{end}}{{end}}</fieldset>{{end}}
 {{define "content"}}
-<p><a class="back" href="{{.Base}}">← Notre liste</a></p>
 <h1>Quoi de neuf</h1>
 {{template "answerStatus"}}
 {{with .Soon}}<section aria-labelledby="soon-title">

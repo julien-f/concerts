@@ -93,7 +93,7 @@ func TestNews(t *testing.T) {
 	}
 	soon, week, _ := strings.Cut(body, "Cette semaine</h2>")
 	_, soon, _ = strings.Cut(soon, "Bientôt</h2>")
-	assertContains(t, body, `<a class="back" href="`+g+`">← Notre liste</a>`, "<h1>Quoi de neuf</h1>", `<link rel="manifest" href="`+g+`/manifest.webmanifest">`,
+	assertContains(t, body, "<h1>Quoi de neuf</h1>", `<link rel="manifest" href="`+g+`/manifest.webmanifest">`,
 		`<section id="push" class="push panel" hidden`,
 		// Off, the button says what it turns on, described by what one then receives.
 		`<p id="push-what" data-push-what hidden>Reçois une notification la veille de tes sorties,`,
@@ -340,7 +340,8 @@ func TestBell(t *testing.T) {
 	ts := newTestServer(t) // 2026-06-01 20:00 UTC
 	lea, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
-	bell := `<a class="bell" href="` + g + `/news" aria-label="Quoi de neuf"`
+	// The « Quoi de neuf » tab, named by its label: push.js reveals the dot and its hidden « , du nouveau ».
+	bell := `<a class="bell" href="` + g + `/news"`
 	latest := regexp.MustCompile(`<a class="bell"[^>]* data-latest="([^"]*)"[^>]* data-group="1" data-member="1">`)
 	latestOf := func(path string) string {
 		t.Helper()
@@ -371,6 +372,10 @@ func TestBell(t *testing.T) {
 	}
 	_, news := lea.get(t, g+"/news")
 	assertContains(t, news, bell+` aria-current="page"`)
+	// push.js stores « seen » only from the current tab: data-up-to must sit on that same link.
+	if tag := regexp.MustCompile(regexp.QuoteMeta(bell) + `[^>]*>`).FindString(news); !strings.Contains(tag, ` data-up-to="`) {
+		t.Errorf("news tab without data-up-to: %s", tag)
+	}
 
 	// A new import newer than the newest event (after the venue's first sync).
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Premier", Date: "2026-07-01", Venue: "Salle A"})
@@ -383,9 +388,11 @@ func TestBell(t *testing.T) {
 		t.Errorf("new import: data-latest %q", got)
 	}
 
-	// The bell is on every member page, never for a visitor or a cookie without a member.
+	// The tab is on every member page, its dot's data only on the views and « Quoi de neuf »; never for a visitor or
+	// a cookie without a member.
 	_, card := lea.get(t, ts.concertURL(t, secret, 1))
-	assertContains(t, card, bell+`><svg`)
+	assertContains(t, card, bell+`><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>Quoi de neuf`+
+		`<span class="dot" hidden><span class="visually-hidden">, du nouveau</span></span></a>`)
 	visitor := ts.browser(t)
 	_, invitation := visitor.get(t, g)
 	_, public := visitor.get(t, ts.concertURL(t, secret, 1))

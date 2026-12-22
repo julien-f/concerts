@@ -374,7 +374,7 @@ func TestPushKinds(t *testing.T) {
 		`value="activity" checked> <span>Activités sur mes sorties<span class="hint">Les réponses des autres et les changements, pour les sorties où je vais ou qui m&#39;intéressent</span></span></label>`,
 		`value="digest"> Recevoir ces infos en un seul résumé, à 10`)
 	assertOrder(t, body, `value="added"`, `value="activity"`, `value="digest"`, "</fieldset>")
-	assertLacks(t, body, `value="affiche"`, `name="scope"`, "data-quiet") // no venue followed; one group, no kinds of its own
+	assertLacks(t, body, `value="affiche"`, `name="scope"`) // no venue followed; one group, no kinds of its own
 
 	// Without JS, the save returns to « Quoi de neuf », where the form is.
 	if resp, _ := b.post(t, g+"/push/kinds", url.Values{"kind": {"added"}}); location(t, resp) != g+"/news" {
@@ -403,12 +403,11 @@ func TestPushKinds(t *testing.T) {
 			t.Errorf("%v: stored %s, %v; want %s", tc.form, got, err, tc.want)
 		}
 	}
-	// Under a saved « Rien », the « À faire » sentence is hidden and the bell crossed out.
+	// Under a saved « Rien », the « À faire » sentence is hidden.
 	_, body = b.get(t, g+"/news")
-	assertContains(t, body, `<p id="push-todo" hidden>`, " data-quiet defer>")
+	assertContains(t, body, `<p id="push-todo" hidden>`)
 	_, body = b.postRedirect(t, g+"/push/kinds", url.Values{"scope": {"account"}, "kind": {"reminders", "answers", "joins", "night"}})
 	assertContains(t, body, `value="added">`, `value="activity" checked>`, `<p id="push-todo">`)
-	assertLacks(t, body, "data-quiet")
 	req := b.postRequest(t, g+"/push/kinds", url.Values{})
 	req.Header.Set("HX-Request", "true")
 	if resp, _ := b.do(t, req); resp.StatusCode != http.StatusNoContent {
@@ -462,7 +461,6 @@ func TestPushKinds(t *testing.T) {
 	assertContains(t, body, `<legend>Pour g</legend>`, `value="account" checked>Comme mes autres groupes</label>`,
 		scoped("")+` class="hint">S'applique aussi à Collègues</legend>`, `<fieldset class="push-scoped" disabled hidden>`+"\n"+`<fieldset class="push-info"`,
 		`value="group">Réglages à part pour g</label>`, `value="none">Rien pour g</label>`, `Désactiver sur cet appareil</button>`)
-	assertLacks(t, body, "data-quiet")
 	b.postRedirect(t, g+"/push/kinds", url.Values{"scope": {"group"}, "kind": {"after"}})
 	_, body = b.get(t, g+"/news")
 	assertContains(t, body, `value="group" checked>`, scoped(" disabled hidden")+` class="hint">`, `<fieldset class="push-scoped">`+"\n"+`<fieldset class="push-info"`)
@@ -474,10 +472,10 @@ func TestPushKinds(t *testing.T) {
 	// Its own kinds here: Collègues alone follows the account, for groups joined later too.
 	_, body = b.get(t, "/g/"+other+"/news")
 	assertContains(t, body, `value="account" checked>`, `S'applique aussi aux groupes que tu rejoindras</legend>`)
-	// « Rien »: no kinds shown, « Réglages à part » starting from the account's; the bell crossed out.
+	// « Rien »: no kinds shown, « Réglages à part » starting from the account's.
 	b.postRedirect(t, g+"/push/kinds", url.Values{"scope": {"none"}})
 	_, body = b.get(t, g+"/news")
-	assertContains(t, body, `value="none" checked>`, " data-quiet defer>", `<p id="push-todo" hidden>`)
+	assertContains(t, body, `value="none" checked>`, `<p id="push-todo" hidden>`)
 	_, own, _ := strings.Cut(body, `<fieldset class="push-scoped" disabled hidden>`+"\n")
 	own, _, _ = strings.Cut(own, "</fieldset>")
 	assertContains(t, own, `value="added" checked>`)
@@ -488,12 +486,11 @@ func TestPushKinds(t *testing.T) {
 	b.postRedirect(t, g+"/push/kinds", url.Values{"scope": {"group"}, "kind": {"added"}})
 	_, body = b.get(t, g+"/news")
 	assertContains(t, body, `value="group" checked>`, `<p id="push-todo">`)
-	assertLacks(t, body, "data-quiet")
 	_, account, _ := strings.Cut(body, `class="hint">S'applique aussi à Collègues</legend>`)
 	account, _, _ = strings.Cut(account, "</fieldset>")
 	assertContains(t, account, `value="added">`, `value="activity">`)
 	_, body = b.get(t, "/g/"+other+"/news")
-	assertContains(t, body, `value="account" checked>`, `<p id="push-todo" hidden>`, " data-quiet defer>")
+	assertContains(t, body, `value="account" checked>`, `<p id="push-todo" hidden>`)
 }
 
 // A notification about the whole group opens /n/<id>, which the group cookie turns into its link.

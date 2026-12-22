@@ -77,12 +77,12 @@ func TestAfficheViews(t *testing.T) {
 		name, query, cards string
 		want               []string
 	}{
-		{"all", "", "1", []string{`href="` + g + `" aria-current="page">Notre liste</a>`, `href="` + g + `/listings">À l'affiche</a>`}},
+		{"all", "", "1", []string{tab(g, "Notre liste", true), tab(g+"/listings", "À l'affiche", false)}},
 		{"mine", "/mine", "", nil},
 		{"affiche", "/listings", "5,1,2,3,4", []string{
 			"<title>À l'affiche · g · Sorties</title>", `<h2 class="visually-hidden">À l'affiche</h2>`,
 			"Notre liste et les annonces des salles suivies. Réponds à une annonce pour l'ajouter à notre liste.",
-			`href="` + g + `/listings" aria-current="page">À l'affiche</a>`,
+			tab(g+"/listings", "À l'affiche", true),
 			`<nav class="picker-filter" aria-label="Annoncé par">`,
 			`<li><a href="` + g + `/listings?venue=salle-b">salle-b</a></li>`,
 			`<p id="answer-status" class="visually-hidden" role="status"></p>`,
@@ -122,11 +122,6 @@ func TestAfficheViews(t *testing.T) {
 	if j := strings.Index(body, `aria-label="Annoncé par"`); j < 0 || strings.Index(body, `<p class="hint">Notre liste`) < j {
 		t.Error("the explanation comes before the sub-filters")
 	}
-	// « Ajouter » in the page, not the fixed bar that would cover the answer strips; fixed on the list.
-	assertContains(t, body, `<div><a class="button add secondary" href="`+g+`/concerts/new">`)
-	assertLacks(t, body, `class="add-bar"`)
-	_, list := b.get(t, g)
-	assertContains(t, list, `<div class="add-bar"><a class="button add"`)
 
 	// An answer adds the import to the list and keeps it « À l'affiche », with its names;
 	// once past, an unanswered one shows nowhere.
@@ -244,14 +239,14 @@ func TestAfficheAfterUnfollow(t *testing.T) {
 		}
 	}
 	_, body := b.get(t, g)
-	assertContains(t, body, `href="`+g+`/listings">À l'affiche</a>`)
+	assertContains(t, body, tab(g+"/listings", "À l'affiche", false))
 	_, body = b.get(t, g+"/listings")
 	assertContains(t, body, `id="c2"`)
 	assertLacks(t, body, "Annoncé par")
 	// Answered, it is still an upcoming import: the link stays.
 	b.postRedirect(t, g+"/concerts/2/status", url.Values{"status": {"going"}})
 	_, body = b.get(t, g)
-	assertContains(t, body, `href="`+g+`/listings">À l'affiche</a>`)
+	assertContains(t, body, tab(g+"/listings", "À l'affiche", false))
 }
 
 func TestAfficheWithoutVenues(t *testing.T) {
@@ -409,7 +404,7 @@ func TestImportConcertPage(t *testing.T) {
 	g := "/g/" + secret
 	_, body := b.follow(t, g+"/concerts/2")
 	assertContains(t, body, `<a class="back" href="`+g+`/listings#c2">← À l'affiche</a>`, `<p class="meta">annoncée par salle-a</p>`)
-	assertLacks(t, body, "ajouté par", "Notre liste")
+	assertLacks(t, body, "ajouté par", "← Notre liste")
 
 	b.postRedirect(t, g+"/concerts/2/status", url.Values{"status": {"going"}, "back": {"concert"}})
 	_, body = b.follow(t, g+"/concerts/2")
@@ -422,7 +417,7 @@ func TestImportConcertPage(t *testing.T) {
 	ts.clock.Advance(2 * 24 * time.Hour)
 	_, body = b.follow(t, g+"/concerts/5")
 	assertContains(t, body, `<a class="back" href="`+g+`">← Notre liste</a>`)
-	assertLacks(t, body, "#c5", "À l'affiche</a>")
+	assertLacks(t, body, "#c5", "← À l'affiche")
 }
 
 func TestVenueName(t *testing.T) {
