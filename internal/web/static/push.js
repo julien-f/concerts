@@ -1,5 +1,5 @@
 // The member pages' script: answers tapped while one is sending (at the end), and « Notifications sur cet
-// appareil » (ADR 0013): subscribes this browser to the group's push messages, from « Quoi de neuf » or the
+// appareil » (ADR 0013): subscribes this browser to the group's push messages, from « Réglages » or the
 // offer after « J'y vais ». The service worker is registered on the tap that enables them, never on load.
 "use strict";
 
@@ -173,14 +173,11 @@ if (bell && bell.dataset.group) {
   window.addEventListener("pageshow", (event) => event.persisted && checkBell());
 }
 
-// status shows whether this phone gets this group's notifications: the settings on « Quoi de neuf », first
-// while off since they are what to do there.
+// status shows whether this phone gets this group's notifications: the settings on « Réglages ».
 function status(state) {
   pushState = state;
   revealOffers();
-  if (!box) return;
-  show(state);
-  if (state !== "on") document.querySelector("main h1").after(box);
+  if (box) show(state);
 }
 
 if (navigator.standalone === false) {

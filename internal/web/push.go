@@ -82,7 +82,7 @@ func pushQuiet(kinds []string) bool {
 	return !slices.Contains(kinds, push.KindTodo)
 }
 
-// pushScope is « Pour <groupe> » on « Quoi de neuf », for an account in several groups or whose
+// pushScope is « Pour <groupe> » on « Réglages », for an account in several groups or whose
 // member here has its own kinds: where this group's kinds come from.
 type pushScope struct {
 	Scope   string   // "account" (« Comme mes autres groupes »), "group" (« Réglages à part ») or "none" (« Rien »)
@@ -389,7 +389,7 @@ func (s *server) setPushKinds(w http.ResponseWriter, r *http.Request, gr *groupR
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	seeOther(w, r, gr.Base+"/news")
+	seeOther(w, r, gr.Base+"/settings#push")
 }
 
 // openGroup is where a notification about the whole group leads, at the group page's view

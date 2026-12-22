@@ -450,19 +450,22 @@ func dbState(t *testing.T, ts *testServer) string {
 	return s
 }
 
-func TestDevicePageOperatorLink(t *testing.T) {
+func TestSettingsOperatorLink(t *testing.T) {
 	t.Parallel()
 	e := newOperatorEnv(t)
 	tom := e.ts.browser(t)
 	tom.join(t, e.secret, "Tom")
 	const link = `<a class="button secondary block" href="/status">État du service</a>`
-	_, body := e.lea.get(t, "/g/"+e.secret+"/device")
+	_, body := e.lea.get(t, "/g/"+e.secret+"/settings")
 	assertContains(t, body, link)
-	_, body = tom.get(t, "/g/"+e.secret+"/device")
+	if got := strings.Join(headings(body), " | "); got != "Notifications sur cet appareil | Mon agenda | Appareils | Membres du groupe | Alertes du service | Se déconnecter" {
+		t.Errorf("operator's headings = %q", got)
+	}
+	_, body = tom.get(t, "/g/"+e.secret+"/settings")
 	assertLacks(t, body, "/status")
 	if err := e.ts.store.ClearOperator(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	_, body = e.lea.get(t, "/g/"+e.secret+"/device")
+	_, body = e.lea.get(t, "/g/"+e.secret+"/settings")
 	assertLacks(t, body, "/status")
 }

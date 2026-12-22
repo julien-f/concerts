@@ -88,16 +88,14 @@ func TestNews(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
-	if got := strings.Join(headings(body), " | "); got != "Bientôt | Cette semaine | Notifications sur cet appareil | Mon agenda" {
+	// The notifications and « Mon agenda » moved to « Réglages ».
+	if got := strings.Join(headings(body), " | "); got != "Bientôt | Cette semaine" {
 		t.Errorf("headings = %q", got)
 	}
+	assertLacks(t, body, `id="push"`, `id="agenda"`)
 	soon, week, _ := strings.Cut(body, "Cette semaine</h2>")
 	_, soon, _ = strings.Cut(soon, "Bientôt</h2>")
-	assertContains(t, body, "<h1>Quoi de neuf</h1>", `<link rel="manifest" href="`+g+`/manifest.webmanifest">`,
-		`<section id="push" class="push panel" hidden`,
-		// Off, the button says what it turns on, described by what one then receives.
-		`<p id="push-what" data-push-what hidden>Reçois une notification la veille de tes sorties,`,
-		`aria-describedby="push-what" hidden>Activer les notifications</button>`)
+	assertContains(t, body, "<h1>Quoi de neuf</h1>", `<link rel="manifest" href="`+g+`/manifest.webmanifest">`)
 	if got, want := strings.Join(newsBlocks(soon), " | "), "Demain | Dans sept jours"; got != want {
 		t.Errorf("Bientôt = %q, want %q", got, want)
 	}
@@ -122,11 +120,7 @@ func TestNews(t *testing.T) {
 	assertContains(t, week, `<p class="meta">jeu. 2 juil. · 20`+nbsp+`h, La Cigale <span class="tag">Complet</span></p>`,
 		`Y vont`+"\u202f"+`: Tom, toi</p>`, `Y va`+"\u202f"+`: toi</p>`, `Intéresse`+"\u202f"+`: Tom</p>`, `<span class="disc tone-0 disc-me">`)
 	assertLacks(t, week, "<h3>Aujourd")
-	assertLacks(t, body, "Rien de neuf", "Passé", "Mien", "new=1", `value="affiche"`)
-
-	// The settings left the main screen for this one.
-	_, home := lea.get(t, g)
-	assertLacks(t, home, `id="push"`)
+	assertLacks(t, body, "Rien de neuf", "Passé", "Mien", "new=1")
 
 	// « J'y vais » from « Bientôt »: htmx swaps the buttons alone and says it; without JS, back to « Quoi de neuf ».
 	req := lea.postRequest(t, g+"/concerts/3/status", url.Values{"status": {"going"}, "back": {"news"}})
@@ -294,13 +288,18 @@ func TestNewsAffiche(t *testing.T) {
 		return `<p>` + dot + `<a href="` + g + `/listings?new=1">` + text + `</a></p>`
 	}
 	_, body := b.get(t, g+"/news")
-	assertLacks(t, body, "new=1", `value="affiche"`)
+	assertLacks(t, body, "new=1")
+	// « Nouveautés des salles suivies » (on « Réglages ») only once a venue is followed.
+	_, settings := b.get(t, g+"/settings")
+	assertLacks(t, settings, `value="affiche"`)
 
 	// Followed, nothing new yet (a venue's first import only shows it was followed).
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Premier", Date: "2026-07-01", Venue: "Salle A"})
 	_, body = b.get(t, g+"/news")
-	assertContains(t, body, `value="affiche"`, "Rien de neuf cette semaine.")
+	assertContains(t, body, "Rien de neuf cette semaine.")
 	assertLacks(t, body, "new=1")
+	_, settings = b.get(t, g+"/settings")
+	assertContains(t, settings, `value="affiche"`)
 
 	ts.clock.Advance(24 * time.Hour)
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Neuf", Date: "2026-07-02", Venue: "Salle A"})
@@ -470,14 +469,17 @@ func TestNewsSeen(t *testing.T) {
 		t.Errorf("after Tom's answer: dots on %q", got)
 	}
 
-	// Neither HEAD nor « Nouvelle adresse »'s reload store anything.
+	// Neither HEAD nor « Nouvelle adresse »'s reload from a tab opened before « Mon agenda » moved to « Réglages »
+	// store anything; the latter goes on there.
 	answer(tom, "2")
 	req, err := http.NewRequest(http.MethodHead, ts.URL+g+"/news", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	lea.do(t, req)
-	_, _ = lea.get(t, g+"/news?agenda=new")
+	if resp, _ := lea.get(t, g+"/news?agenda=new"); resp.StatusCode != http.StatusSeeOther || location(t, resp) != g+"/settings?agenda=new#agenda" {
+		t.Errorf("/news?agenda=new: %d to %q, want 303 to %s/settings?agenda=new#agenda", resp.StatusCode, location(t, resp), g)
+	}
 	if got := dotted(g + "/news"); got != "Deux" {
 		t.Errorf("after HEAD and ?agenda: dots on %q", got)
 	}

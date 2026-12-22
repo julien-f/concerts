@@ -431,7 +431,7 @@ func rotateSecret(ctx context.Context, st *store.Store, w, notes io.Writer, base
 	}
 	_, _ = fmt.Fprintln(w, web.GroupURL(baseURL, secret))
 	_, _ = fmt.Fprintln(notes, "The old link no longer works; members open the new one, their account still recognized.\n"+
-		"Their calendar feeds stopped too: each recreates it (« Mon agenda » on « Quoi de neuf ») and subscribes again.")
+		"Their calendar feeds stopped too: each recreates it (« Mon agenda » on « Réglages ») and subscribes again.")
 	return nil
 }
 

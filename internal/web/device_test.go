@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -44,24 +45,46 @@ func (ts *testServer) device(t *testing.T, b *browser) store.Device {
 	return d
 }
 
-func TestDevicePage(t *testing.T) {
+func TestSettingsPage(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
 	secret := ts.newGroup(t, "g")
 	g := "/g/" + secret
 	lea := ts.browser(t)
 	body := lea.join(t, secret, "Léa")
-	assertContains(t, body, `<a class="gear" href="`+g+`/device" aria-label="Réglages"><svg`)
+	assertContains(t, body, `<a class="gear" href="`+g+`/settings" aria-label="Réglages"><svg`)
 
-	_, body = lea.get(t, g+"/device")
-	assertContains(t, body, "<h1>Cet appareil</h1>", `action="`+g+`/device/code"`, `href="`+g+`/device/sign-out"`)
+	// Alone in the group: the members' list holds Léa only.
+	_, body = lea.get(t, g+"/settings")
+	assertContains(t, body, "<title>Réglages · g · Sorties</title>", `<link rel="manifest" href="`+g+`/manifest.webmanifest">`, `action="`+g+`/device/code"`, `href="`+g+`/device/sign-out"`)
+	if got := strings.Join(headings(body), " | "); got != "Notifications sur cet appareil | Mon agenda | Appareils | Membres du groupe | Se déconnecter" {
+		t.Errorf("headings = %q", got)
+	}
+	assertOrder(t, body, "<h1>Réglages</h1>", "tu es Léa", `<section id="push" class="push panel" hidden`,
+		// Off, the button says what it turns on, described by what one then receives.
+		`<p id="push-what" data-push-what hidden>Reçois une notification la veille de tes sorties,`,
+		`aria-describedby="push-what" hidden>Activer les notifications</button>`)
+	if got := members(body); got != "Léa (toi)" {
+		t.Errorf("members alone = %q", got)
+	}
+	// An unclaimed member (from before accounts) is listed too, in alphabetical order.
+	if _, err := ts.store.CreateMember(context.Background(), 1, "Anna", 0); err != nil {
+		t.Fatal(err)
+	}
+	tom := ts.browser(t)
+	tom.join(t, secret, "Tom")
+	_, body = tom.get(t, g+"/settings")
+	if got := members(body); got != "Anna | Léa | Tom (toi)" {
+		t.Errorf("members = %q", got)
+	}
+
 	// The only device: the confirmation warns that coming back needs the organiser.
 	_, body = lea.get(t, g+"/device/sign-out")
 	assertContains(t, body, "C'est ton seul appareil\u202f: pour revenir, il faudra demander à l'organisateur du groupe.",
-		`action="`+g+`/device/sign-out" data-sign-out`)
+		`action="`+g+`/device/sign-out" data-sign-out`, `<a class="back" href="`+g+`/settings">← Annuler</a>`)
 
 	// Without identity, all lead to the invitation.
-	for _, path := range []string{"/device", "/device/sign-out"} {
+	for _, path := range []string{"/settings", "/device/sign-out"} {
 		if resp, _ := ts.browser(t).get(t, g+path); location(t, resp) != g {
 			t.Errorf("GET %s without identity: Location = %q, want %q", path, location(t, resp), g)
 		}
@@ -69,6 +92,38 @@ func TestDevicePage(t *testing.T) {
 	if resp, _ := ts.browser(t).post(t, g+"/device/code", nil); location(t, resp) != g {
 		t.Errorf("code without identity: Location = %q", location(t, resp))
 	}
+}
+
+// members lists « Membres du groupe »'s names, without their discs.
+func members(body string) string {
+	_, list, _ := strings.Cut(body, `<ul class="names members"`)
+	list, _, _ = strings.Cut(list, "</ul>")
+	var names []string
+	for _, m := range regexp.MustCompile(`</span>([^<]*)</li>`).FindAllStringSubmatch(list, -1) {
+		names = append(names, m[1])
+	}
+	return strings.Join(names, " | ")
+}
+
+// TestFormerDevicePaths: « Cet appareil » and « Ce n'est pas moi » lead to « Réglages », a visitor on to the invitation.
+func TestFormerDevicePaths(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	for _, b := range []*browser{lea, ts.browser(t)} {
+		resp, _ := b.get(t, g+"/device?account=new")
+		if loc := resp.Header.Get("Location"); resp.StatusCode != http.StatusMovedPermanently || loc != g+"/settings?account=new" {
+			t.Errorf("GET /device: %d to %q, want 301 to %s/settings?account=new", resp.StatusCode, loc, g)
+		}
+	}
+	// A stale « Ce n'est pas moi » deletes nothing.
+	resp, _ := lea.post(t, g+"/logout", nil)
+	if resp.StatusCode != http.StatusSeeOther || location(t, resp) != g+"/settings" {
+		t.Errorf("POST /logout: %d to %q, want 303 to %s/settings", resp.StatusCode, location(t, resp), g)
+	}
+	_, body := lea.get(t, g+"/settings")
+	assertContains(t, body, "tu es Léa")
 }
 
 // TestDeviceCode: a code from one device signs another in, once, within 10 minutes, in a group of its account.
@@ -104,7 +159,7 @@ func TestDeviceCode(t *testing.T) {
 	if d := ts.device(t, phone); d.AccountID != ts.device(t, lea).AccountID || d.ID == ts.device(t, lea).ID {
 		t.Errorf("phone's device = %+v, want a second device of Léa's account", d)
 	}
-	_, body = phone.get(t, g+"/device")
+	_, body = phone.get(t, g+"/settings")
 	assertContains(t, body, "tu es Léa")
 
 	// Reused, then wrong: refused on the invitation, the error tied to the field.
@@ -260,13 +315,7 @@ func TestSignOut(t *testing.T) {
 		t.Fatal(resp.StatusCode)
 	}
 
-	// A stale « Ce n'est pas moi » shows « Cet appareil » and deletes nothing.
-	resp, body := lea.post(t, g+"/logout", nil)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("stale logout: status = %d, want 200", resp.StatusCode)
-	}
-	assertContains(t, body, "<h1>Cet appareil</h1>")
-	_, body = lea.get(t, g+"/device/sign-out")
+	_, body := lea.get(t, g+"/device/sign-out")
 	assertContains(t, body, "Tes autres appareils restent connectés.")
 	assertLacks(t, body, "seul appareil")
 

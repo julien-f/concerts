@@ -1,6 +1,6 @@
 # Navigation and help: plan
 
-Branch: `settings` next (slice `tab-bar` merged 2026-12-22), then `help`.
+Branch: `help` next (slices `tab-bar` and `settings` merged 2026-12-22).
 
 Three slices, one branch each, merged in order with `--no-ff`: `tab-bar`, `settings`, `help` (take the next free slice numbers, 55–57 when written). Each merge drops its slice's section; the last merge deletes this file. What lasts goes into `docs/design.md` (Screens, Routes, Slices) and, for the URL, ADR 0016's list. Reviewed by front-end (F), server (T) and members' (U) reviewers, round 1 (2026-12-22).
 
@@ -16,14 +16,6 @@ Criteria: a member finds each feature unprompted; few taps for the frequent jobs
 Chosen (mockup board « A · Onglets en bas », `shots/mockup/Nav-A-onglets.dc.html.png`, owner 2026-12-22): a fixed bottom tab bar on member pages (Notre liste, À l'affiche, Mes sorties, Quoi de neuf), a header with the group name, « + » and a gear « Réglages »; a Réglages page gathering settings; a « Comment ça marche » page that doubles as a checklist. The mockup's labels « Liste » and « Nouveautés » are replaced by the names members know (U1, F3: « Nouveautés des salles suivies » is already a notification kind). After `tab-bar` is deployed, the owner tells the group once on WhatsApp that their name moved into the gear (U).
 
 ## Items
-
-### Slice `settings`: « Réglages »
-
-9. **Path**: the page becomes « Réglages » at `/g/{secret}/settings`; `GET /device` answers 301 to it before `requireMe`, query kept (a visitor then lands on the invitation, T5); `/device/code`, `/device/sign-out` and their POSTs keep their paths; `POST /logout` (web.go:205, rendering `s.device`) answers 303 to `/settings`. The gear links there. Proven by: HTTP tests of the 301 for a member and a visitor, query kept; the logout POST's 303; the page's title.
-10. **Sections, in order**: « tu es <nom> » first (U2); « Notifications » (the `#push` section moved whole from `news.html`, push.js unchanged since it finds it by id); « Mon agenda » (moved whole, `#agenda` kept); « Appareils » (today's device content); « Membres du groupe » (every member, disc and name, mine marked « (toi) »; the query the join screen uses); « Alertes du service » for the operator only; « Se déconnecter ». Proven by: HTTP test of the headings in order for a member and for the operator (alerts only there); members listed with an unclaimed member (`account_id` 0, members.go:58) and in a one-member group (T7).
-11. **Links that pointed at `/news#agenda`** (`feed.go:96,98`, `concerts.go:408`) go to `/settings#agenda` and `/settings?agenda=new#agenda`; the push offer's wording (partials.html:67) checked against the section's new place. Proven by: the feed and concert tests' expected targets updated.
-12. **« Quoi de neuf »** keeps only « Bientôt » and « Cette semaine ». `/news?agenda=…` (an old tab after creating a feed) answers 303 to `/settings` with the same query and `#agenda` (U6; a bare `#agenda` never reaches the server, accepted). Proven by: HTTP test that `/news` has no `#push` or `#agenda`, and of the redirect.
-13. **Docs**: design.md Screens (« Cet appareil » box becomes « Réglages »), Routes, slice line; ADR 0016's list gains `/settings`. Proven by: `grep -n '/device\b' docs/design.md docs/decisions/0016-url-conventions.md` shows it only as the redirect.
 
 ### Slice `help`: « Comment ça marche »
 

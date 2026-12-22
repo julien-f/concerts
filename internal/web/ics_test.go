@@ -215,7 +215,7 @@ func TestConcertAgendaLinks(t *testing.T) {
 
 	google := `href="https://calendar.google.com/calendar/render?action=TEMPLATE&amp;dates=`
 	hint := "<p class=\"hint\">Tes sorties «\u202fJ'y vais\u202f» et «\u202fÇa m'intéresse\u202f» sont déjà dans ton agenda abonné.</p>"
-	feedLink := `<a href="` + g + `/news#agenda">Toutes mes sorties dans mon agenda</a>`
+	feedLink := `<a href="` + g + `/settings#agenda">Toutes mes sorties dans mon agenda</a>`
 	for _, tc := range []struct {
 		name string
 		b    *browser
@@ -227,7 +227,7 @@ func TestConcertAgendaLinks(t *testing.T) {
 		{"not answered, with a feed", lea, 2, []string{google, hint, feedLink, "/agenda.ics"}, nil},
 		{"another member, without a feed", tom, 1, []string{google, feedLink}, []string{"agenda abonné"}},
 		{"public card", ts.browser(t), 1, []string{google, "/agenda.ics", "<svg class=\"icon\" aria-hidden=\"true\"><use href=\"#i-external\"/></svg></a>"},
-			[]string{"agenda abonné", "/news#agenda", "Tous mes concerts"}},
+			[]string{"agenda abonné", "/settings#agenda", "Tous mes concerts"}},
 		{"public card, past", ts.browser(t), 2, []string{google, "/agenda.ics"}, []string{"Tous mes concerts"}},
 	} {
 		_, body := tc.b.get(t, ts.concertURL(t, secret, tc.id))

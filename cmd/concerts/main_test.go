@@ -202,7 +202,7 @@ func TestGroupCommands(t *testing.T) {
 	if err := rotateSecret(ctx, st, &out, &notes, "https://x", id); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(out.String(), "https://x/g/") || !strings.Contains(notes.String(), "recreates it (« Mon agenda » on « Quoi de neuf »)") {
+	if !strings.HasPrefix(out.String(), "https://x/g/") || !strings.Contains(notes.String(), "recreates it (« Mon agenda » on « Réglages »)") {
 		t.Errorf("rotate-secret output %q, notes %q", out.String(), notes.String())
 	}
 
