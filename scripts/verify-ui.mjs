@@ -1734,12 +1734,20 @@ await context.addInitScript(function stubPush() {
 });
 const page = await context.newPage();
 let failures = 0;
+// A script error on any screen (push.js once took the help page's #push for its box).
+let pageErrors = [];
+page.on("pageerror", (e) => pageErrors.push(e.message));
 
 for (const s of screens) {
+  pageErrors = [];
   const resp = await s.go(page);
   if (resp && resp.status() >= 500) throw new Error(`${s.name}: HTTP ${resp.status()}`);
   writeFileSync(`${htmlDir}/${s.name}.html`, resp ? await resp.text() : await page.content());
   const problem = await s.check?.(page);
+  for (const e of pageErrors) {
+    failures++;
+    console.log(`check ${s.name}: script error: ${e}`);
+  }
   if (problem) {
     failures++;
     console.log(`check ${s.name}: ${problem}`);

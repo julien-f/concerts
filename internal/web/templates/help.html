@@ -1,6 +1,7 @@
 {{define "title"}}Comment ça marche · {{.Group.Name}} · Sorties{{end}}
 {{- /* Each section says what a feature does, my own state in bold, then links to where it is done: never a copy of
      its controls. A label quoted « … » here is the app's own (TestHelpLinks), but the phones' own menus. */}}
+{{- /* No id push.js looks up (#push, #push-todo): it is on every member page. */}}
 {{define "content"}}
 <h1>Comment ça marche</h1>
 <p>Ce que l'appli sait faire, et où tu en es.</p>
@@ -20,8 +21,8 @@
 <p><strong>{{if eq .Answers 0}}Pas encore de réponse à une sortie à venir.{{else if eq .Answers 1}}Tu as répondu à 1 sortie à venir.{{else}}Tu as répondu à {{.Answers}} sorties à venir.{{end}}</strong></p>
 <p><a class="button secondary" href="{{.Base}}">Notre liste</a></p>
 </section>
-<section class="panel" aria-labelledby="push">
-<h2 id="push">Être prévenu</h2>
+<section class="panel" aria-labelledby="notifications">
+<h2 id="notifications">Être prévenu</h2>
 <p>Des notifications pour ce qui te concerne : tes sorties, les places en trop, les sorties ajoutées. Tu les actives sur chaque appareil, puis tu choisis quoi recevoir. Sur iPhone, dans l'appli installée seulement.</p>
 <p><strong>{{if eq .PushDevices 0}}Pas encore activées.{{else if eq .PushDevices 1}}Activées sur 1 appareil.{{else}}Activées sur {{.PushDevices}} appareils.{{end}}</strong></p>
 <p><a class="button secondary" href="{{.Base}}/settings#push">Régler les notifications</a></p>
