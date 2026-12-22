@@ -22,7 +22,7 @@
 </section>
 <section class="panel" aria-labelledby="push">
 <h2 id="push">Être prévenu</h2>
-<p>Une notification la veille de tes sorties, quand quelqu'un a des places en trop pour une sortie qui t'intéresse, quand une sortie rejoint la liste. Tu les actives sur chaque appareil, puis tu choisis quoi recevoir. Sur iPhone, dans l'appli installée seulement.</p>
+<p>Des notifications pour ce qui te concerne : tes sorties, les places en trop, les sorties ajoutées. Tu les actives sur chaque appareil, puis tu choisis quoi recevoir. Sur iPhone, dans l'appli installée seulement.</p>
 <p><strong>{{if eq .PushDevices 0}}Pas encore activées.{{else if eq .PushDevices 1}}Activées sur 1 appareil.{{else}}Activées sur {{.PushDevices}} appareils.{{end}}</strong></p>
 <p><a class="button secondary" href="{{.Base}}/settings#push">Régler les notifications</a></p>
 </section>
@@ -34,7 +34,7 @@
 </section>
 <section class="panel" aria-labelledby="spare">
 <h2 id="spare">Places en trop</h2>
-<p>Une place en trop pour une sortie où tu vas ? Sur la page de la sortie, à « Places en trop », touche leur nombre : les membres que la sortie intéresse sont prévenus.</p>
+<p>Une place en trop pour une sortie où tu vas ? Sur la page de la sortie, à « Places en trop », touche leur nombre : les membres que la sortie intéresse le voient, et ceux qui ont activé les notifications sont prévenus.</p>
 <p><a class="button secondary" href="{{.Base}}/mine">Mes sorties</a></p>
 </section>
 <section class="panel" aria-labelledby="rate">
@@ -45,12 +45,12 @@
 </section>
 <section class="panel" aria-labelledby="add">
 <h2 id="add">Ajouter une sortie</h2>
-<p>Le plus simple : colle le lien de la page d'achat de la billetterie, puis « Pré-remplir » remplit le reste. Le + en haut de l'écran mène au même endroit.</p>
+<p>Le plus simple : colle le lien de la page d'achat de la billetterie, puis « Pré-remplir » remplit ce que la page donne. Le + en haut de l'écran mène au même endroit.</p>
 <p><a class="button secondary" href="{{.Base}}/concerts/new">Ajouter une sortie</a></p>
 </section>
 <section class="panel" aria-labelledby="share">
 <h2 id="share">Partager</h2>
-<p>Sur la page d'une sortie, « Partager » envoie son lien, sur WhatsApp ou ailleurs. Le lien montre la sortie, pas les noms du groupe.</p>
+<p>Sur la page d'une sortie, « Partager » envoie son lien, sur WhatsApp ou ailleurs. Hors du groupe, le lien montre la sortie sans les noms.</p>
 <p><a class="button secondary" href="{{.Base}}">Notre liste</a></p>
 </section>
 <section class="panel" aria-labelledby="devices">
