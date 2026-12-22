@@ -82,7 +82,7 @@ func pushQuiet(kinds []string) bool {
 	return !slices.Contains(kinds, push.KindTodo)
 }
 
-// pushScope is « Pour <groupe> » on « Quoi de neuf », for an account in several groups or whose
+// pushScope is « Pour <groupe> » on « Réglages », for an account in several groups or whose
 // member here has its own kinds: where this group's kinds come from.
 type pushScope struct {
 	Scope   string   // "account" (« Comme mes autres groupes »), "group" (« Réglages à part ») or "none" (« Rien »)
