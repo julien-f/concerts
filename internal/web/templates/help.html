@@ -1,0 +1,62 @@
+{{define "title"}}Comment ça marche · {{.Group.Name}} · Sorties{{end}}
+{{- /* Each section says what a feature does, my own state in bold, then links to where it is done: never a copy of
+     its controls. A label quoted « … » here is the app's own (TestHelpLinks), but the phones' own menus. */}}
+{{define "content"}}
+<h1>Comment ça marche</h1>
+<p>Ce que l'appli sait faire, et où tu en es.</p>
+{{- /* First: on iPhone, notifications need the installed app. A browser window can't tell whether the app is installed
+     elsewhere, so the only state is this line, shown by CSS in a browser tab alone. */}}
+<section class="panel" aria-labelledby="install">
+<h2 id="install">Installer l'appli</h2>
+<p class="in-browser"><strong>Tu lis ceci dans le navigateur.</strong></p>
+<p>Sur iPhone : ouvre le lien du groupe dans Safari, touche Partager, puis « Sur l'écran d'accueil ».</p>
+<p>Sur Android : ouvre le menu du navigateur, puis « Installer » ou « Ajouter à l'écran d'accueil ».</p>
+<p>Sur iPhone, les notifications ne marchent que dans l'appli installée. Si elle te demande ton nom, demande un code dans Réglages, « Ajouter un appareil », et tape-le dans l'appli.</p>
+<p><a class="button secondary" href="{{.Base}}/settings#devices">Réglages</a></p>
+</section>
+<section class="panel" aria-labelledby="answer">
+<h2 id="answer">Répondre</h2>
+<p>Sur chaque sortie, touche « J'y vais » ou « Ça m'intéresse » : elle rejoint « Mes sorties ». Tes réponses sont vues par tout le groupe.</p>
+<p><strong>{{if eq .Answers 0}}Pas encore de réponse à une sortie à venir.{{else if eq .Answers 1}}Tu as répondu à 1 sortie à venir.{{else}}Tu as répondu à {{.Answers}} sorties à venir.{{end}}</strong></p>
+<p><a class="button secondary" href="{{.Base}}">Notre liste</a></p>
+</section>
+<section class="panel" aria-labelledby="push">
+<h2 id="push">Être prévenu</h2>
+<p>Une notification la veille de tes sorties, quand quelqu'un a des places en trop pour une sortie qui t'intéresse, quand une sortie rejoint la liste. Tu les actives sur chaque appareil, puis tu choisis quoi recevoir. Sur iPhone, dans l'appli installée seulement.</p>
+<p><strong>{{if eq .PushDevices 0}}Pas encore activées.{{else if eq .PushDevices 1}}Activées sur 1 appareil.{{else}}Activées sur {{.PushDevices}} appareils.{{end}}</strong></p>
+<p><a class="button secondary" href="{{.Base}}/settings#push">Régler les notifications</a></p>
+</section>
+<section class="panel" aria-labelledby="agenda">
+<h2 id="agenda">Mon agenda</h2>
+<p>Les sorties où tu vas, et celles qui t'intéressent, dans ton agenda (Google, iPhone, Outlook), mises à jour toutes seules. Son adresse n'est qu'à toi : le groupe ne voit pas ton agenda.</p>
+<p><strong>{{if .Agenda}}Ton adresse d'agenda est créée.{{else}}Pas encore d'adresse d'agenda.{{end}}</strong></p>
+<p><a class="button secondary" href="{{.Base}}/settings#agenda">Mon agenda</a></p>
+</section>
+<section class="panel" aria-labelledby="spare">
+<h2 id="spare">Places en trop</h2>
+<p>Une place en trop pour une sortie où tu vas ? Sur la page de la sortie, à « Places en trop », touche leur nombre : les membres que la sortie intéresse sont prévenus.</p>
+<p><a class="button secondary" href="{{.Base}}/mine">Mes sorties</a></p>
+</section>
+<section class="panel" aria-labelledby="rate">
+<h2 id="rate">Donner son avis</h2>
+<p>Après une sortie, dis ce que tu en as pensé, de « J'ai adoré » à « J'ai détesté » : le groupe voit ton avis sur la sortie.</p>
+<p><strong>{{if eq .Unrated 0}}Aucune sortie n'attend ton avis.{{else if eq .Unrated 1}}1 sortie passée attend ton avis.{{else}}{{.Unrated}} sorties passées attendent ton avis.{{end}}</strong></p>
+<p><a class="button secondary" href="{{.Base}}/mine?past=all">Mes sorties passées</a></p>
+</section>
+<section class="panel" aria-labelledby="add">
+<h2 id="add">Ajouter une sortie</h2>
+<p>Le plus simple : colle le lien de la page d'achat de la billetterie, puis « Pré-remplir » remplit le reste. Le + en haut de l'écran mène au même endroit.</p>
+<p><a class="button secondary" href="{{.Base}}/concerts/new">Ajouter une sortie</a></p>
+</section>
+<section class="panel" aria-labelledby="share">
+<h2 id="share">Partager</h2>
+<p>Sur la page d'une sortie, « Partager » envoie son lien, sur WhatsApp ou ailleurs. Le lien montre la sortie, pas les noms du groupe.</p>
+<p><a class="button secondary" href="{{.Base}}">Notre liste</a></p>
+</section>
+<section class="panel" aria-labelledby="devices">
+<h2 id="devices">Autres appareils</h2>
+<p>Pour retrouver le groupe sur un autre téléphone, un ordinateur ou dans l'appli installée : dans Réglages, « Ajouter un appareil » donne un code à taper là-bas.</p>
+<p><strong>{{if eq .Devices 1}}Tu utilises l'appli sur 1 appareil.{{else}}Tu utilises l'appli sur {{.Devices}} appareils.{{end}}</strong></p>
+<p><a class="button secondary" href="{{.Base}}/settings#devices">Réglages</a></p>
+</section>
+{{end}}

@@ -175,6 +175,31 @@ func (s *Store) MemberSummaries(ctx context.Context, groupID int64) ([]MemberSum
 			`+effectiveKinds+`, m.account_id IS NOT NULL`+membersAccounts+`WHERE m.group_id = ? ORDER BY m.name_key`, groupID)
 }
 
+// Progress is how far a member uses the features « Comment ça marche » explains.
+type Progress struct {
+	Answers     int // their answers to live concerts dated today or later
+	Unrated     int // live past concerts they answered « J'y vais » and haven't rated
+	PushDevices int // devices with a push subscription for them; one from before accounts counts alone
+	Devices     int // their account's devices
+}
+
+// MemberProgress returns memberID's Progress on today (Paris date); ErrNotFound if no such member.
+func (s *Store) MemberProgress(ctx context.Context, memberID int64, today string) (Progress, error) {
+	var p Progress
+	err := s.db.QueryRowContext(ctx, `SELECT
+			(SELECT count(*) FROM statuses st JOIN concerts c ON c.id = st.concert_id
+				WHERE st.member_id = m.id AND c.deleted_at IS NULL AND c.date >= ?2),
+			(SELECT count(*) FROM statuses st JOIN concerts c ON c.id = st.concert_id
+				WHERE st.member_id = m.id AND c.deleted_at IS NULL AND c.date < ?2 AND st.status = 'going' AND st.rating IS NULL),
+			(SELECT count(DISTINCT coalesce(p.device_id, -p.id)) FROM push_subscriptions p WHERE p.member_id = m.id),
+			(SELECT count(*) FROM devices d WHERE d.account_id = m.account_id)
+		FROM members m WHERE m.id = ?1`, memberID, today).Scan(&p.Answers, &p.Unrated, &p.PushDevices, &p.Devices)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return p, err
+}
+
 // GroupMember is a member with its group, as find-member lists them.
 type GroupMember struct {
 	Group   Group

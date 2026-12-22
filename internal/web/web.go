@@ -203,6 +203,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	mux.HandleFunc("POST /g/{secret}/me", s.inGroup(s.join)) // the picker's form, before accounts (ADR 0016)
 	mux.HandleFunc("POST /g/{secret}/join/code", s.inGroup(s.joinCode))
 	mux.HandleFunc("GET /g/{secret}/settings", s.inGroup(requireMe(s.settings)))
+	mux.HandleFunc("GET /g/{secret}/help", s.inGroup(requireMe(s.help)))
 	mux.HandleFunc("POST /g/{secret}/logout", s.inGroup(requireMe(toSettings(http.StatusSeeOther)))) // « Ce n'est pas moi », before accounts: stale tabs
 	mux.HandleFunc("GET /g/{secret}/device", s.inGroup(toSettings(http.StatusMovedPermanently)))
 	mux.HandleFunc("POST /g/{secret}/device/code", s.inGroup(requireMe(s.deviceCode)))

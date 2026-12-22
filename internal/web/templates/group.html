@@ -51,7 +51,7 @@
 {{if .Affiche}}<p class="empty">{{if .Nouveau}}Rien de nouveau cette semaine{{$in}}.{{else if .Salle}}Rien à l'affiche pour {{venue .Salle}}{{$in}}.{{else if $in}}Rien à l'affiche{{$in}}.{{else}}Rien à l'affiche pour l'instant.{{end}}</p>
 {{else if $in}}<p class="empty">Aucune sortie à venir{{$in}}.</p>
 {{else}}{{if and .Mine .Past}}<p class="empty">Aucune sortie à venir parmi les tiennes.</p>
-{{else if .Mine}}<p class="empty">Touche « J'y vais » ou « Ça m'intéresse » sur une sortie : elle apparaîtra ici.</p>
+{{else if .Mine}}<p class="empty">Touche « J'y vais » ou « Ça m'intéresse » sur une sortie : elle apparaîtra ici. <a href="{{.Base}}/help">Comment ça marche</a></p>
 {{else if .Past}}<p class="empty">Aucune sortie à venir. Ajoute la prochaine !</p>
 {{else}}<p class="empty">Aucune sortie pour l'instant. Ajoute la première !</p>{{end}}
 {{- /* Named, for whoever wouldn't guess the header's « + ». */}}

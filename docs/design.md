@@ -12,7 +12,7 @@ A WhatsApp group of friends (5–30 people) shares concerts and sees who goes to
 - No sign-up: joining from the link (a free name or a new one) creates an account bound to the browser, which then locks that name; another device signs in with a code ([ADR 0017](decisions/0017-accounts-bound-to-the-browser.md), slice 43).
 - A daily job imports the agendas of the venues a group follows, shown « À l'affiche » while upcoming, beside the group's own concerts; once someone answers, also in the group's list, « Notre liste » (slices 12, 14, 21).
 - The link is an invitation: anyone holding it can join under a new name or a free one, never a claimed one; if it leaks, the secret is rotated.
-- Members see a footer: « Code source » (the repository) and, when `local.mk` sets `CONTACT_URL` (compiled in: no root, nothing in the repository), « Une idée, un bug ? » (`mailto:` or `https://`, e.g. `wa.me`); members rarely have a GitHub account. The public concert page has no footer.
+- Members see a footer: « Comment ça marche » (slice 57), « Code source » (the repository) and, when `local.mk` sets `CONTACT_URL` (compiled in: no root, nothing in the repository), « Une idée, un bug ? » (`mailto:` or `https://`, e.g. `wa.me`); members rarely have a GitHub account. The public concert page has no footer.
 - One can belong to several groups: an account holds one member per group, listed under the group name (slices 13, 43).
 - Go, single binary under systemd on a shared personal server, run by a dedicated user from its home, behind Caddy over a Unix socket ([ADR 0008](decisions/0008-deployment-under-a-home-user.md)).
 - Public repository on GitHub. The pre-commit hook is the safeguard (what it runs: [CLAUDE.md](../CLAUDE.md#commands)); a GitHub workflow reruns `make check` on pushes to `main` and on pull requests, a backstop for contributors who skip the hook, never the only place a check runs. `make deploy` runs govulncheck first, so a vulnerability published since, or newly reached by a code change, still blocks a deploy. CI uses the latest Go 1.26 patch, so `go.mod`'s `go` line is a minimum, not bumped for each Go security release; Dependabot opens one grouped pull request a week for Go modules.
@@ -66,7 +66,7 @@ A WhatsApp group of friends (5–30 people) shares concerts and sees who goes to
 
 ## Screens
 
-Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and tablets: a portrait iPad is exactly 48 rem) the column is 56 rem and the main screen, concert page and form use the width (below). Landmarks `<header>`, `<main>`, `<nav aria-label="Filtre">`. Header on every group page: group name, then on member pages « + » and the gear to « Réglages » (tab bar, below). `<title>` starts with the banner or « Erreur » when there is one, so no-JS screen-reader users hear it after a redirect. The account banner (`?account=new`, set by the join that created the account, or a migrating page load itself; any member page, from the layout): « Ton nom est maintenant réservé à cet appareil : personne d'autre ne peut répondre à ta place. Pour ouvrir l'appli ailleurs (ordinateur, app sur l'écran d'accueil), touche Réglages (la roue en haut) puis « Ajouter un appareil ». » with « Réglages »; not after a code sign-in, nor on the next visit.
+Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and tablets: a portrait iPad is exactly 48 rem) the column is 56 rem and the main screen, concert page and form use the width (below). Landmarks `<header>`, `<main>`, `<nav aria-label="Filtre">`. Header on every group page: group name, then on member pages « + » and the gear to « Réglages » (tab bar, below). `<title>` starts with the banner or « Erreur » when there is one, so no-JS screen-reader users hear it after a redirect. The account banner (`?account=new`, set by the join that created the account, or a migrating page load itself; any member page, from the layout): « Ton nom est maintenant réservé à cet appareil : personne d'autre ne peut répondre à ta place. Pour ouvrir l'appli ailleurs (ordinateur, app sur l'écran d'accueil), touche Réglages (la roue en haut) puis « Ajouter un appareil ». » with « Réglages » and « Installer l'appli » (to « Comment ça marche », `#install`); not after a code sign-in, nor on the next visit.
 
 ### Invitation (`/g/<secret>`, `/mine` or `/listings` without identity)
 
@@ -104,8 +104,19 @@ The header's gear leads here (slice 56), current there; the former `…/device` 
 - « Mon agenda » (slice 37, [ADR 0015](decisions/0015-calendar-feed.md)), a block; its heading is `#agenda` (`tabindex=-1`, so the browser focuses it when the address names it). Off: « Les sorties où tu vas, et celles qui t'intéressent marquées « Peut-être », dans ton agenda, mis à jour tout seuls. » and « Mettre mes sorties dans mon agenda ». On: « Ajouter à Google Agenda » (https base URL only) with how to turn its sync on in the phone's app; « iPhone, Mac » (`webcal://`); the address in a read-only field, « Copier l'adresse » revealed by `share.js` (« Adresse copiée. » in a status region), « Autres agendas (Outlook.com : Ajouter un calendrier › S'abonner à partir du web) : colle cette adresse. Garde-la pour toi : elle montre tes sorties. »; « Nouvelle adresse » after « L'ancienne adresse ne marchera plus : supprime l'ancien agenda et abonne-toi de nouveau. », then « Nouvelle adresse créée. » (not after the first address, which replaces none). The demo seeds no feed, so `verify-ui` sees both states.
 - « Appareils »: « Ajouter un appareil » (POST) shows the code « 482 913 », « Valable jusqu'à 14 h 32 » and the steps, saying it serves this phone's home-screen app too, with « ← Réglages »; reloading makes another (`no-store`).
 - « Membres du groupe »: every member, claimed or not, alphabetical, disc then name (the invitation's discs), mine « (toi) ».
+- « Aide »: « Comment ça marche » (slice 57).
 - For the operator's account only, « Alertes du service » with a link « État du service » to `/status` (slice 48); nothing on the group page.
 - « Se déconnecter de cet appareil » → a confirmation (no JS needed); on the account's last device: « C'est ton seul appareil : pour revenir, il faudra demander à l'organisateur du groupe. » `push.js` drops the browser's subscription first.
+
+### Comment ça marche (`/g/<secret>/help`)
+
+Slice 57. Linked from « Réglages » (« Aide »), the footer, the account banner (« Installer l'appli », `#install`) and the empty « Mes sorties ». One panel per feature, each saying what it does, then the member's own state in bold, then links to where it is done: never a copy of its controls (a second copy to keep in step). In order:
+
+- « Installer l'appli » first, since on iPhone notifications need the installed app: iPhone (Safari, Partager, « Sur l'écran d'accueil ») and Android (the browser's menu, « Installer » or « Ajouter à l'écran d'accueil »), no menu glyphs; then a code from « Ajouter un appareil » if the app asks the name. Its only state, « Tu lis ceci dans le navigateur », shows under `@media (display-mode: browser)` alone: a browser tab can't tell whether the app is installed elsewhere.
+- « Répondre »: my answers to upcoming outings counted; answers are seen by the group.
+- « Être prévenu »: « Activées sur N appareils » or « Pas encore activées », from my push subscriptions in this group counted by device (one from before accounts alone; the server can't tell which device is reading).
+- « Mon agenda » (an address or not; mine only), « Places en trop », « Donner son avis » (my unrated past « J'y vais »), « Ajouter une sortie » (pasting the ticketing link, « Pré-remplir »), « Partager », « Autres appareils » (my account's devices, stated, not ticked: one is normal).
+- Kept true by `TestHelpLinks`: every link of the content leads within the group to an existing target (fragment included), and every quoted label is an element's whole text in another template or a whole Go string, but the phones' menus.
 
 ### État du service (`/status`, the operator's)
 
@@ -548,6 +559,7 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c`, push's 
 | POST | `…/join` | `pick` (a tapped name) renders its confirmation (200; a claimed one 422), which sends `member_id`; claim a free `member_id` or create `name`, for the browser's account (a new one, with this device, without); `…/me`, the picker's, still accepted | 303 `next` (a concert, edit or add-form path, `/news`, `/mine` or `/listings`) or `…`, with `?account=new` when the account is new; 422 invitation (claimed name, invalid, group full) |
 | POST | `…/join/code` | a device `code` from another device of an account in this group: this browser becomes its device (leaving its own account) | 303 `next` or `…`; 422 invitation; 429 while code entry is closed |
 | GET | `…/settings` | « Réglages »; `?agenda=new` its « Mon agenda » banner | page |
+| GET | `…/help` | « Comment ça marche »: each feature with my state (slice 57) | page |
 | GET | `…/device` | the former « Cet appareil », before slice 56 | 301 `…/settings`, query kept (before `requireMe`) |
 | POST | `…/device/code` | a new code for adding a device, replacing the live one | page, `no-store` |
 | GET | `…/device/sign-out` | the sign-out's confirmation, with the last-device warning | page |
@@ -687,6 +699,7 @@ One slice per branch, fast-forwarded when it is one commit, else merged with `--
 54. **What `/status` misses**: the sync's and backup's last good run, members' notifications (migration 0036), the server's errors since it started and the running version.
 55. **Tab bar**: the views as tabs at the bottom (in the header from 48 rem), « + » and the gear in the header, the member's name moved to « Cet appareil ».
 56. **Réglages**: « Cet appareil » becomes « Réglages » (`/settings`), gathering the notifications and « Mon agenda » (from « Quoi de neuf »), the devices and the group's members; `/device`, `/logout` and `/news?agenda` lead there.
+57. **Comment ça marche** (`/help`): one panel per feature with the member's own state and links to where it is done, linked from « Réglages », the footer, the account banner and the empty « Mes sorties »; `TestHelpLinks` keeps its links and labels true.
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
 

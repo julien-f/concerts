@@ -1517,6 +1517,19 @@ const screens = [
     go: (p) => submit(p, 'a:has-text("Se déconnecter de cet appareil")'),
     check: async (p) => ((await p.isVisible('p:has-text("C\'est ton seul appareil")')) ? null : "no last-device warning"),
   },
+  // « Comment ça marche », from « Réglages »' « Aide »: one panel per feature, the browser-tab line shown here.
+  {
+    name: "help",
+    go: async (p) => {
+      await p.goto(`${groupURL}/settings`);
+      return submit(p, 'main a.button:has-text("Comment ça marche")');
+    },
+    check: async (p) => {
+      if (!(await p.$('h1:text-is("Comment ça marche")'))) return "« Aide » does not lead to « Comment ça marche »";
+      if ((await p.$$("main section.panel")).length !== 9) return "want 9 sections";
+      return (await p.isVisible(".in-browser")) ? null : "« Tu lis ceci dans le navigateur » hidden in a browser tab";
+    },
+  },
   // The operator's status page, from « Réglages »: the failing venue first, the rest on one line. Another
   // browser gets the unknown path's page.
   {

@@ -179,6 +179,9 @@ button { cursor: pointer; }
 /* Lines kept readable at full width; glued words and links must not widen the page. */
 .ticket .about p { max-width: 70ch; margin: 0 0 var(--space-3); overflow-wrap: anywhere; } /* literal: a readable line */
 .price { white-space: nowrap; }
+/* « Comment ça marche »: « Tu lis ceci dans le navigateur » in a browser tab, not in the installed app. */
+.in-browser { display: none; }
+@media (display-mode: browser) { .in-browser { display: block; } }
 
 /* Components: one section per role, each sampled in every state on /catalog (make demo). */
 
