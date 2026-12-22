@@ -8,7 +8,7 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 **When:** the owner brings it up; put off by choice (2026-12-05), don't propose it again before. A risk to close, not a feature awaiting a request. Only by hand so far: `scripts/backup-pull` and `scripts/backup-restore` ([operations](operations.md#a-copy-off-the-server)). Leads:
 - First check whether the server is already backed up (host snapshots, a whole-server backup) and covers `/home/<name>/backups`, not the live database.
-- Best fit: another machine pulls nightly with `rsync` and a key limited to `rrsync -ro /home/<name>/backups`; the server holds no credential, so a compromise cannot delete the copies. `make install` rewrites `authorized_keys` with the deploy key only, so it must learn to keep that second key first. Retention on the puller: about 14 daily, 8 weekly, 12 monthly.
+- Best fit: another machine pulls nightly with `rsync` and a key limited to `rrsync -ro /home/<name>/backups`; the server holds no credential, so a compromise cannot delete the copies. Its key needs a `command=` line, which `make key-add` (plain `restrict` only) can't write: add it by hand; key-add and key-remove keep other lines. Retention on the puller: about 14 daily, 8 weekly, 12 monthly.
 - Without an always-on machine: restic to BorgBase or a storage box in append-only mode, pruned from a trusted machine.
 - A periodic restore test (`PRAGMA integrity_check`, `list-groups`). The nightly backup on the server alerts the operator since slice 48 (failed, or none good for 36 h: [ADR 0018](decisions/0018-source-alerts-by-push.md)); a copy off the server would need its own alert, from the puller (its cron mail).
 

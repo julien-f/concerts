@@ -24,8 +24,7 @@ uid=$(id -u "$PROXY_USER" 2>/dev/null) || die "no user $PROXY_USER"
 [ "$uid" != 0 ] || die "the proxy user cannot be root"
 host=${base_url#https://}
 host=${host%%/*}
-grep -Eq '^(ssh-|ecdsa-|sk-)' "$key" || die "$key: not an SSH public key"
-[ "$(grep -c . "$key")" = 1 ] || die "$key: one key expected"
+key_fingerprint "$key" >/dev/null
 command -v sudo >/dev/null || die "sudo is required (the deploy user restarts the service through it)"
 command -v curl >/dev/null || die "curl is required (health check)"
 if findmnt -no OPTIONS -T /home | tr , '\n' | grep -qx noexec; then die "/home is mounted noexec"; fi
@@ -65,10 +64,8 @@ for d in bin data backups; do
 done
 [ ! -L "$H/.ssh" ] || die "$H/.ssh is a symlink"
 install -d -o root -g root -m 0755 "$H/.ssh"
-# restrict: no forwarding, agent or pty. Root-owned, so the key holder cannot lift it.
-printf 'restrict %s\n' "$(cat "$key")" >"$H/.ssh/authorized_keys.new"
-chmod 0644 "$H/.ssh/authorized_keys.new"
-mv "$H/.ssh/authorized_keys.new" "$H/.ssh/authorized_keys"
+# Root-owned, so the key holder cannot lift restrict. Seeded once; then make key-add/key-remove manage it.
+[ -f "$H/.ssh/authorized_keys" ] || keys_add "$H/.ssh/authorized_keys" "$key"
 
 if $selinux; then
 	# systemd refuses to execute files labelled as home content.
