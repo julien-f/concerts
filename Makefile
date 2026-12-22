@@ -99,9 +99,15 @@ scp -q deploy/* $(1) $(ADMIN_HOST):"$$d/" && \
 ssh -t $(ADMIN_HOST) "sudo sh $$d/$(2); s=\$$?; rm -r $$d; exit \$$s"
 endef
 
+# A key file, quoted for the shell: a leading ~/ expanded here, as quoting stops the shell's.
+keyfile = '$(patsubst ~/%,$(HOME)/%,$(1))'
+
+# The key goes under a fixed name: the file's own name would reach root's shell unchecked.
 install:
-	@{ test -n "$(PROXY_USER)" && test -n "$(BASE_URL)" && test -n "$(DEPLOY_KEY)" && test -f $(DEPLOY_KEY); } || { echo "PROXY_USER, BASE_URL and DEPLOY_KEY (a public key file) are required: set them in local.mk, see docs/operations.md" >&2; exit 1; }
-	$(call as_root,$(DEPLOY_KEY),install.sh $(NAME) $(PROXY_USER) $(BASE_URL) $$d/$(notdir $(DEPLOY_KEY)))
+	@{ test -n "$(PROXY_USER)" && test -n "$(BASE_URL)" && test -n "$(DEPLOY_KEY)" && test -f $(call keyfile,$(DEPLOY_KEY)); } || { echo "PROXY_USER, BASE_URL and DEPLOY_KEY (a public key file) are required: set them in local.mk, see docs/operations.md" >&2; exit 1; }
+	k=$$(mktemp -d) && cp $(call keyfile,$(DEPLOY_KEY)) "$$k/key.pub" && \
+	$(call as_root,$$k/key.pub,install.sh $(NAME) $(PROXY_USER) $(BASE_URL) $$d/key.pub); \
+	s=$$?; rm -r "$$k"; exit $$s
 
 uninstall:
 	$(call as_root,,uninstall.sh $(NAME))
