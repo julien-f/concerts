@@ -753,7 +753,8 @@ const screens = [
     name: "push-offer",
     go: async (p) => {
       await p.click("#c1 [data-push-offer-on]");
-      await p.waitForSelector('#c1 [data-push-offer]:has-text("Notifications activées")');
+      // Its hidden half already holds the text: wait for it shown, which push.js does just before the focus.
+      await p.waitForSelector('#c1 [data-push-offer] > span:last-child:visible:has-text("Notifications activées")');
       return null;
     },
     check: async (p) => {
