@@ -405,7 +405,7 @@ func (s *server) showConcertPage(w http.ResponseWriter, r *http.Request, gr *gro
 	p := &concertPage{groupRequest: gr, concertFacts: s.facts(c), Statuses: newStatusBlock(gr, roster, c, ss, "concert", s.upcoming(c)),
 		Share: s.shareLink(c), Affiche: !visible(c, ss) && s.upcoming(c), Listed: visible(c, ss)}
 	if gr.Me != nil {
-		p.MyAgenda = gr.Base + "/news#agenda"
+		p.MyAgenda = gr.Base + "/settings#agenda"
 		p.HasFeed = gr.Me.FeedToken != ""
 	}
 	q := r.URL.Query()

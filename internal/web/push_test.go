@@ -367,7 +367,7 @@ func TestPushKinds(t *testing.T) {
 	ts := newTestServer(t)
 	b, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
-	_, body := b.get(t, g+"/news")
+	_, body := b.get(t, g+"/settings")
 	assertContains(t, body, `<section id="push" class="push panel" hidden`, `<p id="push-todo">On te prévient toujours`,
 		`<fieldset class="push-info" aria-describedby="push-todo"><legend>Pour info</legend>`,
 		`value="added" checked> Sorties ajoutées à notre liste</label>`,
@@ -376,9 +376,9 @@ func TestPushKinds(t *testing.T) {
 	assertOrder(t, body, `value="added"`, `value="activity"`, `value="digest"`, "</fieldset>")
 	assertLacks(t, body, `value="affiche"`, `name="scope"`) // no venue followed; one group, no kinds of its own
 
-	// Without JS, the save returns to « Quoi de neuf », where the form is.
-	if resp, _ := b.post(t, g+"/push/kinds", url.Values{"kind": {"added"}}); location(t, resp) != g+"/news" {
-		t.Errorf("no-JS save: to %s, want %s/news", resp.Header.Get("Location"), g)
+	// Without JS, the save returns to « Réglages », where the form is.
+	if resp, _ := b.post(t, g+"/push/kinds", url.Values{"kind": {"added"}}); location(t, resp) != g+"/settings#push" {
+		t.Errorf("no-JS save: to %s, want %s/settings#push", resp.Header.Get("Location"), g)
 	}
 	// What is stored: « À faire » always, but under « Rien »; the words of a page from before ADR 0019 still accepted.
 	ctx := context.Background()
@@ -404,7 +404,7 @@ func TestPushKinds(t *testing.T) {
 		}
 	}
 	// Under a saved « Rien », the « À faire » sentence is hidden.
-	_, body = b.get(t, g+"/news")
+	_, body = b.get(t, g+"/settings")
 	assertContains(t, body, `<p id="push-todo" hidden>`)
 	_, body = b.postRedirect(t, g+"/push/kinds", url.Values{"scope": {"account"}, "kind": {"reminders", "answers", "joins", "night"}})
 	assertContains(t, body, `value="added">`, `value="activity" checked>`, `<p id="push-todo">`)
@@ -413,11 +413,11 @@ func TestPushKinds(t *testing.T) {
 	if resp, _ := b.do(t, req); resp.StatusCode != http.StatusNoContent {
 		t.Errorf("htmx: %d, want 204", resp.StatusCode)
 	}
-	_, body = b.get(t, g+"/news")
+	_, body = b.get(t, g+"/settings")
 	assertContains(t, body, `value="added">`, `value="activity">`)
 	// A kind the page hides (no venue followed) stays as chosen through a save.
 	b.postRedirect(t, g+"/push/kinds", url.Values{"kind": {"affiche", "added"}})
-	_, body = b.get(t, g+"/news")
+	_, body = b.get(t, g+"/settings")
 	assertContains(t, body, `<input type="hidden" name="kind" value="affiche">`)
 	if resp, _ := b.post(t, g+"/push/kinds", url.Values{"kind": {"everything"}}); resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("unknown kind: %d, want 400", resp.StatusCode)
@@ -457,12 +457,12 @@ func TestPushKinds(t *testing.T) {
 
 	// The form, in several groups: the scopes, the kinds under the checked one, the others' disabled.
 	scoped := func(kinds string) string { return `<fieldset class="push-scoped"` + kinds + `><legend` }
-	_, body = b.get(t, g+"/news")
+	_, body = b.get(t, g+"/settings")
 	assertContains(t, body, `<legend>Pour g</legend>`, `value="account" checked>Comme mes autres groupes</label>`,
 		scoped("")+` class="hint">S'applique aussi à Collègues</legend>`, `<fieldset class="push-scoped" disabled hidden>`+"\n"+`<fieldset class="push-info"`,
 		`value="group">Réglages à part pour g</label>`, `value="none">Rien pour g</label>`, `Désactiver sur cet appareil</button>`)
 	b.postRedirect(t, g+"/push/kinds", url.Values{"scope": {"group"}, "kind": {"after"}})
-	_, body = b.get(t, g+"/news")
+	_, body = b.get(t, g+"/settings")
 	assertContains(t, body, `value="group" checked>`, scoped(" disabled hidden")+` class="hint">`, `<fieldset class="push-scoped">`+"\n"+`<fieldset class="push-info"`)
 	// The « À faire » sentence once, outside the scopes, describing each « Pour info ».
 	if n := strings.Count(body, `id="push-todo"`); n != 1 {
@@ -470,11 +470,11 @@ func TestPushKinds(t *testing.T) {
 	}
 	assertOrder(t, body, `<p id="push-todo">`, `<legend>Pour g</legend>`)
 	// Its own kinds here: Collègues alone follows the account, for groups joined later too.
-	_, body = b.get(t, "/g/"+other+"/news")
+	_, body = b.get(t, "/g/"+other+"/settings")
 	assertContains(t, body, `value="account" checked>`, `S'applique aussi aux groupes que tu rejoindras</legend>`)
 	// « Rien »: no kinds shown, « Réglages à part » starting from the account's.
 	b.postRedirect(t, g+"/push/kinds", url.Values{"scope": {"none"}})
-	_, body = b.get(t, g+"/news")
+	_, body = b.get(t, g+"/settings")
 	assertContains(t, body, `value="none" checked>`, `<p id="push-todo" hidden>`)
 	_, own, _ := strings.Cut(body, `<fieldset class="push-scoped" disabled hidden>`+"\n")
 	own, _, _ = strings.Cut(own, "</fieldset>")
@@ -484,12 +484,12 @@ func TestPushKinds(t *testing.T) {
 	// the one following the account doesn't.
 	ts.exec(t, "UPDATE accounts SET push_kinds = '' WHERE id = ?", d.AccountID)
 	b.postRedirect(t, g+"/push/kinds", url.Values{"scope": {"group"}, "kind": {"added"}})
-	_, body = b.get(t, g+"/news")
+	_, body = b.get(t, g+"/settings")
 	assertContains(t, body, `value="group" checked>`, `<p id="push-todo">`)
 	_, account, _ := strings.Cut(body, `class="hint">S'applique aussi à Collègues</legend>`)
 	account, _, _ = strings.Cut(account, "</fieldset>")
 	assertContains(t, account, `value="added">`, `value="activity">`)
-	_, body = b.get(t, "/g/"+other+"/news")
+	_, body = b.get(t, "/g/"+other+"/settings")
 	assertContains(t, body, `value="account" checked>`, `<p id="push-todo" hidden>`)
 }
 

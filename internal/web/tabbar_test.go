@@ -63,7 +63,7 @@ func TestTabBar(t *testing.T) {
 			{"news", g + "/news", "Quoi de neuf", 1},
 			{"concert page", c, "", 1},
 			{"history", g + "/concerts/1/history", "", 1},
-			{"device", g + "/device", "", 1},
+			{"settings", g + "/settings", "", 1},
 			{"in-group 404", g + "/concerts/99", "", 1},
 			{"new form", g + "/concerts/new", "", 0},
 			{"edit form", g + "/concerts/1/edit", "", 0},
@@ -114,14 +114,14 @@ func TestTabBar(t *testing.T) {
 }
 
 // TestHeader: « + » and the gear, named by their labels; the gear current on its page; the member's name gone from
-// the header, still first on « Cet appareil ».
+// the header, still first on « Réglages ».
 func TestHeader(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
 	lea, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
 	add := `<a class="add-top" href="` + g + `/concerts/new" aria-label="Ajouter une sortie"><svg`
-	gear := `<a class="gear" href="` + g + `/device" aria-label="Réglages"`
+	gear := `<a class="gear" href="` + g + `/settings" aria-label="Réglages"`
 	header := func(path string) string {
 		t.Helper()
 		_, body := lea.get(t, path)
@@ -132,9 +132,9 @@ func TestHeader(t *testing.T) {
 	list := header(g)
 	assertContains(t, list, add, gear+`><svg`)
 	assertLacks(t, list, "Léa", "aria-current")
-	assertContains(t, header(g+"/device"), add, gear+` aria-current="page"><svg`)
-	_, device := lea.get(t, g+"/device")
-	assertOrder(t, device, "<h1>Cet appareil</h1>", "tu es Léa", "<h2>")
+	assertContains(t, header(g+"/settings"), add, gear+` aria-current="page"><svg`)
+	_, settings := lea.get(t, g+"/settings")
+	assertOrder(t, settings, "<h1>Réglages</h1>", "tu es Léa", "<h2")
 }
 
 // TestEmptyAdd: the empty « Notre liste » and « Mes sorties » name « Ajouter une sortie », for whoever wouldn't guess

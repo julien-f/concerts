@@ -71,8 +71,8 @@ func TestConcertNotFoundPage(t *testing.T) {
 	t.Run("without identity", func(t *testing.T) {
 		resp, body := ts.browser(t).get(t, g+"/concerts/1")
 		check(t, resp, body)
-		if strings.Contains(body, ", cet appareil") {
-			t.Errorf("« Cet appareil » shown without identity")
+		if strings.Contains(body, `class="gear"`) {
+			t.Errorf("« Réglages » shown without identity")
 		}
 	})
 

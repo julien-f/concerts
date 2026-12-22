@@ -198,7 +198,7 @@ func TestAgendaSection(t *testing.T) {
 	tom.joinInsecure(t, secret, "Tom")
 
 	// Off: what it brings, then one button.
-	_, body := lea.get(t, g+"/news")
+	_, body := lea.get(t, g+"/settings")
 	_, section, _ := strings.Cut(body, `<section class="panel" aria-labelledby="agenda">`)
 	assertContains(t, section, `<h2 id="agenda" tabindex="-1">Mon agenda</h2>`,
 		`<p id="agenda-what">Les sorties où tu vas, et celles qui t'intéressent marquées`,
@@ -212,12 +212,12 @@ func TestAgendaSection(t *testing.T) {
 
 	// The first address replaces none: no « Nouvelle adresse créée. ».
 	resp, _ := lea.post(t, g+"/agenda", nil)
-	if got := location(t, resp); got != g+"/news#agenda" {
+	if got := location(t, resp); got != g+"/settings#agenda" {
 		t.Errorf("first address: Location = %q", got)
 	}
 	token := ts.memberFeed(t, secret, "Léa")
 	feed := "https://concerts.example/agenda/" + token + "/concerts.ics"
-	_, body = lea.get(t, g+"/news")
+	_, body = lea.get(t, g+"/settings")
 	_, section, _ = strings.Cut(body, `aria-labelledby="agenda">`)
 	assertLacks(t, body, "Nouvelle adresse créée")
 	assertContains(t, section, `href="https://www.google.com/calendar/render?cid=webcal%3A%2F%2Fconcerts.example%2Fagenda%2F`+token+`%2Fconcerts.ics"`,
@@ -235,14 +235,14 @@ func TestAgendaSection(t *testing.T) {
 	// « Nouvelle adresse »: its banner, only right after the redirect; the old one stops, the new one works,
 	// others' feeds are untouched.
 	resp, _ = lea.post(t, g+"/agenda", nil)
-	if got := location(t, resp); got != g+"/news?agenda=new#agenda" {
+	if got := location(t, resp); got != g+"/settings?agenda=new#agenda" {
 		t.Errorf("new address: Location = %q", got)
 	}
-	_, body = lea.get(t, g+"/news?agenda=new")
+	_, body = lea.get(t, g+"/settings?agenda=new")
 	_, section, _ = strings.Cut(body, `aria-labelledby="agenda">`)
 	assertContains(t, body, "<title>Nouvelle adresse créée – ")
 	assertContains(t, section, `<div class="banner" role="status"><p>Nouvelle adresse créée.</p></div>`)
-	_, body = lea.get(t, g+"/news")
+	_, body = lea.get(t, g+"/settings")
 	assertLacks(t, body, "Nouvelle adresse créée")
 	rotated := ts.memberFeed(t, secret, "Léa")
 	if rotated == token || rotated == "" {

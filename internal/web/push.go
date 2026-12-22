@@ -389,7 +389,7 @@ func (s *server) setPushKinds(w http.ResponseWriter, r *http.Request, gr *groupR
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	seeOther(w, r, gr.Base+"/news")
+	seeOther(w, r, gr.Base+"/settings#push")
 }
 
 // openGroup is where a notification about the whole group leads, at the group page's view

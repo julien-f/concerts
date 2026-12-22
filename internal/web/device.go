@@ -16,23 +16,65 @@ const deviceCodeTTL = 10 * time.Minute
 
 type devicePage struct {
 	*groupRequest
-	Confirm bool   // the sign-out confirmation
-	Last    bool   // this browser is its account's only device
-	Code    string // the code page's code, its digits grouped by three
-	Until   string // the code's expiry, Paris time (« 14 h 32 »)
+	Last  bool   // the sign-out confirmation: this browser is its account's only device
+	Code  string // the code page's code, its digits grouped by three
+	Until string // the code's expiry, Paris time (« 14 h 32 »)
+}
+
+type settingsPage struct {
+	*groupRequest
+	PushScope *pushScope   // nil: the kinds alone, the account's
+	Agenda    *agendaLinks // my calendar feed, nil without one
+	AgendaNew bool         // the banner after « Nouvelle adresse »
+	Members   []pickName   // the group's, alphabetical
 	// Operator: this account gets the source alerts, so « État du service » links to their page.
 	Operator bool
 }
 
-// device is « Cet appareil », reached from the header's gear (« Réglages »): « Ajouter un appareil » and sign-out. The former
-// « Ce n'est pas moi » (POST …/logout, from stale tabs) shows it too, deleting nothing.
-func (s *server) device(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
-	op, err := s.store.Operator(r.Context())
+// settings is « Réglages », reached from the header's gear: notifications, « Mon agenda », devices, the group's
+// members and sign-out.
+func (s *server) settings(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
+	ctx := r.Context()
+	p := &settingsPage{groupRequest: gr}
+	var err error
+	if p.PushScope, err = s.newPushScope(ctx, gr); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if gr.Me.FeedToken != "" {
+		p.Agenda = s.agendaLinks(gr.Me.FeedToken)
+		if r.URL.Query().Has("agenda") {
+			p.AgendaNew, p.Notice = true, "Nouvelle adresse créée"
+		}
+	}
+	ms, err := s.store.Members(ctx, gr.Group.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	discs := newRoster(ms)
+	for _, m := range ms {
+		p.Members = append(p.Members, pickName{m, discs[m.ID]})
+	}
+	op, err := s.store.Operator(ctx)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, "device", &devicePage{groupRequest: gr, Operator: err == nil && op == gr.device.AccountID})
+	p.Operator = err == nil && op == gr.device.AccountID
+	s.render(w, r, http.StatusOK, "settings", p)
+}
+
+// toSettings answers the former « Cet appareil » (GET …/device, 301, query kept) and « Ce n'est pas moi » (POST
+// …/logout, from stale tabs: 303, deleting nothing) with « Réglages »; a visitor goes on to the invitation from there.
+func toSettings(code int) groupHandler {
+	return func(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
+		target := gr.Base + "/settings"
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, target, code) //nolint:gosec // G710: the group's own path
+	}
 }
 
 // signOutPage confirms the sign-out, warning when this browser is the account's last device.
@@ -42,7 +84,7 @@ func (s *server) signOutPage(w http.ResponseWriter, r *http.Request, gr *groupRe
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, "device", &devicePage{groupRequest: gr, Confirm: true, Last: n <= 1})
+	s.render(w, r, http.StatusOK, "sign-out", &devicePage{groupRequest: gr, Last: n <= 1})
 }
 
 // signOut deletes this browser's device (its push subscriptions, of every group, go with it) and expires its

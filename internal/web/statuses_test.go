@@ -306,7 +306,8 @@ func TestPushOffer(t *testing.T) {
 		{"affiche", "1", "going", "affiche", "", nil, done + defaults},
 		{"concert", "1", "going", "concert", "", nil, done + defaults},
 		{"todo only", "1", "going", "list", "", []string{"reminders"}, done},
-		{"news", "1", "going", "news", "", nil, ""},
+		// « Quoi de neuf » lost its own « Activer » to « Réglages ».
+		{"news", "1", "going", "news", "", nil, done + defaults},
 		{"interested", "1", "interested", "list", "", nil, ""},
 		{"cleared", "1", "", "list", "", nil, ""},
 		{"today", "2", "going", "list", "", nil, ""},
@@ -333,7 +334,7 @@ func TestPushOffer(t *testing.T) {
 		} else {
 			assertContains(t, body, `<p class="note" data-push-offer data-said="Te rappeler la veille`,
 				`hidden><span>Te rappeler la veille`+"\u202f"+`? <button type="button" class="link" data-push-offer-on>Activer<span class="visually-hidden"> les notifications</span></button></span>`,
-				`<span hidden>`+tt.want+` <a href="`+g+`/news#push">Choisir quoi recevoir</a></span></p>`)
+				`<span hidden>`+tt.want+` <a href="`+g+`/settings#push">Choisir quoi recevoir</a></span></p>`)
 		}
 		if tt.kinds != nil {
 			lea.postRedirect(t, g+"/push/kinds", url.Values{"scope": {"account"}, "kind": {"added", "activity"}})

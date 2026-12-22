@@ -258,7 +258,7 @@ const screens = [
       return r;
     },
     check: async (p) =>
-      (await p.isVisible('.banner:has-text("réservé à cet appareil") a[href$="/device"]')) ? null : "no banner after the join",
+      (await p.isVisible('.banner:has-text("réservé à cet appareil") a[href$="/settings"]')) ? null : "no banner after the join",
   },
   // Then this group's invitation.
   {
@@ -545,12 +545,12 @@ const screens = [
       return paulDot ? null : "no dot for the next member on this phone";
     },
   },
-  // « Mon agenda » on « Quoi de neuf »: off on the news screen (the demo seeds no feed), on here; the feed answers,
+  // « Mon agenda » on « Réglages »: off at first (the demo seeds no feed), on here; the feed answers,
   // and « Nouvelle adresse » replaces it, the focus on the section's heading.
   {
     name: "agenda",
     go: async (p) => {
-      await p.goto(`${groupURL}/news`);
+      await p.goto(`${groupURL}/settings`);
       return submit(p, 'button:has-text("Mettre mes sorties dans mon agenda")');
     },
     check: async (p) => {
@@ -569,15 +569,15 @@ const screens = [
       return (await focusOn(p, "agenda")) ? null : "the focus is not on « Mon agenda » after a new address";
     },
   },
-  // « Notifications sur cet appareil » (push.js, on « Quoi de neuf »), PushManager stubbed by stubPush below.
+  // « Notifications sur cet appareil » (push.js, on « Réglages »), PushManager stubbed by stubPush below.
   {
     name: "push-off",
     go: async (p) => {
-      await p.goto(`${groupURL}/news`);
+      await p.goto(`${groupURL}/settings`);
       await p.waitForSelector("[data-push-on]:visible");
       return null;
     },
-    // Off, the settings come first: « Activer » in the first screen of a phone, even with a full week.
+    // Off: « Activer » in the first screen of a phone, under « tu es Léa ».
     check: async (p) => {
       if ((await p.$eval("[data-push-on]", (b) => b.getBoundingClientRect().bottom)) > 844) return "« Activer » is below the first 844 px";
       return null;
@@ -611,7 +611,7 @@ const screens = [
       await tick("added", false);
       await tick("activity", false);
       await tick("activity", true);
-      await p.goto(`${groupURL}/news`);
+      await p.goto(`${groupURL}/settings`);
       await p.waitForSelector("[data-push-off]:visible");
       if (await p.isChecked('#push input[value="added"]:enabled')) return "the unticked kind was not saved";
       // The main screen, without the settings, still re-posts the subscription for whoever is picked here.
@@ -620,7 +620,7 @@ const screens = [
         .then(() => true, () => false);
       await p.goto(groupURL);
       if (!(await refresh)) return "the main screen does not re-post the subscription";
-      await p.goto(`${groupURL}/news`);
+      await p.goto(`${groupURL}/settings`);
       await p.waitForSelector("[data-push-off]:visible");
       if (await p.isChecked('#push input[value="added"]:enabled')) return "Léa's kinds were lost on the way";
       // Two groups: this one follows the account's kinds, shown under « Comme mes autres groupes ».
@@ -636,12 +636,12 @@ const screens = [
       if (await p.isVisible('#push input[value="activity"]')) return "kinds shown under « Rien »";
       if (await p.isVisible("#push-todo")) return "« On te prévient toujours » shown under « Rien »";
       // Saved, then loaded: the sentence is hidden from the start, not once push.js runs.
-      await p.goto(`${groupURL}/news`);
+      await p.goto(`${groupURL}/settings`);
       await p.waitForSelector("[data-push-off]:visible");
       if (await p.isVisible("#push-todo")) return "« On te prévient toujours » shown under a saved « Rien »";
       await scope("group");
       if (!(await p.isVisible("#push-todo"))) return "« On te prévient toujours » not back with « Réglages à part »";
-      await p.goto(`${groupURL}/news`);
+      await p.goto(`${groupURL}/settings`);
       await p.waitForSelector("[data-push-off]:visible");
       if (!(await p.isChecked('#push input[name=scope][value="group"]'))) return "« Réglages à part » not saved";
       if (!(await p.isChecked('#push input[value="activity"]:enabled'))) return "« Réglages à part » did not start from the account's kinds";
@@ -654,7 +654,7 @@ const screens = [
   {
     name: "push-scope",
     go: async (p) => {
-      await p.goto(`${groupURL}/news`);
+      await p.goto(`${groupURL}/settings`);
       await p.waitForSelector("[data-push-off]:visible");
       return null;
     },
@@ -663,10 +663,10 @@ const screens = [
     name: "push-denied",
     go: async (p) => {
       await p.evaluate(() => localStorage.setItem("pushStub", "denied"));
-      await p.goto(`${groupURL}/news`);
+      await p.goto(`${groupURL}/settings`);
       await p.click("[data-push-off]");
       await p.waitForSelector('#push [role=status]:has-text("désactivées")');
-      await p.goto(`${groupURL}/news`);
+      await p.goto(`${groupURL}/settings`);
       await p.waitForSelector('#push [role=status]:has-text("bloquées")');
       if (await p.isVisible("[data-push-on]")) throw new Error("push-denied: « Activer » shown");
       return null;
@@ -676,7 +676,7 @@ const screens = [
     name: "push-ios",
     go: async (p) => {
       await p.evaluate(() => localStorage.setItem("pushStub", "ios"));
-      await p.goto(`${groupURL}/news`);
+      await p.goto(`${groupURL}/settings`);
       await p.waitForSelector('#push [role=status]:has-text("Partager")');
       if (await p.isVisible("[data-push-on]")) throw new Error("push-ios: « Activer » shown");
       return null;
@@ -758,7 +758,7 @@ const screens = [
     },
   },
   {
-    // « Activer » in the offer: on, with the member's kinds and a link to choose them; then off again from « Quoi de neuf ».
+    // « Activer » in the offer: on, with the member's kinds and a link to choose them; then off again from « Réglages ».
     name: "push-offer",
     go: async (p) => {
       await p.click("#c1 [data-push-offer-on]");
@@ -768,10 +768,10 @@ const screens = [
     },
     check: async (p) => {
       if (!(await p.evaluate(() => document.activeElement?.matches("[data-push-offer]")))) return "focus is not on the offer";
-      if (!(await p.$('#c1 [data-push-offer] a[href$="/news#push"]'))) return "no « Choisir quoi recevoir »";
+      if (!(await p.$('#c1 [data-push-offer] a[href$="/settings#push"]'))) return "no « Choisir quoi recevoir »";
       const said = await p.textContent("#answer-status[role=status]");
       if (!said.startsWith("Notifications activées")) return `status region says « ${said} »`;
-      await p.goto(`${groupURL}/news`);
+      await p.goto(`${groupURL}/settings`);
       await p.click("[data-push-off]");
       await p.waitForSelector('#push [role=status]:has-text("désactivées")');
       // Blocked, iPhone Safari, or shown on 3 visits already: no offer.
@@ -1498,15 +1498,15 @@ const screens = [
       return (await p.$(".head.fam-cinema .date")) ? null : "the date column has no cinema fill";
     },
   },
-  // « Cet appareil », from the header's gear.
+  // « Réglages », from the header's gear.
   {
-    name: "device",
+    name: "settings",
     go: async (p) => {
       await p.goto(groupURL);
       return submit(p, "a.gear");
     },
     check: async (p) => {
-      if (!(await p.$('h1:text-is("Cet appareil")'))) return "the gear does not lead to « Cet appareil »";
+      if (!(await p.$('h1:text-is("Réglages")'))) return "the gear does not lead to « Réglages »";
       return (await p.$('a.button[href="/status"]:text-is("État du service")')) ? null : "no « État du service » for the operator";
     },
   },
@@ -1516,12 +1516,12 @@ const screens = [
     go: (p) => submit(p, 'a:has-text("Se déconnecter de cet appareil")'),
     check: async (p) => ((await p.isVisible('p:has-text("C\'est ton seul appareil")')) ? null : "no last-device warning"),
   },
-  // The operator's status page, from « Cet appareil »: the failing venue first, the rest on one line. Another
+  // The operator's status page, from « Réglages »: the failing venue first, the rest on one line. Another
   // browser gets the unknown path's page.
   {
     name: "status",
     go: async (p) => {
-      await p.goto(`${groupURL}/device`);
+      await p.goto(`${groupURL}/settings`);
       return submit(p, 'a:has-text("État du service")');
     },
     check: async (p) => {
@@ -1563,7 +1563,7 @@ const screens = [
   {
     name: "device-code",
     go: async (p) => {
-      await p.goto(`${groupURL}/device`);
+      await p.goto(`${groupURL}/settings`);
       const r = await submit(p, 'button:has-text("Ajouter un appareil")');
       codeCache = r.headers()["cache-control"];
       return r;
@@ -1599,7 +1599,7 @@ const screens = [
     },
     check: async (p) => {
       if (await p.$('.banner:has-text("réservé à cet appareil")')) return "the account banner after a code sign-in";
-      await p.goto(`${groupURL}/device`);
+      await p.goto(`${groupURL}/settings`);
       return (await p.textContent("main")).includes("tu es Léa") ? null : "not signed in as Léa after the code";
     },
   },
@@ -1608,7 +1608,7 @@ const screens = [
   {
     name: "signed-out",
     go: async (p) => {
-      await p.goto(`${groupURL}/news`);
+      await p.goto(`${groupURL}/settings`);
       await p.waitForSelector("[data-push-on]:visible, [data-push-off]:visible");
       if (await p.isVisible("[data-push-on]")) {
         await p.click("[data-push-on]");
@@ -2046,10 +2046,12 @@ for (const s of screens) {
   await p.goto(groupURL);
   const dot = await p.$eval(".bell .dot", (d) => !d.hidden);
   await submit(p, "a.bell");
+  const news = p.url();
+  await submit(p, "a.gear");
   await p.waitForSelector("#push:not([hidden])");
-  if (dot || errors.length || !p.url().endsWith("/news")) {
+  if (dot || errors.length || !news.endsWith("/news")) {
     failures++;
-    console.log(`storage off: dot ${dot}, page errors ${JSON.stringify(errors)}, at ${p.url()}`);
+    console.log(`storage off: dot ${dot}, page errors ${JSON.stringify(errors)}, bell to ${news}`);
   }
   console.log("storage off: checked");
   await ctx.close();
@@ -2061,7 +2063,7 @@ for (const s of screens) {
   await ctx.addInitScript(() => delete window.PushManager);
   const p = await ctx.newPage();
   await p.goto(groupURL);
-  await p.goto(`${groupURL}/news`);
+  await p.goto(`${groupURL}/settings`);
   await p.waitForLoadState("load");
   const shown = await p.evaluate(() => [...document.querySelectorAll("#push, #push [data-push-on]")].some((e) => e.checkVisibility()));
   if (shown) {

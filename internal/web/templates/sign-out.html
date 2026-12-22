@@ -1,0 +1,12 @@
+{{define "title"}}Se déconnecter · {{.Group.Name}} · Sorties{{end}}
+{{define "tabbar"}}{{""}}{{end}}
+{{define "content"}}
+<p><a class="back" href="{{.Base}}/settings">← Annuler</a></p>
+<h1>Se déconnecter de cet appareil ?</h1>
+<p>Tu ne seras plus {{.Me.Name}} ici, dans aucun de tes groupes, et cet appareil ne recevra plus leurs notifications.</p>
+{{if .Last}}<p class="error">C'est ton seul appareil : pour revenir, il faudra demander à l'organisateur du groupe.</p>
+{{else}}<p>Tes autres appareils restent connectés.</p>
+{{end}}
+{{- /* The sign-out of every group: push.js drops this browser's subscription first. */}}
+<form method="post" action="{{.Base}}/device/sign-out" data-sign-out><button class="button danger block">Me déconnecter</button></form>
+{{end}}

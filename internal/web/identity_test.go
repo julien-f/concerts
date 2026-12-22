@@ -253,7 +253,7 @@ func TestJoinWithoutJS(t *testing.T) {
 	lea := ts.browser(t)
 	body := lea.join(t, secret, "Léa")
 	assertContains(t, body, "<!doctype html>", `aria-label="Réglages"`, "Aucune sortie")
-	_, body = lea.get(t, "/g/"+secret+"/device")
+	_, body = lea.get(t, "/g/"+secret+"/settings")
 	assertContains(t, body, "tu es Léa")
 
 	// Another phone: Léa is claimed, so neither listed nor taken by a tap.
@@ -598,7 +598,7 @@ func TestWelcome(t *testing.T) {
 		t.Errorf("join: Location = %q, want the page asked for with the banner", got)
 	}
 	_, body := lea.get(t, location(t, resp))
-	assertContains(t, body, "<title>Ton nom est réservé – ", banner, "touche Réglages (la roue en haut) puis", `href="`+g+`/device">Réglages</a>`)
+	assertContains(t, body, "<title>Ton nom est réservé – ", banner, "touche Réglages (la roue en haut) puis", `href="`+g+`/settings">Réglages</a>`)
 	_, body = ts.browser(t).postRedirect(t, g+"/join", url.Values{"member_id": {fmt.Sprint(free.ID)}})
 	assertContains(t, body, banner)
 	// The next visit, from the bare link: no banner.

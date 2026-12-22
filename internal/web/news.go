@@ -32,16 +32,18 @@ type newsPage struct {
 	*groupRequest
 	Soon []newsBlock // « Ça m'intéresse » from tomorrow to newsDays ahead
 	week
-	Blocks      []newsBlock  // week.Events by concert, ordered by each one's newest
-	SeenUpTo    string       // what this page shows as seen, stored by the server and by its bell in the browser
-	NewCountNew bool         // the « N nouvelles sorties » line has an import newer than what the member was last shown
-	PushScope   *pushScope   // nil: the kinds alone, the account's
-	Agenda      *agendaLinks // my calendar feed, nil without one
-	AgendaNew   bool         // the banner after « Nouvelle adresse »
+	Blocks      []newsBlock // week.Events by concert, ordered by each one's newest
+	SeenUpTo    string      // what this page shows as seen, stored by the server and by its bell in the browser
+	NewCountNew bool        // the « N nouvelles sorties » line has an import newer than what the member was last shown
 }
 
-// news is « Quoi de neuf »: what others did this week, my concerts soon, and the push settings.
+// news is « Quoi de neuf »: what others did this week and my concerts soon. ?agenda, from a tab opened when
+// « Mon agenda » was here, goes on to « Réglages ».
 func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
+	if r.URL.Query().Has("agenda") {
+		seeOther(w, r, gr.Base+"/settings?"+r.URL.RawQuery+"#agenda")
+		return
+	}
 	ctx := r.Context()
 	now := s.now()
 	paris := now.In(validate.Paris)
@@ -49,17 +51,6 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	date := func(days int) string { return paris.AddDate(0, 0, days).Format(time.DateOnly) }
 	gr.Tab = "news"
 	p := &newsPage{groupRequest: gr}
-	var err error
-	if p.PushScope, err = s.newPushScope(ctx, gr); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	if gr.Me.FeedToken != "" {
-		p.Agenda = s.agendaLinks(gr.Me.FeedToken)
-		if r.URL.Query().Has("agenda") {
-			p.AgendaNew, p.Notice = true, "Nouvelle adresse créée"
-		}
-	}
 
 	soon, err := s.store.Answered(ctx, gr.Group.ID, gr.Me.ID, date(1), date(newsDays), store.Interested, false)
 	if err != nil {
@@ -93,11 +84,11 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	isNew := func(at time.Time) bool { return at.UTC().Format(time.RFC3339) > prev }
 	p.NewCountNew = p.NewCount > 0 && isNew(p.newestImport)
 	// render stores what the page shows once nothing can fail before it: up to the last elapsed second, since
-	// times are whole seconds and an event later in this one would read as seen. Not on HEAD, nor when
-	// « Nouvelle adresse » reloads the page while the member reads it; a failure only leaves a stale dot.
+	// times are whole seconds and an event later in this one would read as seen. Not on HEAD; a failure only
+	// leaves a stale dot.
 	render := func() {
 		p.SeenUpTo = min(p.Latest, now.Add(-time.Second).UTC().Format(time.RFC3339))
-		if r.Method == http.MethodGet && !r.URL.Query().Has("agenda") && p.SeenUpTo > prev {
+		if r.Method == http.MethodGet && p.SeenUpTo > prev {
 			if err := s.store.SetNewsSeen(ctx, gr.Me.ID, p.SeenUpTo); err != nil {
 				s.log.WarnContext(ctx, "news seen", "err", err)
 			}

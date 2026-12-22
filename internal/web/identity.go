@@ -384,7 +384,7 @@ func requireMe(h groupHandler) groupHandler {
 	}
 }
 
-// pickName is an unclaimed member of the invitation with their disc, as the status lines show them.
+// pickName is a member with their disc, as the status lines show them: the invitation's unclaimed ones, « Réglages »'s all.
 type pickName struct {
 	store.Member
 	person

@@ -23,14 +23,14 @@
 {{block "brand" .}}<a class="brand" href="{{.Base}}">{{.Group.Name}}</a>{{end}}
 {{if .Me}}<div class="me">
 <a class="add-top" href="{{.Base}}/concerts/new" aria-label="Ajouter une sortie"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></a>
-<a class="gear" href="{{.Base}}/device" aria-label="Réglages"{{block "device" .}}{{end}}><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg></a>
+<a class="gear" href="{{.Base}}/settings" aria-label="Réglages"{{block "gear" .}}{{end}}><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg></a>
 </div>{{end}}
 </header>
 <main>
 {{- /* After the migration or join that created the account; see Welcome. */}}
 {{if .Welcome}}<div class="banner" role="status">
 <p>Ton nom est maintenant réservé à cet appareil : personne d'autre ne peut répondre à ta place. Pour ouvrir l'appli ailleurs (ordinateur, app sur l'écran d'accueil), touche Réglages (la roue en haut) puis « Ajouter un appareil ».</p>
-<a class="button secondary" href="{{.Base}}/device">Réglages</a>
+<a class="button secondary" href="{{.Base}}/settings">Réglages</a>
 </div>{{end}}
 {{template "content" .}}
 </main>
