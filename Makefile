@@ -12,7 +12,7 @@ $(shell [ -d "$$(git config core.hooksPath)" ] || git config core.hooksPath .git
 ADDR ?= :8080
 DEMO_DB ?= demo.db
 
-.PHONY: run test lint fmt vuln check build demo verify-ui shots-diff measure-scroll measure install uninstall deploy rollback print-deploy-host
+.PHONY: run test lint fmt vuln check build demo verify-ui shots-diff measure-scroll measure install uninstall keys key-add key-remove deploy rollback print-deploy-host
 
 run:
 	CONCERTS_BASE_URL=http://localhost:8080 go run ./cmd/concerts serve
@@ -76,12 +76,12 @@ $(GOLANGCI_LINT):
 # deploy/rollback log in as the service user (DEPLOY_HOST=<name>@<server>) and need no root.
 # The service user is DEPLOY_HOST's, so install can't set up a second instance under another name.
 NAME ?= $(or $(if $(findstring @,$(DEPLOY_HOST)),$(firstword $(subst @, ,$(DEPLOY_HOST)))),concerts)
-ifneq ($(filter deploy rollback,$(MAKECMDGOALS)),)
+ifneq ($(filter deploy rollback keys,$(MAKECMDGOALS)),)
 ifeq ($(DEPLOY_HOST),)
 $(error DEPLOY_HOST is required: set it in local.mk, see docs/operations.md)
 endif
 endif
-ifneq ($(filter install uninstall,$(MAKECMDGOALS)),)
+ifneq ($(filter install uninstall key-add key-remove,$(MAKECMDGOALS)),)
 ifeq ($(ADMIN_HOST),)
 $(error ADMIN_HOST is required: set it in local.mk, see docs/operations.md)
 endif
@@ -99,12 +99,34 @@ scp -q deploy/* $(1) $(ADMIN_HOST):"$$d/" && \
 ssh -t $(ADMIN_HOST) "sudo sh $$d/$(2); s=\$$?; rm -r $$d; exit \$$s"
 endef
 
+# A key file, quoted for the shell: a leading ~/ expanded here, as quoting stops the shell's.
+keyfile = '$(patsubst ~/%,$(HOME)/%,$(1))'
+
+# The key goes under a fixed name, like key-add's: the file's own name would reach root's shell unchecked.
 install:
-	@{ test -n "$(PROXY_USER)" && test -n "$(BASE_URL)" && test -n "$(DEPLOY_KEY)" && test -f $(DEPLOY_KEY); } || { echo "PROXY_USER, BASE_URL and DEPLOY_KEY (a public key file) are required: set them in local.mk, see docs/operations.md" >&2; exit 1; }
-	$(call as_root,$(DEPLOY_KEY),install.sh $(NAME) $(PROXY_USER) $(BASE_URL) $$d/$(notdir $(DEPLOY_KEY)))
+	@{ test -n "$(PROXY_USER)" && test -n "$(BASE_URL)" && test -n "$(DEPLOY_KEY)" && test -f $(call keyfile,$(DEPLOY_KEY)); } || { echo "PROXY_USER, BASE_URL and DEPLOY_KEY (a public key file) are required: set them in local.mk, see docs/operations.md" >&2; exit 1; }
+	k=$$(mktemp -d) && cp $(call keyfile,$(DEPLOY_KEY)) "$$k/key.pub" && \
+	$(call as_root,$$k/key.pub,install.sh $(NAME) $(PROXY_USER) $(BASE_URL) $$d/key.pub); \
+	s=$$?; rm -r "$$k"; exit $$s
 
 uninstall:
 	$(call as_root,,uninstall.sh $(NAME))
+
+# Keys allowed to log in as the service user (docs/operations.md, Deploy keys).
+keys:
+	ssh -T $(DEPLOY_HOST) ssh-keygen -lf .ssh/authorized_keys
+
+key-add:
+	@test -n "$(KEY)" || { echo "KEY=<public key, or its file> is required" >&2; exit 1; }
+	k=$$(mktemp -d) && \
+	case '$(KEY)' in ssh-* | ecdsa-* | sk-*) printf '%s\n' '$(KEY)' >"$$k/key.pub" ;; *) cp $(call keyfile,$(KEY)) "$$k/key.pub" ;; esac && \
+	$(call as_root,$$k/key.pub,keys.sh $(NAME) add $$d/key.pub); \
+	s=$$?; rm -r "$$k"; exit $$s
+
+# FP is checked here: it reaches the remote shell.
+key-remove:
+	@sh -c '. deploy/lib.sh; check_fingerprint "$$1"' make '$(FP)'
+	$(call as_root,,keys.sh $(NAME) remove $(FP))
 
 # Uploaded into bin/ itself: same filesystem for an atomic rename, and bin/'s SELinux label.
 # ssh -T: see docs/operations.md, Admin commands.

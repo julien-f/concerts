@@ -29,9 +29,9 @@ Requires on the server: systemd (257+ for every directive; older ones skip `Priv
 make install
 ```
 
-- The script runs from a fresh `mktemp -d` and is idempotent: rerun it to apply changed units, a new base URL or a new deploy key.
+- The script runs from a fresh `mktemp -d` and is idempotent: rerun it to apply changed units or a new base URL.
 - It refuses a name already used by a user or unit it did not install, or a `/home/<name>` it did not create, so it never takes over an existing account, home or system unit; uninstall refuses the same way.
-- It creates the user and its home, installs the deploy key (with `restrict`: no forwarding, no pty), the units rendered from `deploy/` (`<name>.socket`, the backup, sync and notify timers enabled; the base URL drop-in for the service and notify) and `/etc/sudoers.d/<name>` (only the `systemctl` and `journalctl` lines `bin/admin` runs).
+- It creates the user and its home, installs the deploy key on the first run only (then [deploy keys](#deploy-keys) manage them), the units rendered from `deploy/` (`<name>.socket`, the backup, sync and notify timers enabled; the base URL drop-in for the service and notify) and `/etc/sudoers.d/<name>` (only the `systemctl` and `journalctl` lines `bin/admin` runs).
 - It never touches the proxy: it prints the site block (`deploy/site.caddy`) to add by hand before the first deploy. No access log for that site: paths hold group secrets. With Caddy, check that no other `log` covers this host: `caddy adapt --config <Caddyfile> | jq '.apps.http.servers[].logs'`. Keep the original `Host` header (Caddy does by default): cross-origin protection compares it with `Origin`.
 - If sshd has `AllowUsers`/`AllowGroups`, add the user (install warns).
 - SELinux: install labels `bin/` `bin_t` (systemd refuses to run home content). Not tested with a confined proxy: if `/healthz` fails, look for denials with `sudo ausearch -m avc -ts recent`.
@@ -86,6 +86,19 @@ make rollback   # previous binary and pre-deploy database back
 - A release changing a systemd unit (as the sync and notify ones did, and the backup's calling `nightly-backup`): `make install`, then `make deploy` at once. The backup unit's change: every `admin` command (`deploy`, `rollback`, `restore`…) refuses until it is installed (« concerts-backup.service does not call nightly-backup: rerun make install »); the next morning, `scripts/admin sources` shows `backup ok`.
 - A release adding a systemd unit: `make install` before its deploy. Until then `bin/admin` refuses (« concerts-<unit>.timer missing: rerun make install »), as its sudoers grants name the units. A timer run between install and deploy (old binary) fails; `deploy` clears it.
 - `rollback` stops everything that could open the database (socket, service, backup, sync, notify), moves the current database and its `-wal`/`-shm` aside (`data/concerts.db.pre-rollback-<time>`: writes made since the deploy are there), restores both, restarts and checks `/healthz`. Interrupted from the client (Ctrl-C, dropped connection), it still runs to the restart on the server (as does `restore`): check with `curl …/healthz`.
+
+## Deploy keys
+
+```sh
+make keys                                  # allowed keys, with their fingerprints
+make key-add KEY='ssh-ed25519 AAAA… alice' # the public key, pasted as is
+make key-add KEY=alice.pub                 # or its file
+make key-remove FP=SHA256:…                # a fingerprint make keys prints
+```
+
+- `key-add` and `key-remove` run as root through `ADMIN_HOST`; `keys` logs in as the service user.
+- Each key is limited by `restrict` (no forwarding, agent or terminal); `key-remove` refuses to remove the last one.
+- Someone else deploying needs a key here and a `local.mk` with `DEPLOY_HOST` only.
 
 ## Admin commands
 

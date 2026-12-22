@@ -8,7 +8,7 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 **When:** the owner brings it up; put off by choice (2026-12-05), don't propose it again before. A risk to close, not a feature awaiting a request. Only by hand so far: `scripts/backup-pull` and `scripts/backup-restore` ([operations](operations.md#a-copy-off-the-server)). Leads:
 - First check whether the server is already backed up (host snapshots, a whole-server backup) and covers `/home/<name>/backups`, not the live database.
-- Best fit: another machine pulls nightly with `rsync` and a key limited to `rrsync -ro /home/<name>/backups`; the server holds no credential, so a compromise cannot delete the copies. `make install` rewrites `authorized_keys` with the deploy key only, so it must learn to keep that second key first. Retention on the puller: about 14 daily, 8 weekly, 12 monthly.
+- Best fit: another machine pulls nightly with `rsync` and a key limited to `rrsync -ro /home/<name>/backups`; the server holds no credential, so a compromise cannot delete the copies. Its key needs a `command=` line, which `make key-add` (plain `restrict` only) can't write: add it by hand; key-add and key-remove keep other lines. Retention on the puller: about 14 daily, 8 weekly, 12 monthly.
 - Without an always-on machine: restic to BorgBase or a storage box in append-only mode, pruned from a trusted machine.
 - A periodic restore test (`PRAGMA integrity_check`, `list-groups`). The nightly backup on the server alerts the operator since slice 48 (failed, or none good for 36 h: [ADR 0018](decisions/0018-source-alerts-by-push.md)); a copy off the server would need its own alert, from the puller (its cron mail).
 
@@ -106,6 +106,10 @@ Recommended, in order:
 ### The group's members
 
 **Asked** 2026-12-16: a member wants to see who else is in the group. Today the full list shows only on the join screen (« Ton nom est dans la liste ? »), before one says who one is; a card names only those who answered. To settle: where it is reached once signed in (the device page, a link in the header), and whether it shows more than names and discs. Reveals nothing new: the join screen already lists every member to anyone with the link.
+
+### A deploy kit shared with another project
+
+**Asked** 2026-12-22: `deploy/` and the Makefile's install and deploy targets have a near-identical twin in another Go service of the owner; improvements made in one get lost to the other. Agreed so far: a dedicated repository holds the shared part (`lib.sh`, `keys.sh`, `site.caddy`, the core of `install.sh`, `uninstall.sh` and `admin`, a Makefile fragment, their tests), copied into each project by an `adopt.sh` with a header naming source and commit, as the template's `scripts/worktree/` are; each project keeps its own units, settings and admin commands beside it. Then concerts adopts it, the other project after. To settle: who owns the repository (it serves a personal and a work project) and its licence; teaching the template's drift check (`vendored.js`, template only today) a second source.
 
 ## Waiting for a sign
 
