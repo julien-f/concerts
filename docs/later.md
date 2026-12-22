@@ -30,9 +30,9 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 ### Navigation and a « Comment ça marche » page
 
-**Left after deploy** (the tab bar, « Réglages » and « Comment ça marche » merged 2026-12-22, slices 55–57 in [design.md](design.md#slices)):
+**When:** a month after deploy (the tab bar, « Réglages » and « Comment ça marche » merged 2026-12-22, slices 55–57 in [design.md](design.md#slices)):
 - The owner tells the group once on WhatsApp that the name moved into the gear, with the link to « Comment ça marche » (`/g/<secret>/help`).
-- A month after deploy, compare with `scripts/later-figures` the figures of 2026-12-22: 5 of 20 members with notifications, 1 calendar feed, about a third of past outings rated.
+- A month after deploy, compare with `scripts/later-figures` the figures before it: 5 of 20 members with notifications and about a third of past outings rated (2026-12-22), 1 calendar feed (2026-12-12).
 
 ## Ready
 
