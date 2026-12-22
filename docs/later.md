@@ -107,6 +107,10 @@ Recommended, in order:
 
 **Asked** 2026-12-16: a member wants to see who else is in the group. Today the full list shows only on the join screen (« Ton nom est dans la liste ? »), before one says who one is; a card names only those who answered. To settle: where it is reached once signed in (the device page, a link in the header), and whether it shows more than names and discs. Reveals nothing new: the join screen already lists every member to anyone with the link.
 
+### A deploy kit shared with another project
+
+**Asked** 2026-12-22: `deploy/` and the Makefile's install and deploy targets have a near-identical twin in another Go service of the owner; improvements made in one get lost to the other. Agreed so far: a dedicated repository holds the shared part (`lib.sh`, `keys.sh`, `site.caddy`, the core of `install.sh`, `uninstall.sh` and `admin`, a Makefile fragment, their tests), copied into each project by an `adopt.sh` with a header naming source and commit, as the template's `scripts/worktree/` are; each project keeps its own units, settings and admin commands beside it. Then concerts adopts it, the other project after. To settle: who owns the repository (it serves a personal and a work project) and its licence; teaching the template's drift check (`vendored.js`, template only today) a second source.
+
 ## Waiting for a sign
 
 ### Uses of the ratings
