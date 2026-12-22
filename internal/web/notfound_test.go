@@ -58,7 +58,7 @@ func TestConcertNotFoundPage(t *testing.T) {
 				resp, body = b.post(t, tt.path, url.Values{"artist": {"A"}, "date": {"2026-07-01"}, "venue": {"V"}, "status": {"going"}})
 			}
 			check(t, resp, body)
-			assertContains(t, body, ", cet appareil")
+			assertContains(t, body, `aria-label="Réglages"`)
 		})
 	}
 

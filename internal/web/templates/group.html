@@ -6,7 +6,7 @@
 {{with .Others}}<nav class="others" aria-labelledby="others-label"><span id="others-label">Autres groupes :</span>
 {{range .}}{{if .Base}}<a href="{{.Base}}">{{.Name}}</a>{{else}}<span>{{.Name}}</span>{{end}}
 {{end}}</nav>{{end}}</div>{{end}}
-{{- /* Past the header, filters and « Ajouter »: a dozen keyboard stops before the first outing. */}}
+{{- /* Past the header and the filters: a dozen keyboard stops before the first outing. */}}
 {{define "skip"}}<a class="skip" href="#concerts">Aller aux sorties</a>{{end}}
 {{define "content"}}
 {{with .Added}}<div class="banner" role="status">
@@ -18,16 +18,6 @@
 <p>{{if and .DeletedByID (ne .DeletedByID $.Me.ID)}}{{.DeletedBy}} a supprimé {{.Artist}}{{else}}Sortie supprimée pour tout le groupe : {{.Artist}}{{end}}.</p>
 <form method="post" action="{{$.Base}}/concerts/{{.ID}}/restore"><button class="button secondary">Annuler la suppression</button></form>
 </div>{{end}}
-<div class="toolbar">
-<nav class="tabs" aria-label="Filtre">
-<a class="tab" href="{{.Base}}"{{if not (or .Mine .Affiche)}} aria-current="page"{{end}}>Notre liste</a>
-<a class="tab" href="{{.Base}}/mine"{{if .Mine}} aria-current="page"{{end}}>Mes sorties</a>
-{{if .AfficheLink}}<a class="tab" href="{{.Base}}/listings"{{if .Affiche}} aria-current="page"{{end}}>À l'affiche</a>{{end}}
-</nav>
-{{- /* Fixed at the bottom on phones, within thumb reach, but on « À l'affiche », where it would cover the answer strips;
-     beside the filters from 48 rem. */}}
-<div{{if not .Affiche}} class="add-bar"{{end}}><a class="button add{{if .Affiche}} secondary{{end}}" href="{{.Base}}/concerts/new">+ Ajouter une sortie</a></div>
-</div>
 {{if .Affiche}}
 <h2 class="visually-hidden">À l'affiche</h2>
 {{- /* « nouveaux » toggles its filter, shown while on even at 0 so one can leave it; then genres and venues. */}}
@@ -60,10 +50,13 @@
 {{- $in := ""}}{{with .Genre.Label}}{{$in = printf " dans « %s »" .}}{{end}}
 {{if .Affiche}}<p class="empty">{{if .Nouveau}}Rien de nouveau cette semaine{{$in}}.{{else if .Salle}}Rien à l'affiche pour {{venue .Salle}}{{$in}}.{{else if $in}}Rien à l'affiche{{$in}}.{{else}}Rien à l'affiche pour l'instant.{{end}}</p>
 {{else if $in}}<p class="empty">Aucune sortie à venir{{$in}}.</p>
-{{else if and .Mine .Past}}<p class="empty">Aucune sortie à venir parmi les tiennes.</p>
+{{else}}{{if and .Mine .Past}}<p class="empty">Aucune sortie à venir parmi les tiennes.</p>
 {{else if .Mine}}<p class="empty">Touche « J'y vais » ou « Ça m'intéresse » sur une sortie : elle apparaîtra ici.</p>
 {{else if .Past}}<p class="empty">Aucune sortie à venir. Ajoute la prochaine !</p>
 {{else}}<p class="empty">Aucune sortie pour l'instant. Ajoute la première !</p>{{end}}
+{{- /* Named, for whoever wouldn't guess the header's « + ». */}}
+<p><a class="button" href="{{.Base}}/concerts/new">+ Ajouter une sortie</a></p>
+{{end}}
 {{end}}
 {{with .Past}}
 {{- /* The heading stays outside <summary>, whose button role hides headings from screen readers. */}}

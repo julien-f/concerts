@@ -40,6 +40,10 @@ type groupRequest struct {
 	// Welcome: the banner saying the name is now this browser's, once, after the migration or the join that
 	// created its account (welcomeQuery on the page joining leads to).
 	Welcome bool
+	// Tab: the tab bar's current view ("list", "listings", "mine" or "news"), "" on other pages.
+	Tab string
+	// AfficheLink: « À l'affiche » has anything (store.HasAffiche), so its tab shows; members only.
+	AfficheLink bool
 
 	device    *store.Device // the browser's, nil if none or signed out
 	codeFirst bool          // this request's migration could not claim the member this group's old cookie named
@@ -122,6 +126,9 @@ func (s *server) resolve(ctx context.Context, g store.Group, secret string, d *s
 		return nil, err
 	}
 	gr.Me = &m
+	if gr.AfficheLink, err = s.store.HasAffiche(ctx, g.ID, s.today()); err != nil {
+		return nil, err
+	}
 	// One write per member and day, not per request.
 	if today := s.today(); m.SeenOn != today {
 		if err := s.store.SetSeen(ctx, m.ID, today); err != nil {

@@ -35,7 +35,6 @@ type newsPage struct {
 	Blocks      []newsBlock  // week.Events by concert, ordered by each one's newest
 	SeenUpTo    string       // what this page shows as seen, stored by the server and by its bell in the browser
 	NewCountNew bool         // the « N nouvelles sorties » line has an import newer than what the member was last shown
-	AfficheLink bool         // as homePage's: « Nouveautés à l'affiche » among the kinds
 	PushScope   *pushScope   // nil: the kinds alone, the account's
 	Agenda      *agendaLinks // my calendar feed, nil without one
 	AgendaNew   bool         // the banner after « Nouvelle adresse »
@@ -48,6 +47,7 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	paris := now.In(validate.Paris)
 	today := validate.Today(now)
 	date := func(days int) string { return paris.AddDate(0, 0, days).Format(time.DateOnly) }
+	gr.Tab = "news"
 	p := &newsPage{groupRequest: gr}
 	var err error
 	if p.PushScope, err = s.newPushScope(ctx, gr); err != nil {
@@ -84,7 +84,6 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 		s.fail(w, r, err)
 		return
 	}
-	p.AfficheLink = afficheLink(cs, followed, today)
 	if p.week, err = s.week(r.Context(), gr, cs, followed); err != nil {
 		s.fail(w, r, err)
 		return

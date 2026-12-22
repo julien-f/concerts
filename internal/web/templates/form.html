@@ -45,6 +45,8 @@ listen_artist), so the pairs survive any re-render; htmx swaps the div when « Q
  data-hx-sync="closest form:drop">Utiliser<span class="visually-hidden"> pour {{.Label}}</span></button></p>
 {{- end}}
 </div>{{end}}
+{{- /* No tab bar: « ← Annuler » instead, as a phone's keyboard would lift the bar over the field. */}}
+{{define "tabbar"}}{{""}}{{end}}
 {{define "content"}}
 <p><a class="back" href="{{.Base}}{{with .ID}}/concerts/{{.}}{{end}}">← Annuler</a></p>
 <h1>{{if .ID}}Modifier la sortie{{else}}Ajouter une sortie{{end}}</h1>

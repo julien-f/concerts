@@ -13,26 +13,24 @@
 <script src="{{static "htmx-2.0.11.min.js"}}" defer></script>
 {{- /* Group pages: back links return to the view one came from (back.js). */}}
 {{if .Base}}<script src="{{static "back.js"}}" defer></script>{{end}}
-{{- /* The VAPID key and the first notification's icon: every member page may subscribe (the offer after « J'y vais »).
-     data-quiet: this group's kinds send nothing, so the bell is crossed out as when off. */}}
-{{if .Me}}<script src="{{static "push.js"}}" data-base="{{.Base}}" data-key="{{pushKey}}" data-icon="{{static "icon-192.png"}}"{{if pushQuiet .Me.PushKinds}} data-quiet{{end}} defer></script>{{end}}
+{{- /* The VAPID key and the first notification's icon: every member page may subscribe (the offer after « J'y vais »). */}}
+{{if .Me}}<script src="{{static "push.js"}}" data-base="{{.Base}}" data-key="{{pushKey}}" data-icon="{{static "icon-192.png"}}" defer></script>{{end}}
 </head>
 <body>
 {{block "skip" .}}{{end}}
 {{template "icons"}}
 <header class="top">
 {{block "brand" .}}<a class="brand" href="{{.Base}}">{{.Group.Name}}</a>{{end}}
-{{with .Me}}<div class="me">
-{{- /* The main screen and « Quoi de neuf » give data-latest, data-group and data-member, for push.js's dot. */}}
-<a class="bell" href="{{$.Base}}/news" aria-label="Quoi de neuf"{{block "bell" $}}{{end}}><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span class="dot" aria-hidden="true" hidden></span></a>
-<a class="switch" href="{{$.Base}}/device"{{block "device" $}}{{end}}>{{.Name}}<svg class="icon" aria-hidden="true"><use href="#i-switch"/></svg><span class="visually-hidden">, cet appareil</span></a>
+{{if .Me}}<div class="me">
+<a class="add-top" href="{{.Base}}/concerts/new" aria-label="Ajouter une sortie"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></a>
+<a class="gear" href="{{.Base}}/device" aria-label="Réglages"{{block "device" .}}{{end}}><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg></a>
 </div>{{end}}
 </header>
 <main>
 {{- /* After the migration or join that created the account; see Welcome. */}}
 {{if .Welcome}}<div class="banner" role="status">
-<p>Ton nom est maintenant réservé à cet appareil : personne d'autre ne peut répondre à ta place. Pour ouvrir l'appli ailleurs (ordinateur, app sur l'écran d'accueil), touche ton nom en haut puis « Ajouter un appareil ».</p>
-<a class="button secondary" href="{{.Base}}/device">Cet appareil</a>
+<p>Ton nom est maintenant réservé à cet appareil : personne d'autre ne peut répondre à ta place. Pour ouvrir l'appli ailleurs (ordinateur, app sur l'écran d'accueil), touche Réglages (la roue en haut) puis « Ajouter un appareil ».</p>
+<a class="button secondary" href="{{.Base}}/device">Réglages</a>
 </div>{{end}}
 {{template "content" .}}
 </main>
@@ -41,5 +39,18 @@
 {{with contact}}<a href="{{.}}">Une idée, un bug ?</a>{{end}}
 <a href="https://github.com/julien-f/concerts">Code source</a>
 </footer>{{end}}
+{{- /* After main, which the forms' refresh swaps (hx-select), and after the footer in keyboard order; pages that keep
+     « ← Annuler » instead (forms, code, sign-out: a phone's keyboard would lift it over the field) block it out with
+     {{define "tabbar"}}{{""}}{{end}}: Go keeps a block whose redefinition is empty. */}}
+{{if .Me}}{{block "tabbar" .}}{{template "tabs" .}}{{end}}{{end}}
 </body>
 </html>{{end}}
+
+{{- /* The views, icon above label. The « Quoi de neuf » tab carries the « bell » block's data-latest, data-group and
+     data-member (the views and « Quoi de neuf » only), for push.js's dot, which tells screen readers too. */}}
+{{define "tabs"}}<nav class="tabbar" aria-label="Sections">
+<a href="{{.Base}}"{{if eq .Tab "list"}} aria-current="page"{{end}}><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Notre liste</a>
+{{if .AfficheLink}}<a href="{{.Base}}/listings"{{if eq .Tab "listings"}} aria-current="page"{{end}}><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>À l'affiche</a>
+{{end}}<a href="{{.Base}}/mine"{{if eq .Tab "mine"}} aria-current="page"{{end}}><svg class="icon" aria-hidden="true"><use href="#i-going"/></svg>Mes sorties</a>
+<a class="bell" href="{{.Base}}/news"{{if eq .Tab "news"}} aria-current="page"{{end}}{{block "bell" .}}{{end}}><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>Quoi de neuf<span class="dot" hidden><span class="visually-hidden">, du nouveau</span></span></a>
+</nav>{{end}}

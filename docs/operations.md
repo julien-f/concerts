@@ -53,7 +53,7 @@ Notre appli concerts : <lien>
 Touche ton nom ou tape-le : il sera réservé à ce téléphone, sans compte ni mot de passe.
 Ce lien est une invitation : ne le transfère pas hors du groupe, même dans une autre messagerie (elle lit le lien pour en faire un aperçu). Avec lui, n'importe qui peut rejoindre le groupe.
 Tout le monde peut ajouter, modifier ou supprimer un concert. Des notifs ? « Notifications » en bas de la page du groupe (iPhone : d'abord ⋯ → Partager → Sur l'écran d'accueil, puis ouvre l'appli).
-Autre téléphone, ordinateur ou appli de l'écran d'accueil : sur ton téléphone, touche ton nom en haut, puis « Ajouter un appareil », et tape le code sur l'autre.
+Autre téléphone, ordinateur ou appli de l'écran d'accueil : sur ton téléphone, touche Réglages (la roue en haut), puis « Ajouter un appareil », et tape le code sur l'autre.
 Téléphone perdu, lien partagé par erreur, nom pris ou à corriger : écris à <opérateur>.
 ```
 
@@ -64,7 +64,7 @@ On the day slice 43 (accounts) is deployed, to the group:
 ```
 Mise à jour de l'appli concerts : ton nom est maintenant réservé à ton appareil, personne d'autre ne peut répondre à ta place.
 Ouvre l'appli d'abord là où tu t'en sers le plus (téléphone, ou appli de l'écran d'accueil) : rien à faire, tu restes connecté.
-Ailleurs (ordinateur, autre téléphone, appli de l'écran d'accueil) : sur le premier, touche ton nom en haut, puis « Ajouter un appareil », et tape le code sur l'autre (valable 10 minutes).
+Ailleurs (ordinateur, autre téléphone, appli de l'écran d'accueil) : sur le premier, touche Réglages (la roue en haut), puis « Ajouter un appareil », et tape le code sur l'autre (valable 10 minutes).
 L'appli te demande un code alors que tu n'as pas d'autre appareil, ou ton nom est pris : écris-moi.
 ```
 

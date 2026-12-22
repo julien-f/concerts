@@ -70,9 +70,7 @@ type homePage struct {
 	Others    []knownGroup   // « Autres groupes » under the group name
 	Ask       *statusBlock   // « Alors, Pomme hier ? »: my newest unrated « J'y vais » of the last askDays days
 
-	// AfficheLink: see afficheLink.
-	AfficheLink bool
-	Latest      string // week.Latest, for the bell's dot
+	Latest string // week.Latest, for the « Quoi de neuf » tab's dot
 }
 
 // ShowGenres tells whether the « Genre » filter has a choice to offer, or one to leave.
@@ -151,12 +149,6 @@ func viewFamilies(ks kinds, keep func(family) bool) []family {
 // added by a member, or imported from a venue and answered by someone.
 func visible(c store.Concert, statuses []store.Status) bool {
 	return c.Source == "" || len(statuses) > 0
-}
-
-// afficheLink tells whether « À l'affiche » has anything: a followed venue, or upcoming imports
-// (some kept after an unfollow).
-func afficheLink(cs []store.Concert, followed []string, today string) bool {
-	return len(followed) > 0 || slices.ContainsFunc(cs, func(c store.Concert) bool { return c.Source != "" && c.Date >= today })
 }
 
 // home is « Notre liste » (/g/{secret}); the views' former flags redirect to their paths.
@@ -264,8 +256,8 @@ func (s *server) view(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 	case p.Affiche:
 		back = "listings"
 	}
+	gr.Tab = back
 	today := s.today() // once, so every card of the page agrees
-	p.AfficheLink = afficheLink(cs, followed, today)
 	if !p.Affiche {
 		// About me, not the view: the genre filter doesn't hide it.
 		for _, c := range slices.Backward(cs) {

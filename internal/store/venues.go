@@ -70,6 +70,16 @@ func (s *Store) Followed(ctx context.Context, groupID int64) ([]string, error) {
 		"SELECT venue FROM group_venues WHERE group_id = ? ORDER BY venue", groupID)
 }
 
+// HasAffiche reports whether the group's « À l'affiche » has anything: a followed venue, or an upcoming
+// live import (some are kept after an unfollow).
+func (s *Store) HasAffiche(ctx context.Context, groupID int64, today string) (bool, error) {
+	var has bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM group_venues WHERE group_id = ?1)
+		OR EXISTS (SELECT 1 FROM concerts WHERE group_id = ?1 AND date >= ?2 AND source IS NOT NULL AND deleted_at IS NULL)`,
+		groupID, today).Scan(&has)
+	return has, err
+}
+
 // Venues returns the venues of the group's live concerts, past ones included, most used first, then by name.
 func (s *Store) Venues(ctx context.Context, groupID int64) ([]string, error) {
 	return queryAll(ctx, s.db, func(v *string) []any { return []any{v} },

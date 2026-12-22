@@ -3,6 +3,13 @@ mockups reuse as they are. Its samples come from the real partials where markup 
 {{define "title"}}Catalogue · Sorties{{end}}
 {{define "meta"}}<link rel="stylesheet" href="{{static "catalogue.css"}}">
 {{end}}
+{{- /* The tab bar where a member page has it, its links within the page and its dot shown. */}}
+{{define "tabbar"}}<nav class="tabbar" aria-label="Sections (exemple)">
+<a href="#c1" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Notre liste</a>
+<a href="#c2"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>À l'affiche</a>
+<a href="#c3"><svg class="icon" aria-hidden="true"><use href="#i-going"/></svg>Mes sorties</a>
+<a class="bell" href="#c4"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>Quoi de neuf<span class="dot"><span class="visually-hidden">, du nouveau</span></span></a>
+</nav>{{end}}
 {{define "content"}}
 <h1>Catalogue</h1>
 <p class="hint">Les valeurs nommées et les composants de style.css, dans chaque état. Les formulaires ne mènent nulle part.</p>
@@ -31,12 +38,8 @@ mockups reuse as they are. Its samples come from the real partials where markup 
 <h3>Étiquette</h3>
 <p><span class="tag">Complet</span> <span class="tag accent">Nouvelle</span></p>
 
-<h3>Onglet</h3>
-<nav class="tabs" aria-label="Onglets (exemple)">
-<a class="tab" href="#c1" aria-current="page">Notre liste</a>
-<a class="tab" href="#c2">Mes sorties</a>
-<a class="tab" href="#c3">À l'affiche</a>
-</nav>
+<h3>Barre d'onglets</h3>
+<p>En bas de cette page sur téléphone, dans l'en-tête à partir de 48 rem.</p>
 
 <h3>Filtre</h3>
 <div class="sub-filters">

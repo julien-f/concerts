@@ -51,7 +51,7 @@ func TestDevicePage(t *testing.T) {
 	g := "/g/" + secret
 	lea := ts.browser(t)
 	body := lea.join(t, secret, "Léa")
-	assertContains(t, body, `<a class="switch" href="`+g+`/device">Léa`)
+	assertContains(t, body, `<a class="gear" href="`+g+`/device" aria-label="Réglages"><svg`)
 
 	_, body = lea.get(t, g+"/device")
 	assertContains(t, body, "<h1>Cet appareil</h1>", `action="`+g+`/device/code"`, `href="`+g+`/device/sign-out"`)
@@ -104,8 +104,8 @@ func TestDeviceCode(t *testing.T) {
 	if d := ts.device(t, phone); d.AccountID != ts.device(t, lea).AccountID || d.ID == ts.device(t, lea).ID {
 		t.Errorf("phone's device = %+v, want a second device of Léa's account", d)
 	}
-	_, body = phone.get(t, g)
-	assertContains(t, body, `/device">Léa`)
+	_, body = phone.get(t, g+"/device")
+	assertContains(t, body, "tu es Léa")
 
 	// Reused, then wrong: refused on the invitation, the error tied to the field.
 	for name, typed := range map[string]string{"reused": code, "wrong": "12345", "empty": ""} {

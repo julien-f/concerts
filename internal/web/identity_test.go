@@ -91,7 +91,7 @@ func TestJoinClaims(t *testing.T) {
 	// Tapping an unclaimed name: a new account, this browser its device, the name gone from the list.
 	lea := ts.browser(t)
 	_, body := lea.postRedirect(t, g+"/join", url.Values{"member_id": {fmt.Sprint(free.ID)}})
-	assertContains(t, body, ", cet appareil")
+	assertContains(t, body, `aria-label="Réglages"`)
 	d, err := ts.store.DeviceAccount(ctx, lea.token(t))
 	if err != nil {
 		t.Fatal(err)
@@ -252,7 +252,9 @@ func TestJoinWithoutJS(t *testing.T) {
 
 	lea := ts.browser(t)
 	body := lea.join(t, secret, "Léa")
-	assertContains(t, body, "<!doctype html>", "Léa", ", cet appareil", "Aucune sortie")
+	assertContains(t, body, "<!doctype html>", `aria-label="Réglages"`, "Aucune sortie")
+	_, body = lea.get(t, "/g/"+secret+"/device")
+	assertContains(t, body, "tu es Léa")
 
 	// Another phone: Léa is claimed, so neither listed nor taken by a tap.
 	b := ts.browser(t)
@@ -309,8 +311,8 @@ func TestIdentityCookie(t *testing.T) {
 			if resp.StatusCode != http.StatusOK {
 				t.Fatalf("status = %d, want 200", resp.StatusCode)
 			}
-			// The header names the member only with an identity; the invitation shows otherwise.
-			if got := strings.Contains(body, ", cet appareil"); got != tt.identified {
+			// The header's gear only with an identity; the invitation shows otherwise.
+			if got := strings.Contains(body, `aria-label="Réglages"`); got != tt.identified {
 				t.Fatalf("identified = %v, want %v", got, tt.identified)
 			}
 			if invitation := strings.Contains(body, "<h1>Rejoindre g</h1>"); invitation == tt.identified {
@@ -596,7 +598,7 @@ func TestWelcome(t *testing.T) {
 		t.Errorf("join: Location = %q, want the page asked for with the banner", got)
 	}
 	_, body := lea.get(t, location(t, resp))
-	assertContains(t, body, "<title>Ton nom est réservé – ", banner, `href="`+g+`/device">Cet appareil</a>`)
+	assertContains(t, body, "<title>Ton nom est réservé – ", banner, "touche Réglages (la roue en haut) puis", `href="`+g+`/device">Réglages</a>`)
 	_, body = ts.browser(t).postRedirect(t, g+"/join", url.Values{"member_id": {fmt.Sprint(free.ID)}})
 	assertContains(t, body, banner)
 	// The next visit, from the bare link: no banner.

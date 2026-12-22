@@ -61,13 +61,13 @@ func TestMigration(t *testing.T) {
 		{"one group", func(t *testing.T) request {
 			s, _, c := ts.oldGroup(t, "Léa")
 			return request{path: "/g/" + s, cookies: c}
-		}, 1, []string{`/device">Léa`}},
+		}, 1, []string{`aria-label="Réglages"`}},
 		{"three groups, one account", func(t *testing.T) request {
 			s, _, a := ts.oldGroup(t, "Léa")
 			_, _, b := ts.oldGroup(t, "Léa")
 			_, _, c := ts.oldGroup(t, "Lou")
 			return request{path: "/g/" + s, cookies: a + "; " + b + "; " + c}
-		}, 3, []string{`/device">Léa`, "Autres groupes"}},
+		}, 3, []string{`aria-label="Réglages"`, "Autres groupes"}},
 		{"forged cookie of a claimed member: the code first", func(t *testing.T) request {
 			s, m, c := ts.oldGroup(t, "Léa")
 			claim(t, s, m)
@@ -79,12 +79,12 @@ func TestMigration(t *testing.T) {
 			cs, m, c := ts.oldGroup(t, "Léa")
 			claim(t, cs, m)
 			return request{path: "/g/" + s, cookies: a + "; " + b + "; " + c}
-		}, 2, []string{`/device">Léa`}},
+		}, 2, []string{`aria-label="Réglages"`}},
 		{"the g cookie wins over the member cookie", func(t *testing.T) request {
 			s, _, c := ts.oldGroup(t, "Léa")
 			marc := ts.addMember(t, s, "Marc")
 			return request{path: "/g/" + s, cookies: fmt.Sprintf("%s; %s=%d", c, memberCookie, marc.ID)}
-		}, 1, []string{`/device">Léa`}},
+		}, 1, []string{`aria-label="Réglages"`}},
 		{"rotated secret", func(t *testing.T) request {
 			s, _, c := ts.oldGroup(t, "Léa")
 			g, _ := ts.store.GroupBySecret(ctx, s)
@@ -171,6 +171,12 @@ func TestMigration(t *testing.T) {
 			}
 			if gs, err := ts.store.AccountGroups(ctx, d.AccountID); err != nil || len(gs) != tt.groups {
 				t.Errorf("account groups = %v, %v; want %d", gs, err, tt.groups)
+			}
+			// The page shows no name: whose member the account holds in the group shown.
+			if g, err := ts.store.GroupBySecret(ctx, strings.TrimPrefix(rq.path, "/g/")); err == nil {
+				if m, err := ts.store.AccountMember(ctx, g.ID, d.AccountID); err != nil || m.Name != "Léa" {
+					t.Errorf("signed in as %q, %v; want Léa", m.Name, err)
+				}
 			}
 		})
 	}

@@ -24,7 +24,7 @@ type devicePage struct {
 	Operator bool
 }
 
-// device is « Cet appareil », reached from the header's name: « Ajouter un appareil » and sign-out. The former
+// device is « Cet appareil », reached from the header's gear (« Réglages »): « Ajouter un appareil » and sign-out. The former
 // « Ce n'est pas moi » (POST …/logout, from stale tabs) shows it too, deleting nothing.
 func (s *server) device(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	op, err := s.store.Operator(r.Context())
