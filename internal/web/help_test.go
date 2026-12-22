@@ -24,7 +24,9 @@ func TestHelpPage(t *testing.T) {
 	_, body := lea.get(t, g+"/help")
 	assertContains(t, body, "<title>Comment ça marche · g · Sorties</title>", "<h1>Comment ça marche</h1>",
 		`<a href="`+g+`/help">Comment ça marche</a>`, // the footer
-		`<p class="in-browser"><strong>Tu lis ceci dans le navigateur.</strong></p>`)
+		`<p class="in-browser"><strong>Tu lis ceci dans le navigateur.</strong></p>`,
+		// The install steps need the group's manifest, as on « Réglages ».
+		`<link rel="manifest" href="`+g+`/manifest.webmanifest">`)
 	// push.js, on every member page, takes #push for « Réglages »' notifications box.
 	assertLacks(t, body, `id="push"`)
 	if got := strings.Join(headings(body), " | "); got != "Installer l'appli | Répondre | Être prévenu | Mon agenda | Places en trop | Donner son avis | Ajouter une sortie | Partager | Autres appareils" {

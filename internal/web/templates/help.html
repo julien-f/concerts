@@ -1,7 +1,8 @@
 {{define "title"}}Comment ça marche · {{.Group.Name}} · Sorties{{end}}
 {{- /* Each section says what a feature does, my own state in bold, then links to where it is done: never a copy of
      its controls. A label quoted « … » here is the app's own (TestHelpLinks), but the phones' own menus. */}}
-{{- /* No id push.js looks up (#push, #push-todo): it is on every member page. */}}
+{{- /* The manifest: the install steps add the group's app from here. No id push.js looks up (#push, #push-todo). */}}
+{{define "meta"}}<link rel="manifest" href="{{.Base}}/manifest.webmanifest">{{end}}
 {{define "content"}}
 <h1>Comment ça marche</h1>
 <p>Ce que l'appli sait faire, et où tu en es.</p>

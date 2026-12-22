@@ -110,7 +110,7 @@ The header's gear leads here (slice 56), current there; the former `…/device` 
 
 ### Comment ça marche (`/g/<secret>/help`)
 
-Slice 57. Linked from « Réglages » (« Aide »), the footer, the account banner (« Installer l'appli », `#install`) and the empty « Mes sorties ». One panel per feature, each saying what it does, then the member's own state in bold, then links to where it is done: never a copy of its controls (a second copy to keep in step). In order:
+Slice 57; links the group's manifest, as its install steps add the app from here. Linked from « Réglages » (« Aide »), the footer, the account banner (« Installer l'appli », `#install`) and the empty « Mes sorties ». One panel per feature, each saying what it does, then the member's own state in bold, then links to where it is done: never a copy of its controls (a second copy to keep in step). In order:
 
 - « Installer l'appli » first, since on iPhone notifications need the installed app: iPhone (Safari, Partager, « Sur l'écran d'accueil ») and Android (the browser's menu, « Installer » or « Ajouter à l'écran d'accueil »), no menu glyphs; then a code from « Ajouter un appareil » if the app asks the name. Its only state, « Tu lis ceci dans le navigateur », shows under `@media (display-mode: browser)` alone: a browser tab can't tell whether the app is installed elsewhere.
 - « Répondre »: my answers to upcoming outings counted; answers are seen by the group.
