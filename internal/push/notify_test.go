@@ -994,7 +994,7 @@ func TestNotifyFailures(t *testing.T) {
 
 // A push service that hangs is tried once a run, so the others still get their turn.
 // Flaky: failed 1 of 1 full-suite pre-commit runs on 2026-12-06 at load average ~50 (« every push
-// failed »), passed alone; suspected cause: the real 200 ms client timeout also cuts the working push.
+// failed »), passed alone; again 1 of 1 on 2027-01-01, beside lint and verify-ui; suspected cause: the real 200 ms client timeout also cuts the working push.
 func TestNotifyHangingHost(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
