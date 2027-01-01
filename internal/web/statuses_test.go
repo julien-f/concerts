@@ -406,10 +406,14 @@ func TestSameDay(t *testing.T) {
 	answer(b, 2, "")
 	count(a, 0)
 	answer(b, 2, "interested")
-	assertContains(t, count(b, 2), line(b[3:], 3, "Pomme / invités", ", 20\u00a0h, tu y vas"))
+	assertContains(t, count(b, 2), line(b[3:], 3, "Pomme / invités", ", 20\u00a0h, tu y vas</p>")) // and no second « Pomme »
+	answer(b, 3, "interested")                                                                     // then the one I go to is named, in the other group
+	assertContains(t, count(b, 2), line(a[3:], 1, "Pomme", ", 20\u00a0h (Les copains), tu y vas</p>"))
 
 	// Two sessions in one group are two outings.
 	add(a, "Pomme", "15:00") // 4
 	answer(a, 4, "going")
 	assertContains(t, count(a, 2), line(a[3:], 4, "Pomme", ", 15\u00a0h, tu y vas"))
+	// Nor is the other group's outing of that name at another time the same: both are on its card.
+	assertContains(t, count(ts.concertURL(t, b[3:], 3), 1), line(a[3:], 4, "Pomme", ", 15\u00a0h (Les copains), tu y vas"))
 }

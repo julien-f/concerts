@@ -101,12 +101,12 @@ type statusBlock struct {
 type sameDay struct{ Token, Artist, Rest string }
 
 // sameDays lists my other outings on upcoming c's day, in any of my groups, those I go to first: all once I
-// answered c (mine), else those only. The same bill in two groups is one outing; two sessions in one group are two.
+// answered c (mine), else those only.
 func sameDays(gr *groupRequest, c store.Concert, mine string) []sameDay {
 	var others []store.AccountAnswer
 	for _, a := range gr.answers {
 		if a.Date == c.Date && a.ConcertID != c.ID && (mine != "" || a.Status == store.Going) &&
-			(a.Group.ID == gr.Group.ID || !store.SameBill(a.Artist, c.Artist)) {
+			!sameOuting(a, store.AccountAnswer{Group: gr.Group, Artist: c.Artist, Time: c.Time}) {
 			others = append(others, a)
 		}
 	}
@@ -124,7 +124,7 @@ func sameDays(gr *groupRequest, c store.Concert, mine string) []sameDay {
 	var ds []sameDay
 	for i, a := range others {
 		if slices.ContainsFunc(others[:i], func(b store.AccountAnswer) bool {
-			return a.Group.ID != b.Group.ID && store.SameBill(a.Artist, b.Artist)
+			return sameOuting(a, b)
 		}) {
 			continue
 		}
@@ -143,6 +143,12 @@ func sameDays(gr *groupRequest, c store.Concert, mine string) []sameDay {
 		ds = append(ds, d)
 	}
 	return ds
+}
+
+// sameOuting reports whether a and b, of one day, are one outing in two groups: the same bill, unless at two
+// times (« Karaoké » at 19 h and 21 h). Two sessions in one group are two.
+func sameOuting(a, b store.AccountAnswer) bool {
+	return a.Group.ID != b.Group.ID && store.SameBill(a.Artist, b.Artist) && (a.Time == b.Time || a.Time == "" || b.Time == "")
 }
 
 // sameDayText is the block's « Même jour » line for the status region, "" if none.
