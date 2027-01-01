@@ -347,7 +347,7 @@ button { cursor: pointer; }
 .card .announced { display: inline-block; } /* wraps as a whole after the genre */
 .card .genre:has(+ .announced)::after { content: "\a0·"; content: "\a0·" / ""; }
 /* Card: status lines share lines; answers in a foot strip, one two-half control, mine filled grey once pressed (bold and
-   framed too: a cue beyond colour). Picked on mockups (2026-12-05). */
+   framed too: a cue beyond colour). */
 .card .who-list, .panel .who-list { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin-top: var(--space-1); }
 .card .who, .panel .who { margin: 0; }
 .card .strip {
@@ -359,8 +359,7 @@ button { cursor: pointer; }
 }
 .card .strip:not(:last-child) { margin-bottom: 0; border-radius: 0; } /* a note follows */
 
-/* « Billets », above the card-wide link: a 24 px target that grows its own line, not one spilling onto the genre's
-   (a 44 px one with negative margins opened the ticketing site on a tap on the genre). */
+/* « Billets », above the card-wide link: a 24 px target that grows its own line, not one spilling onto the genre's. */
 .card .tickets {
   position: relative; z-index: 1; display: inline-flex; align-items: center; gap: var(--space-1);
   padding: var(--space-1) var(--space-2); margin: 0 calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-1)); font-weight: 500; white-space: nowrap;
@@ -575,8 +574,15 @@ textarea { resize: vertical; }
 .tone-0 { --tone: var(--tone-0); } .tone-1 { --tone: var(--tone-1); } .tone-2 { --tone: var(--tone-2); }
 .tone-3 { --tone: var(--tone-3); } .tone-4 { --tone: var(--tone-4); } .tone-5 { --tone: var(--tone-5); }
 .tone-6 { --tone: var(--tone-6); } .tone-7 { --tone: var(--tone-7); }
-/* Above the card-wide artist link, like the answers: the offer's « Activer » must take its tap. */
-.statuses .note { position: relative; z-index: 1; margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-sm); }
+/* Above the card-wide artist link, like the answers: the links and the offer's « Activer » must take their tap. */
+.statuses .note, .same-day { position: relative; z-index: 1; margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-sm); }
+
+/* Component: .same-day */
+.same-day {
+  margin: var(--space-2) 0; padding: var(--space-1) var(--space-2); border-left: var(--rule) solid var(--accent);
+  border-radius: var(--radius-sm); background: var(--hover); color: var(--ink); line-height: var(--target-min); overflow-wrap: anywhere;
+}
+.same-day a { color: inherit; }
 
 /* Sub-filters: the « nouveaux » toggle, then the genre and venue selectors. */
 .sub-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: var(--space-1) 0; }

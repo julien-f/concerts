@@ -642,3 +642,41 @@ func TestJoinValueReused(t *testing.T) {
 		t.Errorf("%d accounts with a join value, want 1", n)
 	}
 }
+
+// TestAccountAnswers: the account's own answers in each of its groups, never another account's.
+func TestAccountAnswers(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := openTest(t)
+	a, b := mustGroup(t, s, "Les copains", "secret-a"), mustGroup(t, s, "Les collègues", "secret-b")
+	lea := mustClaimed(t, s, a.ID, "Léa", NewAccount)
+	leaB := mustClaimed(t, s, b.ID, "Léa", lea.AccountID)
+	tom := mustClaimed(t, s, a.ID, "Tom", NewAccount)
+	answer := func(g Group, m Member, artist, date, status string) int64 {
+		t.Helper()
+		id := mustConcert(t, s, g.ID, m.ID, Concert{Artist: artist, Date: date, Venue: "V"}, "2000-01-01")
+		if err := s.SetStatus(ctx, g.ID, id, m.ID, status); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	answer(b, leaB, "B", testToday, Going)
+	answer(a, lea, "A", "2999-01-01", Interested)
+	answer(a, lea, "Past", "2001-01-01", Going)
+	answer(a, tom, "Tom's", testToday, Going)
+	gone := answer(a, lea, "Deleted", testToday, Going)
+	if err := s.DeleteConcert(ctx, a.ID, lea.ID, gone); err != nil {
+		t.Fatal(err)
+	}
+	as, err := s.AccountAnswers(ctx, lea.AccountID, testToday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, a := range as {
+		got = append(got, a.Group.Name+" "+a.Artist+" "+a.Status)
+	}
+	if want := []string{"Les collègues B going", "Les copains A interested"}; !slices.Equal(got, want) {
+		t.Errorf("AccountAnswers = %q, want %q", got, want)
+	}
+}

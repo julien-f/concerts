@@ -45,8 +45,9 @@ type groupRequest struct {
 	// AfficheLink: « À l'affiche » has anything (store.HasAffiche), so its tab shows; members only.
 	AfficheLink bool
 
-	device    *store.Device // the browser's, nil if none or signed out
-	codeFirst bool          // this request's migration could not claim the member this group's old cookie named
+	answers   []store.AccountAnswer // my upcoming answers in all my groups, as the request found them (sameDay)
+	device    *store.Device         // the browser's, nil if none or signed out
+	codeFirst bool                  // this request's migration could not claim the member this group's old cookie named
 }
 
 // identity is what the browser's account cookie proves.
@@ -128,6 +129,9 @@ func (s *server) resolve(ctx context.Context, g store.Group, secret string, d *s
 	gr.Me = &m
 	today := s.today()
 	if gr.AfficheLink, err = s.store.HasAffiche(ctx, g.ID, today); err != nil {
+		return nil, err
+	}
+	if gr.answers, err = s.store.AccountAnswers(ctx, d.AccountID, today); err != nil {
 		return nil, err
 	}
 	// One write per member and day, not per request.

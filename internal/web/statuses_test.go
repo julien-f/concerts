@@ -350,3 +350,70 @@ func TestPushOffer(t *testing.T) {
 	_, body := lea.get(t, g)
 	assertLacks(t, body, "data-push-offer")
 }
+
+// TestSameDay: « Même jour » names my other outings that day across my groups, when I go to one or answered both.
+func TestSameDay(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	a, b := "/g/"+ts.newGroup(t, "Les copains"), "/g/"+ts.newGroup(t, "Les collègues")
+	lea := ts.browser(t)
+	lea.join(t, a[3:], "Léa")
+	lea.join(t, b[3:], "Léa")
+	date := ts.clock.Now().AddDate(0, 0, 2).Format(time.DateOnly)
+	add := func(g, artist, tm string) {
+		t.Helper()
+		form := concertValues(artist, date, tm, "V", "", "")
+		form.Set("anyway", "1") // a second session: the form warns of a duplicate
+		lea.postRedirect(t, g+"/concerts", form)
+	}
+	answer := func(g string, id int, status string) string {
+		t.Helper()
+		return htmxPost(t, lea, fmt.Sprintf("%s/concerts/%d/status", g, id), url.Values{"status": {status}})
+	}
+	count := func(path string, want int) string {
+		t.Helper()
+		_, body := lea.get(t, path)
+		if n := strings.Count(body, `class="same-day"`); n != want {
+			t.Errorf("GET %s: %d « Même jour » lines, want %d", path, n, want)
+		}
+		return body
+	}
+	add(a, "Pomme", "20:00") // 1
+	add(b, "Karaoké", "")    // 2
+	for id, g := range map[int]string{1: a, 2: b} {
+		answer(g, id, "") // whatever adding answered
+	}
+	line := func(secret string, id int64, artist, rest string) string {
+		return `<a href="` + ts.concertURL(t, secret, id) + `">` + artist + `</a>` + rest
+	}
+	karaoke := line(b[3:], 2, "Karaoké", " (Les collègues), ça t&#39;intéresse")
+
+	answer(b, 2, "interested")
+	count(a, 0) // not answered here, only interested there
+	body := answer(a, 1, "interested")
+	assertContains(t, body, karaoke, "Même jour\u202f: Karaoké (Les collègues), ça t&#39;intéresse.")
+	assertContains(t, count(a+"/news", 1), karaoke)
+	assertContains(t, count(ts.concertURL(t, a[3:], 1), 1), karaoke)
+	assertContains(t, count(b, 1), line(a[3:], 1, "Pomme", ", 20\u00a0h (Les copains), ça t&#39;intéresse"))
+	assertLacks(t, answer(a, 1, ""), "Même jour")
+	answer(b, 2, "going")
+	count(a, 1)
+
+	// The same bill in both groups is one outing: no line on its own card, one mention on another's.
+	add(b, "Pomme / invités", "20:00") // 3
+	answer(a, 1, "going")
+	answer(b, 3, "going")
+	answer(b, 2, "")
+	count(a, 0)
+	answer(b, 2, "interested")
+	assertContains(t, count(b, 2), line(b[3:], 3, "Pomme / invités", ", 20\u00a0h, tu y vas</p>")) // and no second « Pomme »
+	answer(b, 3, "interested")                                                                     // then the one I go to is named, in the other group
+	assertContains(t, count(b, 2), line(a[3:], 1, "Pomme", ", 20\u00a0h (Les copains), tu y vas</p>"))
+
+	// Two sessions in one group are two outings.
+	add(a, "Pomme", "15:00") // 4
+	answer(a, 4, "going")
+	assertContains(t, count(a, 2), line(a[3:], 4, "Pomme", ", 15\u00a0h, tu y vas"))
+	// Nor is the other group's outing of that name at another time the same: both are on its card.
+	assertContains(t, count(ts.concertURL(t, b[3:], 3), 1), line(a[3:], 4, "Pomme", ", 15\u00a0h (Les copains), tu y vas"))
+}

@@ -92,6 +92,7 @@ func (s *server) catalogue(w http.ResponseWriter, r *http.Request) {
 		newCard(electro, true, answers(3, [3]string{}, interested)),
 		newCard(other, true, nil),
 	}
+	cards[0].Statuses.SameDay = []sameDay{{"demo2", "Karaoké", ", 21\u00a0h (Les collègues), tu y vas"}, {"demo3", "Soirée jeux", ", ça t'intéresse"}}
 	cards[1].New, cards[2].Added = true, true
 
 	jazz := concert(5, "Thomas de Pourquery", "Jazz", 1, 20)
