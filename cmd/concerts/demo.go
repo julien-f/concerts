@@ -169,7 +169,16 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 	if err != nil {
 		return err
 	}
-	if _, err = st.CreateMember(ctx, other.ID, "Léa", 0); err != nil {
+	leaOther, err := st.CreateMember(ctx, other.ID, "Léa", 0)
+	if err != nil {
+		return err
+	}
+	// The day of Fontaines: « Même jour » on its card once Léa is in both groups, as verify-ui's is.
+	games, err := st.CreateConcert(ctx, other.ID, leaOther.ID, store.Concert{Artist: "Soirée jeux", Date: day(10), Time: "19:00", Venue: "Chez Inès"}, day(0))
+	if err != nil {
+		return err
+	}
+	if err := st.SetStatus(ctx, other.ID, games, leaOther.ID, store.Going); err != nil {
 		return err
 	}
 	// Notification kinds of every scope: Marc follows his account's in his one group, « Résumé » with the venues;
@@ -209,27 +218,29 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 // demoAgendas is what the demo's venues list: their first sync, then « late », imported 3 days
 // after.
 func demoAgendas(day func(int) string) (first map[string][]store.Concert, late store.Concert) {
-	return map[string][]store.Concert{
-			"belle-electrique": {
-				{Artist: "Bagarre", Date: day(12), Time: "20:00", Venue: "La Belle Électrique", Price: "22 €", Genre: "Pop, Électro",
-					SoldOut: true},
-				{Artist: "Orchestre National de Barbès + Les Ogres de Barback & invités", Date: day(33), Time: "19:30",
-					Venue: "La Belle Électrique, grande salle (debout)", Price: "25–28 €",
-					Genre: "Musiques du monde, Chanson festive, Fanfare, Raï, DJ set"},
-				{Artist: "Lysistrata", Date: day(40), Time: "20:30", Venue: "La Belle Électrique", Genre: "Rock"},
-			},
-			"la-source": {
-				{Artist: "Pomme", Date: day(18), Venue: "La Source", Genre: "Chanson, Folk"},
-				{Artist: "Kompromat", Date: day(45), Time: "21:00", Venue: "La Source", Genre: "Électro, Techno"},
-				// No genre, as L'ilyade and MC2 publish none: verify-ui adds one from its page.
-				{Artist: "Maîtrise de Grenoble", Date: day(28), Time: "20:00", Venue: "La Source"},
-				// With the above, one upcoming card per genre family on « À l'affiche ».
-				{Artist: "Rouge Béton", Date: day(21), Time: "20:30", Venue: "La Source", Genre: "Rap"},
-				{Artist: "Ensemble baroque alpin", Date: day(35), Time: "18:00", Venue: "La Source", Genre: "Baroque"},
-				{Artist: "Cabaret mécanique", Date: day(55), Time: "20:00", Venue: "La Source", Genre: "Cabaret"},
-			},
-		}, store.Concert{Artist: "Bolis Pupul", Date: day(50), Time: "20:00",
-			Venue: "La Belle Électrique", Genre: "Électro"}
+	first = map[string][]store.Concert{
+		"belle-electrique": {
+			{Artist: "Bagarre", Date: day(12), Time: "20:00", Venue: "La Belle Électrique", Price: "22 €", Genre: "Pop, Électro",
+				SoldOut: true},
+			{Artist: "Orchestre National de Barbès + Les Ogres de Barback & invités", Date: day(33), Time: "19:30",
+				Venue: "La Belle Électrique, grande salle (debout)", Price: "25–28 €",
+				Genre: "Musiques du monde, Chanson festive, Fanfare, Raï, DJ set"},
+			{Artist: "Lysistrata", Date: day(40), Time: "20:30", Venue: "La Belle Électrique", Genre: "Rock"},
+		},
+		"la-source": {
+			{Artist: "Pomme", Date: day(18), Venue: "La Source", Genre: "Chanson, Folk"},
+			{Artist: "Kompromat", Date: day(45), Time: "21:00", Venue: "La Source", Genre: "Électro, Techno"},
+			// No genre, as L'ilyade and MC2 publish none: verify-ui adds one from its page.
+			{Artist: "Maîtrise de Grenoble", Date: day(28), Time: "20:00", Venue: "La Source"},
+			// With the above, one upcoming card per genre family on « À l'affiche ».
+			{Artist: "Rouge Béton", Date: day(21), Time: "20:30", Venue: "La Source", Genre: "Rap"},
+			{Artist: "Ensemble baroque alpin", Date: day(35), Time: "18:00", Venue: "La Source", Genre: "Baroque"},
+			{Artist: "Cabaret mécanique", Date: day(55), Time: "20:00", Venue: "La Source", Genre: "Cabaret"},
+		},
+	}
+	late = store.Concert{Artist: "Bolis Pupul", Date: day(50), Time: "20:00",
+		Venue: "La Belle Électrique", Genre: "Électro"}
+	return first, late
 }
 
 // demoLink is the ticket link of a demo venue's event.

@@ -38,6 +38,8 @@ of its own, since one inserted already filled is not reliably announced. A secon
 (push.js). Buttons stay enabled, keeping the focus. */}}
 {{define "statuses"}}<div class="statuses">
 {{template "whoList" .Lines}}
+{{- with .SameDay}}<p class="same-day"><b>Même jour :</b> {{range $i, $o := .}}{{if $i}} ; {{end}}<a href="/c/{{.Token}}">{{.Artist}}</a>{{.Rest}}{{end}}</p>
+{{end}}
 {{- with .Forms}}<div class="strip">
 {{- range $form := .}}
 <form method="post" action="{{$.Base}}/concerts/{{$.ConcertID}}/{{.Field}}" class="mine{{with .Class}} {{.}}{{end}}"

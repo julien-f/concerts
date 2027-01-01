@@ -14,6 +14,7 @@ import (
 
 	"concerts/internal/push"
 	"concerts/internal/store"
+	"concerts/internal/validate"
 )
 
 // answer is one value of a member's answer, rating or ticket: its button and its line (one or several names).
@@ -87,12 +88,73 @@ type statusBlock struct {
 	Salle     string // under « À l'affiche », the view's venue filter, kept by a no-JS answer
 	Genre     string // in a list, the view's genre filter, kept by a no-JS answer or rating
 	Lines     []statusLine
+	SameDay   []sameDay    // my other outings that day
 	Forms     []buttonForm // the status buttons, then the rating (past, if I went) or ticket buttons
 	Note      string       // after a swap that moved the import into or out of the list or took my spare places, or refused a rating or ticket
 	Refused   bool         // Note says a rating or ticket was refused: the pressed button may be gone, so it takes the focus
 	Said      string       // after an answer's swap, written out of band into the page's status region
 	IsAsk     bool         // the rating ask atop the list (askBlock): no lines, only the rating form
 	OfferPush string       // after « J'y vais », push.js offers the eve's reminder; once on, this says what comes
+}
+
+// sameDay is another outing of mine the same day: « Karaoké », then « , 21 h (Les collègues), ça t'intéresse ».
+type sameDay struct{ Token, Artist, Rest string }
+
+// sameDays lists my other outings on upcoming c's day, in any of my groups, those I go to first: all once I
+// answered c (mine), else those only. The same bill in two groups is one outing; two sessions in one group are two.
+func sameDays(gr *groupRequest, c store.Concert, mine string) []sameDay {
+	var others []store.AccountAnswer
+	for _, a := range gr.answers {
+		if a.Date == c.Date && a.ConcertID != c.ID && (mine != "" || a.Status == store.Going) &&
+			(a.Group.ID == gr.Group.ID || !store.SameBill(a.Artist, c.Artist)) {
+			others = append(others, a)
+		}
+	}
+	rank := func(a store.AccountAnswer) int {
+		n := 0
+		if a.Status != store.Going {
+			n += 2
+		}
+		if a.Group.ID != gr.Group.ID {
+			n++
+		}
+		return n
+	}
+	slices.SortStableFunc(others, func(a, b store.AccountAnswer) int { return cmp.Compare(rank(a), rank(b)) })
+	var ds []sameDay
+	for i, a := range others {
+		if slices.ContainsFunc(others[:i], func(b store.AccountAnswer) bool {
+			return a.Group.ID != b.Group.ID && store.SameBill(a.Artist, b.Artist)
+		}) {
+			continue
+		}
+		d := sameDay{Token: a.Token, Artist: a.Artist}
+		if a.Time != "" {
+			d.Rest = ", " + validate.FrTime(a.Time)
+		}
+		if a.Group.ID != gr.Group.ID {
+			d.Rest += " (" + a.Group.Name + ")"
+		}
+		if a.Status == store.Going {
+			d.Rest += ", tu y vas"
+		} else {
+			d.Rest += ", ça t'intéresse"
+		}
+		ds = append(ds, d)
+	}
+	return ds
+}
+
+// sameDayText is the block's « Même jour » line for the status region, "" if none.
+func sameDayText(ds []sameDay) string {
+	if len(ds) == 0 {
+		return ""
+	}
+	var ts []string
+	for _, d := range ds {
+		ts = append(ts, d.Artist+d.Rest)
+	}
+	return "Même jour\u202f: " + strings.Join(ts, "\u202f; ") + "."
 }
 
 // IDBase starts the block's element ids: the ask and the past card of the same concert may share a page.
@@ -232,6 +294,7 @@ func newStatusBlock(gr *groupRequest, roster map[int64]person, c store.Concert, 
 		}
 		return b
 	}
+	b.SameDay = sameDays(gr, c, mine.Status)
 	for _, l := range statusLabels {
 		status.Buttons = append(status.Buttons, statusButton{Status: l.Value, Label: l.Button, Icon: l.Value, Pressed: l.Value == mine.Status})
 	}
@@ -496,6 +559,9 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 		}
 		b.Note = strings.TrimSpace(strings.Join(notes, " "))
 		b.Said = strings.TrimSpace(answerText(c.Artist, status) + " " + b.Note)
+		if status != "" {
+			b.Said = strings.TrimSpace(b.Said + " " + sameDayText(b.SameDay))
+		}
 		s.fragment(w, r, "statuses", b)
 	}
 }

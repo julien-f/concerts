@@ -293,6 +293,13 @@ const screens = [
       // Léa's account was created on the other group: no banner here.
       if (await p.$(".banner")) return "a banner after joining from an existing account";
       if (!(await p.$(`.others a[href="${new URL(otherURL).pathname}"]`))) return "no link to the other group";
+      // « Même jour »: the colleagues' outing, its link above the card-wide one.
+      if (!(await p.$eval("#c1 .same-day a", (a) => {
+        a.scrollIntoView({ block: "center" });
+        const r = a.getBoundingClientRect();
+        return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === a;
+      }).catch(() => false))) return "no « Même jour » link taking its tap on Fontaines";
+      await p.evaluate(() => scrollTo(0, 0));
       // The tabs on one row, each 44 px tall at least.
       const rows = await p.$$eval(".tabbar a", (as) => new Set(as.map((a) => a.getBoundingClientRect().top)).size);
       if (rows !== 1) return `at 390 px the tabs take ${rows} rows`;
@@ -721,7 +728,7 @@ const screens = [
       // This browser is off since push-denied: the eve's reminder is offered, and the status region says so after the answer.
       if (!(await p.waitForSelector("#c1 [data-push-offer]:visible", { timeout: 2000 }).catch(() => null))) return "no « Te rappeler la veille ? » after « J'y vais »";
       const said = await p.textContent("#answer-status[role=status]");
-      if (!said.startsWith(`${artist} : J'y vais. Te rappeler la veille`)) return `status region says « ${said} »`;
+      if (!said.startsWith(`${artist} : J'y vais. Même jour : Soirée jeux, 19 h (Les collègues), tu y vas. Te rappeler la veille`)) return `status region says « ${said} »`;
       const line = await p.textContent("#c1 .who-going");
       if (!line.endsWith(", toi")) return `the going line says « ${line} »`;
       // Six going (the demo's five and me): five discs, mine the fifth, then « +1 », in the line at 320 px and with text at 200 %.
@@ -1567,11 +1574,11 @@ const screens = [
       );
       if (!labels.some((l) => l.narrow)) problems.push("no facts list in the narrow box");
       if (labels.some((l) => l.narrow !== l.above)) problems.push("a fact's label is above its value outside the narrow box, or beside it inside");
-      // Touch targets (the context has touch); the footer links, « Billets » and the card-wide artist link are 24 px
+      // Touch targets (the context has touch); the footer links, « Billets », « Même jour »'s and the card-wide artist link are 24 px
       // targets by design.
       const small = await p.$$eval("button, a, summary", (els) =>
         els
-          .filter((e) => e.getClientRects().length && !e.closest(".visually-hidden, .foot") && !e.matches(".tickets, .artist a"))
+          .filter((e) => e.getClientRects().length && !e.closest(".visually-hidden, .foot") && !e.matches(".tickets, .artist a, .same-day a"))
           .filter((e) => e.getBoundingClientRect().height < 44)
           .map((e) => e.textContent.trim().slice(0, 30)),
       );

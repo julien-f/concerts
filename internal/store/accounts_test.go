@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -640,5 +641,61 @@ func TestJoinValueReused(t *testing.T) {
 	}
 	if n := count(t, s, "SELECT count(*) FROM accounts WHERE join_hash IS NOT NULL"); n != 1 {
 		t.Errorf("%d accounts with a join value, want 1", n)
+	}
+}
+
+// TestAccountAnswers: the account's own answers in each of its groups, never another account's.
+func TestAccountAnswers(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := openTest(t)
+	var groups []Group
+	var lea, tom []Member
+	account, tomAccount := NewAccount, NewAccount
+	for i, name := range []string{"Les copains", "Les collègues"} {
+		g, err := s.CreateGroup(ctx, name, fmt.Sprint("secret", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		l, err := s.CreateMember(ctx, g.ID, "Léa", account)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := s.CreateMember(ctx, g.ID, "Tom", tomAccount)
+		if err != nil {
+			t.Fatal(err)
+		}
+		account, tomAccount = l.AccountID, m.AccountID
+		groups, lea, tom = append(groups, g), append(lea, l), append(tom, m)
+	}
+	answer := func(i int, m Member, artist, date, status string) int64 {
+		t.Helper()
+		id, err := s.CreateConcert(ctx, groups[i].ID, m.ID, Concert{Artist: artist, Date: date, Venue: "V"}, "2000-01-01")
+		if err == nil {
+			err = s.SetStatus(ctx, groups[i].ID, id, m.ID, status)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	answer(1, lea[1], "B", testToday, Going)
+	answer(0, lea[0], "A", "2999-01-01", Interested)
+	answer(0, lea[0], "Past", "2001-01-01", Going)
+	answer(0, tom[0], "Tom's", testToday, Going)
+	gone := answer(0, lea[0], "Deleted", testToday, Going)
+	if err := s.DeleteConcert(ctx, groups[0].ID, lea[0].ID, gone); err != nil {
+		t.Fatal(err)
+	}
+	as, err := s.AccountAnswers(ctx, account, testToday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, a := range as {
+		got = append(got, a.Group.Name+" "+a.Artist+" "+a.Status)
+	}
+	if want := []string{"Les collègues B going", "Les copains A interested"}; !slices.Equal(got, want) {
+		t.Errorf("AccountAnswers = %q, want %q", got, want)
 	}
 }

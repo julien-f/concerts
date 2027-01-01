@@ -52,8 +52,8 @@ func CleanSourceID(id string) (string, bool) {
 // artistSeparators join the artists of a bill: « A + B » is a duplicate of « A ».
 var artistSeparators = []string{" + ", " • ", " / ", ", ", " & "}
 
-// sameBill reports whether the artist keys are equal or one is the other followed by a separator.
-func sameBill(a, b string) bool {
+// SameBill reports whether the artist keys are equal or one is the other followed by a separator.
+func SameBill(a, b string) bool {
 	a, b = nameKey(a), nameKey(b)
 	if len(a) < len(b) {
 		a, b = b, a
@@ -173,7 +173,7 @@ func hasBill(ctx context.Context, tx *sql.Tx, groupID int64, source string, c Co
 		return false, err
 	}
 	for _, o := range cs {
-		if o.Source != source && (sameBill(o.Artist, c.Artist) || (c.TicketURL != "" && o.TicketURL == c.TicketURL)) {
+		if o.Source != source && (SameBill(o.Artist, c.Artist) || (c.TicketURL != "" && o.TicketURL == c.TicketURL)) {
 			return true, nil
 		}
 	}
