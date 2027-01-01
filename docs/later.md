@@ -163,6 +163,13 @@ Brainstorm of 2026-12-05 (privacy, UX and data-model angles); then 1 active grou
 
 **When:** its cards prove too long a list. The next 3 months, then « Afficher la suite », as `?past=all`: at 180 cards over 12 months, desktop Chromium throttled 4× scrolled it at 58 fps (59.6 with the former compact rows); a phone may differ (`make measure-scroll PAGE=listings`). The length to scroll may matter more than the frame rate; [filters](#filters-on-the-lists) are the other answer.
 
+### The map in one tap from a list
+
+**When:** a good idea for it comes up, or members miss it. Discussed 2027-01-01: the hall's name on a card, already there, would become the event page's « Voir sur la carte » link. No room needed and data enough (176 of 187 upcoming events had an address, 12 halls in all), but it saves a single tap, and:
+- The name sits in the middle of the card-wide link to the event: a tap meant for the event would leave the app for OpenStreetMap.
+- Underlined, it repeats on nearly every card and competes with « Billets »; unmarked, nobody guesses it.
+- Lead: a « Y aller » link in « Mes sorties » only, on the day itself, for an outing I go to: when the map is needed.
+
 ### Calendar subscriptions: more feeds, other formats
 
 **When:** members ask for it, or subscriptions stay rare. On 2026-12-12, 6 days after launch, 1 member of 16 had a feed ([ADR 0015](decisions/0015-calendar-feed.md)). Ideas reviewed then, none recommended yet:
