@@ -84,7 +84,10 @@ func TestParseFixtures(t *testing.T) {
 		{"belle-electrique-range.html", "www.la-belle-electrique.com", Result{Artist: "Les Hiboux + Nova Test",
 			Date: "2027-02-05", Time: "20:00", Price: "22–27 €", SoldOut: new(true)}},
 		// No Event in JSON-LD: visible info list; the svg, noscript and script dates, and the related event, are not taken.
-		{"lilyade.html", "www.lilyade.fr", Result{Artist: "Les Hiboux + Nova Test", Date: "2026-12-05", Time: "20:00", Venue: "L'Exemple", Address: "Villefictive"}},
+		{"lilyade.html", "www.lilyade.fr", Result{Artist: "Les Hiboux + Nova Test", Date: "2026-12-05", Time: "20:00", Venue: "L'Exemple", Address: "Villefictive",
+			Price: "20–23 €", Description: "Les Hiboux\nUne musique électronique hybride, le samedi soir."}},
+		{"lilyade-noyear.html", "www.lilyade.fr", Result{Artist: "Pop Test", Date: "2027-01-21", Time: "19:30", Venue: "L'ilyade", Address: "Seyssinet-Pariset",
+			Price: "8–18 €", Description: "Tel un Jedi, le Nova Syndicate est de retour !\nAvec Pop Test, il s’amuse avec les codes du cinéma."}},
 		{"lilyade.html", "example.com", Result{Artist: "Les Hiboux + Nova Test"}},
 		// No Event in JSON-LD: « Lieu » and « Horaire » blocks; the all-caps artist is kept as served;
 		// price and artist blocks between « Billetterie » and « Lieu », without icon glyph or « Suivre ».
@@ -269,6 +272,7 @@ func TestParseSiteRules(t *testing.T) {
 		return strings.ReplaceAll(fixture(t, "lilyade.html"), old, repl)
 	}
 	const ld = `<script type="application/ld+json">{"@type":"MusicEvent","name":"Ld","startDate":"2027-01-09T21:00"}</script>`
+	const lilyadeAbout = "Les Hiboux\nUne musique électronique hybride, le samedi soir."
 	const span = `<span class="elementor-post-info__item--type-custom">`
 	tests := []struct {
 		name, host string
@@ -280,7 +284,7 @@ func TestParseSiteRules(t *testing.T) {
 			Result{Artist: "Les Hiboux + Nova Test"}},
 		{"time missing: venue not shifted into it", "www.lilyade.fr",
 			func(t *testing.T) string { return lilyade(t, "20h00", "Horaire à venir") },
-			Result{Artist: "Les Hiboux + Nova Test", Date: "2026-12-05"}},
+			Result{Artist: "Les Hiboux + Nova Test", Date: "2026-12-05", Price: "20–23 €", Description: lilyadeAbout}},
 		{"a JSON-LD date wins: no mixing of sources", "www.lilyade.fr",
 			func(*testing.T) string {
 				return ld + span + "Samedi 5 décembre 2026</span>" + span + "20h00</span>" + span + "X</span>" + span + "Y</span>"
@@ -294,7 +298,7 @@ func TestParseSiteRules(t *testing.T) {
 			Result{Artist: "Ld", Date: "2026-12-05", Time: "20:00", Venue: "Salle Ld", Address: "Y"}},
 		{"city missing: the next block's date is not taken as the address", "www.lilyade.fr",
 			func(t *testing.T) string { return lilyade(t, "Villefictive", "") },
-			Result{Artist: "Les Hiboux + Nova Test", Date: "2026-12-05", Time: "20:00", Venue: "L'Exemple"}},
+			Result{Artist: "Les Hiboux + Nova Test", Date: "2026-12-05", Time: "20:00", Venue: "L'Exemple", Price: "20–23 €", Description: lilyadeAbout}},
 		{"venue's trailing separator trimmed", "www.lilyade.fr",
 			func(*testing.T) string {
 				return span + "Samedi 5 décembre 2026</span>" + span + "20h00</span>" + span + "L'Exemple,</span>" + span + "Ville</span>"

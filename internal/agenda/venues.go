@@ -64,9 +64,10 @@ var Venues = []Venue{
 		Key: "lilyade", Name: "L'ilyade",
 		// Address: the programme's footer, checked 2026-12-07.
 		Address: "32 rue de la Fauconnière, 38170 Seyssinet-Pariset",
-		// robots.txt allows all.
+		// robots.txt allows all. Prices and descriptions are on the event pages only: venueTimeout
+		// leaves room for 4 listing pages and 14 event pages.
 		Listings: []string{"https://www.lilyade.fr/programmation/"},
-		Format:   "text/html", Site: []string{"www.lilyade.fr"}, MaxPages: 8, parse: lilyade,
+		Format:   "text/html", Site: []string{"www.lilyade.fr"}, MaxPages: 8, Details: true, parse: lilyade,
 		Ticketing: []string{"billetweb.fr", "helloasso.com", "mapado.com", "retourdescene.net", "rpo.net",
 			"seetickets.com", "tickandlive.com", "weezevent.com"},
 	},

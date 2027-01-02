@@ -494,11 +494,12 @@ func belleAbout(texts []text) string {
 	return joinBlocks(texts[start:end], skip)
 }
 
-// lilyade reads the info items date, time, venue, city: the footer address is the hall's, not the event's.
+// lilyade reads the info items date (often without year), time, venue, city (the footer address is
+// the hall's, not the event's), the amounts under « Tarifs » but a subscriber's, and lilyadeAbout.
 func lilyade(p page) Result {
 	var items []string
 	for _, t := range p.texts {
-		if t.heading && strings.EqualFold(t.s, "À découvrir également") {
+		if t.heading && strings.EqualFold(t.s, "À découvrir également") || strings.HasPrefix(t.s, "Suivez notre parcours") {
 			// Other events follow, with their own dates. If this heading is reworded and the main
 			// date is missing, a related event's date is read: accepted, the user checks the form.
 			break
@@ -507,12 +508,23 @@ func lilyade(p page) Result {
 			items = append(items, t.s)
 		}
 	}
-	isDate := func(s string) bool { return FrenchDate(s) != "" }
+	date := func(s string) string { return FrenchDateNear(s, p.now.Format(time.DateOnly)) }
+	isDate := func(s string) bool { return date(s) != "" }
 	i := slices.IndexFunc(items, isDate)
 	if i < 0 {
 		return Result{}
 	}
-	res := Result{Date: FrenchDate(items[i])}
+	res := Result{Date: date(items[i]), Description: lilyadeAbout(p.texts)}
+	var lo, hi float64
+	for _, s := range section(p.texts, "Tarifs") {
+		if strings.Contains(strings.ToLower(s), "abonn") {
+			continue
+		}
+		for _, m := range lilyadeAmount.FindAllStringSubmatch(s, -1) {
+			lo, hi = widen(lo, hi, amount(m[1]))
+		}
+	}
+	res.Price = formatPrice(lo, hi)
 	block := items[i+1:]
 	if j := slices.IndexFunc(block, isDate); j >= 0 {
 		block = block[:j] // the next date starts the desktop copy of the same items
@@ -527,6 +539,27 @@ func lilyade(p page) Result {
 		res.Address = block[2]
 	}
 	return res
+}
+
+// lilyadeAmount is an amount under « Tarifs », typed by hand: « 18€ », « 29 e », « 20 euros ».
+var lilyadeAmount = regexp.MustCompile(`(\d+(?:[.,]\d\d?)?)(?:[ \x{a0}\x{202f}]?(?:€|euros?\b)|[ \x{a0}\x{202f}]e\b)`)
+
+// lilyadeAbout reads what follows the first info item, the kind (« Musique »), up to the folded
+// details (« Distribution »), a button or the date, without the page's headings: the subtitle comes twice.
+func lilyadeAbout(texts []text) string {
+	item := func(t text) bool { return hasClass(t, "elementor-post-info__item--type-custom") }
+	start := slices.IndexFunc(texts, item)
+	if start < 0 {
+		return ""
+	}
+	texts = texts[start+1:]
+	end := slices.IndexFunc(texts, func(t text) bool {
+		return item(t) || hasClass(t, "e-n-accordion-item-title-text") || hasClass(t, "elementor-button-text")
+	})
+	if end < 0 {
+		return ""
+	}
+	return joinBlocks(texts[:end], func(t text) bool { return hasClass(t, "elementor-heading-title") })
 }
 
 var (
