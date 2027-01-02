@@ -20,6 +20,7 @@ Members add a concert only after seeing it elsewhere: concerts announced at the 
 - A venue's site change breaks its parser: the sync fails until a fixture and the parser are updated and deployed (operations.md). Each venue is read within its own deadline and applied at once, so one broken or slow site costs the others nothing.
 - Adding a venue means a release; members ask the operator.
 - The sync's updates leave no history, and a cancelled concert stays until a member deletes it.
+  - Superseded 2027-01-02: it still stays, tagged « Annulé », and asks nothing more ([ADR 0021](0021-venue-notices.md)).
 - An edited import no longer follows its venue, so the sync also keeps what each venue last said of an event once for every group (`venue_events`); « Relire la billetterie » on an import shows what differs from it, field by field, for the member to take or leave.
   - Superseded 2026-12-04: « Relire la billetterie » reads the ticket link's page for every concert, imports included, and migration 0020 dropped `venue_events`.
 

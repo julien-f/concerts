@@ -32,6 +32,8 @@ type Concert struct {
 	Genre       string // free text, « Électro, DJ set », or ""
 	Listen      string // artists' own links: lines "<artist>\t<url>" (validate.ParseListen), or ""
 	SoldOut     bool   // « Complet »: no tickets left on sale
+	VenueNotice string // what the venue says of an import: Cancelled, Postponed or Gone, "" for nothing; no edit sets it
+	Rescheduled bool   // Postponed, and dated otherwise since
 	AddedBy     string // first name of the member who added it, "" if that member was deleted or a venue did
 	Source      string // key of the venue it was imported from, "" if a member added it
 	Deleted     bool
@@ -48,11 +50,18 @@ const concertSelect = "SELECT " + concertColumns + " FROM concerts c LEFT JOIN m
 const concertColumns = `c.id, c.token, c.artist, c.date, coalesce(c.time, ''), c.venue,
 	coalesce(c.address, ''), coalesce(c.ticket_url, ''), coalesce(c.on_sale_date, ''),
 	coalesce(c.price, ''), coalesce(c.description, ''), coalesce(c.genre, ''), coalesce(c.listen, ''), c.sold_out, coalesce(m.name, ''), coalesce(c.source, ''), c.deleted_at IS NOT NULL,
-	c.created_at`
+	c.created_at, ` + noticeColumns
+
+// noticeColumns are VenueNotice and Rescheduled of c, a row of concerts; stillPostponed holds for one postponed
+// without a new date.
+const (
+	noticeColumns  = "coalesce(c.notice, ''), c.notice IS 'postponed' AND c.date <> c.notice_date"
+	stillPostponed = "(c.notice IS 'postponed' AND c.date = c.notice_date)"
+)
 
 func concertFields(c *Concert) []any {
 	return []any{&c.ID, &c.Token, &c.Artist, &c.Date, &c.Time, &c.Venue, &c.Address, &c.TicketURL, &c.OnSaleDate, &c.Price, &c.Description, &c.Genre, &c.Listen, &c.SoldOut, &c.AddedBy, &c.Source, &c.Deleted,
-		timestampScanner{&c.CreatedAt}}
+		timestampScanner{&c.CreatedAt}, &c.VenueNotice, &c.Rescheduled}
 }
 
 // setEditable and differs take editable(c) as arguments, setOthers and othersDiffer others(c):

@@ -123,11 +123,11 @@ var (
 	notArtist = regexp.MustCompile(`(?i)\s*\+\s*(?:1(?:è|e)?re\s+partie|guests?)$|\s*\(\s*release\s+party\s*\)`)
 )
 
-// cleanTitle strips status words from a listing's title, reporting « complet », then mentions
+// cleanTitle strips status words from a listing's title, reporting « complet » and the
+// notice (store.Cancelled before store.Postponed), then mentions
 // that are not artists and trailing separators (« Suite Habana – »). Entities are decoded already.
-func cleanTitle(s string) (string, bool) {
+func cleanTitle(s string) (title string, full bool, notice string) {
 	s = strings.Join(strings.Fields(s), " ")
-	full := false
 	for {
 		m := statusPrefix.FindStringSubmatch(s)
 		if m == nil {
@@ -136,10 +136,17 @@ func cleanTitle(s string) (string, bool) {
 		if m == nil {
 			break
 		}
-		full = full || strings.Contains(strings.ToLower(m[0]), "complet")
+		switch status := strings.ToLower(m[0]); {
+		case strings.Contains(status, "complet"):
+			full = true
+		case strings.Contains(status, "annul"):
+			notice = store.Cancelled
+		default:
+			notice = cmp.Or(notice, store.Postponed)
+		}
 		s = strings.Replace(s, m[0], "", 1)
 	}
-	return strings.TrimRight(notArtist.ReplaceAllString(s, ""), " •·|–-"), full
+	return strings.TrimRight(notArtist.ReplaceAllString(s, ""), " •·|–-"), full, notice
 }
 
 // listingDate reads a French date (prefill.FrenchDateNear), or a range « Du … au … » whose start counts.
@@ -210,8 +217,9 @@ func (v *Venue) event(l listed) (store.Event, bool) {
 	if c.Venue == "" { // another hall Lenient refused: the venue's own, the hall's address with it
 		c.Venue, c.Address = v.Name, ""
 	}
+	c.VenueNotice = l.notice
 	id, ok := store.CleanSourceID(l.id)
-	return store.Event{SourceID: id, Concert: c}, ok && c.Artist != "" && c.Date != ""
+	return store.Event{SourceID: id, Show: l.show, Concert: c}, ok && c.Artist != "" && c.Date != ""
 }
 
 // ticketLink is the listing's ticket link if it points to the venue or a ticketing site it

@@ -129,13 +129,14 @@ type parser func(page *neturl.URL, body []byte, today string) ([]listed, []*netu
 
 // listed is an event as a listing gives it; Sync cleans and validates it.
 type listed struct {
-	id                    string
+	id, show              string // show: store.Event.Show
 	artist                string // cleanTitle'd
 	date, time            string // YYYY-MM-DD; HH:MM or ""
 	venue, address, price string // venue "" for the venue itself
 	elsewhere             bool   // off the venue's premises, or nowhere: no compiled address
 	page, ticket          string // the event's page on the venue's site; a ticket link or ""
 	full                  bool   // « Complet »
+	notice                string // store.Cancelled, store.Postponed or ""
 	genre                 string // genre(…) of the listing's labels
 	listen                string // store.Concert.Listen, from the event's page
 	description, onSale   string // cut to fit, a YYYY-MM-DD date

@@ -166,7 +166,8 @@ func why(events []store.Change) []string {
 		return slices.Contains(added, m) || slices.Contains(spare, m)
 	})
 	var out []string
-	for _, k := range []struct{ kind, done string }{{store.Deleted, "supprimée"}, {store.Restored, "remise"}, {store.Moved, "modifiée"}} {
+	for _, k := range []struct{ kind, done string }{{store.Deleted, "supprimée"}, {store.Restored, "remise"}, {store.Moved, "modifiée"},
+		{store.Cancelled, "annulée"}, {store.Postponed, "reportée"}, {store.Withdrawn, "maintenue"}} {
 		if authors, ok := changes[k.kind]; ok {
 			authors = slices.DeleteFunc(uniq(authors), func(m string) bool { return m == "" })
 			if len(authors) > 0 {

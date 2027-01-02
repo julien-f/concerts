@@ -183,6 +183,8 @@ func nextStep(x store.Source) string {
 		return runs + ", réessayé à chaque synchro"
 	case x.Kind == store.SourceParser:
 		return runs + ", à corriger dans internal/agenda"
+	case x.Kind == store.SourceShrunk:
+		return runs + "\u202f: comparer au site, accepté après 7 jours"
 	case x.Kind == store.SourceEventPages:
 		return runs + ", à corriger dans internal/prefill"
 	case x.Kind == store.SourceFailed:

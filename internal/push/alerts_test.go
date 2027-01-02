@@ -391,6 +391,7 @@ func TestDescribeAlert(t *testing.T) {
 	for _, tc := range []struct{ key, state, kind, want string }{
 		{"belle-electrique", "failing", store.SourceDown, "La Belle Électrique ne répond plus depuis le 02/03"},
 		{"mc2", "failing", store.SourceParser, "Le programme de MC2 a changé de forme" + nnbsp + ": à corriger"},
+		{"mc2", "failing", store.SourceShrunk, "Le programme de MC2 a perdu plus de la moitié de ses sorties" + nnbsp + ": à vérifier"},
 		{"unknown", "failing", store.SourceEventPages, "Les pages des sorties de unknown n'ont plus de date" + nnbsp + ": à corriger"},
 		{"mc2", "failing", "new", "MC2" + nnbsp + ": en échec (new) depuis le 02/03"},
 		{"mc2", "ok", "", "MC2" + nnbsp + ": rétabli"},

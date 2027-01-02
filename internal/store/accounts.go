@@ -371,7 +371,7 @@ type AccountAnswer struct {
 }
 
 // AccountAnswers returns accountID's answers, in all its groups, to the live concerts dated today or
-// later, in date then time order (no time first).
+// later and not cancelled, in date then time order (no time first).
 func (s *Store) AccountAnswers(ctx context.Context, accountID int64, today string) ([]AccountAnswer, error) {
 	return queryAll(ctx, s.db, func(a *AccountAnswer) []any {
 		return []any{&a.Group.ID, &a.Group.Name, &a.ConcertID, &a.Token, &a.Artist, &a.Date, &a.Time, &a.Status}
@@ -380,7 +380,7 @@ func (s *Store) AccountAnswers(ctx context.Context, accountID int64, today strin
 		JOIN groups g ON g.id = m.group_id
 		JOIN concerts c ON c.group_id = m.group_id
 		JOIN statuses s ON s.concert_id = c.id AND s.member_id = m.id
-		WHERE m.account_id = ? AND c.date >= ? AND c.deleted_at IS NULL
+		WHERE m.account_id = ? AND c.date >= ? AND c.deleted_at IS NULL AND c.notice IS NOT 'cancelled'
 		ORDER BY c.date, c.time, c.id`, accountID, today)
 }
 

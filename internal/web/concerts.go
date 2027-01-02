@@ -350,7 +350,7 @@ func (s *server) byToken(w http.ResponseWriter, r *http.Request) (groupID int64,
 type publicPage struct {
 	*groupRequest // empty: the layout reads its fields
 	concertFacts
-	Going int // members answering « J'y vais », or « J'y étais » once Past
+	Going int // members answering « J'y vais », or « J'y étais » once Past; 0 for a cancelled concert
 }
 
 // publicConcert is /c/{token}: the full concert page for a member of its group, else the public card.
@@ -377,7 +377,7 @@ func (s *server) publicConcert(w http.ResponseWriter, r *http.Request) {
 	}
 	p := &publicPage{groupRequest: &groupRequest{}, concertFacts: s.facts(c)}
 	for _, st := range ss {
-		if st.Status == store.Going {
+		if st.Status == store.Going && c.VenueNotice != store.Cancelled {
 			p.Going++
 		}
 	}
@@ -777,7 +777,7 @@ func (s *server) shareURL(c store.Concert) string {
 }
 
 func (s *server) shareText(c store.Concert) string {
-	return fmt.Sprintf("%s, %s, %s", c.Artist, s.when(c), c.Venue)
+	return fmt.Sprintf("%s, %s, %s", noticedTitle(c), s.when(c), c.Venue)
 }
 
 // shareLink is « Partager »: the device's share sheet (share.js) with Text and URL, else WhatsApp (ADR 0010).

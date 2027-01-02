@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 )
@@ -22,6 +23,7 @@ const (
 	SourceDown       = "down"        // a fetch failed: network, timeout, an HTTP error, 429 or 503
 	SourceParser     = "parser"      // the listing no longer parses, or lists no dated item
 	SourceEventPages = "event_pages" // the event pages read this run had no date
+	SourceShrunk     = "shrunk"      // the listing gives under half the upcoming events of the last good one (ListingSize)
 	SourceStale      = "stale"       // SyncSource or BackupSource: no good run for staleAfter
 	SourceFailed     = "failed"      // BackupSource: the nightly snapshot failed
 )
@@ -31,6 +33,10 @@ const (
 	downAfter = 2
 	// staleAfter without a completed sync alerts: the daily run missed once and a half.
 	staleAfter = 36 * time.Hour
+	// shrinkFrom is the upcoming events from which a listing down to under half is SourceShrunk, for shrinkDays:
+	// a smaller one halves as a season ends, and a level that lasts is the new one.
+	shrinkFrom = 10
+	shrinkDays = 7
 )
 
 // Source is a source's alert state.
@@ -64,6 +70,26 @@ func (s *Store) SourceResult(ctx context.Context, key, kind string) error {
 			kind = excluded.kind,
 			state = excluded.state`, key, kind, s.timestamp())
 	return err
+}
+
+// ListingSize reports whether source key's listing, read without error today with n upcoming events, shrank
+// (SourceShrunk): under half of the last one that had not, was, kept while it lasts. After shrinkDays, n is
+// the new level, accepted without a recovery told. Call it before SourceResult.
+func (s *Store) ListingSize(ctx context.Context, key string, n int, today string) (was int, shrunk bool, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT coalesce(upcoming, 0), coalesce(date(upcoming_on, ?), '') >= ? FROM sources WHERE key = ?`,
+		fmt.Sprintf("+%d days", shrinkDays), today, key).Scan(&was, &shrunk)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, false, err
+	}
+	under := was >= shrinkFrom && 2*n < was
+	if shrunk = shrunk && under; shrunk {
+		return was, true, nil
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO sources (key, state, since, upcoming, upcoming_on) VALUES (?1, 'ok', ?2, ?3, ?4)
+		ON CONFLICT (key) DO UPDATE SET upcoming = excluded.upcoming, upcoming_on = excluded.upcoming_on,
+			told = iif(?5 AND told_kind = 'shrunk', 'ok', told), told_kind = iif(?5 AND told_kind = 'shrunk', NULL, told_kind)`,
+		key, s.timestamp(), n, today, under)
+	return was, false, err
 }
 
 // PendingAlerts marks SyncSource and BackupSource stale when they had no good run for staleAfter

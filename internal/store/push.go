@@ -245,6 +245,8 @@ type PushEvent struct {
 	Venue         string
 	TicketURL     string // "" when none
 	SoldOut       bool
+	VenueNotice   string    // the concert's, as Concert.VenueNotice
+	Rescheduled   bool      // as Concert.Rescheduled
 	Member        string    // who added or answered
 	Status        string    // Going or Interested, "" for an added concert
 	Ticket        string    // SpareN for a ticket event, else ""
@@ -253,7 +255,7 @@ type PushEvent struct {
 
 // pushEventSelect starts pushEventFields' columns; each query adds the member, the status, the ticket and At.
 const pushEventSelect = `SELECT c.id, c.token, c.artist, c.date, coalesce(c.time, ''), c.venue,
-	coalesce(c.ticket_url, ''), c.sold_out, `
+	coalesce(c.ticket_url, ''), c.sold_out, ` + noticeColumns + ", "
 
 // Added lists the concerts other members than memberID added to the group in (from, to], live and
 // dated today or later, oldest first.
@@ -297,12 +299,13 @@ func (s *Store) answers(ctx context.Context, where string, groupID, memberID int
 }
 
 // Answered lists the group's live concerts dated from to to (Paris dates, both included) that
-// memberID answered status, by date then time; with unrated, only those memberID hasn't rated.
+// memberID answered status, by date then time, none cancelled; with unrated, only those memberID hasn't
+// rated, none postponed without a new date: it did not take place then.
 func (s *Store) Answered(ctx context.Context, groupID, memberID int64, from, to, status string, unrated bool) ([]PushEvent, error) {
 	return queryAll(ctx, s.db, pushEventFields, pushEventSelect+`'', s.status, '', coalesce(s.answered_at, c.created_at)
 		FROM statuses s JOIN concerts c ON c.id = s.concert_id
 		WHERE c.group_id = ? AND c.deleted_at IS NULL AND c.date >= ? AND c.date <= ? AND s.member_id = ? AND s.status = ?
-			AND (NOT ? OR s.rating IS NULL)
+			AND c.notice IS NOT 'cancelled' AND (NOT ? OR s.rating IS NULL AND NOT `+stillPostponed+`)
 		ORDER BY c.date, c.time IS NOT NULL, c.time, c.id`, groupID, from, to, memberID, status, unrated)
 }
 
@@ -324,37 +327,50 @@ const (
 	Moved    = "moved"    // its date, time or venue changed
 	Deleted  = "deleted"  // and is still deleted
 	Restored = "restored" // a deletion undone
+	// Cancelled and Postponed: its venue says so.
+	Withdrawn = "withdrawn" // its venue no longer says it is cancelled
 )
 
-// Change is a concert's move, deletion or restore that a member who answered it may be told: Member is
+// Change is a concert's move, deletion, restore or its venue's notice that a member who answered it may be told: Member is
 // its author, "" for the sync or a deleted member; Status the recipient's answer; At when it happened.
 type Change struct {
 	PushEvent
-	Kind string // Moved, Deleted or Restored
+	Kind string
 }
 
 // Changes lists what others did in (from, to] to the group's concerts dated today or later that memberID
-// answered, oldest first: with bySync, the sync's moves; else members' moves, deletions of concerts still
+// answered, oldest first: with bySync, the sync's moves and the venue's notices, once for both in
+// (from, to], and withdrawals of a cancellation up to from; else members' moves, deletions of concerts still
 // deleted, and restores of a deletion up to from, which a member was thus told. Unlike its neighbours, it
 // reads deleted rows; a concert moved then deleted is listed as deleted only.
 func (s *Store) Changes(ctx context.Context, groupID, memberID int64, from, to time.Time, today string, bySync bool) ([]Change, error) {
 	sel := func(at, kind, by string) string {
-		return pushEventSelect + `coalesce(a.name, ''), me.status, '', c.` + at + `, '` + kind + `'
-			FROM concerts c JOIN statuses me ON me.concert_id = c.id AND me.member_id = ?3 LEFT JOIN members a ON a.id = c.` + by + `
-			WHERE c.group_id = ?1 AND c.date >= ?2 AND c.` + at + ` > ?4 AND c.` + at + ` <= ?5 AND c.` + by + ` IS NOT ?3 `
+		return pushEventSelect + `coalesce(a.name, ''), me.status, '', ` + at + `, ` + kind + `
+			FROM concerts c JOIN statuses me ON me.concert_id = c.id AND me.member_id = ?3 LEFT JOIN members a ON a.id = ` + by + `
+			WHERE c.group_id = ?1 AND c.date >= ?2 AND ` + at + ` > ?4 AND ` + at + ` <= ?5 AND ` + by + ` IS NOT ?3 `
 	}
-	q := sel("moved_at", Moved, "moved_by") + "AND c.deleted_at IS NULL AND c.moved_by_sync = ?6"
-	if !bySync { // imports never delete nor restore
-		q += " UNION ALL " + sel("deleted_at", Deleted, "deleted_by") +
-			" UNION ALL " + sel("restored_at", Restored, "restored_by") +
+	q := sel("c.moved_at", "'"+Moved+"'", "c.moved_by") + "AND c.deleted_at IS NULL AND c.moved_by_sync = ?6"
+	if bySync {
+		const (
+			noticed   = "c.notice IN ('cancelled', 'postponed')"
+			withdrawn = "c.notice IS NULL AND c.withdrawn_from <= ?4"
+		)
+		// The notice's words give the new date: not told as a move too.
+		q += " AND NOT coalesce(" + noticed + " AND c.notice_at > ?4 AND c.notice_at <= ?5, 0)" +
+			" AND NOT coalesce(" + withdrawn + " AND c.withdrawn_at > ?4 AND c.withdrawn_at <= ?5, 0)" +
+			" UNION ALL " + sel("c.notice_at", "c.notice", "NULL") + "AND c.deleted_at IS NULL AND " + noticed +
+			" UNION ALL " + sel("c.withdrawn_at", "'"+Withdrawn+"'", "NULL") + "AND c.deleted_at IS NULL AND " + withdrawn
+	} else { // imports never delete nor restore
+		q += " UNION ALL " + sel("c.deleted_at", "'"+Deleted+"'", "c.deleted_by") +
+			" UNION ALL " + sel("c.restored_at", "'"+Restored+"'", "c.restored_by") +
 			"AND c.deleted_at IS NULL AND c.restored_from <= ?4 AND c.deleted_by IS NOT ?3"
 	}
 	return queryAll(ctx, s.db, func(c *Change) []any { return append(pushEventFields(&c.PushEvent), &c.Kind) },
-		q+" ORDER BY 12, 1", groupID, today, memberID, utc(from), utc(to), bySync)
+		q+" ORDER BY 14, 1", groupID, today, memberID, utc(from), utc(to), bySync)
 }
 
 func pushEventFields(e *PushEvent) []any {
-	return []any{&e.ID, &e.Token, &e.Artist, &e.Date, &e.Time, &e.Venue, &e.TicketURL, &e.SoldOut, &e.Member, &e.Status, &e.Ticket, timestampScanner{&e.At}}
+	return []any{&e.ID, &e.Token, &e.Artist, &e.Date, &e.Time, &e.Venue, &e.TicketURL, &e.SoldOut, &e.VenueNotice, &e.Rescheduled, &e.Member, &e.Status, &e.Ticket, timestampScanner{&e.At}}
 }
 
 func utc(t time.Time) string { return t.UTC().Format(time.RFC3339) }

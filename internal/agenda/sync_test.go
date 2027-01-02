@@ -36,7 +36,7 @@ func pipeParser(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.UR
 			return nil, nil, err
 		}
 		l := listed{id: f[0], date: f[2], time: f[3], page: u.String()}
-		l.artist, l.full = cleanTitle(f[1])
+		l.artist, l.full, l.notice = cleanTitle(f[1])
 		items = append(items, l)
 	}
 	return items, nil, nil
@@ -97,6 +97,7 @@ type syncEnv struct {
 	st     *store.Store
 	db     string // the store's file, for what its API cannot set
 	site   *syncSite
+	now    *time.Time                                 // settable between runs
 	client *http.Client                               // the sync's, its Transport replaceable before a run
 	sleep  func(context.Context, time.Duration) error // the waits between requests; none by default
 	sync   func(venues []Venue) (string, error)       // returns the logs
@@ -107,7 +108,8 @@ type syncEnv struct {
 func newSyncEnv(t *testing.T, pages map[string]string) *syncEnv {
 	t.Helper()
 	ctx := context.Background()
-	now := func() time.Time { return time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC) }
+	clock := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
+	now := func() time.Time { return clock }
 	db := filepath.Join(t.TempDir(), "c.db")
 	st, err := store.Open(ctx, db, now)
 	if err != nil {
@@ -116,7 +118,7 @@ func newSyncEnv(t *testing.T, pages map[string]string) *syncEnv {
 	t.Cleanup(func() { _ = st.Close() })
 	site := &syncSite{pages: pages, status: map[string]int{}, listings: map[string]int{}, hosts: map[string]int{}}
 	client := testSite(t, site.handle)
-	e := &syncEnv{st: st, db: db, site: site, client: client, sleep: (&sleeps{}).sleep}
+	e := &syncEnv{now: &clock, st: st, db: db, site: site, client: client, sleep: (&sleeps{}).sleep}
 	e.run = func(ctx context.Context, venues []Venue) (string, error) {
 		var logs bytes.Buffer
 		err := Sync(ctx, st, client, venues, now, e.sleep, slog.New(slog.NewTextHandler(&logs, nil)))
