@@ -54,7 +54,7 @@ const nnbsp = "\xe2\x80\xaf"
 type Payload struct {
 	Title string `json:"title"`
 	Body  string `json:"body"`
-	URL   string `json:"url"` // path on this site: the concert, /n/<group id> for the group page, or StatusPage
+	URL   string `json:"url"` // path on this site: the concert, /n/<group id> for the group page (+ News, NewAtVenues or Feedback), or StatusPage (feedbackURL for messages)
 }
 
 // Notify sends each subscription, in one message, what happened in its group since the last run:

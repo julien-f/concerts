@@ -17,7 +17,6 @@ Who wants none of it turns notifications off, or picks « Rien pour ce groupe »
 - The eve of a concert I go to; « Tu y vas ? » 7 days before one I'm interested in; « Alors, Pomme hier ? » the day after: in the daily 10:00 run.
 - Spare places on a concert I'm interested in: at once.
 - New: a concert I go to whose date, time or venue changed, or that a member deleted: at once when a member did it, in the 10:00 run when the sync did (it runs 06:00–07:00; imports never delete). A restore is told, at once, only to a device that was told the deletion.
-
 - The operator's answer to my message ([ADR 0022](0022-reports-in-the-app.md)), slice 60: at once, whatever « Pour info » says, in the group it was sent from. Whoever wrote waits for it, and it comes once.
 
 ### « Pour info »: one rhythm, 3 checkboxes

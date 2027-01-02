@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -50,7 +49,9 @@ func TestFeedback(t *testing.T) {
 	_, body = lea.get(t, page)
 	assertContains(t, body, "Un plan de la salle")
 
-	ts.exec(t, "UPDATE feedback SET state = 'declined', answer = 'Trop\ntard', answered_at = '2026-06-01T20:00:00Z'")
+	if err := ts.store.AnswerFeedback(context.Background(), 1, store.FeedbackDeclined, "Trop\ntard"); err != nil {
+		t.Fatal(err)
+	}
 	if resp, _ := lea.post(t, page+"/1/delete", nil); location(t, resp) != page {
 		t.Errorf("deleting an answered message: to %s, want %s", resp.Header.Get("Location"), page)
 	}
@@ -208,20 +209,17 @@ func TestAnswerFeedback(t *testing.T) {
 		resp, _ := e.lea.post(t, "/status/feedback/2", url.Values{"state": {state}, "answer": {text}})
 		return resp
 	}
-	// stored is what the answers change: state, answer, time, whether its author saw it, browser details.
-	stored := func() (f store.Feedback, seen bool) {
+	open, err := e.ts.store.OpenFeedback(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := func() store.Feedback {
 		t.Helper()
-		db, err := sql.Open("sqlite", e.ts.dbPath)
+		fs, err := e.ts.store.AccountFeedback(context.Background(), e.group, open[0].AccountID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer func() { _ = db.Close() }()
-		if err := db.QueryRow(`SELECT state, coalesce(answer, ''), coalesce(answered_at, ''), seen_at IS NOT NULL,
-			coalesce(user_agent, '') || coalesce(display, '') || coalesce(error, '') FROM feedback WHERE id = 2`).
-			Scan(&f.State, &f.Answer, &f.AnsweredAt, &seen, &f.UserAgent); err != nil {
-			t.Fatal(err)
-		}
-		return f, seen
+		return fs[0]
 	}
 	// Refused: a question without text, an unknown state, a text too long, kept in the form.
 	long := strings.Repeat("é", maxAnswerRunes+1)
@@ -232,7 +230,7 @@ func TestAnswerFeedback(t *testing.T) {
 	}
 	_, body := e.lea.post(t, "/status/feedback/2", url.Values{"state": {"done"}, "answer": {long}})
 	assertOrder(t, body, "<title>Erreur", `value="done" checked>Fait`, ">"+long+"</textarea>", "Écris une réponse, 500 caractères au plus.")
-	if f, _ := stored(); f.AnsweredAt != "" {
+	if f := stored(); f.AnsweredAt != "" {
 		t.Errorf("a refused answer stored: %+v", f)
 	}
 
@@ -245,20 +243,20 @@ func TestAnswerFeedback(t *testing.T) {
 	assertLacks(t, body, e.secret+"</p>")
 
 	// Each a minute after the one before, which its author has seen.
-	before, _ := stored()
+	before := stored()
 	for _, x := range []struct {
 		name, state, text string
 		same              bool
 	}{{"closed", "done", "C'est fait", false}, {"the same", "done", "C'est fait", true}, {"another, without text", "declined", "", false}} {
-		e.ts.exec(t, "UPDATE feedback SET seen_at = 'x' WHERE id = 2")
+		tom.get(t, page)
 		e.ts.clock.Advance(time.Minute)
 		answer(x.state, x.text)
-		f, seen := stored()
-		if f.State != x.state || f.Answer != x.text || f.UserAgent != "" {
+		f := stored()
+		if f.State != x.state || f.Answer != x.text || f.UserAgent+f.Display+f.Error != "" {
 			t.Errorf("%s: stored %+v, want no browser details", x.name, f)
 		}
-		if seen != x.same || (f.AnsweredAt == before.AnsweredAt) != x.same {
-			t.Errorf("%s: seen %v, answered at %s after %s", x.name, seen, f.AnsweredAt, before.AnsweredAt)
+		if f.Seen != x.same || (f.AnsweredAt == before.AnsweredAt) != x.same {
+			t.Errorf("%s: seen %v, answered at %s after %s", x.name, f.Seen, f.AnsweredAt, before.AnsweredAt)
 		}
 		before = f
 	}

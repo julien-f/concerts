@@ -23,7 +23,7 @@
      under the checked one; push.js disables the others' kinds, which the server renders disabled. */}}
 <form method="post" action="{{.Base}}/push/kinds" data-hx-post="{{.Base}}/push/kinds" data-hx-trigger="change" data-hx-swap="none" data-push-kinds hidden>
 {{- /* « À faire » (ADR 0019): no setting, sent except under « Rien pour ce groupe », where push.js hides it. */}}
-<p id="push-todo"{{if pushQuiet .Me.PushKinds}} hidden{{end}}>On te prévient toujours : la veille de tes sorties, 7 jours avant celles qui t'intéressent, quand quelqu'un a des places en trop pour l'une d'elles, si une sortie où tu vas change ou est supprimée, et le lendemain pour ton avis.</p>
+<p id="push-todo"{{if pushQuiet .Me.PushKinds}} hidden{{end}}>On te prévient toujours : la veille de tes sorties, 7 jours avant celles qui t'intéressent, quand quelqu'un a des places en trop pour l'une d'elles, si une sortie où tu vas change ou est supprimée, quand on répond à un de tes messages, et le lendemain pour ton avis.</p>
 {{with .PushScope}}<fieldset><legend>Pour {{$.Group.Name}}</legend>
 <label class="check"><input type="radio" name="scope" value="account"{{if eq .Scope "account"}} checked{{end}}>Comme mes autres groupes</label>
 <fieldset class="push-scoped"{{if ne .Scope "account"}} disabled hidden{{end}}><legend class="hint">{{with .Others}}S'applique aussi à {{.}}{{else}}S'applique aussi aux groupes que tu rejoindras{{end}}</legend>

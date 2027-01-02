@@ -41,7 +41,9 @@ func TestFeedbackCaps(t *testing.T) {
 		t.Errorf("%d messages, want %d", n, MaxGroupFeedback)
 	}
 	// Closed without text: a place for the account, and for the group.
-	mustExec(t, s, "UPDATE feedback SET state = 'done', answered_at = '2026-01-01T00:00:00Z' WHERE id = 1")
+	if err := s.AnswerFeedback(ctx, 1, FeedbackDone, ""); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.DeleteFeedback(ctx, g.ID, first, 1); !errors.Is(err, ErrNotFound) {
 		t.Errorf("deleting an answered message: %v, want ErrNotFound", err)
 	}
