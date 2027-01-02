@@ -561,6 +561,9 @@ feedback (id PK AUTOINCREMENT, account_id → accounts ON DELETE CASCADE, group_
           created_at, told_at NULL,  -- told_at: the operator was notified
           state CHECK IN ('new','done','declined'), answer NULL, answered_at NULL,
           seen_at NULL)  -- seen_at: the author was shown the answer
+tips     (account_id → accounts ON DELETE CASCADE, tip, days, last_on,  -- a tip shown atop the list (slice 61): on how many Paris dates, the last one
+          ended_on NULL, outcome NULL CHECK IN ('followed','closed','used','expired'),  -- NULL while it may show again
+          PRIMARY KEY (account_id, tip))
 -- members also: own_push_kinds NULL (NULL: the account's kinds, as an unclaimed member gets the default; '' « Rien pour ce groupe »; slice 52), seen_on NULL (Paris date of the last visit),
 --   feed_token NULL UNIQUE (the calendar feed's, in clear; cleared by rotate-secret),
 --   news_seen_at NULL (UTC RFC 3339: the newest event shown on « Quoi de neuf », only moving forward; NULL: never;
@@ -611,6 +614,7 @@ All under `/g/{secret}` (written `…`) but `/healthz`, `/static`, `/c`, push's 
 | GET | `…/feedback` | « Une idée, un bug ? »: the form and my messages; `?from=` and `?concert=` say where one comes from (slice 60) | page |
 | POST | `…/feedback` | send a message: `kind`, `body`, the context | 303 `…/feedback?sent=1`; 422 form |
 | POST | `…/feedback/{id}/delete` | delete my unanswered message | 303 `…/feedback?deleted=1`, `…/feedback` if it was answered or is not mine |
+| POST | `…/tips/{tip}` | end a tip (slice 61): followed, or closed with `close` (`back`, `genre`: the view) | 303 to its feature, or the view; htmx `close`: empty 200; 404 for an unknown tip |
 | GET | `…/device` | the former « Cet appareil », before slice 56 | 301 `…/settings`, query kept (before `requireMe`) |
 | POST | `…/device/code` | a new code for adding a device, replacing the live one | page, `no-store` |
 | GET | `…/device/sign-out` | the sign-out's confirmation, with the last-device warning | page |
