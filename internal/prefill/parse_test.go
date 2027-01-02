@@ -533,6 +533,16 @@ func TestParseSiteRules(t *testing.T) {
 			Result{Artist: "NOVA TEST #8", Date: "2026-12-18", Time: "00:00", Venue: "L'Ampérage", Description: amperageAbout, Price: "5–10 €", TicketURL: amperageFull}},
 		{"Austra Rocks: no date block", "www.austrarocks.com", austra(`class="event-booking"`, `class="other"`),
 			Result{Artist: "NOVA TEST Winter Edition"}},
+		{"Austra Rocks: from midnight", "www.austrarocks.com",
+			func(*testing.T) string {
+				return `<div class="event-booking">Vendredi 11 décembre</div><p>Horaires : Minuit – 6h</p>`
+			},
+			Result{Date: "2026-12-11", Time: "00:00", Venue: "Austra Rocks"}},
+		{"Austra Rocks: until midnight", "www.austrarocks.com",
+			func(*testing.T) string {
+				return `<div class="event-booking">Vendredi 11 décembre</div><p>Horaires : 19h – minuit</p>`
+			},
+			Result{Date: "2026-12-11", Time: "19:00", Venue: "Austra Rocks"}},
 		{"Austra Rocks: not a date", "www.austrarocks.com", austra("Vendredi 11 Décembre", "Bientôt"),
 			Result{Artist: "NOVA TEST Winter Edition"}},
 	}...)

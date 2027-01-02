@@ -156,16 +156,26 @@ func austraRocks(p page) Result {
 		return Result{}
 	}
 	if lines := labelled(texts, "Horaires"); len(lines) > 0 {
-		res.Time = FrenchTime(lines[0])
+		res.Time = austraTime(lines[0])
 	}
 	res.Price = austraPrice(labelled(texts, "Prix"))
 	if j := slices.IndexFunc(texts, func(t text) bool { return strings.EqualFold(t.s, "Partager sur facebook") }); res.Time == "" && j >= 0 && j+1 < len(texts) {
 		if _, after, ok := strings.Cut(texts[j+1].s, "|"); ok {
-			res.Time = FrenchTime(after)
+			res.Time = austraTime(after)
 		}
 	}
 	res.TicketURL, res.Description = shotgunLink(p), austraAbout(texts)
 	return res
+}
+
+var midnight = regexp.MustCompile(`(?i)\bminuit\b`)
+
+// austraTime reads the start of « 22H – 6H », « Minuit – 6h ».
+func austraTime(s string) string {
+	if m := midnight.FindStringIndex(s); m != nil && FrenchTime(s[:m[0]]) == "" {
+		return "00:00"
+	}
+	return FrenchTime(s)
 }
 
 // austraPractical is the heading of the practical lines (date, place, prices), after the description.
