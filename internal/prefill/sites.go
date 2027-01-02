@@ -198,23 +198,30 @@ func austraAbout(texts []text) string {
 	return joinBlocks(texts, func(text) bool { return false })
 }
 
+// joinLines returns texts as one string per line, inline markup (« <strong> ») joined.
+func joinLines(texts []text) []string {
+	var lines []string
+	for _, t := range texts {
+		if len(lines) == 0 || t.block {
+			lines = append(lines, t.s)
+		} else {
+			lines[len(lines)-1] += " " + t.s
+		}
+	}
+	return lines
+}
+
 // labelled returns what follows « <label> : » to its paragraph's end, one string per line; nil if none.
 func labelled(texts []text, label string) []string {
 	for i, t := range texts {
 		if _, ok := strings.CutPrefix(t.s, label); !ok {
 			continue
 		}
-		var lines []string
-		for j, t := range texts[i:] {
-			if j > 0 && t.para {
-				break
-			}
-			if j == 0 || t.block {
-				lines = append(lines, t.s)
-			} else {
-				lines[len(lines)-1] += " " + t.s
-			}
+		end := slices.IndexFunc(texts[i+1:], func(t text) bool { return t.para })
+		if end < 0 {
+			end = len(texts) - i - 1
 		}
+		lines := joinLines(texts[i : i+1+end])
 		if first, ok := strings.CutPrefix(strings.TrimSpace(lines[0][len(label):]), ":"); ok {
 			lines[0] = strings.TrimSpace(first)
 			return lines
@@ -529,13 +536,15 @@ func lilyade(p page) Result {
 	}
 	res := Result{Date: date(items[i]), Description: lilyadeAbout(p.texts)}
 	var lo, hi float64
-	for _, s := range section(p.texts, "Tarifs") {
-		if strings.Contains(strings.ToLower(s), "abonn") {
-			continue
-		}
-		for _, m := range tierAmount.FindAllStringSubmatch(s, -1) {
-			lo, hi = widen(lo, hi, amount(m[1]))
-			lo, hi = widen(lo, hi, amount(m[2]))
+	for _, l := range joinLines(section(p.texts, "Tarifs")) {
+		for tier := range strings.SplitSeq(lilyadeTier.ReplaceAllString(l, "\n$1"), "\n") {
+			if strings.Contains(strings.ToLower(tier), "abonn") {
+				continue
+			}
+			for _, m := range tierAmount.FindAllStringSubmatch(tier, -1) {
+				lo, hi = widen(lo, hi, amount(m[1]))
+				lo, hi = widen(lo, hi, amount(m[2]))
+			}
 		}
 	}
 	res.Price = formatPrice(lo, hi)
@@ -554,6 +563,9 @@ func lilyade(p page) Result {
 	}
 	return res
 }
+
+// lilyadeTier separates the tiers of a line: « 20€ (réduit) / 15€ (abonné) », « Plein 18€ - Abonné 12€ ».
+var lilyadeTier = regexp.MustCompile(`/|;|,\s|\s[-–]\s+(\pL)`)
 
 // lilyadeAbout reads what follows the first info item, the kind (« Musique »), up to the folded
 // details (« Distribution »), a button or the date, without the page's headings: the subtitle comes twice.
@@ -584,26 +596,26 @@ func retourDeScene(p page) Result {
 	texts := p.texts
 	var res Result
 	if lieu := section(texts, "Lieu"); len(lieu) > 0 {
-		res.Venue = lieu[0]
+		res.Venue = lieu[0].s
 		for i := 1; i < len(lieu); i++ {
-			if !postcode.MatchString(lieu[i]) {
+			if !postcode.MatchString(lieu[i].s) {
 				continue
 			}
-			res.Address = lieu[i]
-			if m := rdsCity.FindStringSubmatch(lieu[i]); m != nil {
+			res.Address = lieu[i].s
+			if m := rdsCity.FindStringSubmatch(lieu[i].s); m != nil {
 				res.Address = m[2] + " " + m[1]
 			}
 			if i == 2 { // one line between venue and city: the street
-				res.Address = strings.TrimRight(lieu[1], ", ") + ", " + res.Address // some streets end with « , »
+				res.Address = strings.TrimRight(lieu[1].s, ", ") + ", " + res.Address // some streets end with « , »
 			}
 			break
 		}
 	}
 	horaire := section(texts, "Horaire")
-	for i, s := range horaire {
-		if res.Date = FrenchDate(s); res.Date != "" {
+	for i, t := range horaire {
+		if res.Date = FrenchDate(t.s); res.Date != "" {
 			if i+1 < len(horaire) {
-				res.Time = FrenchTime(horaire[i+1]) // « 20h > 01h (portes 20h, début de concert 20h30) »: the first
+				res.Time = FrenchTime(horaire[i+1].s) // « 20h > 01h (portes 20h, début de concert 20h30) »: the first
 			}
 			break
 		}
@@ -751,8 +763,8 @@ func joinBlocks(texts []text, skip func(text) bool) string {
 }
 
 // section returns the texts between the heading named name and the next heading.
-func section(texts []text, name string) []string {
-	var out []string
+func section(texts []text, name string) []text {
+	var out []text
 	in := false
 	for _, t := range texts {
 		if t.heading {
@@ -761,7 +773,7 @@ func section(texts []text, name string) []string {
 			}
 			in = strings.EqualFold(t.s, name)
 		} else if in {
-			out = append(out, t.s)
+			out = append(out, t)
 		}
 	}
 	return out

@@ -527,6 +527,8 @@ func TestParseSiteRules(t *testing.T) {
 	}...)
 	for _, tt := range []struct{ host, prices, want string }{
 		{"www.lilyade.fr", "de 8 à 12 €", "8–12 €"},
+		{"www.lilyade.fr", "20€ (réduit) / 23€ (plein) / 15€ (abonné)", "20–23 €"},
+		{"www.lilyade.fr", "Plein : 18€ - Abonné 12€<br><strong>Abonnement :</strong> de 7€ à 14€", "18 €"},
 		{"www.austrarocks.com", "Early 10-12 € – Sur place 15 €", "10–15 €"},
 		{"www.austrarocks.com", "Early 8 € + frais – Regular 10 € (+ frais de loc.) – Late 12 €<br>Vestiaire : 2 €", "8–12 €"},
 		{"www.austrarocks.com", "Early 8 € (+ 1,50 € de frais) (complet) – Regular 10 € – Entrée + 1 soft 14 €", "10 €"},
