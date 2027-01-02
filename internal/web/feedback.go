@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -13,12 +15,34 @@ import (
 	"concerts/internal/validate"
 )
 
-// maxFeedbackRunes caps a message to the operator.
-const maxFeedbackRunes = 2000
+const (
+	maxFeedbackRunes  = 2000 // a message to the operator
+	maxUserAgentRunes = 300
+)
+
+// feedbackPages names the pages a message can come from (?from=), as the operator and its author read them.
+var feedbackPages = map[string]string{
+	"list":     "Notre liste",
+	"listings": "À l'affiche",
+	"mine":     "Mes sorties",
+	"news":     "Quoi de neuf",
+	"search":   "Chercher une sortie",
+	"concert":  "Page d'une sortie",
+	"history":  "Historique d'une sortie",
+	"add":      "Ajouter une sortie",
+	"edit":     "Modifier une sortie",
+	"settings": "Réglages",
+	"help":     "Comment ça marche",
+}
+
+// feedbackDisplay is what feedback.js says of the display.
+var feedbackDisplay = regexp.MustCompile(`^(appli installée|navigateur), [0-9]{1,5} × [0-9]{1,5}$`)
 
 type feedbackPage struct {
 	*groupRequest
-	Feedback      store.Feedback // the form's message, refilled after a refusal
+	Feedback      store.Feedback // the form's message and context, refilled after a refusal
+	Concert       *store.Concert // Feedback.ConcertID's, nil if none
+	Attached      []attached
 	Max           int
 	Sent, Deleted bool // the banners after each
 	Error         string
@@ -29,7 +53,17 @@ type feedbackPage struct {
 // feedback is « Une idée, un bug ? »: a form for the operator, then my messages sent from this group.
 func (s *server) feedback(w http.ResponseWriter, r *http.Request, gr *groupRequest) {
 	q := r.URL.Query()
-	p := &feedbackPage{groupRequest: gr, Feedback: store.Feedback{Kind: store.FeedbackBug}, Sent: q.Has("sent"), Deleted: q.Has("deleted")}
+	p, err := s.newFeedbackPage(r, gr, q)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p.Sent, p.Deleted = q.Has("sent"), q.Has("deleted")
+	if c, err := r.Cookie(accountCookie); err == nil {
+		if x, ok := s.lastErrs.get(c.Value, s.now()); ok {
+			p.Feedback.Error = x.String()
+		}
+	}
 	switch {
 	case p.Sent:
 		p.Notice = "Message envoyé"
@@ -39,13 +73,67 @@ func (s *server) feedback(w http.ResponseWriter, r *http.Request, gr *groupReque
 	s.renderFeedback(w, r, http.StatusOK, p)
 }
 
+// newFeedbackPage is the page for a problem, with its context: v's page and outing (the link's query, or the form
+// posting them back), each dropped unless known, then the browser and the version, never read from v.
+func (s *server) newFeedbackPage(r *http.Request, gr *groupRequest, v url.Values) (*feedbackPage, error) {
+	p := &feedbackPage{groupRequest: gr, Feedback: store.Feedback{AccountID: gr.device.AccountID, GroupID: gr.Group.ID,
+		Kind: store.FeedbackBug, Version: s.version}}
+	ua := []rune(strings.ToValidUTF8(r.UserAgent(), ""))
+	p.Feedback.UserAgent = string(ua[:min(len(ua), maxUserAgentRunes)])
+	if from := v.Get("from"); feedbackPages[from] != "" {
+		p.Feedback.Route = from
+	}
+	if id, err := strconv.ParseInt(v.Get("concert"), 10, 64); err == nil {
+		c, err := s.store.Concert(r.Context(), gr.Group.ID, id)
+		if err == nil {
+			p.Concert, p.Feedback.ConcertID = &c, id
+		} else if !errors.Is(err, store.ErrNotFound) {
+			return nil, err
+		}
+	}
+	return p, nil
+}
+
+// String is the error as a message stores it: « 2026-06-01T20:00:00Z GET /g/{secret}/news ».
+func (x routeError) String() string { return x.at.UTC().Format(time.RFC3339) + " " + x.route }
+
+// parseError reads routeError.String back, false unless it holds a time and one of the app's patterns.
+func (s *server) parseError(v string) (routeError, bool) {
+	at, route, _ := strings.Cut(v, " ")
+	t, err := time.Parse(time.RFC3339, at)
+	return routeError{t, route}, err == nil && s.routes[route]
+}
+
+// attached is a context value as « Ce qui est joint » shows it.
+type attached struct{ Label, Value string }
+
+// attachedTo lists a message's context but its display, which feedback.js fills; c is its outing, if any.
+func (s *server) attachedTo(f store.Feedback, c *store.Concert) []attached {
+	var out []attached
+	add := func(label, value string) {
+		if value != "" {
+			out = append(out, attached{label, value})
+		}
+	}
+	add("Page", feedbackPages[f.Route])
+	if c != nil {
+		add("Sortie", c.Artist+", "+s.when(*c))
+	}
+	if x, ok := s.parseError(f.Error); ok {
+		add("Erreur récente", dayTime(x.at)+", "+x.route)
+	}
+	add("Navigateur", f.UserAgent)
+	add("Version de l'appli", f.Version)
+	return out
+}
+
 func (s *server) renderFeedback(w http.ResponseWriter, r *http.Request, status int, p *feedbackPage) {
 	var err error
 	if p.Messages, err = s.store.AccountFeedback(r.Context(), p.Group.ID, p.device.AccountID); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	p.Max = maxFeedbackRunes
+	p.Max, p.Attached = maxFeedbackRunes, s.attachedTo(p.Feedback, p.Concert)
 	if p.Error != "" || p.Full {
 		p.Notice = "Erreur"
 	}
@@ -57,19 +145,29 @@ func (s *server) sendFeedback(w http.ResponseWriter, r *http.Request, gr *groupR
 	if !parseForm(w, r) {
 		return
 	}
-	f := store.Feedback{AccountID: gr.device.AccountID, GroupID: gr.Group.ID, Kind: store.FeedbackBug}
+	p, err := s.newFeedbackPage(r, gr, r.PostForm)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	f := &p.Feedback
 	if r.PostForm.Get("kind") == store.FeedbackIdea {
 		f.Kind = store.FeedbackIdea
 	}
+	if x, ok := s.parseError(r.PostForm.Get("error")); ok {
+		f.Error = x.String()
+	}
+	if d := r.PostForm.Get("display"); feedbackDisplay.MatchString(d) {
+		f.Display = d
+	}
 	var ok bool
 	f.Body, ok = cleanMessage(r.PostForm.Get("body"))
-	p := &feedbackPage{groupRequest: gr, Feedback: f}
 	if !ok {
 		p.Error = fmt.Sprintf("Écris ton message, %d caractères au plus.", maxFeedbackRunes)
 		s.renderFeedback(w, r, http.StatusUnprocessableEntity, p)
 		return
 	}
-	err := s.store.AddFeedback(r.Context(), f)
+	err = s.store.AddFeedback(r.Context(), *f)
 	switch {
 	case errors.Is(err, store.ErrLimit):
 		p.Full = true

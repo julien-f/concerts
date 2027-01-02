@@ -70,7 +70,9 @@ type server struct {
 	pusher    *push.Sender // the « M'envoyer un essai » notification
 	sw        string       // the service worker's script
 	errs      *errCount
-	version   string // the build's commit, "" if unknown (buildVersion)
+	lastErrs  *browserErrors
+	routes    map[string]bool // every registered pattern; read-only once New returned
+	version   string          // the build's commit, "" if unknown (buildVersion)
 }
 
 // Config is what the app takes from its environment.
@@ -154,7 +156,8 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 		store: st, log: log, static: static,
 		secure: u.Scheme == "https", baseURL: strings.TrimSuffix(cfg.BaseURL, "/"), contact: cfg.ContactURL, now: cfg.Now,
 		fetch: cfg.Fetch, fetches: newFetchLimiter(), codes: newCodeLimiter(), venueName: cfg.VenueName,
-		errs: &errCount{started: cfg.Now()}}
+		errs: &errCount{started: cfg.Now()}, lastErrs: &browserErrors{last: map[[sha256.Size]byte]routeError{}},
+		routes: map[string]bool{}}
 	if info, ok := debug.ReadBuildInfo(); ok {
 		s.version = buildVersion(info)
 	}
@@ -182,7 +185,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 		return nil, err
 	}
 
-	mux := http.NewServeMux()
+	mux := routeMux{http.NewServeMux(), s.routes}
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /static/{name}", s.serveStatic)
 	mux.HandleFunc("GET /sw.js", s.serviceWorker)
@@ -244,6 +247,17 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	mux.HandleFunc("GET /{$}", s.start)
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) { s.notFound(w, r, nil) })
 	return s.logRequests(securityHeaders(http.NewCrossOriginProtection().Handler(mux))), nil
+}
+
+// routeMux is a ServeMux that records the patterns it is given.
+type routeMux struct {
+	*http.ServeMux
+	patterns map[string]bool
+}
+
+func (m routeMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
+	m.patterns[pattern] = true
+	m.ServeMux.HandleFunc(pattern, h)
 }
 
 // venue is the display name of a venue key, as « annoncé par » shows it.
@@ -339,6 +353,9 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	s.log.ErrorContext(r.Context(), "internal error", "err", err)
 	if r.Context().Err() == nil { // a client gone is not our error
 		s.errs.add(s.now(), cmp.Or(r.Pattern, r.Method+" (unmatched)"))
+		if c, err := r.Cookie(accountCookie); err == nil && r.Pattern != "" {
+			s.lastErrs.add(c.Value, routeError{s.now(), r.Pattern})
+		}
 	}
 	if navigation(r) {
 		p := &errorPage{groupRequest: &groupRequest{Notice: "Erreur"}, Title: "Ça n'a pas marché",

@@ -1648,13 +1648,17 @@ const screens = [
   // « Une idée, un bug ? », empty: the hint follows the choice, and the field is described by the one shown.
   {
     name: "feedback",
-    go: (p) => p.goto(`${groupURL}/feedback`),
+    go: (p) => p.goto(`${groupURL}/feedback?from=concert&concert=2`),
     check: async (p) => {
       const hints = () => p.$$eval("#body-hint p", (ps) => ps.filter((e) => e.checkVisibility()).map((e) => e.className).join());
       if ((await hints()) !== "for-bug") return `a problem's hint: ${await hints()}`;
       await p.check('input[value="idea"]');
       if ((await hints()) !== "for-idea") return `an idea's hint: ${await hints()}`;
-      return (await p.$("h2")) ? "messages before any was sent" : null;
+      if (await p.$("h2")) return "messages before any was sent";
+      await p.click("details summary");
+      const shown = await p.textContent("#display-shown");
+      if (!(await p.isVisible("#display-shown")) || shown !== "navigateur, 390 × 844" || (await p.inputValue("#display")) !== shown) return `display attached: « ${shown} »`;
+      return (await p.isVisible('dd:text-is("Page d\'une sortie")')) ? null : "the page one came from is not shown";
     },
   },
   // Sent: the thanks, then the message with its state, a long link not widening the page.

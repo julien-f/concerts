@@ -1,11 +1,13 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"concerts/internal/store"
 )
@@ -82,4 +84,61 @@ func TestFeedbackRefused(t *testing.T) {
 		lea.postRedirect(t, page, url.Values{"kind": {"bug"}, "body": {fmt.Sprint("Message ", i)}})
 	}
 	assertContains(t, refused("Un de trop"), "Ton message n'est pas envoyé")
+}
+
+// TestFeedbackContext: what is attached is shown, kept by a refusal and stored as shown; a forged value is dropped.
+func TestFeedbackContext(t *testing.T) {
+	t.Parallel()
+	ts := newTestServerWith(t, Config{BaseURL: "http://example.test", Catalogue: true}) // /catalog/error answers a 500
+	tom, other := ts.member(t, "Tom")
+	tom.postRedirect(t, "/g/"+other+"/concerts", concertValues("Ailleurs", "2026-07-01", "", "V", "", ""))
+	lea, secret := ts.member(t, "Léa")
+	lea.postRedirect(t, "/g/"+secret+"/concerts", concertValues("Pomme", "2026-07-01", "", "V", "", "")) // concert 2
+	page := "/g/" + secret + "/feedback"
+	const errorAt = "2026-06-01T20:00:00Z GET /catalog/error"
+	if resp, _ := lea.get(t, "/catalog/error"); resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", resp.StatusCode)
+	}
+
+	ts.clock.Advance(time.Hour)
+	_, body := lea.get(t, page+"?from=concert&concert=2&display=x&error=x")
+	assertOrder(t, body, `name="from" value="concert"`, `name="concert" value="2"`, `name="error" value="`+errorAt+`"`,
+		`name="display" id="display" value=""`, "<dd>Page d&#39;une sortie</dd>", "<dd>Pomme, ", "<dd>le 01/06 à 22\u00a0h, GET /catalog/error</dd>",
+		"<dd>Go-http-client/1.1</dd>")
+	_, body = lea.get(t, page+"?from=/g/"+secret+"&concert=1")
+	assertLacks(t, body, `name="from"`, `name="concert"`, "Ailleurs")
+	if _, body := tom.get(t, "/g/"+other+"/feedback"); strings.Contains(body, "/catalog/error") {
+		t.Error("Tom gets Léa's error")
+	}
+	ts.clock.Advance(time.Second)
+	_, body = lea.get(t, page)
+	assertLacks(t, body, "/catalog/error")
+
+	const display = "appli installée, 390 × 844"
+	form := url.Values{"kind": {"bug"}, "body": {""}, "from": {"concert"}, "concert": {"2"}, "error": {errorAt}, "display": {display}}
+	resp, body := lea.post(t, page, form)
+	if resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want 422", resp.StatusCode)
+	}
+	assertOrder(t, body, `name="from" value="concert"`, `name="concert" value="2"`, `name="error" value="`+errorAt+`"`,
+		`name="display" id="display" value="`+display+`"`, `<dd id="display-shown">`+display+"</dd>")
+
+	form.Set("body", "Vrai")
+	lea.postRedirect(t, page, form)
+	req := lea.postRequest(t, page, url.Values{"body": {"Forgé"}, "from": {"/g/" + secret}, "concert": {"1"},
+		"error": {"2026-06-01T20:00:00Z GET /g/" + secret}, "display": {display + " " + secret}, "user_agent": {"x"}, "version": {"x"}})
+	req.Header.Set("User-Agent", strings.Repeat("é", maxUserAgentRunes+1))
+	if resp, _ := lea.do(t, req); location(t, resp) != page+"?sent=1" {
+		t.Errorf("forged: to %s", resp.Header.Get("Location"))
+	}
+	fs, err := ts.store.OpenFeedback(context.Background())
+	if err != nil || len(fs) != 2 {
+		t.Fatalf("messages = %+v, %v; want 2", fs, err)
+	}
+	if f := fs[1]; f.Route != "concert" || f.ConcertID != 2 || f.Error != errorAt || f.Display != display || f.UserAgent != "Go-http-client/1.1" {
+		t.Errorf("stored context = %+v", f)
+	}
+	if f := fs[0]; f.Route != "" || f.ConcertID != 0 || f.Error != "" || f.Display != "" || f.UserAgent != strings.Repeat("é", maxUserAgentRunes) || f.Version != "" {
+		t.Errorf("forged context stored: %+v", f)
+	}
 }
