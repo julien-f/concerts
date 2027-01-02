@@ -57,6 +57,9 @@ func TestImportNotices(t *testing.T) {
 
 	sync() // delisted: still cancelled
 	wantNotice(t, s, g.ID, "owned", Cancelled)
+	if n := sync(ev("edited", "B", "2026-08-15")); n.Noticed != 0 { // moved: nothing takes place at the row's date
+		t.Errorf("an edited row, listed again at another date: %+v, want its notice kept", n)
+	}
 	if n := sync(ev("owned", "A", later), ev("edited", "B", later)); n.Noticed != 2 {
 		t.Errorf("listed again: %+v, want 2 cleared", n)
 	}

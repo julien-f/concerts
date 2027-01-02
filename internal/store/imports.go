@@ -186,14 +186,15 @@ func (s *Store) ApplyImports(ctx context.Context, groupID int64, source string, 
 	return n, commitWithin(ctx, tx, groupID, today)
 }
 
-// setNotice gives the live row id the notice of e, which its venue lists: "" clears any. A row a member
-// edited gets none while dated otherwise than e: it may be right about another date. It returns the rows changed.
+// setNotice gives the live row id the notice of e, which its venue lists: "" clears any. A row a member edited
+// gets none while dated otherwise than e: it may be right about another date. Nor does it lose one then: what the
+// venue lists again is not at its date. It returns the rows changed.
 func (s *Store) setNotice(ctx context.Context, tx *sql.Tx, id int64, e Event) (int, error) {
 	res, err := tx.ExecContext(ctx, `UPDATE concerts SET
 			withdrawn_at = iif(notice = 'cancelled' AND ?1 = '', ?2, withdrawn_at),
 			withdrawn_from = iif(notice = 'cancelled' AND ?1 = '', notice_at, withdrawn_from),
 			notice = nullif(?1, ''), notice_at = iif(?1 = '', NULL, ?2), notice_date = iif(?1 = '', NULL, date)
-		WHERE id = ?3 AND deleted_at IS NULL AND notice IS NOT nullif(?1, '') AND (?1 = '' OR date = ?4 OR NOT `+edited+`)`,
+		WHERE id = ?3 AND deleted_at IS NULL AND notice IS NOT nullif(?1, '') AND (date = ?4 OR NOT `+edited+`)`,
 		e.VenueNotice, s.timestamp(), id, e.Date)
 	if err != nil {
 		return 0, err
