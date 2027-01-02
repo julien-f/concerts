@@ -83,7 +83,29 @@ func amperagePrice(s string) string {
 	return formatPrice(lo, hi)
 }
 
-// amperage reads L'Ampérage's info column: `date-heure` (« 18 déc 2026 », then « 23:00 – 04:00 »),
+// amperageStart is the start of a « 23:00 – 04:00 » or « 11:00 pm – 05:00 » range: the site writes either.
+var amperageStart = regexp.MustCompile(`(?i)^(\d{1,2}):([0-5]\d)(?: ?([ap])m\b)?`)
+
+// amperageTime reads a `date-heure` range's start, as HH:MM; "" if none.
+func amperageTime(s string) string {
+	m := amperageStart.FindStringSubmatch(s)
+	if m == nil {
+		return ""
+	}
+	h, _ := strconv.Atoi(m[1])
+	switch half := strings.ToLower(m[3]); {
+	case half == "p" && h < 12:
+		h += 12
+	case half == "a" && h == 12:
+		h = 0
+	}
+	if h > 23 {
+		return ""
+	}
+	return fmt.Sprintf("%02d:%s", h, m[2])
+}
+
+// amperage reads L'Ampérage's info column: `date-heure` (« 18 déc 2026 », then amperageTime's),
 // `tarif`, the Shotgun button; the artist from the h1, the title being « L'Ampérage — Artist ».
 func amperage(p page) Result {
 	var res Result
@@ -94,9 +116,7 @@ func amperage(p page) Result {
 		case hasClass(t, "date-heure") && res.Date == "":
 			res.Date = FrenchDate(t.s)
 		case hasClass(t, "date-heure") && res.Time == "":
-			if m := clockTime.FindStringSubmatch(t.s); m != nil {
-				res.Time = m[1] + ":" + m[2]
-			}
+			res.Time = amperageTime(t.s)
 		case hasClass(t, "tarif") && res.Price == "":
 			res.Price = amperagePrice(t.s)
 		}
