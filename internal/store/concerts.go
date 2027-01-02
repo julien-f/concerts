@@ -52,10 +52,10 @@ const concertColumns = `c.id, c.token, c.artist, c.date, coalesce(c.time, ''), c
 	coalesce(c.price, ''), coalesce(c.description, ''), coalesce(c.genre, ''), coalesce(c.listen, ''), c.sold_out, coalesce(m.name, ''), coalesce(c.source, ''), c.deleted_at IS NOT NULL,
 	c.created_at, ` + noticeColumns
 
-// noticeColumns are VenueNotice and Rescheduled of c, a row of concerts; stillPostponed holds for one postponed
-// without a new date.
+// noticeColumns are VenueNotice and Rescheduled of c, a row of concerts: « gone » is about its date then, not one
+// a member gave it since. stillPostponed holds for one postponed without a new date.
 const (
-	noticeColumns  = "coalesce(c.notice, ''), c.notice IS 'postponed' AND c.date <> c.notice_date"
+	noticeColumns  = "iif(c.notice IS 'gone' AND c.date <> c.notice_date, '', coalesce(c.notice, '')), c.notice IS 'postponed' AND c.date <> c.notice_date"
 	stillPostponed = "(c.notice IS 'postponed' AND c.date = c.notice_date)"
 )
 
