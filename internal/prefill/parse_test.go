@@ -59,9 +59,10 @@ func TestParseFixtures(t *testing.T) {
 		// Top-level array, local time without offset, validFrom null, performer object; description with
 		// CR LF, an HTML entity and a soft hyphen, its glued heading split where the meta descriptions
 		// (cut short, as on the live page) space it; past their cut, unglue only (« album.LivePuis »).
+		// Its InStock is not believed (hopHosts).
 		{"belle-electrique.html", "billetterie.la-belle-electrique.com", Result{Artist: "Collectif Exemple : Soirée Test", Date: "2027-04-23", Time: "20:00",
 			Venue: "La Salle Électrique Exemple", Address: "12, esplanade Exemple, 38000 Grenoble", Price: "26–29 €",
-			Description: "Nova Test\nUne soirée, cinq figures du collectif.\nL'une d’elles chante. Elle revient avec un album. LivePuis un bis.", SoldOut: new(false)}},
+			Description: "Nova Test\nUne soirée, cinq figures du collectif.\nL'une d’elles chante. Elle revient avec un album. LivePuis un bis."}},
 		// Venue page: no Event, its billetterie link rebuilt as an agenda one; a look-alike host's
 		// skipped, and so is its « Billetterie » text before the date for the artist blocks.
 		{"belle-electrique-site.html", "www.la-belle-electrique.com", Result{Artist: "Les Hiboux + Nova Test",
