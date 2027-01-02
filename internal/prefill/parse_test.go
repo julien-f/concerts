@@ -525,6 +525,20 @@ func TestParseSiteRules(t *testing.T) {
 		{"Austra Rocks: not a date", "www.austrarocks.com", austra("Vendredi 11 Décembre", "Bientôt"),
 			Result{Artist: "NOVA TEST Winter Edition"}},
 	}...)
+	for _, tt := range []struct{ host, prices, want string }{
+		{"www.lilyade.fr", "de 8 à 12 €", "8–12 €"},
+		{"www.austrarocks.com", "Early 10-12 € – Sur place 15 €", "10–15 €"},
+	} {
+		page, want := `<div class="event-booking">Vendredi 11 décembre</div><p>Prix : `+tt.prices, Result{Date: "2026-12-11", Venue: "Austra Rocks", Price: tt.want}
+		if tt.host == "www.lilyade.fr" {
+			page, want = span+"Vendredi 11 décembre</span><h5>Tarifs</h5><p>"+tt.prices, Result{Date: "2026-12-11", Price: tt.want}
+		}
+		tests = append(tests, struct {
+			name, host string
+			html       func(t *testing.T) string
+			want       Result
+		}{"prices: " + tt.prices, tt.host, func(*testing.T) string { return page }, want})
+	}
 	for _, tt := range []struct{ name, hrefs, want string }{
 		{"with and without a language: one event", "https://shotgun.live/fr/events/x-1 https://shotgun.live/events/x-1", "https://shotgun.live/events/x-1"},
 		{"query and fragment dropped, www", "https://www.shotgun.live/events/x-1?utm_source=a#b", "https://shotgun.live/events/x-1"},

@@ -65,6 +65,10 @@ var clockTime = regexp.MustCompile(`\b([01]\d|2[0-3]):([0-5]\d)\b`)
 // euroAmountBefore is an amount written right before « € » (« 5€ », « 12,30 € »).
 var euroAmountBefore = regexp.MustCompile(`(\d+(?:[.,]\d\d?)?)[ \x{a0}\x{202f}]?€`)
 
+// tierAmount is an amount of a hand-typed price line, with the lower bound sharing its currency:
+// « 18€ », « 29 e », « 20 euros », « de 8 à 12 € », « 10-12 € ».
+var tierAmount = regexp.MustCompile(`(?:\b(\d+(?:[.,]\d\d?)?)(?:[ \x{a0}\x{202f}]?à[ \x{a0}\x{202f}]?|[-–]))?(\d+(?:[.,]\d\d?)?)(?:[ \x{a0}\x{202f}]?(?:€|euros?\b)|[ \x{a0}\x{202f}]e\b)`)
+
 // parenthesised is a note in brackets: « (+frais de loc.) », « (+1,50€ de frais) ».
 var parenthesised = regexp.MustCompile(`\([^()]*\)`)
 
@@ -229,11 +233,12 @@ func austraPrice(lines []string) string {
 	var lo, hi float64
 	for _, l := range lines {
 		end := 0
-		for _, m := range euroAmountBefore.FindAllStringSubmatchIndex(l, -1) {
+		for _, m := range tierAmount.FindAllStringSubmatchIndex(l, -1) {
 			name := strings.ToLower(l[end:m[0]])
 			end = m[1]
 			if !soldOutTier.MatchString(l[end:]) && !strings.Contains(name, "+") && !strings.Contains(name, "pass") {
-				lo, hi = widen(lo, hi, amount(l[m[2]:m[3]]))
+				lo, hi = widen(lo, hi, amount(l[max(m[2], 0):max(m[3], 0)])) // the lower bound, if any
+				lo, hi = widen(lo, hi, amount(l[m[4]:m[5]]))
 			}
 		}
 	}
@@ -521,8 +526,9 @@ func lilyade(p page) Result {
 		if strings.Contains(strings.ToLower(s), "abonn") {
 			continue
 		}
-		for _, m := range lilyadeAmount.FindAllStringSubmatch(s, -1) {
+		for _, m := range tierAmount.FindAllStringSubmatch(s, -1) {
 			lo, hi = widen(lo, hi, amount(m[1]))
+			lo, hi = widen(lo, hi, amount(m[2]))
 		}
 	}
 	res.Price = formatPrice(lo, hi)
@@ -541,9 +547,6 @@ func lilyade(p page) Result {
 	}
 	return res
 }
-
-// lilyadeAmount is an amount under « Tarifs », typed by hand: « 18€ », « 29 e », « 20 euros ».
-var lilyadeAmount = regexp.MustCompile(`(\d+(?:[.,]\d\d?)?)(?:[ \x{a0}\x{202f}]?(?:€|euros?\b)|[ \x{a0}\x{202f}]e\b)`)
 
 // lilyadeAbout reads what follows the first info item, the kind (« Musique »), up to the folded
 // details (« Distribution »), a button or the date, without the page's headings: the subtitle comes twice.
