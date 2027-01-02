@@ -1658,8 +1658,36 @@ const screens = [
     },
     check: async (p) => {
       if (!(await p.$('h1:text-is("Comment ça marche")'))) return "« Aide » does not lead to « Comment ça marche »";
-      if ((await p.$$("main section.panel")).length !== 10) return "want 10 sections";
+      if ((await p.$$("main section.panel")).length !== 11) return "want 11 sections";
       return (await p.isVisible(".in-browser")) ? null : "« Tu lis ceci dans le navigateur » hidden in a browser tab";
+    },
+  },
+  // « Une idée, un bug ? », empty: the hint follows the choice, and the field is described by the one shown.
+  {
+    name: "feedback",
+    go: (p) => p.goto(`${groupURL}/feedback?from=concert&concert=2`),
+    check: async (p) => {
+      const hints = () => p.$$eval("#body-hint p", (ps) => ps.filter((e) => e.checkVisibility()).map((e) => e.className).join());
+      if ((await hints()) !== "for-bug") return `a problem's hint: ${await hints()}`;
+      await p.check('input[value="idea"]');
+      if ((await hints()) !== "for-idea") return `an idea's hint: ${await hints()}`;
+      if (await p.$("h2")) return "messages before any was sent";
+      await p.click("details summary");
+      const shown = await p.textContent("#display-shown");
+      if (!(await p.isVisible("#display-shown")) || shown !== "navigateur, 390 × 844" || (await p.inputValue("#display")) !== shown) return `display attached: « ${shown} »`;
+      return (await p.isVisible('dd:text-is("Page d\'une sortie")')) ? null : "the page one came from is not shown";
+    },
+  },
+  // Sent: the thanks, then the message with its state, a long link not widening the page.
+  {
+    name: "feedback-sent",
+    go: async (p) => {
+      await p.fill("#body", `Un filtre par ville.\n\nComme sur https://example.com/${"filtre-par-ville-".repeat(6)}`);
+      return submit(p, 'button:text-is("Envoyer")');
+    },
+    check: async (p) => {
+      if (!(await p.isVisible('.banner:has-text("Merci")'))) return "no thanks once sent";
+      return (await p.isVisible('.panel:has(h3:text-is("Une idée")):has-text("Reçu")')) ? null : "the message sent is not listed";
     },
   },
   // The operator's status page, from « Réglages »: the failing venue first, the rest on one line. Another
@@ -1682,6 +1710,31 @@ const screens = [
         await stranger.close();
       }
       return null;
+    },
+  },
+  // The message « feedback-sent » left, asked about: it stays, marked « Répondu », and its author reads the question.
+  {
+    name: "status-answered",
+    go: async (p) => {
+      await p.fill('.panel:has-text("Un filtre par ville.") textarea', "Une ville à la fois\u202f?");
+      return submit(p, '.panel:has-text("Un filtre par ville.") button:has-text("Répondre")');
+    },
+    check: async (p) => {
+      if (!(await p.isVisible('#messages ~ .panel:has-text("Un filtre par ville."):has-text("Répondu")'))) return "the message is not marked « Répondu »";
+      const author = await p.context().newPage();
+      try {
+        // The banner leads to the answer, and is gone once back, though the browser kept the page.
+        await author.goto(groupURL);
+        if (!(await author.isVisible('.banner:has-text("Réponse à ton message\u202f: Reçu.")'))) return "no banner for the answer";
+        await submit(author, '.banner a:has-text("Voir")');
+        if (!(await author.isVisible('.reply:has-text("Une ville à la fois")'))) return "the author does not see the answer";
+        await author.click('a.back:has-text("Retour")');
+        await author.waitForURL(groupURL);
+        await author.waitForSelector('.banner:has-text("Réponse à ton message")', { state: "detached" });
+        return null;
+      } finally {
+        await author.close();
+      }
     },
   },
   // The test alert asked: the page says it waits for notify, without the button. Another browser's POST gets

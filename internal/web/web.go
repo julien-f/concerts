@@ -60,7 +60,7 @@ type server struct {
 	static    staticAssets
 	secure    bool   // cookies get the Secure attribute
 	baseURL   string // public URL without trailing slash, for absolute links
-	contact   string // « Une idée, un bug ? » link; none if empty
+	contact   string // « écris-nous directement » link; none if empty
 	now       func() time.Time
 	fetch     *http.Client // ticketing pages, for prefill
 	fetches   *fetchLimiter
@@ -70,13 +70,16 @@ type server struct {
 	pusher    *push.Sender // the « M'envoyer un essai » notification
 	sw        string       // the service worker's script
 	errs      *errCount
-	version   string // the build's commit, "" if unknown (buildVersion)
+	lastErrs  *browserErrors
+	routes    map[string]bool // every registered pattern; read-only once New returned
+	version   string          // the build's commit, "" if unknown (buildVersion)
 }
 
 // Config is what the app takes from its environment.
 type Config struct {
 	BaseURL string // public URL, e.g. https://concerts.example.com
-	// ContactURL is where members send ideas and bugs: a mailto: or https URL, or "" for no link.
+	// ContactURL is the other way to send ideas and bugs, beside the app's form: a mailto: or https URL, or ""
+	// for no link.
 	// Compiled in at build time, so the maintainer's address stays out of the public repository.
 	ContactURL string
 	Now        func() time.Time
@@ -154,44 +157,49 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 		store: st, log: log, static: static,
 		secure: u.Scheme == "https", baseURL: strings.TrimSuffix(cfg.BaseURL, "/"), contact: cfg.ContactURL, now: cfg.Now,
 		fetch: cfg.Fetch, fetches: newFetchLimiter(), codes: newCodeLimiter(), venueName: cfg.VenueName,
-		errs: &errCount{started: cfg.Now()}}
+		errs: &errCount{started: cfg.Now()}, lastErrs: &browserErrors{last: map[[sha256.Size]byte]routeError{}},
+		routes: map[string]bool{}}
 	if info, ok := debug.ReadBuildInfo(); ok {
 		s.version = buildVersion(info)
 	}
 	s.pages, err = parsePages(template.FuncMap{
-		"static":       static.url,
-		"abs":          s.abs,
-		"stub":         stubOf,
-		"familyClass":  familyClass,
-		"ticketDate":   s.ticketDate,
-		"when":         s.when,
-		"frdate":       s.frDate,
-		"frtime":       validate.FrTime,
-		"datetime":     datetime,
-		"lines":        lines,
-		"noticeLabel":  noticeLabel,
-		"noticeHint":   noticeHint,
-		"noticedTitle": noticedTitle,
-		"venue":        s.venue,
-		"contact":      func() string { return s.contact },
-		"pushKey":      func() string { return s.pushKey },
-		"pushKinds":    pushKinds,
-		"pushQuiet":    pushQuiet,
-		"googleAgenda": func(c store.Concert) string { return googleAgenda(s.baseURL, c) },
+		"static":        static.url,
+		"abs":           s.abs,
+		"stub":          stubOf,
+		"familyClass":   familyClass,
+		"ticketDate":    s.ticketDate,
+		"when":          s.when,
+		"frdate":        s.frDate,
+		"frtime":        validate.FrTime,
+		"datetime":      datetime,
+		"lines":         lines,
+		"noticeLabel":   noticeLabel,
+		"noticeHint":    noticeHint,
+		"noticedTitle":  noticedTitle,
+		"venue":         s.venue,
+		"contact":       func() string { return s.contact },
+		"pushKey":       func() string { return s.pushKey },
+		"pushKinds":     pushKinds,
+		"pushQuiet":     pushQuiet,
+		"feedbackState": push.FeedbackState,
+		"storedTime":    storedTime,
+		"googleAgenda":  func(c store.Concert) string { return googleAgenda(s.baseURL, c) },
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	mux := http.NewServeMux()
+	mux := routeMux{http.NewServeMux(), s.routes}
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /static/{name}", s.serveStatic)
 	mux.HandleFunc("GET /sw.js", s.serviceWorker)
 	mux.HandleFunc("GET "+push.StatusPage, s.operatorStatus)
 	mux.HandleFunc("POST "+push.StatusPage+"/test", s.askTest)
+	mux.HandleFunc("POST "+push.StatusPage+"/feedback/{id}", s.answerFeedback)
 	mux.HandleFunc("GET /n/{group}", s.openGroup(""))
 	mux.HandleFunc("GET /n/{group}/listings", s.openGroup("/listings"))
 	mux.HandleFunc("GET /n/{group}/news", s.openGroup("/news"))
+	mux.HandleFunc("GET /n/{group}"+push.Feedback, s.openGroup(push.Feedback))
 	mux.HandleFunc("GET /g/{secret}/manifest.webmanifest", s.inGroup(s.manifest))
 	mux.HandleFunc("POST /g/{secret}/push", s.inGroup(requireMe(s.subscribe)))
 	mux.HandleFunc("POST /g/{secret}/push/delete", s.inGroup(requireMe(s.unsubscribe)))
@@ -208,6 +216,9 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	mux.HandleFunc("POST /g/{secret}/join/code", s.inGroup(s.joinCode))
 	mux.HandleFunc("GET /g/{secret}/settings", s.inGroup(requireMe(s.settings)))
 	mux.HandleFunc("GET /g/{secret}/help", s.inGroup(requireMe(s.help)))
+	mux.HandleFunc("GET /g/{secret}/feedback", s.inGroup(requireMe(s.feedback)))
+	mux.HandleFunc("POST /g/{secret}/feedback", s.inGroup(requireMe(s.sendFeedback)))
+	mux.HandleFunc("POST /g/{secret}/feedback/{id}/delete", s.inGroup(requireMe(s.deleteFeedback)))
 	mux.HandleFunc("POST /g/{secret}/logout", s.inGroup(requireMe(toSettings(http.StatusSeeOther)))) // « Ce n'est pas moi », before accounts: stale tabs
 	mux.HandleFunc("GET /g/{secret}/device", s.inGroup(toSettings(http.StatusMovedPermanently)))
 	mux.HandleFunc("POST /g/{secret}/device/code", s.inGroup(requireMe(s.deviceCode)))
@@ -242,6 +253,17 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	mux.HandleFunc("GET /{$}", s.start)
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) { s.notFound(w, r, nil) })
 	return s.logRequests(securityHeaders(http.NewCrossOriginProtection().Handler(mux))), nil
+}
+
+// routeMux is a ServeMux that records the patterns it is given.
+type routeMux struct {
+	*http.ServeMux
+	patterns map[string]bool
+}
+
+func (m routeMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
+	m.patterns[pattern] = true
+	m.ServeMux.HandleFunc(pattern, h)
 }
 
 // venue is the display name of a venue key, as « annoncé par » shows it.
@@ -337,6 +359,9 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	s.log.ErrorContext(r.Context(), "internal error", "err", err)
 	if r.Context().Err() == nil { // a client gone is not our error
 		s.errs.add(s.now(), cmp.Or(r.Pattern, r.Method+" (unmatched)"))
+		if c, err := r.Cookie(accountCookie); err == nil && r.Pattern != "" {
+			s.lastErrs.add(c.Value, routeError{s.now(), r.Pattern})
+		}
 	}
 	if navigation(r) {
 		p := &errorPage{groupRequest: &groupRequest{Notice: "Erreur"}, Title: "Ça n'a pas marché",
@@ -346,6 +371,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		} else {
 			p.Hint = "Reviens à la page précédente pour réessayer."
 		}
+		p.Report, p.FormFailed = reportURL(r)
 		var buf bytes.Buffer
 		if s.pages["notfound"].ExecuteTemplate(&buf, "layout", p) == nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -393,6 +419,8 @@ type errorPage struct {
 	Title, Text string
 	Hint        string // a paragraph of its own, after Text
 	Retry       string // the URL « Réessayer » loads again, "" for none
+	Report      string // the URL of « Signaler ce problème », "" for none
+	FormFailed  bool   // that form's own error: only the contact link is left
 }
 
 // errorPage renders title and text as a page with status; gr may be nil.

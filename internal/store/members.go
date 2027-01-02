@@ -214,14 +214,27 @@ func (s *Store) AllMembers(ctx context.Context) ([]GroupMember, error) {
 		FROM members m JOIN groups g ON g.id = m.group_id ORDER BY g.id, m.name_key`)
 }
 
-// DeleteMember removes the group's member called name (case-insensitively), or returns ErrNotFound.
+// DeleteMember removes the group's member called name (case-insensitively), with the messages their account
+// sent from the group (an intruder's leave with them), or returns ErrNotFound.
 func (s *Store) DeleteMember(ctx context.Context, groupID int64, name string) error {
-	res, err := s.db.ExecContext(ctx,
-		"DELETE FROM members WHERE group_id = ? AND name_key = ?", groupID, nameKey(name))
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	return mustAffect(res)
+	defer func() { _ = tx.Rollback() }()
+	// First: the member names the account.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM feedback WHERE group_id = ?1 AND account_id =
+		(SELECT account_id FROM members WHERE group_id = ?1 AND name_key = ?2)`, groupID, nameKey(name)); err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, "DELETE FROM members WHERE group_id = ? AND name_key = ?", groupID, nameKey(name))
+	if err != nil {
+		return err
+	}
+	if err := mustAffect(res); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // RenameMember renames the group's member called name (case-insensitively) to newName, keeping

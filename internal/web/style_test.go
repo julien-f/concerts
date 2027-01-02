@@ -39,7 +39,7 @@ func TestStyleClasses(t *testing.T) {
 }
 
 // styleFiles are the stylesheets held to the named values of style.css's :root.
-var styleFiles = []string{"style.css", "catalogue.css"}
+var styleFiles = []string{"style.css", "catalogue.css", "feedback.css"}
 
 // TestStyleLiterals: outside :root, lengths and colours come from named values, unless a line says
 // /* literal: why */; every var() is defined and every custom property used.

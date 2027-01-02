@@ -58,7 +58,7 @@ measure-scroll:
 measure:
 	scripts/measure.sh
 
-# CONTACT_URL (local.mk): the members' « Une idée, un bug ? » link, compiled in so it needs no root and
+# CONTACT_URL (local.mk): the members' other way to reach the operator, compiled in so it needs no root and
 # stays out of the repository. Checked here so a bad value stops make deploy before the upload; the
 # charset keeps it one -X value.
 build:

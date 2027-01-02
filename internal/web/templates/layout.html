@@ -35,12 +35,18 @@
 <p class="actions"><a class="button secondary" href="{{.Base}}/settings">Réglages</a>
 <a class="button secondary" href="{{.Base}}/help#install">Installer l'appli</a></p>
 </div>{{end}}
+{{- with .Replies}}
+<div class="banner">
+<p>{{if eq (len .) 1}}Réponse à ton message : {{feedbackState (index . 0).State}}{{else}}{{len .}} réponses à tes messages{{end}}.</p>
+<a class="button secondary" href="{{$.Base}}/feedback#messages">Voir<span class="visually-hidden"> la réponse</span></a>
+<script src="{{static "replies.js"}}" defer></script>
+</div>{{end}}
 {{template "content" .}}
 </main>
-{{- /* Members only: the public concert page must not hand out the maintainer's contact. */}}
+{{- /* Members only. */}}
 {{if .Me}}<footer class="foot">
 <a href="{{.Base}}/help">Comment ça marche</a>
-{{with contact}}<a href="{{.}}">Une idée, un bug ?</a>{{end}}
+<a href="{{.FeedbackURL}}">Une idée, un bug ?</a>
 <a href="https://github.com/julien-f/concerts">Code source</a>
 </footer>{{end}}
 {{- /* After main, which the forms' refresh swaps (hx-select), and after the footer in keyboard order; pages that keep

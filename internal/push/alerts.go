@@ -74,11 +74,34 @@ func alertOperator(ctx context.Context, st *store.Store, s *Sender, down map[str
 		text = next
 	}
 	alerts = alerts[:n]
-	body, err := json.Marshal(Payload{Title: AlertTitle, Body: cut(text, maxBody), URL: StatusPage})
+	sent, gone, failed, err = sendOperator(ctx, st, s, subs, Payload{Title: AlertTitle, Body: cut(text, maxBody), URL: StatusPage}, down, log)
+	if err != nil {
+		return sent, gone, failed, err
+	}
+	if sent > 0 {
+		for _, a := range alerts {
+			if err := st.MarkTold(ctx, a); err != nil {
+				return sent, gone, failed, err
+			}
+		}
+	}
+	// Gone browsers are deleted, not refused: a run with none left to try records nothing.
+	if sent+failed > 0 {
+		if err := st.RecordAttempt(ctx, d.Account, sent, failed, d.TestAsked); err != nil {
+			return sent, gone, failed, err
+		}
+	}
+	return sent, gone, failed, nil
+}
+
+// sendOperator sends p to subs, the operator's browsers, and deletes those gone; down holds the hosts that timed
+// out this run. What p tells is told once one took it (sent > 0), else its caller retries the next run.
+func sendOperator(ctx context.Context, st *store.Store, s *Sender, subs []store.OperatorSubscription, p Payload, down map[string]bool, log *slog.Logger,
+) (sent, gone, failed int, err error) {
+	body, err := json.Marshal(p)
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	told := false
 	for _, sub := range subs {
 		host := hostOf(sub.Endpoint)
 		out, err := Retry, fmt.Errorf("push to %s: skipped, timed out earlier in this run", host)
@@ -94,7 +117,6 @@ func alertOperator(ctx context.Context, st *store.Store, s *Sender, down map[str
 		switch out {
 		case Sent:
 			sent++
-			told = true
 		case Gone:
 			gone++
 			for _, id := range sub.IDs {
@@ -103,23 +125,10 @@ func alertOperator(ctx context.Context, st *store.Store, s *Sender, down map[str
 				}
 			}
 		case Rejected, Retry:
-			// Unlike members' messages, a rejected alert stays pending: a 403 may be our own VAPID
+			// Unlike the messages to members, a rejected one stays pending: a 403 may be our own VAPID
 			// fault, and the operator must hear of a broken source in the end.
 			failed++
-			log.WarnContext(ctx, "push failed, alert retried next run", "err", err)
-		}
-	}
-	if told {
-		for _, a := range alerts {
-			if err := st.MarkTold(ctx, a); err != nil {
-				return sent, gone, failed, err
-			}
-		}
-	}
-	// Gone browsers are deleted, not refused: a run with none left to try records nothing.
-	if sent+failed > 0 {
-		if err := st.RecordAttempt(ctx, d.Account, sent, failed, d.TestAsked); err != nil {
-			return sent, gone, failed, err
+			log.WarnContext(ctx, "push to the operator failed, retried next run", "err", err)
 		}
 	}
 	return sent, gone, failed, nil

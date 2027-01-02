@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -377,6 +378,9 @@ func TestOperatorStatusHidden(t *testing.T) {
 	tom.join(t, e.secret, "Tom")
 	free := e.ts.addMember(t, e.secret, "Zoé")
 	noOperator := newOperatorEnv(t)
+	for _, x := range []*operatorEnv{e, noOperator} {
+		x.lea.postRedirect(t, "/g/"+x.secret+"/feedback", url.Values{"body": {"x"}})
+	}
 	if err := noOperator.ts.store.ClearOperator(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -400,10 +404,11 @@ func TestOperatorStatusHidden(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			send := func(method, path string) (*http.Response, string) {
 				t.Helper()
-				req, err := http.NewRequest(method, tc.env.ts.URL+path, nil)
+				req, err := http.NewRequest(method, tc.env.ts.URL+path, strings.NewReader("state=done"))
 				if err != nil {
 					t.Fatal(err)
 				}
+				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 				if tc.cookie != "" {
 					req.Header.Set("Cookie", tc.cookie)
 				}
@@ -412,7 +417,7 @@ func TestOperatorStatusHidden(t *testing.T) {
 				}
 				return tc.env.ts.browser(t).do(t, req)
 			}
-			for _, r := range []struct{ method, path string }{{http.MethodGet, "/status"}, {http.MethodPost, "/status/test"}} {
+			for _, r := range []struct{ method, path string }{{http.MethodGet, "/status"}, {http.MethodPost, "/status/test"}, {http.MethodPost, "/status/feedback/1"}} {
 				before := dbState(t, tc.env.ts)
 				got, gotBody := send(r.method, r.path)
 				if after := dbState(t, tc.env.ts); after != before {
@@ -432,7 +437,7 @@ func TestOperatorStatusHidden(t *testing.T) {
 	}
 }
 
-// dbState is what a request could write: device refreshes, accounts and claims, the operator's row.
+// dbState is what a request could write: device refreshes, accounts and claims, the operator's row, answers.
 func dbState(t *testing.T, ts *testServer) string {
 	t.Helper()
 	db, err := sql.Open("sqlite", ts.dbPath)
@@ -444,7 +449,8 @@ func dbState(t *testing.T, ts *testServer) string {
 	if err := db.QueryRow(`SELECT (SELECT count(*) FROM accounts) || ' ' ||
 		(SELECT coalesce(group_concat(id || ':' || coalesce(seen_on, ''), ','), '') FROM devices) || ' ' ||
 		(SELECT coalesce(group_concat(id || ':' || coalesce(account_id, '') || ':' || coalesce(seen_on, ''), ','), '') FROM members) || ' ' ||
-		(SELECT coalesce(group_concat(account_id || ':' || coalesce(test_asked, '') || ':' || coalesce(tried, ''), ','), '') FROM operator)`).Scan(&s); err != nil {
+		(SELECT coalesce(group_concat(account_id || ':' || coalesce(test_asked, '') || ':' || coalesce(tried, ''), ','), '') FROM operator) || ' ' ||
+		(SELECT coalesce(group_concat(state || ':' || coalesce(answered_at, ''), ','), '') FROM feedback)`).Scan(&s); err != nil {
 		t.Fatal(err)
 	}
 	return s

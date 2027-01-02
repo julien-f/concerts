@@ -1,0 +1,8 @@
+/* « Une idée, un bug ? » and the messages of /status only: the other pages load none of it. */
+.feedback fieldset { margin: 0; padding: 0; border: 0; }
+.feedback legend { padding: 0; }
+.feedback .hint p { margin: 0; }
+/* The checked choice's hint; without :has, both show. */
+.feedback:has([value="idea"]:checked) .for-bug, .feedback:not(:has([value="idea"]:checked)) .for-idea { display: none; }
+.panel p { overflow-wrap: anywhere; }
+.reply { margin-bottom: var(--space-3); padding-left: var(--space-3); border-left: var(--rule) solid var(--line); }
