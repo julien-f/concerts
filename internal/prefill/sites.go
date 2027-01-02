@@ -20,6 +20,7 @@ var siteRules = map[string]func(page) Result{
 	"lasource-fontaine.fr":    laSource,
 	"lilyade.fr":              lilyade,
 	"retourdescene.net":       retourDeScene,
+	"rpo.net":                 rpo,
 }
 
 func hasClass(t text, c string) bool { return slices.Contains(strings.Fields(t.class), c) }
@@ -598,6 +599,62 @@ func retourDeScene(p page) Result {
 		}
 	}
 	res.Price, res.Description = retourDeSceneAbout(texts)
+	return res
+}
+
+// rpoButton is a date's button: its class is lost, its icon closing before the text.
+var rpoButton = regexp.MustCompile(`(?i)^(?:réservez|complet)\b`)
+
+// rpo reads a show's page, which lists every date of its tour: « Vendredi 29 Janvier 2027 à 20:00 »
+// (`el-meta`), « Grenoble – Le Summum », then the button « Réservez à partir de 39 € » (or
+// « Réservez »), and last the description they share, up to « Et aussi… ». The date wanted (page.date)
+// is read, else the first when it is the only one: a pasted link does not tell which. The town is
+// the address. The booking link is left out: the sync does not keep one off the venue's site.
+func rpo(p page) Result {
+	date := func(t text) string {
+		if !hasClass(t, "el-meta") {
+			return ""
+		}
+		return dateIn(t.s)
+	}
+	texts := p.texts
+	end := slices.IndexFunc(texts, func(t text) bool { return strings.HasPrefix(t.s, "Et aussi") })
+	if end < 0 {
+		return Result{}
+	}
+	texts = texts[:end]
+	var dates []int
+	at := -1
+	for i, t := range texts {
+		if d := date(t); d != "" {
+			if at < 0 && d == p.date {
+				at = len(dates)
+			}
+			dates = append(dates, i)
+		}
+	}
+	if len(dates) == 0 || at < 0 && p.date == "" && len(dates) > 1 {
+		return Result{}
+	}
+	at = max(at, 0) // not on the page: another date, which the caller sees
+	day := texts[dates[at]]
+	res := Result{Date: date(day)}
+	if m := clockTime.FindStringSubmatch(day.s); m != nil {
+		res.Time = m[1] + ":" + m[2]
+	}
+	line := texts[dates[at]+1:]
+	if at+1 < len(dates) {
+		line = texts[dates[at]+1 : dates[at+1]]
+	}
+	if len(line) > 0 && line[0].heading {
+		res.Address, res.Venue, _ = strings.Cut(line[0].s, " – ")
+	}
+	if len(line) > 1 {
+		if price, ok := strings.CutPrefix(line[1].s, "Réservez "); ok && strings.HasSuffix(price, "€") {
+			res.Price = strings.Replace(price, "à partir", "À partir", 1)
+		}
+	}
+	res.Description = joinBlocks(texts[dates[len(dates)-1]+1:], func(t text) bool { return t.heading || rpoButton.MatchString(t.s) })
 	return res
 }
 

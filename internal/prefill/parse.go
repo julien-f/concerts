@@ -41,6 +41,7 @@ type page struct {
 	links  []string // a[href] values, only for hosts with a site rule
 	listen []Link
 	now    time.Time // Europe/Paris, for site rules reading dates without a year
+	date   string    // the event wanted (YYYY-MM-DD) from a page giving several, "" if unknown
 }
 
 // text is a visible text node; class is the innermost open element's, cleared by any end tag.
@@ -163,10 +164,13 @@ func scan(r io.Reader, withTexts bool) page {
 }
 
 // Parse extracts a Result from a page of host; now is in Europe/Paris and drops past on-sale dates.
-func Parse(r io.Reader, host string, now time.Time) Result {
+func Parse(r io.Reader, host string, now time.Time) Result { return ParseDate(r, host, now, "") }
+
+// ParseDate is Parse for the event of date (YYYY-MM-DD), on a page that may give several (RPO's).
+func ParseDate(r io.Reader, host string, now time.Time, date string) Result {
 	rule := siteRule(host)
 	p := scan(r, rule != nil)
-	p.now = now
+	p.now, p.date = now, date
 	var res Result
 	if ev := findEvent(p.ldJSON); ev != nil {
 		res = fromEvent(ev, now, clean(p.meta["description"]), clean(p.meta["og:description"]))

@@ -437,7 +437,7 @@ var grenobleArea = map[string]bool{
 }
 
 // rpo reads the promoter's concert cards, in the Grenoble area only. A card gives the artist,
-// town and date, neither hall nor time: the town stands for the hall. Its link is the show's
+// town and date, neither hall nor time: the town stands for the hall until the show's page is read. Its link is the show's
 // page, shared by every date of a tour, so the date joins it in the id; a card without one
 // (no page yet) is left for a later run.
 func rpo(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.URL, error) {

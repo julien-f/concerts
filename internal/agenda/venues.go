@@ -20,6 +20,7 @@ type Venue struct {
 	Delay     time.Duration
 	MaxPages  int  // listing pages per run
 	Details   bool // each event's page is read once, with prefill and the ticketing page it names, for what the listing lacks (time, price, ticket link…)
+	TownOnly  bool // the listing gives an event's town, its page the hall
 	Promoter  bool // lists other halls' concerts, so syncs after them: their copy wins the dedup
 	parse     parser
 	timeout   time.Duration // 0: venueTimeout
@@ -114,11 +115,12 @@ var Venues = []Venue{
 		Key: "rpo", Name: "RPO",
 		// robots.txt (2026-12-04): Joomla's system paths only. The agenda's own filter, genre
 		// « Concerts » (39), all on one page; it redirects to a result page cached per filter.
-		// One request: 30 s, the client's own timeout, keeps the sync unit's margin (TestVenues).
+		// The show pages give the hall, time and price; each stays the ticket link, as L'ilyade links
+		// it too (hasBill). 75 s, about 20 of them a run, keep the sync unit's margin (TestVenues).
 		Listings: []string{"https://www.rpo.net/agenda?option=com_zoo&task=search&controller=zoofilter&type=representation" +
 			"&app_id=1&elements%5B_itemcategory-0%5D%5B%5D=39&Itemid=247&items_per_page=1200&search_limit=1000"},
-		Format: "text/html", Site: []string{"www.rpo.net"}, MaxPages: 1, Promoter: true,
-		timeout: 30 * time.Second, parse: rpo,
+		Format: "text/html", Site: []string{"www.rpo.net"}, MaxPages: 1, Details: true, TownOnly: true, Promoter: true,
+		timeout: 75 * time.Second, parse: rpo,
 	},
 }
 

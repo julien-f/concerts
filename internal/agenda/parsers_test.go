@@ -502,7 +502,7 @@ func TestVenues(t *testing.T) {
 	// The sync reads the ticketing page an event page names only on the venue's site: each event
 	// page fixture of a Details venue gives a link Site covers, if any.
 	eventPages := map[string]string{"belle-electrique": "belle-electrique-site.html", "la-source": "lasource.html",
-		"retour-de-scene": "retourdescene.html", "amperage": "amperage.html", "austra-rocks": "austrarocks.html", "lilyade": "lilyade-noyear.html"}
+		"retour-de-scene": "retourdescene.html", "amperage": "amperage.html", "austra-rocks": "austrarocks.html", "lilyade": "lilyade-noyear.html", "rpo": "rpo.html"}
 	for _, v := range Venues {
 		if !v.Details {
 			continue

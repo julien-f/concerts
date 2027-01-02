@@ -155,6 +155,26 @@ func TestParseFixtures(t *testing.T) {
 	}
 }
 
+// TestParseDate: an RPO show page gives the wanted date's own line, and nothing but its title when
+// none is told among several.
+func TestParseDate(t *testing.T) {
+	t.Parallel()
+	const about = "Nova Test retrouve la scène en 2027 !\nAvec Rite Exemple, son nouvel album, il poursuit l'aventure."
+	for date, want := range map[string]Result{
+		"2027-01-29": {Artist: "NOVA TEST", Date: "2027-01-29", Time: "20:00", Venue: "Le Summum", Address: "Grenoble", Price: "À partir de 39 €", Description: about},
+		"2027-06-04": {Artist: "NOVA TEST", Date: "2027-06-04", Time: "20:30", Venue: "L'Arcadium", Address: "Annecy", Price: "45 €", Description: about},
+		"2027-10-21": {Artist: "NOVA TEST", Date: "2027-10-21", Time: "19:30", Venue: "Palais des Sports", Address: "Grenoble", Description: about},
+		"":           {Artist: "NOVA TEST"},
+	} {
+		if got := ParseDate(strings.NewReader(fixture(t, "rpo.html")), "www.rpo.net", now, date); !reflect.DeepEqual(got, want) {
+			t.Errorf("ParseDate(%q) = %+v\nwant %+v", date, got, want)
+		}
+	}
+	if got := ParseDate(strings.NewReader(fixture(t, "rpo.html")), "www.rpo.net", now, "2027-12-24"); got.Date == "" || got.Date == "2027-12-24" {
+		t.Errorf("a date not on the page: %+v, want another one", got)
+	}
+}
+
 // TestProse: a JSON-LD description comes out as text the form accepts, words kept apart.
 func TestProse(t *testing.T) {
 	t.Parallel()
