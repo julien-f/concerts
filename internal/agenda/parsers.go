@@ -439,7 +439,7 @@ func rpo(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.URL, 
 		// « Dim.<span>,</span> 04 Avril 2027 »: FrenchDate knows no abbreviated weekday.
 		_, d, _ := strings.Cut(text(first(card, class("el-meta"))), ",")
 		l.date = listingDate(d, today)
-		l.id = show + " " + l.date
+		l.id, l.show = show+" "+l.date, show
 		l.artist, l.full, l.notice = cleanTitle(attr(first(card, tag(atom.Img)), "alt"))
 		items = append(items, l)
 	}

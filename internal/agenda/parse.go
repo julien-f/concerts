@@ -219,7 +219,7 @@ func (v *Venue) event(l listed) (store.Event, bool) {
 	}
 	c.VenueNotice = l.notice
 	id, ok := store.CleanSourceID(l.id)
-	return store.Event{SourceID: id, Concert: c}, ok && c.Artist != "" && c.Date != ""
+	return store.Event{SourceID: id, Show: l.show, Concert: c}, ok && c.Artist != "" && c.Date != ""
 }
 
 // ticketLink is the listing's ticket link if it points to the venue or a ticketing site it

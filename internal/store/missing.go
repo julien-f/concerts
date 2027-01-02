@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"strings"
 )
 
 // EventPage is an event as its source last listed it: its date and its page on the venue's site.
@@ -60,4 +61,60 @@ func (s *Store) EventChecked(ctx context.Context, source string, e EventPage, go
 		return 0, err
 	}
 	return res.RowsAffected()
+}
+
+// RenameImports gives the group's upcoming rows of source, tombstones included, missing from listed, its whole
+// listing's ids, the id of the event they are back under: the same bill that day, or the same Show whatever the
+// day. Only when one row and one event without a row match each other alone: else which is which is a guess.
+// ApplyImports then updates them, so answers stay and a new date is a move. It returns how many.
+func (s *Store) RenameImports(ctx context.Context, groupID int64, source string, events []Event, listed []string, today string) (int, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	type row struct {
+		id                     int64
+		sourceID, artist, date string
+	}
+	rows, err := queryAll(ctx, tx, func(r *row) []any { return []any{&r.id, &r.sourceID, &r.artist, &r.date} },
+		"SELECT id, source_id, artist, date FROM concerts WHERE group_id = ? AND source = ?", groupID, source)
+	if err != nil {
+		return 0, err
+	}
+	known, still := map[string]bool{}, map[string]bool{}
+	for _, r := range rows {
+		known[r.sourceID] = true
+	}
+	for _, id := range listed {
+		still[id] = true
+	}
+	matches := map[int][]string{} // by index in rows, the ids of the events it may be
+	taken := map[string]int{}     // by event id, the rows it may be
+	for _, e := range events {
+		id, ok := CleanSourceID(e.SourceID)
+		if !ok || known[id] || e.Date < today {
+			continue
+		}
+		for i, r := range rows {
+			if still[r.sourceID] || r.date < today {
+				continue
+			}
+			if e.Show != "" && strings.HasPrefix(r.sourceID, e.Show+" ") || e.Show == "" && r.date == e.Date && SameBill(r.artist, e.Artist) {
+				matches[i] = append(matches[i], id)
+				taken[id]++
+			}
+		}
+	}
+	n := 0
+	for i, ids := range matches {
+		if len(ids) != 1 || taken[ids[0]] != 1 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE concerts SET source_id = ? WHERE id = ?", ids[0], rows[i].id); err != nil {
+			return 0, err
+		}
+		n++
+	}
+	return n, tx.Commit()
 }

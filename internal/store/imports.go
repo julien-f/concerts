@@ -30,6 +30,7 @@ const (
 // (validate.Concert), its VenueNotice (Cancelled, Postponed or ""), and the venue's stable id for it.
 type Event struct {
 	SourceID string
+	Show     string // the show each date's id starts with, then a space and the date (RPO); "" for an id of its own
 	Concert
 }
 

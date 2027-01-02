@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -129,5 +130,53 @@ func TestSyncMissingTurns(t *testing.T) {
 	}
 	if !slices.Equal(read[maxChecks:maxChecks+2], []string{"/e/m5", "/e/m6"}) {
 		t.Errorf("read %q: the second run must start with those the first left", read)
+	}
+}
+
+// RPO's ids are a show's path, then the date, and its page lists the whole tour: a date replaced by another is
+// that concert moved, one dropped while the tour goes on is gone.
+func TestSyncTourDates(t *testing.T) {
+	t.Parallel()
+	show, err := os.ReadFile("../prefill/testdata/rpo-dates.html") // 29 January, 21 October 2027 in Grenoble
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := func(show, artist, date string) string {
+		return `<a class="uk-card" href="/spectacles/` + show + `"><img alt="` + artist + `"><h3 class="el-title">Grenoble</h3>` +
+			`<div class="el-meta">Ven.<span>,</span> ` + date + `</div></a>`
+	}
+	lavilliers := func(date string) string { return card("1-lavilliers", "Lavilliers", date) }
+	ninho := card("2-ninho", "Ninho", "12 Février 2027")
+	dropped := card("1-lavilliers", "Lavilliers + Nova", "20 Mars 2027") // not on the page
+	env := newSyncEnv(t, map[string]string{"/agenda": dropped + ninho + lavilliers("29 Janvier 2027") + lavilliers("20 Octobre 2027"),
+		"/spectacles/1-lavilliers": string(show)})
+	g := env.group("g", "rpo")
+	v := *venue(t, "rpo")
+	v.Site, v.Listings, v.Details = []string{"www.example.com"}, []string{"https://www.example.com/agenda"}, false
+	for _, step := range []struct {
+		listing string
+		want    []string
+		gone    map[string]string
+	}{
+		{"", []string{"rpo:Lavilliers + Nova 2027-03-20", "rpo:Lavilliers 2027-01-29", "rpo:Lavilliers 2027-10-20", "rpo:Ninho 2027-02-12"}, map[string]string{}},
+		{dropped + ninho + lavilliers("29 Janvier 2027") + lavilliers("21 Octobre 2027"),
+			[]string{"rpo:Lavilliers + Nova 2027-03-20", "rpo:Lavilliers 2027-01-29", "rpo:Lavilliers 2027-10-21", "rpo:Ninho 2027-02-12"}, map[string]string{}},
+		// Off the agenda, but still on the show's page; Ninho's page is a 404.
+		{lavilliers("29 Janvier 2027"),
+			[]string{"rpo:Lavilliers + Nova 2027-03-20", "rpo:Lavilliers 2027-01-29", "rpo:Lavilliers 2027-10-21", "rpo:Ninho 2027-02-12"}, map[string]string{"Ninho": store.Gone, "Lavilliers + Nova": store.Gone}},
+	} {
+		if step.listing != "" {
+			env.site.pages["/agenda"] = step.listing
+		}
+		logs, err := env.sync([]Venue{v})
+		if err != nil {
+			t.Fatalf("Sync: %v\n%s", err, logs)
+		}
+		if got := env.concerts(t, g); !slices.Equal(got, step.want) {
+			t.Errorf("concerts %q, want %q\n%s", got, step.want, logs)
+		}
+		if got := env.notices(t, g); !maps.Equal(got, step.gone) {
+			t.Errorf("notices %v, want %v", got, step.gone)
+		}
 	}
 }

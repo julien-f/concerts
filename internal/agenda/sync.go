@@ -72,7 +72,7 @@ func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Ve
 			continue
 		}
 		vctx, cancel := context.WithTimeout(ctx, cmp.Or(v.timeout, venueTimeout))
-		events, err := f.read(vctx, st, v, today, now, &details, log)
+		events, whole, err := f.read(vctx, st, v, today, now, &details, log)
 		cancel()
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -86,7 +86,14 @@ func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Ve
 			return err
 		}
 		for _, g := range groups {
-			n, err := st.ApplyImports(ctx, g, v.Key, events, today)
+			renamed, err := 0, error(nil)
+			if whole != nil {
+				renamed, err = st.RenameImports(ctx, g, v.Key, events, whole, today)
+			}
+			var n store.ImportCounts
+			if err == nil {
+				n, err = st.ApplyImports(ctx, g, v.Key, events, today)
+			}
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
@@ -99,7 +106,7 @@ func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Ve
 			}
 			log.InfoContext(ctx, "imported", "venue", v.Key, "group", g, "inserted", n.Inserted, "updated", n.Updated,
 				"moved", n.Moved, "duplicate", n.Duplicate, "kept", n.Kept, "full", n.Full, "past", n.Past, "bad_id", n.BadID,
-				"unfollowed", n.Unfollowed, "noticed", n.Noticed, "cancelled", n.Cancelled)
+				"unfollowed", n.Unfollowed, "noticed", n.Noticed, "cancelled", n.Cancelled, "renamed", renamed)
 		}
 	}
 	if _, err := st.PruneEventDetails(ctx, today); err != nil {
@@ -131,13 +138,13 @@ func (v *Venue) host() string {
 // what the listing lacks (time, price, ticket link, address, listening links, description,
 // on-sale date) comes from the event pages and the ticketing pages they name, read
 // once ever (store.EventDetail) within the run's budget. The events read are returned even
-// with an error. A listing without any dated item, past ones included, or whose upcoming
+// with an error; whole holds the ids of a listing read whole, every item's, else nil. A listing without any dated item, past ones included, or whose upcoming
 // items all fail validation, is an error: the page changed. One listing only past items (a
 // venue between seasons that keeps them, as Austra Rocks) is not. The pages of imports missing
 // from a listing read whole come before the event pages (checkMissing).
 func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today string, now func() time.Time,
 	budget *int, log *slog.Logger,
-) ([]store.Event, error) {
+) (events []store.Event, whole []string, err error) {
 	start, before := now(), f.stats
 	items, pages, err := f.listing(ctx, v, today)
 	var upcoming []listed
@@ -153,7 +160,8 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 	err = errors.Join(err, keepPages(ctx, st, v, items, today))
 	var missing, checked, gone int
 	if err == nil && dated && len(items)-past == len(upcoming) {
-		missing, checked, gone, err = f.checkMissing(ctx, st, v, ids(items), today, now, log)
+		whole = ids(items)
+		missing, checked, gone, err = f.checkMissing(ctx, st, v, whole, today, now, log)
 	}
 	fetched, undated, left := 0, 0, 0
 	if v.Details && !errors.Is(err, errBusy) && ctx.Err() == nil {
@@ -161,7 +169,6 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 		fetched, undated, left, derr = f.details(ctx, st, v, upcoming, now, budget, log)
 		err = errors.Join(err, derr)
 	}
-	var events []store.Event
 	for _, l := range upcoming {
 		if l.onSale < today { // kept from an earlier read: past, no longer news, as prefill drops it
 			l.onSale = ""
@@ -176,7 +183,7 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 	log.InfoContext(ctx, "venue read", append([]any{"venue", v.Key, "host", v.host(), "pages", pages, "listed", len(items),
 		"past", past, "over_cap", len(items) - past - len(upcoming), "invalid", len(upcoming) - len(events), "event_pages", fetched,
 		"undated", undated, "event_pages_left", left, "missing", missing, "checked", checked, "gone", gone, "took", now().Sub(start)}, f.stats.sub(before).attrs()...)...)
-	return events, err
+	return events, whole, err
 }
 
 // details fills what the listing left empty from what the events' pages gave, reading the

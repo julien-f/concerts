@@ -77,3 +77,65 @@ func TestImportNotices(t *testing.T) {
 	sync(noticed("new", "F", later, Postponed))
 	wantNotice(t, s, g.ID, "new", Postponed)
 }
+
+// An event back under another id keeps its row, so its answers; any doubt leaves both alone.
+func TestRenameImports(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	tour := func(date string) Event {
+		e := ev("12-tour "+date, "Lavilliers", date)
+		e.Show = "12-tour"
+		return e
+	}
+	for _, tt := range []struct {
+		name          string
+		before, after []Event
+		delete        bool // a member deleted the first row
+		want          int
+		date          string // the first row's, after the sync
+		rows          int    // live ones
+	}{
+		{"a new slug", []Event{ev("a", "A", later), ev("b", "B", later)}, []Event{ev("a-2", "A + C", later), ev("b", "B", later)}, false, 1, later, 2},
+		{"a deleted row stays so", []Event{ev("a", "A", later)}, []Event{ev("a-2", "A", later)}, true, 1, later, 0},
+		{"another day is another concert", []Event{ev("a", "A", later)}, []Event{ev("a-2", "A", "2026-07-02")}, false, 0, later, 2},
+		{"two missing rows", []Event{ev("a", "A", later), ev("b", "A", later)}, []Event{ev("c", "A", later)}, false, 0, later, 3},
+		{"two new events", []Event{ev("a", "A", later)}, []Event{ev("b", "A", later), ev("c", "A", later)}, false, 0, later, 3},
+		{"a tour's moved date", []Event{tour(later), tour("2026-09-01")}, []Event{tour("2026-07-09"), tour("2026-09-01")}, false, 1, "2026-07-09", 2},
+		{"another show", []Event{tour(later)}, []Event{{SourceID: "13-x " + later, Show: "13-x", Concert: ev("", "Lavilliers", later).Concert}}, false, 0, later, 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s := openTest(t)
+			g := mustGroup(t, s, "g", "s").ID
+			m := mustMember(t, s, g, "Léa").ID
+			mustApply(t, s, g, "src", testToday, tt.before...)
+			id := importedID(t, s, g, "src", tt.before[0].SourceID)
+			if err := s.SetStatus(ctx, g, id, m, Going); err != nil {
+				t.Fatal(err)
+			}
+			if tt.delete {
+				if err := s.DeleteConcert(ctx, g, m, id); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var listed []string
+			for _, e := range tt.after {
+				listed = append(listed, e.SourceID)
+			}
+			if n, err := s.RenameImports(ctx, g, "src", tt.after, listed, testToday); err != nil || n != tt.want {
+				t.Errorf("renamed %d, %v, want %d", n, err, tt.want)
+			}
+			mustApply(t, s, g, "src", testToday, tt.after...)
+			c, err := s.Concert(ctx, g, id)
+			if err != nil || c.Date != tt.date || c.Deleted != tt.delete {
+				t.Errorf("row = %+v, %v, want date %s", c, err, tt.date)
+			}
+			if cs, _ := s.Concerts(ctx, g); len(cs) != tt.rows {
+				t.Errorf("%d live rows, want %d", len(cs), tt.rows)
+			}
+			if n := count(t, s, "SELECT count(*) FROM statuses WHERE concert_id = ?", id); n != 1 {
+				t.Errorf("%d answers on the row, want 1", n)
+			}
+		})
+	}
+}
