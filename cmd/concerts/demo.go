@@ -178,8 +178,15 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 	if err != nil {
 		return err
 	}
-	if err := st.SetStatus(ctx, other.ID, games, leaOther.ID, store.Going); err != nil {
+	// Two to come here: verify-ui's calendar tip.
+	picnic, err := st.CreateConcert(ctx, other.ID, leaOther.ID, store.Concert{Artist: "Pique-nique", Date: day(17), Time: "12:30", Venue: "Parc de la Villette"}, day(0))
+	if err != nil {
 		return err
+	}
+	for _, id := range []int64{games, picnic} {
+		if err := st.SetStatus(ctx, other.ID, id, leaOther.ID, store.Going); err != nil {
+			return err
+		}
 	}
 	// Notification kinds of every scope: Marc follows his account's in his one group, « Résumé » with the venues;
 	// Sam, in two, has his own here (« À faire » only) and « Rien » in his choir.

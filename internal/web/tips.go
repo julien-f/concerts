@@ -29,8 +29,8 @@ func tipStates(f store.TipFacts, today string, mine, affiche, listed bool) []sto
 	// As tips; « Mes sorties », empty before the first answer, already says how to answer.
 	return []store.Tip{
 		{Key: "answer", Due: validate.Today(f.Since) < today && listed && !mine, Used: f.Answers > 0},
-		{Key: "listings", Due: affiche && f.AnswersHere > 0, Used: f.ImportsHere > 0},
-		{Key: "agenda", Due: f.Going >= 2, Used: f.Feed},
+		{Key: "listings", Due: affiche && f.AnswersHere > 0, Used: f.ImportsHere > 0, Here: true},
+		{Key: "agenda", Due: f.GoingHere >= 2, Used: f.FeedHere, Here: true},
 		{Key: "add", Due: f.Answers >= 3, Used: f.Added},
 	}
 }
@@ -44,7 +44,7 @@ func (s *server) showTip(ctx context.Context, p *homePage, today string, listed 
 	if err != nil {
 		return err
 	}
-	key, err := s.store.NextTip(ctx, p.device.AccountID, today, tipStates(f, today, p.Mine, p.AfficheLink, listed))
+	key, err := s.store.NextTip(ctx, p.device.AccountID, p.Group.ID, today, tipStates(f, today, p.Mine, p.AfficheLink, listed))
 	if i := slices.IndexFunc(tips, func(t tip) bool { return t.Key == key }); i >= 0 {
 		p.Tip = &tips[i]
 	}

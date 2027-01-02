@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -42,7 +43,7 @@ func TestEndTip(t *testing.T) {
 	// Closed by the post: no other that day.
 	ctx, id, offered := context.Background(), ts.device(t, lea).AccountID, []store.Tip{{Key: "listings", Due: true}, {Key: "agenda", Due: true}}
 	for _, want := range []string{"listings", ""} {
-		if got, err := ts.store.NextTip(ctx, id, "2026-06-01", offered); err != nil || got != want {
+		if got, err := ts.store.NextTip(ctx, id, 1, "2026-06-01", offered); err != nil || got != want {
 			t.Errorf("tip %q, %v, want %q", got, err, want)
 		}
 		lea.post(t, g+"/tips/listings", url.Values{"close": {"1"}})
@@ -51,7 +52,7 @@ func TestEndTip(t *testing.T) {
 
 var tipForm = regexp.MustCompile(`<form class="banner" method="post" action="/g/[^/]+/tips/([a-z]+)">`)
 
-// TestTipChoice: one tip at most atop the list, from what the member did in all their groups, never with a banner or the ask.
+// TestTipChoice: one tip at most atop the list, from what the member did, never with a banner or the ask.
 func TestTipChoice(t *testing.T) {
 	t.Parallel()
 	// Group 1 follows a venue, group 2 does not; Léa (member 1) is in both, on June 2nd. Outings 1 to 3 are Tom's, to come,
@@ -60,7 +61,7 @@ func TestTipChoice(t *testing.T) {
 	const one, two, three = going + "1)", going + "2)", going + "3)"
 	const announced, other = going + "4)", "INSERT INTO statuses (member_id, status, concert_id) VALUES (3, 'going', 6)"
 	const added = "UPDATE concerts SET created_by = 1 WHERE id = 5"
-	const feed = "UPDATE members SET feed_token = 'x' WHERE id = 3" // in the other group
+	const feed = "UPDATE members SET feed_token = 'x' WHERE id = 1"
 	for _, tc := range []struct {
 		name  string
 		setup []string
@@ -75,7 +76,7 @@ func TestTipChoice(t *testing.T) {
 		{"listings", []string{one}, "", "listings"},
 		{"listings, on « Mes sorties »", []string{one}, "/mine", "listings"},
 		{"an announced one answered", []string{one, announced}, "", "agenda"},
-		{"agenda, one in each group", []string{announced, other}, "", "agenda"},
+		{"one in each group", []string{announced, other}, "", ""},
 		{"one of the two cancelled", []string{one, announced, "UPDATE concerts SET notice = 'cancelled' WHERE id = 4"}, "", ""},
 		{"add", []string{one, two, announced, feed}, "", "add"},
 		{"everything used", []string{one, two, three, announced, feed, added}, "", ""},
@@ -111,6 +112,67 @@ func TestTipChoice(t *testing.T) {
 			}
 			if got != tc.want {
 				t.Errorf("tip %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// tipEnd is how and when the tip ended, "" while it may show again.
+func (ts *testServer) tipEnd(t *testing.T, tip string) string {
+	t.Helper()
+	db, err := sql.Open("sqlite", ts.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	var end string
+	if err := db.QueryRow("SELECT coalesce(outcome || ' ' || ended_on, '') FROM tips WHERE tip = ?", tip).Scan(&end); err != nil {
+		t.Fatal(err)
+	}
+	return end
+}
+
+// TestTipTwoGroups: a tip about the group viewed shows by what the member did there, and ends as used only from the
+// group it was first shown in.
+func TestTipTwoGroups(t *testing.T) {
+	t.Parallel()
+	const answer = "INSERT INTO statuses (status, member_id, concert_id) VALUES "
+	for tip, tc := range map[string]struct{ setup, useB, useA string }{
+		"listings": {answer + "('going', 1, 1), ('going', 2, 4)", answer + "('interested', 2, 6)", answer + "('going', 1, 3)"},
+		"agenda": {answer + "('going', 1, 1), ('going', 1, 2), ('interested', 1, 3), ('going', 2, 4), ('going', 2, 5), ('interested', 2, 6)",
+			"UPDATE members SET feed_token = 'b' WHERE id = 2", "UPDATE members SET feed_token = 'a' WHERE id = 1"},
+	} {
+		t.Run(tip, func(t *testing.T) {
+			t.Parallel()
+			ts := newTestServer(t)
+			lea, a := ts.member(t, "Léa")
+			b := ts.newGroup(t, "b")
+			lea.join(t, b, "Léa")
+			ts.exec(t, `INSERT INTO concerts (id, group_id, token, artist, date, venue, created_by, source, source_id, created_at) VALUES
+				(1, 1, 'a', 'A', '2026-07-01', 'V', 1, NULL, NULL, '2026-06-01T20:00:00Z'), (2, 1, 'b', 'B', '2026-07-02', 'V', 1, NULL, NULL, '2026-06-01T20:00:00Z'),
+				(3, 1, 'c', 'C', '2026-07-03', 'V', NULL, 'v', 'c', '2026-06-01T20:00:00Z'), (4, 2, 'd', 'D', '2026-07-01', 'V', 2, NULL, NULL, '2026-06-01T20:00:00Z'),
+				(5, 2, 'e', 'E', '2026-07-02', 'V', 2, NULL, NULL, '2026-06-01T20:00:00Z'), (6, 2, 'f', 'F', '2026-07-03', 'V', NULL, 'v', 'f', '2026-06-01T20:00:00Z')`)
+			ts.exec(t, tc.setup)
+			ts.exec(t, tc.useB)
+			visit := func(secret, want string) {
+				t.Helper()
+				_, body := lea.get(t, "/g/"+secret)
+				got := ""
+				if m := tipForm.FindStringSubmatch(body); m != nil {
+					got = m[1]
+				}
+				if got != want {
+					t.Errorf("tip %q, want %q", got, want)
+				}
+			}
+			visit(a, tip)
+			visit(b, "")
+			visit(a, tip)
+			ts.exec(t, tc.useA)
+			visit(b, "")
+			visit(a, "")
+			if got := ts.tipEnd(t, tip); got != "used 2026-06-01" {
+				t.Errorf("ended %q, want used", got)
 			}
 		})
 	}

@@ -28,10 +28,11 @@ func TestNextTip(t *testing.T) {
 			t.Parallel()
 			ctx := context.Background()
 			s := openTest(t)
-			id := mustClaimed(t, s, mustGroup(t, s, "g", "s").ID, "Léa", NewAccount).AccountID
+			g := mustGroup(t, s, "g", "s").ID
+			id := mustClaimed(t, s, g, "Léa", NewAccount).AccountID
 			show := func(day int, tips []Tip, want string) {
 				t.Helper()
-				got, err := s.NextTip(ctx, id, fmt.Sprintf("2027-01-%02d", day), tips)
+				got, err := s.NextTip(ctx, id, g, fmt.Sprintf("2027-01-%02d", day), tips)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -63,8 +64,9 @@ func TestNextTip(t *testing.T) {
 	t.Run("used before it showed", func(t *testing.T) {
 		t.Parallel()
 		s := openTest(t)
-		id := mustClaimed(t, s, mustGroup(t, s, "g", "s").ID, "Léa", NewAccount).AccountID
-		if got, err := s.NextTip(context.Background(), id, "2027-01-01", usedA); err != nil || got != "b" {
+		g := mustGroup(t, s, "g", "s").ID
+		id := mustClaimed(t, s, g, "Léa", NewAccount).AccountID
+		if got, err := s.NextTip(context.Background(), id, g, "2027-01-01", usedA); err != nil || got != "b" {
 			t.Errorf("tip %q, %v, want b", got, err)
 		}
 	})

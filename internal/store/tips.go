@@ -21,33 +21,35 @@ type Tip struct {
 	Key  string
 	Due  bool // worth showing
 	Used bool // its feature is used: never shown, and over if it was
+	Here bool // Due and Used are about the group viewed: over as used only from the group it was first shown in
 }
 
-// NextTip returns the key of the first of tips to show the account on today (a Paris date), "" for none, and
-// records it as shown. Those shown before that are used, or were shown enough, end; on the day one ends, no
+// NextTip returns the key of the first of tips to show the account in groupID on today (a Paris date), "" for none,
+// and records it as shown. Those shown before that are used, or were shown enough, end; on the day one ends, no
 // other shows. One that expired ended on the last day it was shown.
-func (s *Store) NextTip(ctx context.Context, accountID int64, today string, tips []Tip) (string, error) {
+func (s *Store) NextTip(ctx context.Context, accountID, groupID int64, today string, tips []Tip) (string, error) {
 	type shown struct {
 		tip             string
 		days            int
+		groupID         int64
 		lastOn, endedOn string
 	}
-	rows, err := queryAll(ctx, s.db, func(r *shown) []any { return []any{&r.tip, &r.days, &r.lastOn, &r.endedOn} },
-		"SELECT tip, days, last_on, coalesce(ended_on, '') FROM tips WHERE account_id = ?", accountID)
+	rows, err := queryAll(ctx, s.db, func(r *shown) []any { return []any{&r.tip, &r.days, &r.groupID, &r.lastOn, &r.endedOn} },
+		"SELECT tip, days, coalesce(group_id, 0), last_on, coalesce(ended_on, '') FROM tips WHERE account_id = ?", accountID)
 	if err != nil {
 		return "", err
 	}
-	used := map[string]bool{}
+	byKey := map[string]Tip{}
 	for _, t := range tips {
-		used[t.Key] = t.Used
+		byKey[t.Key] = t
 	}
 	ended := map[string]bool{}
 	endedToday := false
 	for _, r := range rows {
 		if r.endedOn == "" {
 			outcome := ""
-			switch {
-			case used[r.tip]:
+			switch t := byKey[r.tip]; {
+			case t.Used && (!t.Here || r.groupID == groupID):
 				outcome, r.endedOn = TipUsed, today
 			case r.days >= MaxTipDays && r.lastOn < today:
 				outcome, r.endedOn = TipExpired, r.lastOn
@@ -68,9 +70,9 @@ func (s *Store) NextTip(ctx context.Context, accountID int64, today string, tips
 		if !t.Due || t.Used || ended[t.Key] {
 			continue
 		}
-		_, err := s.db.ExecContext(ctx, `INSERT INTO tips (account_id, tip, days, last_on) VALUES (?, ?, 1, ?)
+		_, err := s.db.ExecContext(ctx, `INSERT INTO tips (account_id, tip, group_id, days, last_on) VALUES (?, ?, ?, 1, ?)
 			ON CONFLICT DO UPDATE SET days = days + 1, last_on = excluded.last_on WHERE last_on < excluded.last_on AND ended_on IS NULL`,
-			accountID, t.Key, today)
+			accountID, t.Key, groupID, today)
 		return t.Key, err
 	}
 	return "", nil
@@ -83,15 +85,15 @@ func (s *Store) EndTip(ctx context.Context, accountID int64, tip, outcome, on st
 	return err
 }
 
-// TipFacts is what an account did already, in all its groups but the two counts Here: which tips it needs.
+// TipFacts is what an account did already, in all its groups, or for those Here in the group asked about.
 type TipFacts struct {
 	Since       time.Time // its creation
 	Answers     int       // ever
-	AnswersHere int       // in the group asked about
-	ImportsHere int       // of those, to outings a venue announced
-	Going       int       // « J'y vais » to live outings dated today or later, not cancelled
-	Added       bool      // an outing, ever
-	Feed        bool      // a calendar feed
+	AnswersHere int
+	ImportsHere int  // of those, to outings a venue announced
+	GoingHere   int  // « J'y vais » to live outings dated today or later, not cancelled
+	FeedHere    bool // a calendar feed
+	Added       bool // an outing, ever
 }
 
 // TipFacts returns accountID's TipFacts on today (a Paris date), groupID being « here ».
@@ -99,12 +101,12 @@ func (s *Store) TipFacts(ctx context.Context, accountID, groupID int64, today st
 	var f TipFacts
 	err := s.db.QueryRowContext(ctx, `SELECT (SELECT created_at FROM accounts WHERE id = ?1),
 			count(*), count(*) FILTER (WHERE c.group_id = ?2), count(*) FILTER (WHERE c.group_id = ?2 AND c.source IS NOT NULL),
-			count(*) FILTER (WHERE st.status = 'going' AND c.date >= ?3 AND c.deleted_at IS NULL AND c.notice IS NOT 'cancelled'),
-			EXISTS (SELECT 1 FROM members a JOIN concerts o ON o.created_by = a.id WHERE a.account_id = ?1),
-			EXISTS (SELECT 1 FROM members WHERE account_id = ?1 AND feed_token IS NOT NULL)
+			count(*) FILTER (WHERE c.group_id = ?2 AND st.status = 'going' AND c.date >= ?3 AND c.deleted_at IS NULL AND c.notice IS NOT 'cancelled'),
+			EXISTS (SELECT 1 FROM members WHERE account_id = ?1 AND group_id = ?2 AND feed_token IS NOT NULL),
+			EXISTS (SELECT 1 FROM members a JOIN concerts o ON o.created_by = a.id WHERE a.account_id = ?1)
 		FROM members m JOIN concerts c ON c.group_id = m.group_id
 		JOIN statuses st ON st.concert_id = c.id AND st.member_id = m.id
 		WHERE m.account_id = ?1`, accountID, groupID, today).
-		Scan(timestampScanner{&f.Since}, &f.Answers, &f.AnswersHere, &f.ImportsHere, &f.Going, &f.Added, &f.Feed)
+		Scan(timestampScanner{&f.Since}, &f.Answers, &f.AnswersHere, &f.ImportsHere, &f.GoingHere, &f.FeedHere, &f.Added)
 	return f, err
 }
