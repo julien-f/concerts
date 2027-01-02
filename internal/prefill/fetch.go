@@ -180,7 +180,8 @@ func Fetch(ctx context.Context, client *http.Client, url string, now time.Time) 
 // Hop merges a venue page's result with that of the ticketing page it names (page.TicketURL),
 // read from finalHost after redirects: the ticketing page wins field by field, the venue page
 // fills what it left empty, Listen has the venue page's links then the ticketing page's, and TicketURL stays the rebuilt https link, not where redirects led.
-// FaceB stays the venue: the billetterie names the house for both its halls.
+// FaceB stays the venue, and its page's artist: the billetterie names the house for both its halls,
+// and may put « Release Party » or the hall in the title (BelleArtist).
 // It refuses a ticketing page read off the host the site rule pinned, or without a date.
 // Callers fetch both pages themselves.
 func Hop(page, ticket Result, finalHost string) (Result, error) {
@@ -194,12 +195,12 @@ func Hop(page, ticket Result, finalHost string) (Result, error) {
 	for _, l := range ticket.Listen { // the venue's page names the artists' links more often
 		listen = addLink(listen, l.URL, l.Embed)
 	}
-	venue, address := cmp.Or(ticket.Venue, page.Venue), cmp.Or(ticket.Address, page.Address)
+	artist, venue, address := cmp.Or(ticket.Artist, page.Artist), cmp.Or(ticket.Venue, page.Venue), cmp.Or(ticket.Address, page.Address)
 	if page.Venue == FaceB {
-		venue, address = page.Venue, page.Address
+		artist, venue, address = cmp.Or(page.Artist, ticket.Artist), page.Venue, page.Address
 	}
 	return Result{
-		Artist: cmp.Or(ticket.Artist, page.Artist), Date: ticket.Date, Time: cmp.Or(ticket.Time, page.Time),
+		Artist: artist, Date: ticket.Date, Time: cmp.Or(ticket.Time, page.Time),
 		Venue: venue, Address: address,
 		OnSaleDate: cmp.Or(ticket.OnSaleDate, page.OnSaleDate), Price: cmp.Or(ticket.Price, page.Price),
 		Description: cmp.Or(ticket.Description, page.Description), Genre: cmp.Or(ticket.Genre, page.Genre),

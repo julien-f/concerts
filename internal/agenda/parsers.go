@@ -111,7 +111,7 @@ func mc2(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, erro
 		}
 		l.artist, l.full, l.notice = cleanTitle(html.UnescapeString(e.Title))
 		l.price = euroGlued.ReplaceAllString(html.UnescapeString(e.Cost), "$1 €")
-		l.description = validate.FitParagraphs(prefill.Prose(e.About), validate.MaxDescriptionRunes)
+		l.description = validate.FitParagraphs(prefill.Prose(html.UnescapeString(e.About)), validate.MaxDescriptionRunes)
 		l.genre = genre(labels...)
 		// One odd venue must not fail the page: elsewhere, without the compiled address.
 		var hall mc2Venue
@@ -160,7 +160,7 @@ func belle(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, er
 			l.id, _ = strings.CutPrefix(u.Path, "/fr/agenda/")
 		}
 		l.artist, l.full, l.notice = cleanTitle(text(first(card, tag(atom.H2, atom.H3))))
-		l.artist, _, _ = strings.Cut(belleArtist(l.artist), " | ") // « Skip The Use | Love & Anxiety Tour »
+		l.artist, _, _ = strings.Cut(prefill.BelleArtist(l.artist), " | ") // « Skip The Use | Love & Anxiety Tour »
 		// « 19.11.26 / 20h », or « Du 05.02.27 / 20h au 06.02.27 / 1h »: the start.
 		when := strings.TrimPrefix(text(first(card, func(n *html.Node) bool {
 			return slices.ContainsFunc(classes(n), func(c string) bool { return strings.HasPrefix(c, "date-") })
@@ -209,28 +209,6 @@ func belle(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, er
 	return items, next, nil
 }
 
-// belleNotArtist are the title parts of La Belle Électrique that name no artist.
-var belleNotArtist = regexp.MustCompile(`(?i)^(?:la face b|apéromix|release party)$`)
-
-// belleDay is a last title part that means nothing alone: « Inauguration … La Face B • Jour 1 ».
-var belleDay = regexp.MustCompile(`(?i)^jour \d+$`)
-
-// belleArtist is the artist of a title of parts joined by « • »: the last one (« Face B Live •
-// Milena »), without those naming none (« Release Party • Holy Bones • La Face B »); the whole
-// title when it ends with a day's number or nothing is left.
-func belleArtist(title string) string {
-	artist := title
-	for p := range strings.SplitSeq(title, " • ") {
-		if !belleNotArtist.MatchString(p) {
-			artist = p
-		}
-	}
-	if belleDay.MatchString(artist) {
-		return title
-	}
-	return artist
-}
-
 // lilyade reads L'ilyade's Elementor loop: music items only, info items date (often
 // without year), time, then « Hall, » and its town; data-next-page leads to the next page.
 func lilyade(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.URL, error) {
@@ -255,7 +233,7 @@ func lilyade(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.U
 			s := text(n)
 			switch {
 			case l.date == "":
-				l.date = listingDate(s, today)
+				l.date = prefill.FrenchDateNear(s, today)
 			case l.time == "" && l.venue == "":
 				l.time = prefill.FrenchTime(s)
 			}
@@ -342,7 +320,7 @@ func austraRocks(page *neturl.URL, body []byte, today string) ([]listed, []*netu
 		if day := text(first(it, class("event-booking"))); slices.Contains(classes(it), "close") {
 			l.date = prefill.PastFrenchDate(day, today)
 		} else {
-			l.date = listingDate(day, today)
+			l.date = prefill.FrenchDateNear(day, today)
 		}
 		items = append(items, l)
 	}
@@ -379,7 +357,7 @@ func laSource(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.
 		l.artist, l.full, l.notice = cleanTitle(text(title))
 		l.genre = genre(tags...)
 		if lines := all(card, class("ls-ev-line")); len(lines) > 0 {
-			l.date = listingDate(text(lines[0]), today)
+			l.date = prefill.FrenchDateNear(text(lines[0]), today)
 		}
 		items = append(items, l)
 	}
@@ -455,7 +433,7 @@ func rpo(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.URL, 
 		l := listed{page: link(page, card), venue: town}
 		// « Dim.<span>,</span> 04 Avril 2027 »: FrenchDate knows no abbreviated weekday.
 		_, d, _ := strings.Cut(text(first(card, class("el-meta"))), ",")
-		l.date = listingDate(d, today)
+		l.date = prefill.FrenchDateNear(d, today)
 		l.id, l.show = show+" "+l.date, show
 		l.artist, l.full, l.notice = cleanTitle(attr(first(card, tag(atom.Img)), "alt"))
 		items = append(items, l)

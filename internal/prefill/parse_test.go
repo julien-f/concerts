@@ -173,6 +173,17 @@ func TestParseDate(t *testing.T) {
 	if got := ParseDate(strings.NewReader(fixture(t, "rpo.html")), "www.rpo.net", now, "2027-12-24"); got.Date == "" || got.Date == "2027-12-24" {
 		t.Errorf("a date not on the page: %+v, want another one", got)
 	}
+	page := strings.ReplaceAll(fixture(t, "rpo.html"), "Et aussi", "À voir") // no end to the description: none
+	want := Result{Artist: "NOVA TEST", Date: "2027-01-29", Time: "20:00", Venue: "Le Summum", Address: "Grenoble", Price: "À partir de 39 €"}
+	if got := ParseDate(strings.NewReader(page), "www.rpo.net", now, want.Date); !reflect.DeepEqual(got, want) {
+		t.Errorf("without « Et aussi »: %+v\nwant %+v", got, want)
+	}
+	// « Jeudi 21 janvier », without year: the one wanted, though more than 10 months ahead of the clock.
+	for date, want := range map[string]string{"": "2027-01-21", "2028-01-21": "2028-01-21", "2028-01-22": "2027-01-21"} {
+		if got := ParseDate(strings.NewReader(fixture(t, "lilyade-noyear.html")), "www.lilyade.fr", now, date); got.Date != want {
+			t.Errorf("no year, %q wanted: %q, want %q", date, got.Date, want)
+		}
+	}
 }
 
 // TestProse: a JSON-LD description comes out as text the form accepts, words kept apart.
@@ -185,6 +196,7 @@ func TestProse(t *testing.T) {
 		{"Un duo\u2800ici", "Un duo ici"},
 		{"R&amp;B <3, sans balise", "R&amp;B <3, sans balise"},     // no markup: an entity left is text
 		{"<p>R&amp;B</p><p>Soul<br>Funk</p>", "R&B\n\nSoul\nFunk"}, // markup: HTML, entities decoded
+		{"<style>p { color: red }</style><script></script>Un <b>duo</b><script>x()</script>", "Un duo"},
 	}
 	for _, tt := range tests {
 		if got := Prose(tt.in); got != tt.want {
@@ -283,6 +295,24 @@ func TestPrice(t *testing.T) {
 				t.Errorf("price(%s) = %q, want %q", tt.offers, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestBelleArtist(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"Pomme":                     "Pomme",
+		"Face B Live • Milena":      "Milena",
+		"Apéromix • Maldito Latino": "Maldito Latino",
+		"Release Party • Holy Bones • La Face B":       "Holy Bones",
+		"RELEASE PARTY • Lwanbe • LA FACE B":           "Lwanbe",
+		"Inauguration … La Face B • Jour 1":            "Inauguration … La Face B • Jour 1",
+		"La Face B • Release Party":                    "La Face B • Release Party", // nothing left
+		"La Face B • Lowland Brothers + Alice Russell": "Lowland Brothers + Alice Russell",
+	} {
+		if got := BelleArtist(in); got != want {
+			t.Errorf("BelleArtist(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 
@@ -522,9 +552,37 @@ func TestParseSiteRules(t *testing.T) {
 			Result{Artist: "NOVA TEST #8", Date: "2026-12-18", Time: "00:00", Venue: "L'Ampérage", Description: amperageAbout, Price: "5–10 €", TicketURL: amperageFull}},
 		{"Austra Rocks: no date block", "www.austrarocks.com", austra(`class="event-booking"`, `class="other"`),
 			Result{Artist: "NOVA TEST Winter Edition"}},
+		{"Austra Rocks: from midnight", "www.austrarocks.com",
+			func(*testing.T) string {
+				return `<div class="event-booking">Vendredi 11 décembre</div><p>Horaires : Minuit – 6h</p>`
+			},
+			Result{Date: "2026-12-11", Time: "00:00", Venue: "Austra Rocks"}},
+		{"Austra Rocks: until midnight", "www.austrarocks.com",
+			func(*testing.T) string {
+				return `<div class="event-booking">Vendredi 11 décembre</div><p>Horaires : 19h – minuit</p>`
+			},
+			Result{Date: "2026-12-11", Time: "19:00", Venue: "Austra Rocks"}},
 		{"Austra Rocks: not a date", "www.austrarocks.com", austra("Vendredi 11 Décembre", "Bientôt"),
 			Result{Artist: "NOVA TEST Winter Edition"}},
 	}...)
+	for _, tt := range []struct{ host, prices, want string }{
+		{"www.lilyade.fr", "de 8 à 12 €", "8–12 €"},
+		{"www.lilyade.fr", "20€ (réduit) / 23€ (plein) / 15€ (abonné)", "20–23 €"},
+		{"www.lilyade.fr", "Plein : 18€ - Abonné 12€<br><strong>Abonnement :</strong> de 7€ à 14€", "18 €"},
+		{"www.austrarocks.com", "Early 10-12 € – Sur place 15 €", "10–15 €"},
+		{"www.austrarocks.com", "Early 8 € + frais – Regular 10 € (+ frais de loc.) – Late 12 €<br>Vestiaire : 2 €", "8–12 €"},
+		{"www.austrarocks.com", "Early 8 € (+ 1,50 € de frais) (complet) – Regular 10 € – Entrée + 1 soft 14 €", "10 €"},
+	} {
+		page, want := `<div class="event-booking">Vendredi 11 décembre</div><p>Prix : `+tt.prices, Result{Date: "2026-12-11", Venue: "Austra Rocks", Price: tt.want}
+		if tt.host == "www.lilyade.fr" {
+			page, want = span+"Vendredi 11 décembre</span><h5>Tarifs</h5><p>"+tt.prices, Result{Date: "2026-12-11", Price: tt.want}
+		}
+		tests = append(tests, struct {
+			name, host string
+			html       func(t *testing.T) string
+			want       Result
+		}{"prices: " + tt.prices, tt.host, func(*testing.T) string { return page }, want})
+	}
 	for _, tt := range []struct{ name, hrefs, want string }{
 		{"with and without a language: one event", "https://shotgun.live/fr/events/x-1 https://shotgun.live/events/x-1", "https://shotgun.live/events/x-1"},
 		{"query and fragment dropped, www", "https://www.shotgun.live/events/x-1?utm_source=a#b", "https://shotgun.live/events/x-1"},
@@ -533,7 +591,7 @@ func TestParseSiteRules(t *testing.T) {
 		{"venue page only", "https://shotgun.live/fr/venues/l-amperage-le-stud", ""},
 		{"relative link ignored", "/events/x-1", ""},
 		{"look-alike host", "https://shotgun.live.evil.example/events/x-1", ""},
-		{"http", "http://shotgun.live/events/x-1", ""},
+		{"http, stored as https", "http://shotgun.live/events/x-1", "https://shotgun.live/events/x-1"},
 	} {
 		tests = append(tests, struct {
 			name, host string
@@ -619,6 +677,10 @@ func TestFrenchDateNear(t *testing.T) {
 		"Samedi 18 décembre":     "2026-12-18", // a Friday: venues get weekdays wrong, the date wins
 		"31 février":             "",
 		"bientôt":                "",
+		// A range: its start.
+		"Du 18 novembre au 09 décembre":  "2026-11-18",
+		"Du 13 mai 2027 au 02 juin 2027": "2027-05-13",
+		"du  21 janvier au 3 février":    "2027-01-21",
 	} {
 		if got := FrenchDateNear(s, today); got != want {
 			t.Errorf("FrenchDateNear(%q) = %q, want %q", s, got, want)

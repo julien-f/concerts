@@ -271,7 +271,7 @@ func TestFetchHopLaSource(t *testing.T) {
 // billetterie names the house; the page trimmed from a live one (2027-01-02).
 func TestFetchHopFaceB(t *testing.T) {
 	t.Parallel()
-	const page = `<h1>Release Party • Holy Bones • La Face B</h1><p class="date-xl mt-0">05.03.27 / 20h</p>
+	const page = `<title>Release Party • Holy Bones • La Face B</title><h1>Release Party • Holy Bones • La Face B</h1><p class="date-xl mt-0">05.03.27 / 20h</p>
 		<p>La Face B - Rock</p><p class="h4">13 € - 16 € - 18 €</p>
 		<a href="https://billetterie.la-belle-electrique.com/share/event/880-Release-Party"><span>Billetterie</span></a>
 		<h2 class="lg:mb-10">Où ?</h2><address><h4 class="mb-2">La Face B</h4><p class="body my-0">42 Bd Clemenceau, 38100 Grenoble</p></address>`
@@ -289,8 +289,8 @@ func TestFetchHopFaceB(t *testing.T) {
 		return resp, nil
 	})}
 	res, _, err := Fetch(context.Background(), client, "https://www.la-belle-electrique.com/fr/agenda/la-face-b-holy-bones", now)
-	if err != nil || res.Price != "26–29 €" || res.Venue != FaceB || res.Address != FaceBAddress {
-		t.Fatalf("Fetch = %+v, %v; want the billetterie's price at La Face B", res, err)
+	if err != nil || res.Price != "26–29 €" || res.Artist != "Holy Bones" || res.Venue != FaceB || res.Address != FaceBAddress {
+		t.Fatalf("Fetch = %+v, %v; want the billetterie's price, Holy Bones at La Face B", res, err)
 	}
 }
 

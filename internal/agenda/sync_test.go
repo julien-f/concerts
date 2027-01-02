@@ -1169,6 +1169,7 @@ func TestSyncSourceCancelled(t *testing.T) {
 	env.site.before = func(r *http.Request) {
 		if r.URL.Path == "/b" {
 			cancel()
+			<-r.Context().Done() // no answer: one read whole is measured (ListingSize), which records b
 		}
 	}
 	if _, err := env.run(ctx, []Venue{syncVenue("a", "/a", false, false), syncVenue("b", "/b", false, false)}); !errors.Is(err, context.Canceled) {

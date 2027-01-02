@@ -106,7 +106,7 @@ func TestParsers(t *testing.T) {
 				// address; without a name (elsewhere).
 				"10030004 | Nova Test | 2027-02-04 20:00 | L’Odyssée, Eybens, 89 avenue Jean Jaurès, 38320 Eybens | https://www.mc2grenoble.fr/spectacle/nova-test-odyssee/ | 20 €",
 				"10030005 | Les Hiboux à Meylan | 2027-02-05 20:00 | L’Hexagone, Meylan, 38240 Meylan | https://www.mc2grenoble.fr/spectacle/les-hiboux-hexagone/ | 20 €",
-				"10030006 | Les Hiboux en tournée | 2027-02-06 20:00 | Tournée en Isère Création itinérante, | https://www.mc2grenoble.fr/spectacle/tournee-hiboux/ | 20 €",
+				"10030006 | Les Hiboux en tournée | 2027-02-06 20:00 | Tournée en Isère Création itinérante, | https://www.mc2grenoble.fr/spectacle/tournee-hiboux/ | 20 € | description Duo & quatuor, sans balise",
 				"10030007 | Faith in Test au musée | 2027-02-07 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/sans-nom/ | 20 €",
 				// Markup inside a word: no space added.
 				"10030008 | Nova Test encore | 2027-02-08 20:00 | L’Odyssée, Eybens, | https://www.mc2grenoble.fr/spectacle/nova-test-odyssee-2/ | 20 €",
@@ -292,24 +292,6 @@ func TestCleanTitle(t *testing.T) {
 	}
 }
 
-func TestBelleArtist(t *testing.T) {
-	t.Parallel()
-	for in, want := range map[string]string{
-		"Pomme":                     "Pomme",
-		"Face B Live • Milena":      "Milena",
-		"Apéromix • Maldito Latino": "Maldito Latino",
-		"Release Party • Holy Bones • La Face B":       "Holy Bones",
-		"RELEASE PARTY • Lwanbe • LA FACE B":           "Lwanbe",
-		"Inauguration … La Face B • Jour 1":            "Inauguration … La Face B • Jour 1",
-		"La Face B • Release Party":                    "La Face B • Release Party", // nothing left
-		"La Face B • Lowland Brothers + Alice Russell": "Lowland Brothers + Alice Russell",
-	} {
-		if got := belleArtist(in); got != want {
-			t.Errorf("belleArtist(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestCleanTitleNotice(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{
@@ -323,24 +305,6 @@ func TestCleanTitleNotice(t *testing.T) {
 	} {
 		if _, _, got := cleanTitle(in); got != want {
 			t.Errorf("cleanTitle(%q): notice %q, want %q", in, got, want)
-		}
-	}
-}
-
-func TestListingDate(t *testing.T) {
-	t.Parallel()
-	for in, want := range map[string]string{
-		"Jeudi 19 novembre 2026":         "2026-11-19",
-		"19 novembre 2026":               "2026-11-19",
-		"Mercredi 18 novembre":           "2026-11-18", // today
-		"Mardi 17 novembre":              "2026-11-17", // yesterday, still listed: past, not next year
-		"Du 18 novembre au 09 décembre":  "2026-11-18",
-		"Du 13 mai 2027 au 02 juin 2027": "2027-05-13",
-		"du  21 janvier au 3 février":    "2027-01-21",
-		"bientôt":                        "",
-	} {
-		if got := listingDate(in, fixtureToday); got != want {
-			t.Errorf("listingDate(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

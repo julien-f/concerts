@@ -25,9 +25,9 @@ var siteRules = map[string]func(page) Result{
 
 func hasClass(t text, c string) bool { return slices.Contains(strings.Fields(t.class), c) }
 
-// shotgunEvent is a Shotgun event link: optional www and language, then the slug; not a
-// venue's or organiser's page.
-var shotgunEvent = regexp.MustCompile(`^https://(?:www\.)?shotgun\.live/(?:[a-z]{2}(?:-[a-z]{2})?/)?events/([a-z0-9-]{1,200})/?(?:[?#].*)?$`)
+// shotgunEvent is a Shotgun event link, over http on some Austra Rocks pages: optional www and
+// language, then the slug; not a venue's or organiser's page.
+var shotgunEvent = regexp.MustCompile(`^https?://(?:www\.)?shotgun\.live/(?:[a-z]{2}(?:-[a-z]{2})?/)?events/([a-z0-9-]{1,200})/?(?:[?#].*)?$`)
 
 // shotgunLink is a page's Shotgun event link. Never read (Unreadable): kept as the ticket link.
 func shotgunLink(p page) string { return singleLink(p, shotgunEvent, "https://shotgun.live/events/") }
@@ -64,6 +64,10 @@ var clockTime = regexp.MustCompile(`\b([01]\d|2[0-3]):([0-5]\d)\b`)
 
 // euroAmountBefore is an amount written right before « € » (« 5€ », « 12,30 € »).
 var euroAmountBefore = regexp.MustCompile(`(\d+(?:[.,]\d\d?)?)[ \x{a0}\x{202f}]?€`)
+
+// tierAmount is an amount of a hand-typed price line, with the lower bound sharing its currency:
+// « 18€ », « 29 e », « 20 euros », « de 8 à 12 € », « 10-12 € ».
+var tierAmount = regexp.MustCompile(`(?:\b(\d+(?:[.,]\d\d?)?)(?:[ \x{a0}\x{202f}]?à[ \x{a0}\x{202f}]?|[-–]))?(\d+(?:[.,]\d\d?)?)(?:[ \x{a0}\x{202f}]?(?:€|euros?\b)|[ \x{a0}\x{202f}]e\b)`)
 
 // parenthesised is a note in brackets: « (+frais de loc.) », « (+1,50€ de frais) ».
 var parenthesised = regexp.MustCompile(`\([^()]*\)`)
@@ -147,21 +151,31 @@ func austraRocks(p page) Result {
 	} else if lines := labelled(texts, "Date"); len(lines) > 0 {
 		day = lines[0]
 	}
-	res := Result{Date: FrenchDateNear(day, p.now.Format(time.DateOnly)), Venue: "Austra Rocks"}
+	res := Result{Date: p.dateNear(day), Venue: "Austra Rocks"}
 	if res.Date == "" {
 		return Result{}
 	}
 	if lines := labelled(texts, "Horaires"); len(lines) > 0 {
-		res.Time = FrenchTime(lines[0])
+		res.Time = austraTime(lines[0])
 	}
 	res.Price = austraPrice(labelled(texts, "Prix"))
 	if j := slices.IndexFunc(texts, func(t text) bool { return strings.EqualFold(t.s, "Partager sur facebook") }); res.Time == "" && j >= 0 && j+1 < len(texts) {
 		if _, after, ok := strings.Cut(texts[j+1].s, "|"); ok {
-			res.Time = FrenchTime(after)
+			res.Time = austraTime(after)
 		}
 	}
 	res.TicketURL, res.Description = shotgunLink(p), austraAbout(texts)
 	return res
+}
+
+var midnight = regexp.MustCompile(`(?i)\bminuit\b`)
+
+// austraTime reads the start of « 22H – 6H », « Minuit – 6h ».
+func austraTime(s string) string {
+	if m := midnight.FindStringIndex(s); m != nil && FrenchTime(s[:m[0]]) == "" {
+		return "00:00"
+	}
+	return FrenchTime(s)
 }
 
 // austraPractical is the heading of the practical lines (date, place, prices), after the description.
@@ -194,23 +208,30 @@ func austraAbout(texts []text) string {
 	return joinBlocks(texts, func(text) bool { return false })
 }
 
+// joinLines returns texts as one string per line, inline markup (« <strong> ») joined.
+func joinLines(texts []text) []string {
+	var lines []string
+	for _, t := range texts {
+		if len(lines) == 0 || t.block {
+			lines = append(lines, t.s)
+		} else {
+			lines[len(lines)-1] += " " + t.s
+		}
+	}
+	return lines
+}
+
 // labelled returns what follows « <label> : » to its paragraph's end, one string per line; nil if none.
 func labelled(texts []text, label string) []string {
 	for i, t := range texts {
 		if _, ok := strings.CutPrefix(t.s, label); !ok {
 			continue
 		}
-		var lines []string
-		for j, t := range texts[i:] {
-			if j > 0 && t.para {
-				break
-			}
-			if j == 0 || t.block {
-				lines = append(lines, t.s)
-			} else {
-				lines[len(lines)-1] += " " + t.s
-			}
+		end := slices.IndexFunc(texts[i+1:], func(t text) bool { return t.para })
+		if end < 0 {
+			end = len(texts) - i - 1
 		}
+		lines := joinLines(texts[i : i+1+end])
 		if first, ok := strings.CutPrefix(strings.TrimSpace(lines[0][len(label):]), ":"); ok {
 			lines[0] = strings.TrimSpace(first)
 			return lines
@@ -220,20 +241,28 @@ func labelled(texts []text, label string) []string {
 }
 
 // soldOutTier marks the amount before it as no longer on sale: « Early 10 € (complet) ».
-var soldOutTier = regexp.MustCompile(`(?i)^ ?\(complet\)`)
+var soldOutTier = regexp.MustCompile(`(?i)^ *\(complet\)`)
+
+// feesNote is a note after an amount: « + frais », « (+ frais de loc.) », « (+1,50 € de frais) ».
+var feesNote = regexp.MustCompile(`(?i)\([^()]*frais[^()]*\)|\+[ \x{a0}\x{202f}]?frais`)
+
+// notEntry names an amount that is not one person's entry: with a drink (« Entrée + 1 Soft »), a
+// pass for several people, the cloakroom.
+var notEntry = regexp.MustCompile(`(?i)\+|pass|vestiaire`)
 
 // austraPrice is the range of the amounts of « Early 8 € – Regular 10 € », one or several per
-// line, each named by what precedes it: not those sold out, sold with a drink (« Entrée + 1 Soft »)
-// or a pass for several people.
+// line, each named by what precedes it, a feesNote aside: neither sold out nor notEntry.
 func austraPrice(lines []string) string {
 	var lo, hi float64
 	for _, l := range lines {
+		l = feesNote.ReplaceAllString(l, "")
 		end := 0
-		for _, m := range euroAmountBefore.FindAllStringSubmatchIndex(l, -1) {
-			name := strings.ToLower(l[end:m[0]])
+		for _, m := range tierAmount.FindAllStringSubmatchIndex(l, -1) {
+			name := l[end:m[0]]
 			end = m[1]
-			if !soldOutTier.MatchString(l[end:]) && !strings.Contains(name, "+") && !strings.Contains(name, "pass") {
-				lo, hi = widen(lo, hi, amount(l[m[2]:m[3]]))
+			if !soldOutTier.MatchString(l[end:]) && !notEntry.MatchString(name) {
+				lo, hi = widen(lo, hi, amount(l[max(m[2], 0):max(m[3], 0)])) // the lower bound, if any
+				lo, hi = widen(lo, hi, amount(l[m[4]:m[5]]))
 			}
 		}
 	}
@@ -420,12 +449,34 @@ const (
 	FaceBAddress = "42 boulevard Clemenceau, 38100 Grenoble"
 )
 
+// belleNotArtist are the title parts of La Belle Électrique that name no artist.
+var belleNotArtist = regexp.MustCompile(`(?i)^(?:la face b|apéromix|release party)$`)
+
+// belleDay is a last title part that means nothing alone: « Inauguration … La Face B • Jour 1 ».
+var belleDay = regexp.MustCompile(`(?i)^jour \d+$`)
+
+// BelleArtist is the artist of a title of parts joined by « • »: the last one (« Face B Live •
+// Milena »), without those naming none (« Release Party • Holy Bones • La Face B »); the whole
+// title when it ends with a day's number or nothing is left.
+func BelleArtist(title string) string {
+	artist := title
+	for p := range strings.SplitSeq(title, " • ") {
+		if !belleNotArtist.MatchString(p) {
+			artist = p
+		}
+	}
+	if belleDay.MatchString(artist) {
+		return title
+	}
+	return artist
+}
+
 // belleElectrique reads the first date and time (`date-xl`, or `date-m` for an event over two
 // days; related events after it have both), the price between it and « Billetterie » (not the
 // hero tag before it, nor related events after), the artist blocks after « Billetterie »,
-// the billetterie link, else, sold out, the Reelax one, and the hall when it is FaceB.
+// the billetterie link, else, sold out, the Reelax one, the title's BelleArtist, and the hall when it is FaceB.
 func belleElectrique(p page) Result {
-	res := Result{TicketURL: cmp.Or(ticketLink(p), reelaxLink(p))}
+	res := Result{Artist: BelleArtist(titleArtist(p)), TicketURL: cmp.Or(ticketLink(p), reelaxLink(p))}
 	texts := p.texts
 	var m []string
 	i := slices.IndexFunc(texts, func(t text) bool {
@@ -509,20 +560,22 @@ func lilyade(p page) Result {
 			items = append(items, t.s)
 		}
 	}
-	date := func(s string) string { return FrenchDateNear(s, p.now.Format(time.DateOnly)) }
-	isDate := func(s string) bool { return date(s) != "" }
+	isDate := func(s string) bool { return p.dateNear(s) != "" }
 	i := slices.IndexFunc(items, isDate)
 	if i < 0 {
 		return Result{}
 	}
-	res := Result{Date: date(items[i]), Description: lilyadeAbout(p.texts)}
+	res := Result{Date: p.dateNear(items[i]), Description: lilyadeAbout(p.texts)}
 	var lo, hi float64
-	for _, s := range section(p.texts, "Tarifs") {
-		if strings.Contains(strings.ToLower(s), "abonn") {
-			continue
-		}
-		for _, m := range lilyadeAmount.FindAllStringSubmatch(s, -1) {
-			lo, hi = widen(lo, hi, amount(m[1]))
+	for _, l := range joinLines(section(p.texts, "Tarifs")) {
+		for tier := range strings.SplitSeq(lilyadeTier.ReplaceAllString(l, "\n$1"), "\n") {
+			if strings.Contains(strings.ToLower(tier), "abonn") {
+				continue
+			}
+			for _, m := range tierAmount.FindAllStringSubmatch(tier, -1) {
+				lo, hi = widen(lo, hi, amount(m[1]))
+				lo, hi = widen(lo, hi, amount(m[2]))
+			}
 		}
 	}
 	res.Price = formatPrice(lo, hi)
@@ -542,8 +595,8 @@ func lilyade(p page) Result {
 	return res
 }
 
-// lilyadeAmount is an amount under « Tarifs », typed by hand: « 18€ », « 29 e », « 20 euros ».
-var lilyadeAmount = regexp.MustCompile(`(\d+(?:[.,]\d\d?)?)(?:[ \x{a0}\x{202f}]?(?:€|euros?\b)|[ \x{a0}\x{202f}]e\b)`)
+// lilyadeTier separates the tiers of a line: « 20€ (réduit) / 15€ (abonné) », « Plein 18€ - Abonné 12€ ».
+var lilyadeTier = regexp.MustCompile(`/|;|,\s|\s[-–]\s+(\pL)`)
 
 // lilyadeAbout reads what follows the first info item, the kind (« Musique »), up to the folded
 // details (« Distribution »), a button or the date, without the page's headings: the subtitle comes twice.
@@ -574,26 +627,26 @@ func retourDeScene(p page) Result {
 	texts := p.texts
 	var res Result
 	if lieu := section(texts, "Lieu"); len(lieu) > 0 {
-		res.Venue = lieu[0]
+		res.Venue = lieu[0].s
 		for i := 1; i < len(lieu); i++ {
-			if !postcode.MatchString(lieu[i]) {
+			if !postcode.MatchString(lieu[i].s) {
 				continue
 			}
-			res.Address = lieu[i]
-			if m := rdsCity.FindStringSubmatch(lieu[i]); m != nil {
+			res.Address = lieu[i].s
+			if m := rdsCity.FindStringSubmatch(lieu[i].s); m != nil {
 				res.Address = m[2] + " " + m[1]
 			}
 			if i == 2 { // one line between venue and city: the street
-				res.Address = strings.TrimRight(lieu[1], ", ") + ", " + res.Address // some streets end with « , »
+				res.Address = strings.TrimRight(lieu[1].s, ", ") + ", " + res.Address // some streets end with « , »
 			}
 			break
 		}
 	}
 	horaire := section(texts, "Horaire")
-	for i, s := range horaire {
-		if res.Date = FrenchDate(s); res.Date != "" {
+	for i, t := range horaire {
+		if res.Date = FrenchDate(t.s); res.Date != "" {
 			if i+1 < len(horaire) {
-				res.Time = FrenchTime(horaire[i+1]) // « 20h > 01h (portes 20h, début de concert 20h30) »: the first
+				res.Time = FrenchTime(horaire[i+1].s) // « 20h > 01h (portes 20h, début de concert 20h30) »: the first
 			}
 			break
 		}
@@ -619,10 +672,9 @@ func rpo(p page) Result {
 	}
 	texts := p.texts
 	end := slices.IndexFunc(texts, func(t text) bool { return strings.HasPrefix(t.s, "Et aussi") })
-	if end < 0 {
-		return Result{}
+	if end >= 0 {
+		texts = texts[:end]
 	}
-	texts = texts[:end]
 	var dates []int
 	at := -1
 	for i, t := range texts {
@@ -654,7 +706,9 @@ func rpo(p page) Result {
 			res.Price = strings.Replace(price, "à partir", "À partir", 1)
 		}
 	}
-	res.Description = joinBlocks(texts[dates[len(dates)-1]+1:], func(t text) bool { return t.heading || rpoButton.MatchString(t.s) })
+	if end >= 0 { // else its end is unknown: other shows follow
+		res.Description = joinBlocks(texts[dates[len(dates)-1]+1:], func(t text) bool { return t.heading || rpoButton.MatchString(t.s) })
+	}
 	return res
 }
 
@@ -741,8 +795,8 @@ func joinBlocks(texts []text, skip func(text) bool) string {
 }
 
 // section returns the texts between the heading named name and the next heading.
-func section(texts []text, name string) []string {
-	var out []string
+func section(texts []text, name string) []text {
+	var out []text
 	in := false
 	for _, t := range texts {
 		if t.heading {
@@ -751,7 +805,7 @@ func section(texts []text, name string) []string {
 			}
 			in = strings.EqualFold(t.s, name)
 		} else if in {
-			out = append(out, t.s)
+			out = append(out, t)
 		}
 	}
 	return out
@@ -792,9 +846,12 @@ func FrenchDate(s string) string {
 
 // FrenchDateNear reads « [weekday] D month [YYYY] » (FrenchDate). Without a year it is the next
 // such day from today (YYYY-MM-DD), unless that is more than 10 months ahead: a past item still
-// listed, so the year before. The weekday is not checked: venues get it wrong (L'ilyade's
-// « Samedi 18 décembre » 2026, a Friday).
+// listed, so the year before. A range « Du … au … » gives its start. The weekday is not checked:
+// venues get it wrong (L'ilyade's « Samedi 18 décembre » 2026, a Friday).
 func FrenchDateNear(s, today string) string {
+	if rest, ok := strings.CutPrefix(strings.Join(strings.Fields(strings.ToLower(s)), " "), "du "); ok {
+		s, _, _ = strings.Cut(rest, " au ")
+	}
 	if d := FrenchDate(s); d != "" {
 		return d
 	}
@@ -813,6 +870,15 @@ func FrenchDateNear(s, today string) string {
 		return d
 	}
 	return ""
+}
+
+// dateNear is FrenchDateNear from today, or the wanted date when the text can be it: the same day
+// more than 10 months ahead would be read as a past one.
+func (p page) dateNear(s string) string {
+	if p.date != "" && FrenchDateNear(s, p.date) == p.date {
+		return p.date
+	}
+	return FrenchDateNear(s, p.now.Format(time.DateOnly))
 }
 
 // PastFrenchDate reads « [weekday] D month » of an item its page marks as past: the last such
