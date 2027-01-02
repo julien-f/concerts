@@ -204,6 +204,9 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 	if err := st.SetPushKinds(ctx, samChoir.ID, nil, true); err != nil {
 		return err
 	}
+	if err := demoFeedback(ctx, st, g.ID, marc, sam, concerts[0]); err != nil {
+		return err
+	}
 	// The operator's /status (verify-ui makes Léa the operator): one venue failing, the rest ok.
 	for key, kind := range map[string]string{"belle-electrique": "", "la-source": store.SourceParser,
 		store.SyncSource: "", store.BackupSource: ""} {
@@ -213,6 +216,32 @@ func demo(ctx context.Context, st *store.Store, baseURL string, clock *demoClock
 	}
 	// Every part of the members' last send, taken by some: no second failing panel.
 	return st.RecordPushRun(ctx, 5, 1, 2)
+}
+
+// demoFeedback is members' messages to the operator: Marc's answered, Sam's new, about concert.
+func demoFeedback(ctx context.Context, st *store.Store, groupID, marc, sam, concert int64) error {
+	send := func(member int64, f store.Feedback) error {
+		m, err := st.Member(ctx, groupID, member)
+		if err != nil {
+			return err
+		}
+		f.GroupID, f.AccountID = groupID, m.AccountID
+		f.UserAgent = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36"
+		f.Display = "appli installée, 390 × 844"
+		return st.AddFeedback(ctx, f)
+	}
+	if err := send(marc, store.Feedback{Kind: store.FeedbackIdea, Body: "J'aimerais retrouver une sortie par son nom.", Route: "list"}); err != nil {
+		return err
+	}
+	open, err := st.OpenFeedback(ctx)
+	if err != nil {
+		return err
+	}
+	if err := st.AnswerFeedback(ctx, open[0].ID, store.FeedbackDone, "C'est fait\u202f: la loupe, en haut à droite."); err != nil {
+		return err
+	}
+	return send(sam, store.Feedback{Kind: store.FeedbackBug, Body: "Le lien de la billetterie ouvre une page blanche.\n\nÇa marchait hier.",
+		Route: "concert", ConcertID: concert})
 }
 
 // demoAgendas is what the demo's venues list: their first sync, then « late », imported 3 days

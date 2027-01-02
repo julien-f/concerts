@@ -1,0 +1,63 @@
+{{define "title"}}Une idée, un bug ? · {{.Group.Name}} · Sorties{{end}}
+{{define "meta"}}<link rel="stylesheet" href="{{static "feedback.css"}}">
+<script src="{{static "feedback.js"}}" defer></script>
+{{end}}
+{{- /* As the concert form: a phone's keyboard would lift the tab bar over the field. */}}
+{{define "tabbar"}}{{""}}{{end}}
+{{define "content"}}
+<p><a class="back" href="{{.Base}}">← Retour</a></p>
+<h1>Une idée, un bug ?</h1>
+{{if .Sent}}<div class="banner" role="status"><p>Merci ! La réponse s'affichera ici.</p></div>
+{{else if .Deleted}}<div class="banner" role="status"><p>Message supprimé.</p></div>
+{{end}}
+{{- if .Full}}<p class="error">Ton message n'est pas envoyé : trop de messages attendent déjà une réponse. Réessaie plus tard{{with contact}}, ou <a href="{{.}}">écris-nous directement</a>{{end}}.</p>
+{{end}}
+<p class="hint">Seule la personne qui s'occupe de l'appli lit ton message, pas le groupe.</p>
+<form method="post" action="{{.Base}}/feedback" class="stack feedback">
+<fieldset><legend>De quoi s'agit-il ?</legend>
+<label class="check"><input type="radio" name="kind" value="bug"{{if ne .Feedback.Kind "idea"}} checked{{end}}>Un problème</label>
+<label class="check"><input type="radio" name="kind" value="idea"{{if eq .Feedback.Kind "idea"}} checked{{end}}>Une idée</label>
+</fieldset>
+<div class="field">
+<label for="body">Ton message</label>
+{{- /* One hint per choice, the other hidden by feedback.css; the field is described by their wrapper. */}}
+<div id="body-hint" class="hint">
+<p class="for-bug">Qu'est-ce que tu voulais faire, et qu'est-ce qui s'est passé ?</p>
+<p class="for-idea">Qu'est-ce qui te manque, et à quel moment ?</p>
+</div>
+<textarea id="body" name="body" rows="5" required maxlength="{{.Max}}"{{if .Error}} aria-invalid="true" autofocus{{end}} aria-describedby="{{if .Error}}body-error {{end}}body-hint">{{.Feedback.Body}}</textarea>
+{{with .Error}}<p id="body-error" class="error">{{.}}</p>{{end}}
+</div>
+{{- /* What is sent along, posted back so that what is shown is what is stored; the display, by feedback.js alone. */}}
+{{with .Feedback}}{{with .Route}}<input type="hidden" name="from" value="{{.}}">
+{{end}}{{with .ConcertID}}<input type="hidden" name="concert" value="{{.}}">
+{{end}}{{with .Error}}<input type="hidden" name="error" value="{{.}}">
+{{end}}<input type="hidden" name="display" id="display" value="{{.Display}}">
+{{end}}<details class="more-fields">
+<summary><span>Ce qui est joint</span></summary>
+<p class="hint">Pour comprendre ton message, avec ton nom, ton groupe et l'heure.</p>
+<div class="facts"><dl class="facts-list">
+{{range .Attached}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>
+{{end}}<dt id="display-label"{{if not .Feedback.Display}} hidden{{end}}>Affichage</dt><dd id="display-shown"{{if not .Feedback.Display}} hidden{{end}}>{{.Feedback.Display}}</dd>
+</dl></div>
+</details>
+<button class="button block">Envoyer</button>
+</form>
+{{- if not .Full}}{{with contact}}
+<p class="hint">Autre moyen : <a href="{{.}}">écris-nous directement</a>.</p>{{end}}{{end}}
+{{- with .Messages}}
+<h2 id="messages">Tes messages</h2>
+<p class="hint">Pour compléter, envoie un nouveau message.</p>
+{{range .}}<article class="panel">
+<h3>{{if eq .Kind "idea"}}Une idée{{else}}Un problème{{end}}</h3>
+<p class="meta"><b>{{feedbackState .State}}</b> · envoyé le {{storedTime .CreatedAt}}</p>
+{{range lines .Body}}<p>{{.}}</p>
+{{end}}
+{{- with .Answer}}<div class="reply"><p><b>Réponse</b></p>
+{{range lines .}}<p>{{.}}</p>
+{{end}}</div>
+{{end}}
+{{- if not .AnsweredAt}}<form method="post" action="{{$.Base}}/feedback/{{.ID}}/delete"><button class="button secondary">Supprimer<span class="visually-hidden"> le message envoyé le {{storedTime .CreatedAt}}</span></button></form>
+{{end}}</article>
+{{end}}{{end}}
+{{- end}}

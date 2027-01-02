@@ -243,6 +243,9 @@ func (s *server) view(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 		s.invitation(w, r, http.StatusOK, &joinPage{groupRequest: gr, Next: next})
 		return
 	}
+	if !s.newReplies(w, r, gr) {
+		return
+	}
 	cs, statuses, roster, err := s.outings(r.Context(), gr.Group.ID)
 	if err != nil {
 		s.fail(w, r, err)

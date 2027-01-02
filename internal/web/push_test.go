@@ -504,6 +504,7 @@ func TestOpenGroup(t *testing.T) {
 		{"/n/1/listings?new=1", g + "/listings?new=1"},
 		{"/n/1/listings", g + "/listings"},
 		{"/n/1/news", g + "/news"},
+		{"/n/1/feedback", g + "/feedback#messages"},
 		// Notifications shown before the English URLs, straight to the new ones.
 		{"/n/1?affiche=1&nouveau=1", g + "/listings?new=1"},
 		{"/n/1?news", g + "/news"},

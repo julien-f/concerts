@@ -15,12 +15,15 @@ func TestFooter(t *testing.T) {
 			b.postRedirect(t, "/g/"+secret+"/concerts", validConcert())
 			_, home := b.get(t, "/g/"+secret)
 			assertContains(t, home, `<a href="https://github.com/julien-f/concerts">Code source</a>`)
-			if got := strings.Contains(home, "Une idée, un bug"); got != (contact != "") {
-				t.Errorf("contact link shown = %v, want %v", got, contact != "")
+			assertContains(t, home, `<a href="/g/`+secret+`/feedback?from=list">Une idée, un bug`+nnbsp+`?</a>`)
+			// The other way is on the form alone.
+			for path, want := range map[string]bool{"/g/" + secret: false, "/g/" + secret + "/feedback": contact != ""} {
+				if _, body := b.get(t, path); strings.Contains(body, "écris-nous directement") != want {
+					t.Errorf("%s: contact link shown = %v, want %v", path, !want, want)
+				}
 			}
-			if contact != "" {
-				assertContains(t, home, `<a href="`+contact+`">Une idée, un bug`+"\u202f"+`?</a>`)
-			}
+			_, concert := b.get(t, ts.concertURL(t, secret, 1))
+			assertContains(t, concert, `/feedback?from=concert&amp;concert=1">Une idée`, "Une info fausse"+nnbsp+"? Tout le monde peut la corriger.")
 
 			// Strangers see no footer: neither the invitation nor the public concert page.
 			stranger := ts.browser(t)

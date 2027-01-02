@@ -428,6 +428,9 @@ func (s *server) openGroup(path string) http.HandlerFunc {
 			if gr.Welcome { // migrated by this request: the banner goes with it
 				to = withWelcome(to)
 			}
+			if path == push.Feedback {
+				to += "#messages" // under the form
+			}
 			seeOther(w, r, to)
 		}
 	}

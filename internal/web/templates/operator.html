@@ -1,6 +1,8 @@
 {{- /* The operator's status page (/status): failing sources first, in the alerts' words; the test alert. */}}
 {{define "title"}}État du service · Sorties{{end}}
 {{define "brand"}}<span class="brand">Sorties</span>{{end}}
+{{define "meta"}}<link rel="stylesheet" href="{{static "feedback.css"}}">
+{{end}}
 {{define "content"}}
 <h1>État du service</h1>
 {{- if .Failing}}
@@ -26,6 +28,15 @@
 {{- if .NoBackup}}
 <p>Aucune sauvegarde de nuit enregistrée.</p>
 {{- end}}
+<h2 id="messages">Messages</h2>
+{{range .Messages}}{{template "message" .}}
+{{else}}<p>Aucun message à traiter.</p>
+{{end}}
+{{- if .Closed}}<details class="more-fields"{{if .ClosedOpen}} open{{end}}>
+<summary><span>Derniers messages clos</span></summary>
+{{range .Closed}}{{template "message" .}}
+{{end}}</details>
+{{end}}
 <h2>Alertes</h2>
 <p>{{.Delivery}}</p>
 {{- with .LastSend}}
@@ -56,3 +67,37 @@
 {{end}}
 {{- end}}
 {{end}}
+
+{{- /* A member's message, an operatorMessage, with the form answering it or changing its answer. */}}
+{{define "message"}}<article class="panel">
+<h3>{{if eq .Kind "idea"}}Une idée{{else}}Un problème{{end}} · {{.Author}}</h3>
+<p class="meta">{{.GroupName}} · envoyé le {{storedTime .CreatedAt}}{{if ne .State "new"}} · <b>{{feedbackState .State}}</b>{{else if .AnsweredAt}} · <b>Répondu</b>{{end}}</p>
+{{range lines .Body}}<p>{{.}}</p>
+{{end}}
+{{- with .Attached}}<div class="facts"><dl class="facts-list">
+{{range .}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>
+{{end}}</dl></div>
+{{end}}
+{{- if .Previous}}<details class="more-fields">
+<summary><span>Son message précédent, le {{storedTime .PreviousAt}}</span></summary>
+{{range lines .Previous}}<p>{{.}}</p>
+{{end}}</details>
+{{end}}
+{{- if and .Answer (eq .State "new")}}<div class="reply"><p><b>Ta réponse</b></p>
+{{range lines .Answer}}<p>{{.}}</p>
+{{end}}</div>
+{{end}}<form method="post" action="/status/feedback/{{.ID}}" class="stack feedback">
+<fieldset><legend>État</legend>
+<label class="check"><input type="radio" name="state" value="new"{{if eq .Form "new"}} checked{{end}}>{{feedbackState "new"}}</label>
+<label class="check"><input type="radio" name="state" value="done"{{if eq .Form "done"}} checked{{end}}>{{feedbackState "done"}}</label>
+<label class="check"><input type="radio" name="state" value="declined"{{if eq .Form "declined"}} checked{{end}}>{{feedbackState "declined"}}</label>
+</fieldset>
+<div class="field">
+<label for="answer-{{.ID}}">Réponse</label>
+<p id="answer-{{.ID}}-hint" class="hint">Facultative avec « Fait » et « Pas retenu ».</p>
+<textarea id="answer-{{.ID}}" name="answer" rows="3" maxlength="{{.Max}}"{{if .Error}} aria-invalid="true" autofocus{{end}} aria-describedby="{{if .Error}}answer-{{.ID}}-error {{end}}answer-{{.ID}}-hint">{{.Text}}</textarea>
+{{with .Error}}<p id="answer-{{$.ID}}-error" class="error">{{.}}</p>{{end}}
+</div>
+<button class="button block">Répondre<span class="visually-hidden"> à {{.Author}}, message du {{storedTime .CreatedAt}}</span></button>
+</form>
+</article>{{end}}
