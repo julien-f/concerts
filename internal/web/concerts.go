@@ -393,6 +393,7 @@ func mapURL(c store.Concert) string {
 }
 
 func (s *server) showConcertPage(w http.ResponseWriter, r *http.Request, gr *groupRequest, c store.Concert) {
+	gr.from, gr.concert = "concert", strconv.FormatInt(c.ID, 10) // its URL, /c/{token}, holds neither
 	ss, err := s.store.Statuses(r.Context(), gr.Group.ID, c.ID)
 	if err != nil {
 		s.fail(w, r, err)

@@ -1641,7 +1641,7 @@ const screens = [
     },
     check: async (p) => {
       if (!(await p.$('h1:text-is("Comment ça marche")'))) return "« Aide » does not lead to « Comment ça marche »";
-      if ((await p.$$("main section.panel")).length !== 10) return "want 10 sections";
+      if ((await p.$$("main section.panel")).length !== 11) return "want 11 sections";
       return (await p.isVisible(".in-browser")) ? null : "« Tu lis ceci dans le navigateur » hidden in a browser tab";
     },
   },

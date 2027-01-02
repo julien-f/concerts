@@ -60,7 +60,7 @@ type server struct {
 	static    staticAssets
 	secure    bool   // cookies get the Secure attribute
 	baseURL   string // public URL without trailing slash, for absolute links
-	contact   string // « Une idée, un bug ? » link; none if empty
+	contact   string // « écris-nous directement » link; none if empty
 	now       func() time.Time
 	fetch     *http.Client // ticketing pages, for prefill
 	fetches   *fetchLimiter
@@ -78,7 +78,8 @@ type server struct {
 // Config is what the app takes from its environment.
 type Config struct {
 	BaseURL string // public URL, e.g. https://concerts.example.com
-	// ContactURL is where members send ideas and bugs: a mailto: or https URL, or "" for no link.
+	// ContactURL is the other way to send ideas and bugs, beside the app's form: a mailto: or https URL, or ""
+	// for no link.
 	// Compiled in at build time, so the maintainer's address stays out of the public repository.
 	ContactURL string
 	Now        func() time.Time
@@ -365,6 +366,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		} else {
 			p.Hint = "Reviens à la page précédente pour réessayer."
 		}
+		p.Report = reportURL(r)
 		var buf bytes.Buffer
 		if s.pages["notfound"].ExecuteTemplate(&buf, "layout", p) == nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -412,6 +414,7 @@ type errorPage struct {
 	Title, Text string
 	Hint        string // a paragraph of its own, after Text
 	Retry       string // the URL « Réessayer » loads again, "" for none
+	Report      string // the URL of « Signaler ce problème », "" for none
 }
 
 // errorPage renders title and text as a page with status; gr may be nil.

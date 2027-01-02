@@ -66,4 +66,9 @@
 <p><strong>{{if eq .Devices 1}}Tu utilises l'appli sur 1 appareil.{{else}}Tu utilises l'appli sur {{.Devices}} appareils.{{end}}</strong></p>
 <p><a class="button secondary" href="{{.Base}}/settings#devices">Réglages</a></p>
 </section>
+<section class="panel" aria-labelledby="feedback">
+<h2 id="feedback"><a class="self" href="#feedback">Une idée, un bug ?</a></h2>
+<p>Quelque chose ne marche pas, ou te manque ? Écris-le en une phrase : la personne qui s'occupe de l'appli le lit, et sa réponse ne s'affiche que pour toi.</p>
+<p><a class="button secondary" href="{{.FeedbackURL}}">Écrire un message</a></p>
+</section>
 {{end}}

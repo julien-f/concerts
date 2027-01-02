@@ -35,7 +35,7 @@
 {{end}}<input type="hidden" name="display" id="display" value="{{.Display}}">
 {{end}}<details class="more-fields">
 <summary><span>Ce qui est joint</span></summary>
-<p class="hint">Pour comprendre ton message, avec ton nom et l'heure.</p>
+<p class="hint">Pour comprendre ton message, avec ton nom, ton groupe et l'heure.</p>
 <div class="facts"><dl class="facts-list">
 {{range .Attached}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>
 {{end}}<dt id="display-label"{{if not .Feedback.Display}} hidden{{end}}>Affichage</dt><dd id="display-shown"{{if not .Feedback.Display}} hidden{{end}}>{{.Feedback.Display}}</dd>

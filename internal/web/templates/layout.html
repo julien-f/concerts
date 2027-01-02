@@ -37,10 +37,10 @@
 </div>{{end}}
 {{template "content" .}}
 </main>
-{{- /* Members only: the public concert page must not hand out the maintainer's contact. */}}
+{{- /* Members only. */}}
 {{if .Me}}<footer class="foot">
 <a href="{{.Base}}/help">Comment ça marche</a>
-{{with contact}}<a href="{{.}}">Une idée, un bug ?</a>{{end}}
+<a href="{{.FeedbackURL}}">Une idée, un bug ?</a>
 <a href="https://github.com/julien-f/concerts">Code source</a>
 </footer>{{end}}
 {{- /* After main, which the forms' refresh swaps (hx-select), and after the footer in keyboard order; pages that keep

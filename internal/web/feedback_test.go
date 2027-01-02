@@ -142,3 +142,38 @@ func TestFeedbackContext(t *testing.T) {
 		t.Errorf("forged context stored: %+v", f)
 	}
 }
+
+// TestReportError: a member's 500 page leads to the form, unless the form itself failed; the database may be down.
+func TestReportError(t *testing.T) {
+	t.Parallel()
+	const contact = "https://chat.example/x"
+	ts := newTestServerWith(t, Config{BaseURL: "http://example.test", ContactURL: contact})
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	lea.postRedirect(t, g+"/concerts", validConcert())
+	card := ts.concertURL(t, secret, 1)
+	if err := ts.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, path, want string
+		b                *browser
+	}{
+		{"a view", g + "/news", g + "/feedback?from=news", lea},
+		{"an outing", g + "/concerts/1/edit", g + "/feedback?from=edit&amp;concert=1", lea},
+		{"the form", g + "/feedback", "", lea},
+		{"the public link", card, "", lea},
+		{"the root", "/", "", lea},
+		{"the invitation", g, "", ts.browser(t)},
+	} {
+		resp, body := tc.b.get(t, tc.path)
+		if resp.StatusCode != http.StatusInternalServerError {
+			t.Fatalf("%s: status = %d, want 500", tc.name, resp.StatusCode)
+		}
+		if tc.want == "" {
+			assertLacks(t, body, "Signaler", contact)
+			continue
+		}
+		assertContains(t, body, `href="`+tc.want+`">Signaler ce problème</a>`, "Un peu plus tard si ça ne s'ouvre pas", `href="`+contact+`"`)
+	}
+}

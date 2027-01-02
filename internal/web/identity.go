@@ -45,6 +45,8 @@ type groupRequest struct {
 	// AfficheLink: « À l'affiche » has anything (store.HasAffiche), so its tab shows; members only.
 	AfficheLink bool
 
+	from      string                // the page, a name of feedbackPages, "" on others (FeedbackURL)
+	concert   string                // its outing's id, "" if none
 	answers   []store.AccountAnswer // my upcoming answers in all my groups, as the request found them (sameDay)
 	device    *store.Device         // the browser's, nil if none or signed out
 	codeFirst bool                  // this request's migration could not claim the member this group's old cookie named
@@ -166,6 +168,7 @@ func (s *server) inGroup(h groupHandler) http.HandlerFunc {
 			s.fail(w, r, err)
 			return
 		}
+		gr.cameFrom(r)
 		gr.codeFirst = gr.Me == nil && id.named[g.ID]
 		gr.welcome(r, id)
 		w.Header().Set("Cache-Control", "private, no-cache")

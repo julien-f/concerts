@@ -35,6 +35,53 @@ var feedbackPages = map[string]string{
 	"help":     "Comment ça marche",
 }
 
+// feedbackFrom names the page each route renders in feedbackPages' names, but the concert page (showConcertPage).
+var feedbackFrom = map[string]string{
+	"GET /g/{secret}":                       "list",
+	"GET /g/{secret}/listings":              "listings",
+	"GET /g/{secret}/mine":                  "mine",
+	"GET /g/{secret}/news":                  "news",
+	"GET /g/{secret}/search":                "search",
+	"GET /g/{secret}/concerts/{id}/history": "history",
+	"GET /g/{secret}/concerts/new":          "add",
+	"POST /g/{secret}/concerts":             "add",
+	"GET /g/{secret}/concerts/{id}/edit":    "edit",
+	"POST /g/{secret}/concerts/{id}":        "edit",
+	"GET /g/{secret}/settings":              "settings",
+	"GET /g/{secret}/help":                  "help",
+}
+
+// cameFrom notes r's page and outing, for FeedbackURL.
+func (gr *groupRequest) cameFrom(r *http.Request) {
+	gr.from = feedbackFrom[r.Pattern]
+	gr.concert = r.PathValue("id")
+}
+
+// FeedbackURL is the link to « Une idée, un bug ? », with the page it is on and its outing.
+func (gr *groupRequest) FeedbackURL() string {
+	u := gr.Base + "/feedback"
+	if gr.from == "" {
+		return u
+	}
+	u += "?from=" + gr.from
+	if gr.concert != "" {
+		u += "&concert=" + url.QueryEscape(gr.concert)
+	}
+	return u
+}
+
+// reportURL is the form's for a 500 on r, "" when it would not open: outside a group, for a browser without an
+// account, or when the form itself failed. From r alone, as the database may be what failed.
+func reportURL(r *http.Request) string {
+	secret := r.PathValue("secret")
+	if _, err := r.Cookie(accountCookie); err != nil || secret == "" || strings.Contains(r.Pattern, "/feedback") {
+		return ""
+	}
+	gr := &groupRequest{Base: "/g/" + url.PathEscape(secret)}
+	gr.cameFrom(r)
+	return gr.FeedbackURL()
+}
+
 // feedbackDisplay is what feedback.js says of the display.
 var feedbackDisplay = regexp.MustCompile(`^(appli installée|navigateur), [0-9]{1,5} × [0-9]{1,5}$`)
 
