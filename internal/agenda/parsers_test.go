@@ -263,6 +263,7 @@ func TestCleanTitle(t *testing.T) {
 		"ANNULÉ - Izïa":                                       {"Izïa", false},
 		"BEN PLG (COMPLET)":                                   {"BEN PLG", true},
 		"Le TRUC  \\  COMPLET /":                              {"Le TRUC", true},
+		"Le TRUC / Complet":                                   {"Le TRUC", true},
 		"REPORTÉ • X (COMPLET)":                               {"X", true},
 		"Suite Habana –":                                      {"Suite Habana", false},
 		"Completement Fou":                                    {"Completement Fou", false},
