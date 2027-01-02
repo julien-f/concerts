@@ -209,14 +209,15 @@ const importGenre = `CASE WHEN EXISTS (SELECT 1 FROM concert_revisions r WHERE r
 
 // hasBill reports whether the group has a concert on c's date, live or deleted, from another
 // source or added by hand, with the same bill or the same ticket link: a source's own rows are
-// its other shows that day.
+// its other shows that day. A live one cancelled or gone is no such concert: this may be where it moved.
 func hasBill(ctx context.Context, tx *sql.Tx, groupID int64, source string, c Concert) (bool, error) {
 	cs, err := concertsOn(ctx, tx, groupID, c.Date)
 	if err != nil {
 		return false, err
 	}
 	for _, o := range cs {
-		if o.Source != source && (SameBill(o.Artist, c.Artist) || (c.TicketURL != "" && o.TicketURL == c.TicketURL)) {
+		off := !o.Deleted && (o.VenueNotice == Cancelled || o.VenueNotice == Gone)
+		if o.Source != source && !off && (SameBill(o.Artist, c.Artist) || (c.TicketURL != "" && o.TicketURL == c.TicketURL)) {
 			return true, nil
 		}
 	}

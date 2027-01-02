@@ -76,6 +76,20 @@ func TestImportNotices(t *testing.T) {
 	}
 	sync(noticed("new", "F", later, Postponed))
 	wantNotice(t, s, g.ID, "new", Postponed)
+
+	// Moved to another hall the same day, the first one saying so: no duplicate there; one a member deleted still is.
+	sync(ev("t1", "P", later), ev("t2", "Q", later), ev("t3", "R", later), ev("t4", "S", later))
+	sync(noticed("t1", "P", later, Cancelled), noticed("t3", "R", later, Postponed), noticed("t4", "S", later, Cancelled))
+	if n, err := s.EventChecked(context.Background(), "src", EventPage{SourceID: "t2", Date: later}, true, testToday); err != nil || n != 1 {
+		t.Fatalf("gone: %d, %v", n, err)
+	}
+	if err := s.DeleteConcert(context.Background(), g.ID, m, row("t4")); err != nil {
+		t.Fatal(err)
+	}
+	got := mustApply(t, s, g.ID, "other", testToday, ev("1", "P", later), ev("2", "Q", later), ev("3", "R", later), ev("4", "S", later))
+	if want := (ImportCounts{Inserted: 2, Duplicate: 2}); got != want {
+		t.Errorf("at the other hall: %+v, want %+v", got, want)
+	}
 }
 
 // An event back under another id keeps its row, so its answers; any doubt leaves both alone.
