@@ -1,8 +1,11 @@
 #!/bin/sh
 # A branch older than scripts/code-changed lacks it: run the checks rather than skip them.
 if [ -x scripts/code-changed ] && ! scripts/code-changed --cached; then exit 0; fi
-# govulncheck takes most of the time and needs network: only on dependency changes here; make deploy always runs it.
+# -race takes most of the time: on a branch, `worktree.mjs land` runs it (make check) before main gets the commits.
+test=test-fast
+if [ "$(git branch --show-current)" = main ]; then test=test; fi
+# govulncheck needs network: only on dependency changes here; make deploy always runs it.
 if git diff --cached --quiet -- go.mod go.sum; then
-	exec make lint test
+	exec make lint "$test"
 fi
-exec make check
+exec make lint vuln "$test"

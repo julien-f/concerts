@@ -12,7 +12,7 @@ $(shell [ -d "$$(git config core.hooksPath)" ] || git config core.hooksPath .git
 ADDR ?= :8080
 DEMO_DB ?= demo.db
 
-.PHONY: run test lint fmt vuln check build demo verify-ui shots-diff measure-scroll measure install uninstall keys key-add key-remove deploy rollback print-deploy-host
+.PHONY: run test test-fast lint fmt vuln check build demo verify-ui shots-diff measure-scroll measure install uninstall keys key-add key-remove deploy rollback print-deploy-host
 
 run:
 	CONCERTS_BASE_URL=http://localhost:8080 go run ./cmd/concerts serve
@@ -23,6 +23,10 @@ run:
 test:
 	@command -v gcc >/dev/null || { echo "gcc is required by -race"; exit 1; }
 	GORACE="$${GORACE:+$$GORACE }atexit_sleep_ms=0" go test -race -gcflags=modernc.org/sqlite/lib=-race=false ./...
+
+# The same tests without -race, for the pre-commit hook on a branch.
+test-fast:
+	go test ./...
 
 lint: $(GOLANGCI_LINT)
 	$(GOLANGCI_LINT) run

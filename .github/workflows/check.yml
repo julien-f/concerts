@@ -1,4 +1,4 @@
-# A backstop for contributions: the same `make check` as the pre-commit hook, nothing CI-only.
+# A backstop for contributions: the same `make check` as landing a branch runs, nothing CI-only.
 name: check
 on:
   push:
