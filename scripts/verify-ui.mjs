@@ -1964,6 +1964,12 @@ let failures = 0;
 let pageErrors = [];
 page.on("pageerror", (e) => pageErrors.push(e.message));
 
+// ONLY="help group": the steps and checks of every screen (each needs the state the ones before left), but axe and
+// the screenshots for these screens alone.
+const only = (process.env.ONLY ?? "").split(/[\s,]+/).filter(Boolean);
+const unknown = only.filter((n) => !screens.some((s) => s.name === n));
+if (unknown.length) throw new Error(`ONLY: no screen named ${unknown.join(", ")}`);
+
 for (const s of screens) {
   pageErrors = [];
   const resp = await s.go(page);
@@ -1978,6 +1984,7 @@ for (const s of screens) {
     failures++;
     console.log(`check ${s.name}: ${problem}`);
   }
+  if (only.length && !only.includes(s.name)) continue;
   for (const width of [390, 768]) {
     // Whole page in view: a fixed bar then covers only the bottom padding, unless content
     // really sits under it (axe would otherwise report the bar's colors as a contrast issue).
@@ -2417,6 +2424,7 @@ for (const [name, url, cookies = leaCookies] of [["group page", groupURL], ["tip
 }
 await browser.close();
 
+if (only.length) console.log(`ONLY: axe ran on ${only.length} of ${screens.length} screens; a full run is needed before merging`);
 if (failures) {
   console.log(`${failures} failure(s)`);
   process.exit(1);
