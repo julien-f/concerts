@@ -1,6 +1,6 @@
 #!/bin/sh
 # Prints the production figures docs/later.md cites, to refresh them: scripts/later-figures [SINCE].
-# SINCE (YYYY-MM-DD, default slice 39's deploy) starts the window of the ratings' rate.
+# SINCE (YYYY-MM-DD, default slice 39's deploy) starts the window of the lines naming it.
 set -eu
 
 today=$(TZ=Europe/Paris date +%F)
@@ -32,7 +32,16 @@ UNION ALL SELECT 'members with « Résumé » / « Activités sur mes sorties »
 	(SELECT count(*) FROM kinds WHERE ' ' || k || ' ' LIKE '% digest %') || ' / ' ||
 		(SELECT count(*) FROM kinds WHERE ' ' || k || ' ' LIKE '% activity %') || ' / ' ||
 		(SELECT count(*) FROM kinds WHERE ' ' || k || ' ' LIKE '% affiche %')
+UNION ALL SELECT 'since $since: joined and answered an outing / joined',
+	(SELECT count(DISTINCT s.member_id) || ' / ' || count(DISTINCT m.id)
+		FROM members m LEFT JOIN statuses s ON s.member_id = m.id WHERE m.created_at >= '$since')
+UNION ALL SELECT 'since $since: members who added an outing by hand',
+	(SELECT count(DISTINCT created_by) FROM concerts WHERE source IS NULL AND created_at >= '$since')
+UNION ALL SELECT 'members with a calendar feed', (SELECT count(*) FROM members WHERE feed_token IS NOT NULL)
 UNION ALL SELECT 'upcoming events / imported', (SELECT count(*) FROM up) || ' / ' || (SELECT count(*) FROM imp)
 UNION ALL SELECT 'upcoming imports without address', (SELECT count(*) FROM imp WHERE coalesce(address, '') = '')
 UNION ALL SELECT 'upcoming sold out', (SELECT count(*) FROM up WHERE sold_out);
+-- Last, apart: these tables come with slices 60 and 61, so before their deploy only this one fails.
+SELECT 'messages received / answered' AS figure, count(*) || ' / ' || count(answered_at) AS value FROM feedback
+UNION ALL SELECT 'tip ' || tip || ': ' || coalesce(outcome, 'under way'), count(*) FROM tips GROUP BY tip, outcome;
 EOF
