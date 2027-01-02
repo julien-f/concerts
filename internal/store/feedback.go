@@ -76,8 +76,9 @@ func feedbackFields(f *Feedback) []any {
 		&f.Display, &f.Version, &f.CreatedAt, &f.State, &f.Answer, &f.AnsweredAt, &f.Seen}
 }
 
-// groupLink matches a group link up to its secret, also percent-encoded inside another link (wa.me's).
-var groupLink = regexp.MustCompile(`(?i)((?:/|%2f)g(?:/|%2f)+)[^\s/?#]+`)
+// groupLink matches a group link up to its secret, also percent-encoded inside another link (wa.me's), any number of
+// times: %2F, %252F…
+var groupLink = regexp.MustCompile(`(?i)((?:/|%(?:25)*2f)g(?:/|%(?:25)*2f)+)[^\s/?#]+`)
 
 // scrubSecrets replaces the secret of every group link in text with « … »: the database only ever holds
 // secrets' hashes.

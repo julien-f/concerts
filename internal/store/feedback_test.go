@@ -76,6 +76,8 @@ func TestFeedbackSecret(t *testing.T) {
 		{"x.test/g/" + secret, "x.test/g/…"},
 		{"x.test//g//" + secret + "#c1", "x.test//g//…#c1"},
 		{"https://wa.me/?text=https%3A%2F%2Fx.test%2Fg%2F" + secret, "https://wa.me/?text=https%3A%2F%2Fx.test%2Fg%2F…"},
+		{"x.test%252Fg%252F" + secret + "%252Fnews", "x.test%252Fg%252F…"},
+		{"x.test%25252fg%2F" + secret, "x.test%25252fg%2F…"},
 		{"Le prix en €/kg", "Le prix en €/kg"},
 	} {
 		if err := s.AddFeedback(ctx, Feedback{AccountID: lea, GroupID: g.ID, Kind: FeedbackIdea, Body: tt.body}); err != nil {
