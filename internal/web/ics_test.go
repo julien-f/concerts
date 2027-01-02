@@ -57,6 +57,39 @@ func TestICSWording(t *testing.T) {
 	}
 }
 
+// TestICSNotice: calendars show no tag, so the title says it; a cancelled outing takes no time nor sells tickets.
+func TestICSNotice(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		notice, going, interested string // the SUMMARY in the feed, by answer
+		free, tickets             bool
+	}{
+		{store.Cancelled, "Annulé · Zaz", "Annulé · Zaz", true, false},
+		{store.Postponed, "Reporté · Zaz", "Peut-être · Reporté · Zaz", false, true},
+		{store.Gone, "Plus annoncé par la salle · Zaz", "Peut-être · Plus annoncé par la salle · Zaz", false, true},
+	} {
+		c := store.Concert{ID: 3, Token: "t3", Artist: "Zaz", Date: "2027-03-12", Venue: "V", TicketURL: "https://tickets.example/zaz", VenueNotice: tc.notice}
+		u, err := url.Parse(googleAgenda(testBase, c))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := u.Query().Get("text"); got != tc.going {
+			t.Errorf("Google: title %q, want %q", got, tc.going)
+		}
+		for name, v := range map[string]struct{ body, title string }{
+			"file":             {ics(7, testBase, c, stamp), tc.going},
+			"feed":             {feed("g", 7, testBase, []store.FeedConcert{{Concert: c, Status: store.Going}}, stamp), tc.going},
+			"feed, interested": {feed("g", 7, testBase, []store.FeedConcert{{Concert: c, Status: store.Interested}}, stamp), tc.interested},
+		} {
+			if !strings.Contains(v.body, "SUMMARY:"+v.title+"\r\n") ||
+				strings.Contains(v.body, "TRANSP:TRANSPARENT") != (tc.free || name == "feed, interested") ||
+				strings.Contains(v.body, "Billets") != tc.tickets {
+				t.Errorf("%s, %s:\n%s", tc.notice, name, v.body)
+			}
+		}
+	}
+}
+
 func TestICSSummerTime(t *testing.T) {
 	t.Parallel()
 	got := ics(1, testBase, store.Concert{ID: 1, Artist: "A", Date: "2027-07-04", Time: "21:00", Venue: "V"}, stamp)

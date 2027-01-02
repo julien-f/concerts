@@ -10,7 +10,7 @@
 <div class="facts">
 {{template "concertFacts" .}}{{with .Going}}<p class="meta">{{.}} {{if eq . 1}}ami y {{if $.Past}}était{{else}}va{{end}}{{else}}amis y {{if $.Past}}étaient{{else}}vont{{end}}{{end}}</p>{{end}}
 </div>
-{{if .TicketURL}}<div class="side">
+{{if and .TicketURL (ne .VenueNotice "cancelled")}}<div class="side">
 {{template "soldOutHint" .}}<p class="actions">{{template "ticketButton" .}}</p>
 </div>{{end}}
 {{template "about" .Description}}

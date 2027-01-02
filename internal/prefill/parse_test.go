@@ -84,7 +84,10 @@ func TestParseFixtures(t *testing.T) {
 		{"belle-electrique-range.html", "www.la-belle-electrique.com", Result{Artist: "Les Hiboux + Nova Test",
 			Date: "2027-02-05", Time: "20:00", Price: "22–27 €", SoldOut: new(true)}},
 		// No Event in JSON-LD: visible info list; the svg, noscript and script dates, and the related event, are not taken.
-		{"lilyade.html", "www.lilyade.fr", Result{Artist: "Les Hiboux + Nova Test", Date: "2026-12-05", Time: "20:00", Venue: "L'Exemple", Address: "Villefictive"}},
+		{"lilyade.html", "www.lilyade.fr", Result{Artist: "Les Hiboux + Nova Test", Date: "2026-12-05", Time: "20:00", Venue: "L'Exemple", Address: "Villefictive",
+			Price: "20–23 €", Description: "Les Hiboux\nUne musique électronique hybride, le samedi soir."}},
+		{"lilyade-noyear.html", "www.lilyade.fr", Result{Artist: "Pop Test", Date: "2027-01-21", Time: "19:30", Venue: "L'ilyade", Address: "Seyssinet-Pariset",
+			Price: "8–18 €", Description: "Tel un Jedi, le Nova Syndicate est de retour !\nAvec Pop Test, il s’amuse avec les codes du cinéma."}},
 		{"lilyade.html", "example.com", Result{Artist: "Les Hiboux + Nova Test"}},
 		// No Event in JSON-LD: « Lieu » and « Horaire » blocks; the all-caps artist is kept as served;
 		// price and artist blocks between « Billetterie » and « Lieu », without icon glyph or « Suivre ».
@@ -98,15 +101,23 @@ func TestParseFixtures(t *testing.T) {
 			TicketURL: "https://billetterie.lasource-fontaine.fr/agenda/1-NOVA-TEST?session=1"}},
 		// No Event (trimmed from a live page, 2026-12-04): the h1 as artist (the title starts with the
 		// venue), « 18 déc 2026 » and « 23:00 – 04:00 », presale and door prices, the Shotgun event button
-		// kept unread (not the header's venue page); the description's date and time not taken.
+		// kept unread (not the header's venue page); the paragraph before them, its date and time not taken.
 		{"amperage.html", "www.amperage.fr", Result{Artist: "NOVA TEST #8", Date: "2026-12-18", Time: "23:00",
-			Venue: "L'Ampérage", Price: "5–10 €", TicketURL: "https://shotgun.live/events/nova-test-8"}},
+			Venue: "L'Ampérage", Price: "5–10 €", Description: "Nova Test est un collectif né à Grenoble, le 12 janvier 2027 à 20h.",
+			TicketURL: "https://shotgun.live/events/nova-test-8"}},
 		// No Event (trimmed from live pages, 2026-12-04): the date block without year, the time after
 		// « | » in the first paragraph; « decembre » without accent, a bill holding « 8h » (no time), a /fr/ link.
 		{"austrarocks.html", "www.austrarocks.com", Result{Artist: "NOVA TEST Winter Edition", Date: "2026-12-11", Time: "22:00",
-			Venue: "Austra Rocks", TicketURL: "https://shotgun.live/events/nova-test-winter-edition-austra-rocks"}},
+			Venue: "Austra Rocks", TicketURL: "https://shotgun.live/events/nova-test-winter-edition-austra-rocks",
+			Description: "Après Paris le 3 décembre à 20h, Nova Test pose ses valises à Grenoble."}},
 		{"austrarocks-noyear.html", "www.austrarocks.com", Result{Artist: "Les Hiboux + Nova Test + 8h du matin", Date: "2026-12-09",
-			Venue: "Austra Rocks", TicketURL: "https://shotgun.live/events/les-hiboux-nova-test"}},
+			Venue: "Austra Rocks", TicketURL: "https://shotgun.live/events/les-hiboux-nova-test", Description: "Rock | Plateau 100 % féminin"}},
+		{"austrarocks-tiers.html", "www.austrarocks.com", Result{Artist: "Nova Night #8", Date: "2027-01-15", Time: "20:00", Price: "16,01 €",
+			Venue: "Austra Rocks", TicketURL: "https://shotgun.live/events/nova-night-8",
+			Description: "Les dernières éditions ont toutes affiché complet, et la Nova Night revient.\nLa Dame reprend les commandes.\n" +
+				"À minuit, la fête continue avec Les Hiboux."}},
+		{"austrarocks-lines.html", "www.austrarocks.com", Result{Artist: "Test Rave", Date: "2027-01-20", Time: "19:00", Price: "11–15 €",
+			Venue: "Austra Rocks", Description: "Et si, pour une fois, tu venais en club en baskets ? 👟"}},
 		// Listening links, as the venues serve them (trimmed from live pages, 2026-12-04): the artists'
 		// channels, and tarteaucitron's players held until consent; La Source embeds a clip.
 		{"belle-electrique-listen.html", "www.la-belle-electrique.com", Result{Artist: "Nova Test live + Les Hiboux",
@@ -144,6 +155,37 @@ func TestParseFixtures(t *testing.T) {
 	}
 }
 
+// TestParseDate: an RPO show page gives the wanted date's own line, and nothing but its title when
+// none is told among several.
+func TestParseDate(t *testing.T) {
+	t.Parallel()
+	const about = "Nova Test retrouve la scène en 2027 !\nAvec Rite Exemple, son nouvel album, il poursuit l'aventure."
+	for date, want := range map[string]Result{
+		"2027-01-29": {Artist: "NOVA TEST", Date: "2027-01-29", Time: "20:00", Venue: "Le Summum", Address: "Grenoble", Price: "À partir de 39 €", Description: about},
+		"2027-06-04": {Artist: "NOVA TEST", Date: "2027-06-04", Time: "20:30", Venue: "L'Arcadium", Address: "Annecy", Price: "45 €", Description: about},
+		"2027-10-21": {Artist: "NOVA TEST", Date: "2027-10-21", Time: "19:30", Venue: "Palais des Sports", Address: "Grenoble", Description: about},
+		"":           {Artist: "NOVA TEST"},
+	} {
+		if got := ParseDate(strings.NewReader(fixture(t, "rpo.html")), "www.rpo.net", now, date); !reflect.DeepEqual(got, want) {
+			t.Errorf("ParseDate(%q) = %+v\nwant %+v", date, got, want)
+		}
+	}
+	if got := ParseDate(strings.NewReader(fixture(t, "rpo.html")), "www.rpo.net", now, "2027-12-24"); got.Date == "" || got.Date == "2027-12-24" {
+		t.Errorf("a date not on the page: %+v, want another one", got)
+	}
+	page := strings.ReplaceAll(fixture(t, "rpo.html"), "Et aussi", "À voir") // no end to the description: none
+	want := Result{Artist: "NOVA TEST", Date: "2027-01-29", Time: "20:00", Venue: "Le Summum", Address: "Grenoble", Price: "À partir de 39 €"}
+	if got := ParseDate(strings.NewReader(page), "www.rpo.net", now, want.Date); !reflect.DeepEqual(got, want) {
+		t.Errorf("without « Et aussi »: %+v\nwant %+v", got, want)
+	}
+	// « Jeudi 21 janvier », without year: the one wanted, though more than 10 months ahead of the clock.
+	for date, want := range map[string]string{"": "2027-01-21", "2028-01-21": "2028-01-21", "2028-01-22": "2027-01-21"} {
+		if got := ParseDate(strings.NewReader(fixture(t, "lilyade-noyear.html")), "www.lilyade.fr", now, date); got.Date != want {
+			t.Errorf("no year, %q wanted: %q, want %q", date, got.Date, want)
+		}
+	}
+}
+
 // TestProse: a JSON-LD description comes out as text the form accepts, words kept apart.
 func TestProse(t *testing.T) {
 	t.Parallel()
@@ -154,10 +196,11 @@ func TestProse(t *testing.T) {
 		{"Un duo\u2800ici", "Un duo ici"},
 		{"R&amp;B <3, sans balise", "R&amp;B <3, sans balise"},     // no markup: an entity left is text
 		{"<p>R&amp;B</p><p>Soul<br>Funk</p>", "R&B\n\nSoul\nFunk"}, // markup: HTML, entities decoded
+		{"<style>p { color: red }</style><script></script>Un <b>duo</b><script>x()</script>", "Un duo"},
 	}
 	for _, tt := range tests {
-		if got := prose(tt.in); got != tt.want {
-			t.Errorf("prose(%q) = %q, want %q", tt.in, got, tt.want)
+		if got := Prose(tt.in); got != tt.want {
+			t.Errorf("Prose(%q) = %q, want %q", tt.in, got, tt.want)
 		}
 	}
 }
@@ -255,12 +298,31 @@ func TestPrice(t *testing.T) {
 	}
 }
 
+func TestBelleArtist(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"Pomme":                     "Pomme",
+		"Face B Live • Milena":      "Milena",
+		"Apéromix • Maldito Latino": "Maldito Latino",
+		"Release Party • Holy Bones • La Face B":       "Holy Bones",
+		"RELEASE PARTY • Lwanbe • LA FACE B":           "Lwanbe",
+		"Inauguration … La Face B • Jour 1":            "Inauguration … La Face B • Jour 1",
+		"La Face B • Release Party":                    "La Face B • Release Party", // nothing left
+		"La Face B • Lowland Brothers + Alice Russell": "Lowland Brothers + Alice Russell",
+	} {
+		if got := BelleArtist(in); got != want {
+			t.Errorf("BelleArtist(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestParseSiteRules(t *testing.T) {
 	t.Parallel()
 	lilyade := func(t *testing.T, old, repl string) string {
 		return strings.ReplaceAll(fixture(t, "lilyade.html"), old, repl)
 	}
 	const ld = `<script type="application/ld+json">{"@type":"MusicEvent","name":"Ld","startDate":"2027-01-09T21:00"}</script>`
+	const lilyadeAbout = "Les Hiboux\nUne musique électronique hybride, le samedi soir."
 	const span = `<span class="elementor-post-info__item--type-custom">`
 	tests := []struct {
 		name, host string
@@ -272,7 +334,7 @@ func TestParseSiteRules(t *testing.T) {
 			Result{Artist: "Les Hiboux + Nova Test"}},
 		{"time missing: venue not shifted into it", "www.lilyade.fr",
 			func(t *testing.T) string { return lilyade(t, "20h00", "Horaire à venir") },
-			Result{Artist: "Les Hiboux + Nova Test", Date: "2026-12-05"}},
+			Result{Artist: "Les Hiboux + Nova Test", Date: "2026-12-05", Price: "20–23 €", Description: lilyadeAbout}},
 		{"a JSON-LD date wins: no mixing of sources", "www.lilyade.fr",
 			func(*testing.T) string {
 				return ld + span + "Samedi 5 décembre 2026</span>" + span + "20h00</span>" + span + "X</span>" + span + "Y</span>"
@@ -286,7 +348,7 @@ func TestParseSiteRules(t *testing.T) {
 			Result{Artist: "Ld", Date: "2026-12-05", Time: "20:00", Venue: "Salle Ld", Address: "Y"}},
 		{"city missing: the next block's date is not taken as the address", "www.lilyade.fr",
 			func(t *testing.T) string { return lilyade(t, "Villefictive", "") },
-			Result{Artist: "Les Hiboux + Nova Test", Date: "2026-12-05", Time: "20:00", Venue: "L'Exemple"}},
+			Result{Artist: "Les Hiboux + Nova Test", Date: "2026-12-05", Time: "20:00", Venue: "L'Exemple", Price: "20–23 €", Description: lilyadeAbout}},
 		{"venue's trailing separator trimmed", "www.lilyade.fr",
 			func(*testing.T) string {
 				return span + "Samedi 5 décembre 2026</span>" + span + "20h00</span>" + span + "L'Exemple,</span>" + span + "Ville</span>"
@@ -457,6 +519,7 @@ func TestParseSiteRules(t *testing.T) {
 	austra := func(old, repl string) func(*testing.T) string {
 		return func(t *testing.T) string { return strings.ReplaceAll(fixture(t, "austrarocks.html"), old, repl) }
 	}
+	const amperageAbout = "Nova Test est un collectif né à Grenoble, le 12 janvier 2027 à 20h."
 	const amperageFull = "https://shotgun.live/events/nova-test-8"
 	tests = append(tests, []struct {
 		name, host string
@@ -464,28 +527,62 @@ func TestParseSiteRules(t *testing.T) {
 		want       Result
 	}{
 		{"L'Ampérage: no price text", "www.amperage.fr", amperage("Préventes 5€ Early 7€ Regular  (+frais de loc.) / Sur place 10€", ""),
-			Result{Artist: "NOVA TEST #8", Date: "2026-12-18", Time: "23:00", Venue: "L'Ampérage", TicketURL: amperageFull}},
+			Result{Artist: "NOVA TEST #8", Date: "2026-12-18", Time: "23:00", Venue: "L'Ampérage", Description: amperageAbout, TicketURL: amperageFull}},
 		{"L'Ampérage: a pass over several nights left out", "www.amperage.fr",
 			amperage("Préventes 5€ Early 7€ Regular  (+frais de loc.) / Sur place 10€", "Préventes 12,30€ /Pass 2 soirs 23,30€ / Pass 3 soirs 28,30€(+frais de loc.) / Sur place 15€"),
-			Result{Artist: "NOVA TEST #8", Date: "2026-12-18", Time: "23:00", Venue: "L'Ampérage", Price: "12,30–15 €", TicketURL: amperageFull}},
+			Result{Artist: "NOVA TEST #8", Date: "2026-12-18", Time: "23:00", Venue: "L'Ampérage", Description: amperageAbout, Price: "12,30–15 €", TicketURL: amperageFull}},
 		{"L'Ampérage: presale and door prices", "www.amperage.fr",
 			amperage("Préventes 5€ Early 7€ Regular  (+frais de loc.) / Sur place 10€", "Préventes 17€ (+frais de loc.) / Sur place 20€"),
-			Result{Artist: "NOVA TEST #8", Date: "2026-12-18", Time: "23:00", Venue: "L'Ampérage", Price: "17–20 €", TicketURL: amperageFull}},
+			Result{Artist: "NOVA TEST #8", Date: "2026-12-18", Time: "23:00", Venue: "L'Ampérage", Description: amperageAbout, Price: "17–20 €", TicketURL: amperageFull}},
 		{"L'Ampérage: fees in brackets and a pass without a slash left out", "www.amperage.fr",
 			amperage("Préventes 5€ Early 7€ Regular  (+frais de loc.) / Sur place 10€", "Préventes 12€ (+1,50€ de frais) - Pass 2 soirs 23€ / Sur place 15€"),
-			Result{Artist: "NOVA TEST #8", Date: "2026-12-18", Time: "23:00", Venue: "L'Ampérage", Price: "12–15 €", TicketURL: amperageFull}},
+			Result{Artist: "NOVA TEST #8", Date: "2026-12-18", Time: "23:00", Venue: "L'Ampérage", Description: amperageAbout, Price: "12–15 €", TicketURL: amperageFull}},
 		{"L'Ampérage: no Shotgun button (door sales)", "www.amperage.fr", amperage(`<a class="btn-bill" href="https://shotgun.live/events/nova-test-8" target="_blank">acheter votre billet</a>`, ""),
-			Result{Artist: "NOVA TEST #8", Date: "2026-12-18", Time: "23:00", Venue: "L'Ampérage", Price: "5–10 €"}},
+			Result{Artist: "NOVA TEST #8", Date: "2026-12-18", Time: "23:00", Venue: "L'Ampérage", Description: amperageAbout, Price: "5–10 €"}},
 		{"L'Ampérage: no date, nothing but the title as artist", "www.amperage.fr", amperage("18 déc 2026", "Bientôt"),
 			Result{Artist: "L'Ampérage — NOVA TEST #8"}},
 		{"L'Ampérage: a JSON-LD artist wins over the h1", "www.amperage.fr",
 			amperage("</head>", `<script type="application/ld+json">{"@type":"MusicEvent","name":"Ld"}</script></head>`),
-			Result{Artist: "Ld", Date: "2026-12-18", Time: "23:00", Venue: "L'Ampérage", Price: "5–10 €", TicketURL: amperageFull}},
+			Result{Artist: "Ld", Date: "2026-12-18", Time: "23:00", Venue: "L'Ampérage", Description: amperageAbout, Price: "5–10 €", TicketURL: amperageFull}},
+		{"L'Ampérage: an evening start in 12 h", "www.amperage.fr", amperage("23:00 – 04:00", "7:30 pm – 23:30"),
+			Result{Artist: "NOVA TEST #8", Date: "2026-12-18", Time: "19:30", Venue: "L'Ampérage", Description: amperageAbout, Price: "5–10 €", TicketURL: amperageFull}},
+		{"L'Ampérage: a night start in 12 h", "www.amperage.fr", amperage("23:00 – 04:00", "11:00 pm – 05:00"),
+			Result{Artist: "NOVA TEST #8", Date: "2026-12-18", Time: "23:00", Venue: "L'Ampérage", Description: amperageAbout, Price: "5–10 €", TicketURL: amperageFull}},
+		{"L'Ampérage: midnight in 12 h", "www.amperage.fr", amperage("23:00 – 04:00", "12:00 am – 06:00"),
+			Result{Artist: "NOVA TEST #8", Date: "2026-12-18", Time: "00:00", Venue: "L'Ampérage", Description: amperageAbout, Price: "5–10 €", TicketURL: amperageFull}},
 		{"Austra Rocks: no date block", "www.austrarocks.com", austra(`class="event-booking"`, `class="other"`),
 			Result{Artist: "NOVA TEST Winter Edition"}},
+		{"Austra Rocks: from midnight", "www.austrarocks.com",
+			func(*testing.T) string {
+				return `<div class="event-booking">Vendredi 11 décembre</div><p>Horaires : Minuit – 6h</p>`
+			},
+			Result{Date: "2026-12-11", Time: "00:00", Venue: "Austra Rocks"}},
+		{"Austra Rocks: until midnight", "www.austrarocks.com",
+			func(*testing.T) string {
+				return `<div class="event-booking">Vendredi 11 décembre</div><p>Horaires : 19h – minuit</p>`
+			},
+			Result{Date: "2026-12-11", Time: "19:00", Venue: "Austra Rocks"}},
 		{"Austra Rocks: not a date", "www.austrarocks.com", austra("Vendredi 11 Décembre", "Bientôt"),
 			Result{Artist: "NOVA TEST Winter Edition"}},
 	}...)
+	for _, tt := range []struct{ host, prices, want string }{
+		{"www.lilyade.fr", "de 8 à 12 €", "8–12 €"},
+		{"www.lilyade.fr", "20€ (réduit) / 23€ (plein) / 15€ (abonné)", "20–23 €"},
+		{"www.lilyade.fr", "Plein : 18€ - Abonné 12€<br><strong>Abonnement :</strong> de 7€ à 14€", "18 €"},
+		{"www.austrarocks.com", "Early 10-12 € – Sur place 15 €", "10–15 €"},
+		{"www.austrarocks.com", "Early 8 € + frais – Regular 10 € (+ frais de loc.) – Late 12 €<br>Vestiaire : 2 €", "8–12 €"},
+		{"www.austrarocks.com", "Early 8 € (+ 1,50 € de frais) (complet) – Regular 10 € – Entrée + 1 soft 14 €", "10 €"},
+	} {
+		page, want := `<div class="event-booking">Vendredi 11 décembre</div><p>Prix : `+tt.prices, Result{Date: "2026-12-11", Venue: "Austra Rocks", Price: tt.want}
+		if tt.host == "www.lilyade.fr" {
+			page, want = span+"Vendredi 11 décembre</span><h5>Tarifs</h5><p>"+tt.prices, Result{Date: "2026-12-11", Price: tt.want}
+		}
+		tests = append(tests, struct {
+			name, host string
+			html       func(t *testing.T) string
+			want       Result
+		}{"prices: " + tt.prices, tt.host, func(*testing.T) string { return page }, want})
+	}
 	for _, tt := range []struct{ name, hrefs, want string }{
 		{"with and without a language: one event", "https://shotgun.live/fr/events/x-1 https://shotgun.live/events/x-1", "https://shotgun.live/events/x-1"},
 		{"query and fragment dropped, www", "https://www.shotgun.live/events/x-1?utm_source=a#b", "https://shotgun.live/events/x-1"},
@@ -494,7 +591,7 @@ func TestParseSiteRules(t *testing.T) {
 		{"venue page only", "https://shotgun.live/fr/venues/l-amperage-le-stud", ""},
 		{"relative link ignored", "/events/x-1", ""},
 		{"look-alike host", "https://shotgun.live.evil.example/events/x-1", ""},
-		{"http", "http://shotgun.live/events/x-1", ""},
+		{"http, stored as https", "http://shotgun.live/events/x-1", "https://shotgun.live/events/x-1"},
 	} {
 		tests = append(tests, struct {
 			name, host string
@@ -580,6 +677,10 @@ func TestFrenchDateNear(t *testing.T) {
 		"Samedi 18 décembre":     "2026-12-18", // a Friday: venues get weekdays wrong, the date wins
 		"31 février":             "",
 		"bientôt":                "",
+		// A range: its start.
+		"Du 18 novembre au 09 décembre":  "2026-11-18",
+		"Du 13 mai 2027 au 02 juin 2027": "2027-05-13",
+		"du  21 janvier au 3 février":    "2027-01-21",
 	} {
 		if got := FrenchDateNear(s, today); got != want {
 			t.Errorf("FrenchDateNear(%q) = %q, want %q", s, got, want)

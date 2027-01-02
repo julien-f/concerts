@@ -36,7 +36,7 @@ func pipeParser(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.UR
 			return nil, nil, err
 		}
 		l := listed{id: f[0], date: f[2], time: f[3], page: u.String()}
-		l.artist, l.full = cleanTitle(f[1])
+		l.artist, l.full, l.notice = cleanTitle(f[1])
 		items = append(items, l)
 	}
 	return items, nil, nil
@@ -97,6 +97,7 @@ type syncEnv struct {
 	st     *store.Store
 	db     string // the store's file, for what its API cannot set
 	site   *syncSite
+	now    *time.Time                                 // settable between runs
 	client *http.Client                               // the sync's, its Transport replaceable before a run
 	sleep  func(context.Context, time.Duration) error // the waits between requests; none by default
 	sync   func(venues []Venue) (string, error)       // returns the logs
@@ -107,7 +108,8 @@ type syncEnv struct {
 func newSyncEnv(t *testing.T, pages map[string]string) *syncEnv {
 	t.Helper()
 	ctx := context.Background()
-	now := func() time.Time { return time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC) }
+	clock := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
+	now := func() time.Time { return clock }
 	db := filepath.Join(t.TempDir(), "c.db")
 	st, err := store.Open(ctx, db, now)
 	if err != nil {
@@ -116,7 +118,7 @@ func newSyncEnv(t *testing.T, pages map[string]string) *syncEnv {
 	t.Cleanup(func() { _ = st.Close() })
 	site := &syncSite{pages: pages, status: map[string]int{}, listings: map[string]int{}, hosts: map[string]int{}}
 	client := testSite(t, site.handle)
-	e := &syncEnv{st: st, db: db, site: site, client: client, sleep: (&sleeps{}).sleep}
+	e := &syncEnv{now: &clock, st: st, db: db, site: site, client: client, sleep: (&sleeps{}).sleep}
 	e.run = func(ctx context.Context, venues []Venue) (string, error) {
 		var logs bytes.Buffer
 		err := Sync(ctx, st, client, venues, now, e.sleep, slog.New(slog.NewTextHandler(&logs, nil)))
@@ -441,6 +443,60 @@ func TestSyncShotgunLink(t *testing.T) {
 	}
 	if d, err := env.st.EventDetail(context.Background(), "amperage", "a"); err != nil || d.TicketURL != "https://shotgun.live/events/nova-test-8" {
 		t.Errorf("stored detail = %+v, %v", d, err)
+	}
+}
+
+// rpoCard is a card of RPO's agenda, in Grenoble.
+func rpoCard(show, artist, date string) string {
+	return `<a class="uk-card" href="/spectacles/` + show + `"><img alt="` + artist + `"><h3 class="el-title">Grenoble</h3>` +
+		`<div class="el-meta">Ven.<span>,</span> ` + date + `</div></a>`
+}
+
+// TestSyncTourPage: RPO's listing gives a town per date; the show's page, read once for its two
+// dates, gives each its hall, time and price. A date L'ilyade already announces with a link to that
+// page is the same concert.
+func TestSyncTourPage(t *testing.T) {
+	t.Parallel()
+	page, err := os.ReadFile("../prefill/testdata/rpo.html") // 29 Janvier and 21 Octobre 2027 in Grenoble
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := newSyncEnv(t, map[string]string{
+		"/agenda": rpoCard("nova-test", "NOVA TEST", "29 Janvier 2027") + rpoCard("nova-test", "NOVA TEST", "21 Octobre 2027") +
+			rpoCard("hiboux", "LES HIBOUX", "05 Mars 2027"),
+		"/spectacles/nova-test": string(page),
+		"/spectacles/hiboux":    strings.ReplaceAll(string(page), "21 Octobre", "05 Mars"),
+	})
+	g := env.group("g", "rpo", "lilyade")
+	ctx := context.Background()
+	if _, err := env.st.ApplyImports(ctx, g, "lilyade", []store.Event{{SourceID: "1", Concert: store.Concert{
+		Artist: "60e Déferlante", Date: "2027-03-05", Venue: "L'ilyade", TicketURL: "https://www.rpo.net/spectacles/hiboux"}}}, "2026-11-18"); err != nil {
+		t.Fatal(err)
+	}
+	v := *venue(t, "rpo")
+	v.Listings = []string{"https://www.rpo.net/agenda"}
+	if logs, err := env.sync([]Venue{v}); err != nil || env.site.listings["/spectacles/nova-test"] != 1 {
+		t.Fatalf("Sync = %v, show page read %d times, want 1\n%s", err, env.site.listings["/spectacles/nova-test"], logs)
+	}
+	cs, err := env.st.Concerts(ctx, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range cs {
+		got = append(got, strings.Join([]string{c.Artist, c.Date, c.Time, c.Venue, c.Address, c.Price, c.TicketURL}, "|"))
+	}
+	want := []string{
+		"NOVA TEST|2027-01-29|20:00|Le Summum|Grenoble|À partir de 39 €|https://www.rpo.net/spectacles/nova-test",
+		"60e Déferlante|2027-03-05||L'ilyade|||https://www.rpo.net/spectacles/hiboux",
+		"NOVA TEST|2027-10-21|19:30|Palais des Sports|Grenoble||https://www.rpo.net/spectacles/nova-test",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("concerts:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// Kept: the next run reads no page and changes nothing.
+	if logs, err := env.sync([]Venue{v}); err != nil || env.site.listings["/spectacles/nova-test"] != 1 || !strings.Contains(logs, "updated=0") {
+		t.Errorf("second Sync = %v\n%s", err, logs)
 	}
 }
 
@@ -1103,22 +1159,31 @@ func TestSyncSourceRuns(t *testing.T) {
 	}
 }
 
-// TestSyncSourceCancelled: a cancelled run records the venues it read, not itself.
+// TestSyncSourceCancelled: a run cancelled while it reads a venue, or just after, records the venues before, not itself.
 func TestSyncSourceCancelled(t *testing.T) {
 	t.Parallel()
-	env := newSyncEnv(t, map[string]string{"/a": "a|A|2026-12-01|20:00|/e/a\n", "/b": "b|B|2026-12-02|20:00|/e/b\n"})
-	env.group("g", "a", "b")
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	env.site.before = func(r *http.Request) {
-		if r.URL.Path == "/b" {
+	for _, read := range []bool{false, true} {
+		env := newSyncEnv(t, map[string]string{"/a": "a|A|2026-12-01|20:00|/e/a\n", "/b": "b|B|2026-12-02|20:00|/e/b\n"})
+		env.group("g", "a", "b")
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		b := syncVenue("b", "/b", false, false)
+		b.parse = func(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.URL, error) {
 			cancel()
+			return pipeParser(page, body, today)
 		}
-	}
-	if _, err := env.run(ctx, []Venue{syncVenue("a", "/a", false, false), syncVenue("b", "/b", false, false)}); !errors.Is(err, context.Canceled) {
-		t.Errorf("Sync = %v, want context.Canceled", err)
-	}
-	if got := env.sources(t); got != "a ok  0" {
-		t.Errorf("sources = %q, want a's only", got)
+		if !read {
+			env.site.before = func(r *http.Request) {
+				if r.URL.Path == "/b" {
+					cancel()
+				}
+			}
+		}
+		if _, err := env.run(ctx, []Venue{syncVenue("a", "/a", false, false), b}); !errors.Is(err, context.Canceled) {
+			t.Errorf("listing read %v: Sync = %v, want context.Canceled", read, err)
+		}
+		if got := env.sources(t); got != "a ok  0" {
+			t.Errorf("listing read %v: sources = %q, want a's only", read, got)
+		}
 	}
 }

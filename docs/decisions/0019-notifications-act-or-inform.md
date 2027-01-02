@@ -1,6 +1,6 @@
 # 0019: Notifications split into what to do and what to know
 
-Status: accepted (2026-12-17, slice 53). Amends [ADR 0013](0013-web-push.md): the kinds and quiet hours. Amended 2027-01-02 (slice 60: the operator's answers).
+Status: accepted (2026-12-17, slice 53). Amends [ADR 0013](0013-web-push.md): the kinds and quiet hours. [ADR 0021](0021-venue-notices.md) adds the venue's cancellations and postponements to the changes told. Amended 2027-01-02 (slice 60: the operator's answers).
 
 ## Context
 

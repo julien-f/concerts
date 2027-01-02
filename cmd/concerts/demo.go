@@ -319,7 +319,17 @@ func demoImports(ctx context.Context, st *store.Store, groupID, marc int64, day 
 	}
 	moved := cs[0]
 	moved.Time = "21:00"
-	_, err = st.UpdateConcert(ctx, groupID, marc, moved.ID, moved, day(0))
+	if _, err = st.UpdateConcert(ctx, groupID, marc, moved.ID, moved, day(0)); err != nil {
+		return err
+	}
+	// One per venue's notice: cancelled, postponed without a new date, and gone.
+	cancelled, postponed, gone := agendas["la-source"][5], agendas["belle-electrique"][1], agendas["la-source"][4]
+	cancelled.VenueNotice, postponed.VenueNotice = store.Cancelled, store.Postponed
+	if err := cmp.Or(sync("la-source", cancelled), sync("belle-electrique", postponed)); err != nil {
+		return err
+	}
+	link := demoLink("la-source", gone.Artist)
+	_, err = st.EventChecked(ctx, "la-source", store.EventPage{SourceID: link, Date: gone.Date, Page: link}, true, day(0))
 	return err
 }
 

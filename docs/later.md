@@ -18,6 +18,10 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 ## Under way
 
+### RPO followed by group 1
+
+**Under way:** decided 2027-01-02, waits for the deploy of slice 63. Then `scripts/admin follow-venue 1 rpo`, and `scripts/admin sync` until `event_pages_left=0` for `rpo` (4 runs on a copy; until then some of its 39 concerts show the town as their hall). A week later, read `scripts/admin logs week` for notices set wrongly and failed sources.
+
 ### Accounts, the group link as an invitation
 
 **Under way:** slice 43 shipped ([ADR 0017](decisions/0017-accounts-bound-to-the-browser.md)). Left for slice 44 ([plan](plans/accounts.md) while it lasts), deployed about two weeks after 43:
@@ -118,7 +122,7 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 ### Prefill: an hour off on MC2 pages?
 
-**When:** seen again; keep the page's URL and its `startDate`. Seen once (2026-12-04): prefill gave 19:00 for a 20:00 concert on an MC2 event page. Not reproduced the same day on three live pages (winter and summer offsets, a recurring date: `startDate` carries the right offset, read as 20:00; fixture `internal/prefill/testdata/mc2.html`). MC2's pages aren't read by the sync.
+**When:** seen again; keep the page's URL and its `startDate`. Seen once (2026-12-04): prefill gave 19:00 for a 20:00 concert on an MC2 event page. Not reproduced the same day on three live pages (winter and summer offsets, a recurring date: `startDate` carries the right offset, read as 20:00; fixture `internal/prefill/testdata/mc2.html`). The sync reads MC2's pages only for an event gone from the listing, for their dates, never the time.
 
 ### Sync: retry a ticketing page that failed
 
@@ -127,10 +131,6 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 ### Sold-out concerts that keep their billetterie link
 
 **When:** a member finds the billetterie's « Complet » page where Reelax still sold places; then read the venue page again when an import turns sold out. A La Belle Électrique concert saved with its billetterie link before selling out keeps it: the billetterie's page then says « Complet » and names no Reelax link, and an event page read once is never read again, so a Reelax link also stays after the billetterie reopens (accepted 2026-12-06).
-
-### Prefill: L'Ampérage pages without a ticketing link
-
-**When:** a member asks for those descriptions. L'Ampérage's PERFORMA pages link Experimenta's festival ticketing, which the app does not follow, and their pages were not checked for a description block (2026-12-06).
 
 ### Prefill: a pasted Shotgun link found among the imports
 

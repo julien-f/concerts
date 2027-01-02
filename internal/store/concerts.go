@@ -32,6 +32,8 @@ type Concert struct {
 	Genre       string // free text, « Électro, DJ set », or ""
 	Listen      string // artists' own links: lines "<artist>\t<url>" (validate.ParseListen), or ""
 	SoldOut     bool   // « Complet »: no tickets left on sale
+	VenueNotice string // what the venue says of an import: Cancelled, Postponed or Gone, "" for nothing; no edit sets it
+	Rescheduled bool   // Postponed, and dated otherwise since
 	AddedBy     string // first name of the member who added it, "" if that member was deleted or a venue did
 	Source      string // key of the venue it was imported from, "" if a member added it
 	Deleted     bool
@@ -48,11 +50,18 @@ const concertSelect = "SELECT " + concertColumns + " FROM concerts c LEFT JOIN m
 const concertColumns = `c.id, c.token, c.artist, c.date, coalesce(c.time, ''), c.venue,
 	coalesce(c.address, ''), coalesce(c.ticket_url, ''), coalesce(c.on_sale_date, ''),
 	coalesce(c.price, ''), coalesce(c.description, ''), coalesce(c.genre, ''), coalesce(c.listen, ''), c.sold_out, coalesce(m.name, ''), coalesce(c.source, ''), c.deleted_at IS NOT NULL,
-	c.created_at`
+	c.created_at, ` + noticeColumns
+
+// noticeColumns are VenueNotice and Rescheduled of c, a row of concerts: « gone » is about its date then, not one
+// a member gave it since. stillPostponed holds for one postponed without a new date.
+const (
+	noticeColumns  = "iif(c.notice IS 'gone' AND c.date <> c.notice_date, '', coalesce(c.notice, '')), c.notice IS 'postponed' AND c.date <> c.notice_date"
+	stillPostponed = "(c.notice IS 'postponed' AND c.date = c.notice_date)"
+)
 
 func concertFields(c *Concert) []any {
 	return []any{&c.ID, &c.Token, &c.Artist, &c.Date, &c.Time, &c.Venue, &c.Address, &c.TicketURL, &c.OnSaleDate, &c.Price, &c.Description, &c.Genre, &c.Listen, &c.SoldOut, &c.AddedBy, &c.Source, &c.Deleted,
-		timestampScanner{&c.CreatedAt}}
+		timestampScanner{&c.CreatedAt}, &c.VenueNotice, &c.Rescheduled}
 }
 
 // setEditable and differs take editable(c) as arguments, setOthers and othersDiffer others(c):
@@ -230,18 +239,25 @@ func (s *Store) UpdateConcert(ctx context.Context, groupID, memberID, id int64, 
 	return revID, commitWithin(ctx, tx, groupID, today)
 }
 
-// setMoved, taking moved(c, at, memberID), records a move at by memberID (0: the sync) in an UPDATE of
-// concerts setting c's fields: when c's date, time or venue differ from the row's, which SET still reads.
+// setMoved, taking moved(c, at, memberID), records a member's move at by memberID in an UPDATE of
+// concerts setting c's fields: when c's date, time or venue differ from the row's, which SET still
+// reads. setMovedBySync, taking movedBySync(c, at), is the sync's, which fills what it lacked
+// without a move: an empty time, or a town replaced by its hall (the town is then the address).
 const (
-	moves    = "(date IS NOT ? OR time IS NOT nullif(?, '') OR venue IS NOT ?)"
-	setMoved = "moved_at = CASE WHEN " + moves + " THEN ? ELSE moved_at END, " +
-		"moved_by = CASE WHEN " + moves + " THEN nullif(?, 0) ELSE moved_by END, " +
-		"moved_by_sync = CASE WHEN " + moves + " THEN ? ELSE moved_by_sync END"
+	moves          = "(date IS NOT ? OR time IS NOT nullif(?, '') OR venue IS NOT ?)"
+	setMoved       = "moved_at = iif(" + moves + ", ?, moved_at), moved_by = iif(" + moves + ", ?, moved_by), moved_by_sync = iif(" + moves + ", 0, moved_by_sync)"
+	syncMoves      = "(date IS NOT ? OR time <> ? OR venue NOT IN (?, ?))"
+	setMovedBySync = "moved_at = iif(" + syncMoves + ", ?, moved_at), moved_by = iif(" + syncMoves + ", NULL, moved_by), moved_by_sync = iif(" + syncMoves + ", 1, moved_by_sync)"
 )
 
 func moved(c Concert, at string, memberID int64) []any {
 	where := []any{c.Date, c.Time, c.Venue}
-	return slices.Concat(where, []any{at}, where, []any{memberID}, where, []any{memberID == 0})
+	return slices.Concat(where, []any{at}, where, []any{memberID}, where)
+}
+
+func movedBySync(c Concert, at string) []any {
+	where := []any{c.Date, c.Time, c.Venue, c.Address}
+	return slices.Concat(where, []any{at}, where, where)
 }
 
 // ErrHasGenre is returned by SetGenre for a concert that already has a genre.

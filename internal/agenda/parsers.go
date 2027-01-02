@@ -14,6 +14,7 @@ import (
 	"golang.org/x/net/html/atom"
 
 	"concerts/internal/prefill"
+	"concerts/internal/validate"
 )
 
 // euroGlued is « 42€ »: written « 42 € » as the form shows prices.
@@ -77,6 +78,7 @@ func mc2(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, erro
 			StartDate  string          `json:"start_date"` // local wall clock, « 2026-11-19 20:00:00 »
 			AllDay     bool            `json:"all_day"`
 			Cost       string          `json:"cost"`
+			About      string          `json:"description"` // HTML: paragraphs, a teaser's player
 			Categories []mc2Category   `json:"categories"`
 			Venue      json.RawMessage `json:"venue"`
 		} `json:"events"`
@@ -107,8 +109,9 @@ func mc2(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, erro
 		if !e.AllDay && len(hms) >= 5 {
 			l.time = hms[:5]
 		}
-		l.artist, l.full = cleanTitle(html.UnescapeString(e.Title))
+		l.artist, l.full, l.notice = cleanTitle(html.UnescapeString(e.Title))
 		l.price = euroGlued.ReplaceAllString(html.UnescapeString(e.Cost), "$1 €")
+		l.description = validate.FitParagraphs(prefill.Prose(html.UnescapeString(e.About)), validate.MaxDescriptionRunes)
 		l.genre = genre(labels...)
 		// One odd venue must not fail the page: elsewhere, without the compiled address.
 		var hall mc2Venue
@@ -156,12 +159,8 @@ func belle(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, er
 		if u, err := neturl.Parse(l.page); err == nil {
 			l.id, _ = strings.CutPrefix(u.Path, "/fr/agenda/")
 		}
-		l.artist, l.full = cleanTitle(text(first(card, tag(atom.H2, atom.H3))))
-		// « Face B Live • Milena », « Skip The Use | Love & Anxiety Tour »: the artist is between.
-		if _, after, ok := cutLast(l.artist, " • "); ok {
-			l.artist = after
-		}
-		l.artist, _, _ = strings.Cut(l.artist, " | ")
+		l.artist, l.full, l.notice = cleanTitle(text(first(card, tag(atom.H2, atom.H3))))
+		l.artist, _, _ = strings.Cut(prefill.BelleArtist(l.artist), " | ") // « Skip The Use | Love & Anxiety Tour »
 		// « 19.11.26 / 20h », or « Du 05.02.27 / 20h au 06.02.27 / 1h »: the start.
 		when := strings.TrimPrefix(text(first(card, func(n *html.Node) bool {
 			return slices.ContainsFunc(classes(n), func(c string) bool { return strings.HasPrefix(c, "date-") })
@@ -187,11 +186,14 @@ func belle(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, er
 				}
 			}
 		}
-		// Another hall than the house's (La Face B, La Correspondance, 2026-12-07): elsewhere, the
-		// event page's address if any.
+		// Its second hall is named; another than the house's (La Correspondance, 2026-12-07) is
+		// elsewhere, the event page's address if any.
 		name, _, _ := strings.Cut(strings.ReplaceAll(hall, "·", "•"), "•")
 		name = strings.TrimSpace(name)
-		l.elsewhere = name != "" && !strings.EqualFold(name, "Grande Salle")
+		if strings.EqualFold(name, prefill.FaceB) {
+			l.venue, l.address = prefill.FaceB, prefill.FaceBAddress
+		}
+		l.elsewhere = name != "" && l.venue == "" && !strings.EqualFold(name, "Grande Salle")
 		if k := strings.ToLower(kind); k == "concert" || k == "gratuit" {
 			kind = ""
 		}
@@ -205,13 +207,6 @@ func belle(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, er
 		}
 	}
 	return items, next, nil
-}
-
-func cutLast(s, sep string) (before, after string, found bool) {
-	if i := strings.LastIndex(s, sep); i >= 0 {
-		return s[:i], s[i+len(sep):], true
-	}
-	return s, "", false
 }
 
 // lilyade reads L'ilyade's Elementor loop: music items only, info items date (often
@@ -232,13 +227,13 @@ func lilyade(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.U
 		}
 		l := listed{id: classPrefix(it, "post-"), page: link(page, first(title, tag(atom.A))),
 			ticket: link(page, first(it, class("elementor-button")))}
-		l.artist, l.full = cleanTitle(text(title))
+		l.artist, l.full, l.notice = cleanTitle(text(title))
 		infos := all(it, class("elementor-icon-list-text"))
 		for i, n := range infos {
 			s := text(n)
 			switch {
 			case l.date == "":
-				l.date = listingDate(s, today)
+				l.date = prefill.FrenchDateNear(s, today)
 			case l.time == "" && l.venue == "":
 				l.time = prefill.FrenchTime(s)
 			}
@@ -280,7 +275,7 @@ func amperage(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL,
 				continue
 			}
 			l := listed{id: attr(it, "data-event-id"), page: link(page, first(it, class("btn-link")))}
-			l.artist, l.full = cleanTitle(text(first(it, class("artistes"))))
+			l.artist, l.full, l.notice = cleanTitle(text(first(it, class("artistes"))))
 			if f := strings.Fields(text(first(it, class("date")))); len(f) == 3 {
 				l.date = prefill.FrenchDate(f[1] + " " + f[2] + " " + year)
 			}
@@ -321,11 +316,11 @@ func austraRocks(page *neturl.URL, body []byte, today string) ([]listed, []*netu
 			continue
 		}
 		l.id = m[1]
-		l.artist, l.full = cleanTitle(title)
+		l.artist, l.full, l.notice = cleanTitle(title)
 		if day := text(first(it, class("event-booking"))); slices.Contains(classes(it), "close") {
 			l.date = prefill.PastFrenchDate(day, today)
 		} else {
-			l.date = listingDate(day, today)
+			l.date = prefill.FrenchDateNear(day, today)
 		}
 		items = append(items, l)
 	}
@@ -359,10 +354,10 @@ func laSource(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.
 			p, _ := strings.CutPrefix(u.Path, "/event/")
 			l.id = strings.Trim(p, "/")
 		}
-		l.artist, l.full = cleanTitle(text(title))
+		l.artist, l.full, l.notice = cleanTitle(text(title))
 		l.genre = genre(tags...)
 		if lines := all(card, class("ls-ev-line")); len(lines) > 0 {
-			l.date = listingDate(text(lines[0]), today)
+			l.date = prefill.FrenchDateNear(text(lines[0]), today)
 		}
 		items = append(items, l)
 	}
@@ -389,7 +384,7 @@ func retourDeScene(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl
 		if micro {
 			l.genre = "Micro-live"
 		}
-		l.artist, l.full = cleanTitle(text(first(it, class("entry-title"))))
+		l.artist, l.full, l.notice = cleanTitle(text(first(it, class("entry-title"))))
 		if micro {
 			l.artist = microPrefix.ReplaceAllString(l.artist, "") // the genre says it
 		}
@@ -420,7 +415,7 @@ var grenobleArea = map[string]bool{
 }
 
 // rpo reads the promoter's concert cards, in the Grenoble area only. A card gives the artist,
-// town and date, neither hall nor time: the town stands for the hall. Its link is the show's
+// town and date, neither hall nor time: the town stands for the hall until the show's page is read. Its link is the show's
 // page, shared by every date of a tour, so the date joins it in the id; a card without one
 // (no page yet) is left for a later run.
 func rpo(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.URL, error) {
@@ -438,9 +433,9 @@ func rpo(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.URL, 
 		l := listed{page: link(page, card), venue: town}
 		// « Dim.<span>,</span> 04 Avril 2027 »: FrenchDate knows no abbreviated weekday.
 		_, d, _ := strings.Cut(text(first(card, class("el-meta"))), ",")
-		l.date = listingDate(d, today)
-		l.id = show + " " + l.date
-		l.artist, l.full = cleanTitle(attr(first(card, tag(atom.Img)), "alt"))
+		l.date = prefill.FrenchDateNear(d, today)
+		l.id, l.show = show+" "+l.date, show
+		l.artist, l.full, l.notice = cleanTitle(attr(first(card, tag(atom.Img)), "alt"))
 		items = append(items, l)
 	}
 	return items, nil, nil

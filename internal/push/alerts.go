@@ -167,6 +167,8 @@ func DescribeSource(key, state, kind string, since time.Time) string {
 		return name + " ne répond plus depuis le " + day
 	case kind == store.SourceParser:
 		return "Le programme de " + name + " a changé de forme" + nnbsp + ": à corriger"
+	case kind == store.SourceShrunk:
+		return "Le programme de " + name + " a perdu plus de la moitié de ses sorties" + nnbsp + ": à vérifier"
 	case kind == store.SourceEventPages:
 		return "Les pages des sorties de " + name + " n'ont plus de date" + nnbsp + ": à corriger"
 	}

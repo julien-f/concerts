@@ -1601,6 +1601,23 @@ const screens = [
       return (await p.isVisible('.side .hint:has-text("des places reviennent parfois")')) ? null : "no sold-out line";
     },
   },
+  // What a venue says of a concert it announced (demoImports): tag and hint; cancelled, no « Billetterie ».
+  ...[
+    ["cancelled", "Cabaret mécanique", "Annulé", null],
+    ["postponed", "Orchestre National de Barbès + Les Ogres de Barback & invités", "Reporté", "vérifie la date"],
+    ["gone", "Ensemble baroque alpin", "Plus annoncé par la salle", "ne l'annonce plus"],
+  ].map(([name, artist, tag, hint]) => ({
+    name: `concert-${name}`,
+    go: async (p) => {
+      await p.goto(`${groupURL}/listings`);
+      return submit(p, `.artist a:text-is("${artist}")`);
+    },
+    check: async (p) => {
+      if (!(await p.isVisible(`.ticket .tag:text-is("${tag}")`))) return `no « ${tag} »`;
+      if (hint && !(await p.isVisible(`.ticket .hint:has-text("${hint}")`))) return "no hint";
+      return !!(await p.$('.side a:text-is("Billetterie")')) === !!hint ? null : "« Billetterie » only unless cancelled";
+    },
+  })),
   // A film without a link: its pill offers the trailer, its date column takes the cinema fill.
   {
     name: "concert-film",

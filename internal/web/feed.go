@@ -12,7 +12,7 @@ import (
 	"concerts/internal/store"
 )
 
-// maybePrefix starts the title of a « Ça m'intéresse » concert in the feed.
+// maybePrefix starts the title of a « Ça m'intéresse » concert in the feed, unless cancelled.
 const maybePrefix = "Peut-être · "
 
 // parisTimezone makes an empty feed valid iCalendar, which needs one component (RFC 5545 §3.6); events
@@ -38,7 +38,7 @@ func feed(groupName string, groupID int64, base string, cs []store.FeedConcert, 
 		// Honoured by Apple and Outlook desktop; Google and outlook.com poll on their own.
 		"REFRESH-INTERVAL;VALUE=DURATION:PT6H", "X-PUBLISHED-TTL:PT6H"}, parisTimezone)
 	for _, c := range cs {
-		if c.Status == store.Interested {
+		if c.Status == store.Interested && c.VenueNotice != store.Cancelled {
 			lines = append(lines, vevent(groupID, base, c.Concert, stamp, maybePrefix, true)...)
 		} else {
 			lines = append(lines, vevent(groupID, base, c.Concert, stamp, "", false)...)

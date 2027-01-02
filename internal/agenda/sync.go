@@ -31,10 +31,11 @@ const (
 var (
 	errParser  = errors.New("has the page changed?")                            // store.SourceParser: the listing
 	errUndated = errors.New("no date on any event page: has the page changed?") // store.SourceEventPages
+	errShrunk  = errors.New("has the page changed, or is the season over?")     // store.SourceShrunk
 )
 
 // sourceKind is the alert kind of a read's error, "" for none; several joined: the parser's
-// first, then the event pages', then a fetch's.
+// first, then the event pages', the listing's size, then a fetch's.
 func sourceKind(err error) string {
 	switch {
 	case err == nil:
@@ -43,6 +44,8 @@ func sourceKind(err error) string {
 		return store.SourceParser
 	case errors.Is(err, errUndated):
 		return store.SourceEventPages
+	case errors.Is(err, errShrunk):
+		return store.SourceShrunk
 	}
 	return store.SourceDown
 }
@@ -72,7 +75,7 @@ func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Ve
 			continue
 		}
 		vctx, cancel := context.WithTimeout(ctx, cmp.Or(v.timeout, venueTimeout))
-		events, err := f.read(vctx, st, v, today, now, &details, log)
+		events, whole, pages, err := f.read(vctx, st, v, today, now, &details, log)
 		cancel()
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -86,7 +89,14 @@ func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Ve
 			return err
 		}
 		for _, g := range groups {
-			n, err := st.ApplyImports(ctx, g, v.Key, events, today)
+			renamed, err := 0, error(nil)
+			if whole != nil {
+				renamed, err = st.RenameImports(ctx, g, v.Key, events, whole, today)
+			}
+			var n store.ImportCounts
+			if err == nil {
+				n, err = st.ApplyImports(ctx, g, v.Key, events, today)
+			}
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
@@ -99,7 +109,11 @@ func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Ve
 			}
 			log.InfoContext(ctx, "imported", "venue", v.Key, "group", g, "inserted", n.Inserted, "updated", n.Updated,
 				"moved", n.Moved, "duplicate", n.Duplicate, "kept", n.Kept, "full", n.Full, "past", n.Past, "bad_id", n.BadID,
-				"unfollowed", n.Unfollowed)
+				"unfollowed", n.Unfollowed, "noticed", n.Noticed, "cancelled", n.Cancelled, "renamed", renamed)
+		}
+		// After every group: ApplyImports compares an edited row's date with the one kept before.
+		if err := st.PutEventPages(ctx, v.Key, pages); err != nil {
+			return err
 		}
 	}
 	if _, err := st.PruneEventDetails(ctx, today); err != nil {
@@ -131,12 +145,15 @@ func (v *Venue) host() string {
 // what the listing lacks (time, price, ticket link, address, listening links, description,
 // on-sale date) comes from the event pages and the ticketing pages they name, read
 // once ever (store.EventDetail) within the run's budget. The events read are returned even
-// with an error. A listing without any dated item, past ones included, or whose upcoming
-// items all fail validation, is an error: the page changed. One listing only past items (a
-// venue between seasons that keeps them, as Austra Rocks) is not.
+// with an error; whole holds the ids of a listing read whole, every item's, else nil; kept is what
+// to keep of its items, once imported. A listing without any dated item, past ones included, or
+// whose upcoming items all fail validation, is an error: the page changed. One listing only past
+// items (a venue between seasons that keeps them, as Austra Rocks) is not. The pages of imports missing
+// from a listing read whole come after the event pages (checkMissing), so that none of them can cost those;
+// none is read where it shrank, an error (store.ListingSize): its events are still imported.
 func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today string, now func() time.Time,
 	budget *int, log *slog.Logger,
-) ([]store.Event, error) {
+) (events []store.Event, whole []string, kept []store.EventPage, err error) {
 	start, before := now(), f.stats
 	items, pages, err := f.listing(ctx, v, today)
 	var upcoming []listed
@@ -149,13 +166,29 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 	}
 	past := len(items) - len(upcoming)
 	upcoming = upcoming[:min(len(upcoming), maxEvents)]
+	check := false
+	// Past the venue's deadline too, the listing being read, but a cancelled run keeps nothing of the venue.
+	if err == nil && dated && len(items)-past == len(upcoming) && !errors.Is(ctx.Err(), context.Canceled) {
+		whole = ids(items)
+		var was int
+		var shrunk bool
+		if was, shrunk, err = st.ListingSize(context.WithoutCancel(ctx), v.Key, len(upcoming), today); shrunk {
+			err = fmt.Errorf("%d upcoming events, %d before: %w", len(upcoming), was, errShrunk)
+		}
+		check = err == nil // shrunk, the missing may be the parser's fault: no page checked
+	}
 	fetched, undated, left := 0, 0, 0
 	if v.Details && !errors.Is(err, errBusy) && ctx.Err() == nil {
 		var derr error
 		fetched, undated, left, derr = f.details(ctx, st, v, upcoming, now, budget, log)
 		err = errors.Join(err, derr)
 	}
-	var events []store.Event
+	var missing, checked, gone int
+	if check && !errors.Is(err, errBusy) {
+		var merr error
+		missing, checked, gone, merr = f.checkMissing(ctx, st, v, whole, today, now, log)
+		err = errors.Join(err, merr)
+	}
 	for _, l := range upcoming {
 		if l.onSale < today { // kept from an earlier read: past, no longer news, as prefill drops it
 			l.onSale = ""
@@ -169,14 +202,14 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 	}
 	log.InfoContext(ctx, "venue read", append([]any{"venue", v.Key, "host", v.host(), "pages", pages, "listed", len(items),
 		"past", past, "over_cap", len(items) - past - len(upcoming), "invalid", len(upcoming) - len(events), "event_pages", fetched,
-		"undated", undated, "event_pages_left", left, "took", now().Sub(start)}, f.stats.sub(before).attrs()...)...)
-	return events, err
+		"undated", undated, "event_pages_left", left, "missing", missing, "checked", checked, "gone", gone, "took", now().Sub(start)}, f.stats.sub(before).attrs()...)...)
+	return events, whole, eventPages(items, today), err
 }
 
 // details fills what the listing left empty from what the events' pages gave, reading the
 // pages never read (or to read again: store.EventDetail) while the budget and the venue's
 // deadline last, events lacking a time first; it returns how many pages it read, how many had no
-// date, and how many it left for a later run. A page naming its ticketing page is read with it
+// date, and how many it left for a later run. A page several events share (a tour's) is read once. A page naming its ticketing page is read with it
 // (hop): one budget unit each. A page without a date, or unread, is read again next run, but one
 // gone (404, 410) is kept empty; a row read again keeps what the new read leaves out. A hop cut
 // short (budget, deadline, 429 or 503) keeps the page's result to read both again next run, so a
@@ -216,6 +249,12 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 		}
 		fill(l, d)
 	}
+	type eventPage struct {
+		body  []byte
+		final *neturl.URL
+		err   error
+	}
+	pages := map[string]eventPage{} // read in this run, by address
 	queue := slices.Concat(unread[:]...)
 	for i, l := range queue {
 		if *budget == 0 {
@@ -225,8 +264,13 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 		if err != nil {
 			continue
 		}
-		*budget--
-		body, final, err := f.get(ctx, v, u, "text/html")
+		p, again := pages[l.page]
+		if !again {
+			*budget--
+			p.body, p.final, p.err = f.get(ctx, v, u, "text/html")
+			pages[l.page] = p
+		}
+		body, final, err := p.body, p.final, p.err
 		switch {
 		case errors.Is(ctx.Err(), context.DeadlineExceeded): // not a client's timeout, which fails like any error
 			return fetched, undated, len(queue) - i, nil // the venue's time is up: the listing still applies
@@ -241,10 +285,14 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 			log.WarnContext(ctx, "event page unread", "venue", v.Key, "host", hostname(u), "err", err)
 			continue
 		}
-		fetched++
-		res := prefill.Parse(bytes.NewReader(body), hostname(final), now().In(validate.Paris))
+		if !again {
+			fetched++
+		}
+		res := prefill.ParseDate(bytes.NewReader(body), hostname(final), now().In(validate.Paris), l.date)
 		if res.Date == "" {
-			undated++
+			if !again {
+				undated++
+			}
 			log.WarnContext(ctx, "event page without date", "venue", v.Key, "host", hostname(final))
 			continue
 		}
@@ -271,6 +319,9 @@ func (f *fetcher) details(ctx context.Context, st *store.Store, v *Venue, events
 		if res.Date == l.date { // what was read beside another date is not this event's
 			d.Time, d.Price, d.TicketURL = cmp.Or(res.Time, d.Time), cmp.Or(res.Price, d.Price), cmp.Or(res.TicketURL, d.TicketURL)
 			d.Address = cmp.Or(res.Address, d.Address)
+			if v.TownOnly {
+				d.Venue = cmp.Or(res.Venue, d.Venue)
+			}
 			d.Listen = cmp.Or(validate.AssignListen(l.artist, res.Listen), d.Listen)
 			d.Description = cmp.Or(validate.FitParagraphs(res.Description, validate.MaxDescriptionRunes), d.Description)
 			d.OnSaleDate = cmp.Or(res.OnSaleDate, d.OnSaleDate) // checked by event, as every field
@@ -337,9 +388,13 @@ func (f *fetcher) hop(ctx context.Context, v *Venue, res prefill.Result, now fun
 }
 
 // fill sets what the listing left empty from what its event's page gave: the listing, read
-// every run, wins (no listing gives a description or an on-sale date today). An address only
-// for another hall or an event elsewhere: the venue's own is Venue.Address.
+// every run, wins (none gives an on-sale date today). An address only
+// for another hall or an event elsewhere: the venue's own is Venue.Address. A hall (Venue.TownOnly)
+// replaces the listing's town, then its address.
 func fill(l *listed, d store.EventDetail) {
+	if d.Venue != "" {
+		l.venue, l.address = d.Venue, l.venue
+	}
 	l.time = cmp.Or(l.time, d.Time)
 	l.price = cmp.Or(l.price, d.Price)
 	l.ticket = cmp.Or(l.ticket, d.TicketURL)

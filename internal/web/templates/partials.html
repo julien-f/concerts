@@ -26,6 +26,9 @@ full date. */}}
 {{with ticketDate .Concert}}<p class="date"><time datetime="{{datetime $.Concert}}">{{template "stubLabel" .}}<span class="visually-hidden">{{when $.Concert}}</span></time></p>{{end}}
 <h1>{{.Artist}}</h1>
 </header>
+{{with noticeLabel .VenueNotice}}<p><span class="tag">{{.}}</span></p>
+{{end}}{{if not .Past}}{{with noticeHint .Concert}}<p class="hint">{{.}}</p>
+{{end}}{{end -}}
 <p class="listen">
 {{- range $l := .Listening}}<a class="pill" href="{{.URL}}" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>{{with .Name}}<span class="visually-hidden">{{$l.Label}} </span>{{.}}{{else}}{{.Label}}{{end}} <span class="platform"><span class="visually-hidden">sur </span>{{.Platform}}</span></a>
 {{end}}</p>
@@ -108,15 +111,18 @@ before the first answer so screen readers announce the change. */}}
 <ol class="concerts" role="list">
 {{range .Cards}}{{template "card" .}}{{end}}</ol>{{end}}
 
+{{- /* tags are a concert's facts in a line: its venue's notice, and « Complet » unless cancelled. */}}
+{{define "tags"}}{{with noticeLabel .VenueNotice}} <span class="tag">{{.}}</span>{{end}}{{if and .SoldOut (ne .VenueNotice "cancelled")}} <span class="tag">Complet</span>{{end}}{{end}}
+
 {{- /* card is a homePage card: the ticket of one concert in a list, « À l'affiche » included. */}}
 {{define "card"}}<li><article class="card{{if .Added}} added{{end}}" id="c{{.ID}}">
 {{with stub .Date}}<div class="stub{{with familyClass $.Concert $.Statuses.Genre}} {{.}}{{end}}" aria-hidden="true">{{template "stubLabel" .}}</div>{{end}}
 <div class="body">
 <h3 class="artist"><a href="/c/{{.Token}}">{{.Artist}}</a>{{if .New}} <span class="tag accent">Nouvelle</span>{{end}}{{if .Added}} <span class="tag accent">Ajoutée</span>{{end}}</h3>
 {{- /* The stub shows the date: here it is for screen readers only. */}}
-<p class="meta"><time datetime="{{datetime .Concert}}"><span class="visually-hidden">{{frdate .Date}} · </span>{{with .Time}}{{frtime .}}{{end}}</time>{{if .Time}} · {{end}}{{.Venue}}{{with .Price}} <span class="price">· {{.}}</span>{{end}}{{if .SoldOut}} <span class="tag">Complet</span>{{end}}
+<p class="meta"><time datetime="{{datetime .Concert}}"><span class="visually-hidden">{{frdate .Date}} · </span>{{with .Time}}{{frtime .}}{{end}}</time>{{if .Time}} · {{end}}{{.Venue}}{{with .Price}} <span class="price">· {{.}}</span>{{end}}{{template "tags" .}}
 {{- /* Beside the price: the ticketing site in one tap, while it still matters. */}}
-{{- if .Upcoming}}{{with .TicketURL}} <a class="tickets" href="{{.}}" rel="noopener noreferrer">Billets<span class="visually-hidden"> pour {{$.Artist}}</span><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>{{end}}{{end}}</p>
+{{- if and .Upcoming (ne .VenueNotice "cancelled")}}{{with .TicketURL}} <a class="tickets" href="{{.}}" rel="noopener noreferrer">Billets<span class="visually-hidden"> pour {{$.Artist}}</span><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>{{end}}{{end}}</p>
 {{with .Genre}}<p class="meta genre">{{.}}</p>
 {{end -}}
 {{with .Source}}<p class="meta announced">annoncée par {{venue .}}</p>
@@ -146,7 +152,7 @@ before the first answer so screen readers announce the change. */}}
 {{- with .Year}}<span>{{.}}</span>{{end}}{{with .Time}}<span class="hour">{{.}}</span>{{end}}</span>{{end}}
 
 {{- /* concertMeta and concertFacts: what the concert page and the public card share. */}}
-{{define "concertMeta"}}<meta property="og:title" content="{{.Artist}}">
+{{define "concertMeta"}}<meta property="og:title" content="{{noticedTitle .Concert}}">
 <meta property="og:description" content="{{when .Concert}} · {{.Venue}}">
 <meta property="og:url" content="{{.URL}}">
 <link rel="canonical" href="{{.URL}}">
@@ -158,8 +164,9 @@ before the first answer so screen readers announce the change. */}}
 <p class="meta">{{$.Address}}</p>
 <a href="{{.}}" rel="noopener noreferrer">Voir sur la carte<span class="visually-hidden"> OpenStreetMap</span></a>{{end}}</dd>
 {{end}}
-{{- if or .Price .SoldOut}}<dt>Prix</dt>
-<dd>{{.Price}}{{if and .Price .SoldOut}} {{end}}{{if .SoldOut}}<span class="tag">Complet</span>{{end}}</dd>
+{{- $full := and .SoldOut (ne .VenueNotice "cancelled")}}
+{{- if or .Price $full}}<dt>Prix</dt>
+<dd>{{.Price}}{{if and .Price $full}} {{end}}{{if $full}}<span class="tag">Complet</span>{{end}}</dd>
 {{end}}
 {{- with .Genre}}<dt>Genre</dt>
 <dd>{{.}}</dd>
@@ -177,9 +184,9 @@ before the first answer so screen readers announce the change. */}}
 </dl>
 {{end}}
 {{- /* ticketButton and soldOutHint: « Billetterie », the page's main action unless sold out, when a line before
-     the buttons says why it stays, while upcoming: no resale once it is over. */}}
-{{define "ticketButton"}}{{with .TicketURL}}<a class="button{{if $.SoldOut}} secondary{{end}}" href="{{.}}" rel="noopener noreferrer">Billetterie</a>{{end}}{{end}}
-{{define "soldOutHint"}}{{if and .TicketURL .SoldOut (not .Past)}}<p class="hint">Complet : des places reviennent parfois en revente sur la billetterie.</p>
+     the buttons says why it stays, while upcoming: no resale once it is over. Neither for a cancelled one. */}}
+{{define "ticketButton"}}{{if ne .VenueNotice "cancelled"}}{{with .TicketURL}}<a class="button{{if $.SoldOut}} secondary{{end}}" href="{{.}}" rel="noopener noreferrer">Billetterie</a>{{end}}{{end}}{{end}}
+{{define "soldOutHint"}}{{if and .TicketURL .SoldOut (ne .VenueNotice "cancelled") (not .Past)}}<p class="hint">Complet : des places reviennent parfois en revente sur la billetterie.</p>
 {{end}}{{end}}
 {{- /* Last in the ticket, full width; folded so a long text does not push the page down. No heading in <summary>.
      One paragraph per line: ticketing sites separate theirs with a single line feed. */}}
@@ -195,12 +202,12 @@ before the first answer so screen readers announce the change. */}}
 {{define "newDot"}}<span class="new-dot" aria-hidden="true"></span><span class="visually-hidden">Nouveau : </span>{{end}}
 {{define "soonBlock"}}<article class="panel">
 <h3><a href="/c/{{.Token}}">{{.Artist}}</a></h3>
-<p class="meta">{{.When}}{{if .SoldOut}} <span class="tag">Complet</span>{{else if .TicketURL}} · <a class="tickets" href="{{.TicketURL}}" rel="noopener noreferrer">Billetterie<span class="visually-hidden"> pour {{.Artist}}</span> ↗</a>{{end}}</p>
+<p class="meta">{{.When}}{{template "tags" .}}{{if and .TicketURL (not .SoldOut)}} · <a class="tickets" href="{{.TicketURL}}" rel="noopener noreferrer">Billetterie<span class="visually-hidden"> pour {{.Artist}}</span> ↗</a>{{end}}</p>
 {{template "statuses" .Statuses}}
 </article>{{end}}
 {{define "weekBlock"}}<article class="panel">
 <h3>{{if .New}}{{template "newDot"}}{{end}}<a href="{{.Href}}">{{.Artist}}</a></h3>
-<p class="meta">{{.When}}{{if .SoldOut}} <span class="tag">Complet</span>{{end}}</p>
+<p class="meta">{{.When}}{{template "tags" .}}</p>
 <p class="meta">{{.Why}}</p>
 {{template "whoList" .Lines}}</article>{{end}}
 

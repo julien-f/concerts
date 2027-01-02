@@ -287,6 +287,9 @@ func (s *server) view(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 			if c.Date < daysBefore(today, askDays) {
 				break
 			}
+			if c.VenueNotice == store.Cancelled || c.VenueNotice == store.Postponed && !c.Rescheduled {
+				continue // it did not take place that day
+			}
 			if mine := answerOf(statuses[c.ID], gr.Me.ID); c.Date < today && mine.Status == store.Going && mine.Rating == "" {
 				b := askBlock(gr, c, mine, back, today)
 				p.Ask = &b

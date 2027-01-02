@@ -288,11 +288,41 @@ func TestChangesAfterMerge(t *testing.T) {
 	}
 }
 
+// What the sync fills in is no move, or everyone who answered would be told: a time the venue now
+// gives, a town replaced by its hall. Another hall or time is one.
+func TestSyncFillIsNoMove(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name string
+		edit func(*Event)
+		want bool
+	}{
+		{"time filled", func(e *Event) { e.Time = "20:00" }, false},
+		{"town replaced by its hall, time filled", func(e *Event) { e.Venue, e.Address, e.Time = "Le Summum", "Grenoble", "20:00" }, false},
+		{"hall replaced by another", func(e *Event) { e.Venue, e.Address = "La Face B", "42 boulevard Clemenceau, 38100 Grenoble" }, true},
+		{"time filled, another date", func(e *Event) { e.Date, e.Time = "2027-01-11", "20:00" }, true},
+	} {
+		e := newChangesEnv(t)
+		a := ev("a", "A", "2027-01-10")
+		a.Venue = "Grenoble"
+		mustApply(t, e.s, e.g, "src", changesToday, a)
+		e.tick()
+		tt.edit(&a)
+		if n := mustApply(t, e.s, e.g, "src", changesToday, a); n.Updated != 1 {
+			t.Fatalf("%s: %+v, want an update", tt.name, n)
+		}
+		if got := e.moved(importedID(t, e.s, e.g, "src", "a"), *e.now) != "- 0 false"; got != tt.want {
+			t.Errorf("%s: a move: %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
 // The sync's moves, apart: Member "" for the venue.
 func TestChangesBySync(t *testing.T) {
 	t.Parallel()
 	e := newChangesEnv(t)
 	a := ev("a", "A", "2027-01-10")
+	a.Time = "20:00"
 	mustApply(t, e.s, e.g, "src", changesToday, a)
 	id := importedID(t, e.s, e.g, "src", "a")
 	e.answer(e.lea, id, Interested)

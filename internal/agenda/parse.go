@@ -12,7 +12,6 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
-	"concerts/internal/prefill"
 	"concerts/internal/store"
 	"concerts/internal/validate"
 )
@@ -115,19 +114,19 @@ func link(page *neturl.URL, n *html.Node) string {
 }
 
 var (
-	// A status opens or closes a title: « COMPLET • X », « X (COMPLET) », « X \ COMPLET / ».
+	// A status opens or closes a title: « COMPLET • X », « X (COMPLET) », « X \ COMPLET / », « X / Complet ».
 	statusPrefix = regexp.MustCompile(`(?i)^(complet|annul[ée]e?|report[ée]e?)\s*[•·:|–-]\s*`)
-	statusSuffix = regexp.MustCompile(`(?i)\s*(?:\(\s*(complet|annul[ée]e?|report[ée]e?)\s*\)|\\\s*(complet|annul[ée]e?|report[ée]e?)\s*/)$`)
+	statusSuffix = regexp.MustCompile(`(?i)\s*(?:\(\s*(complet|annul[ée]e?|report[ée]e?)\s*\)|\\\s*(complet|annul[ée]e?|report[ée]e?)\s*/|/\s*(complet|annul[ée]e?|report[ée]e?))$`)
 	// Mentions that are not artists, which « Écouter » would search: « X + 1ère partie »,
 	// « X + Guest », « Avaland (Release Party) + Lionsoul ».
 	notArtist = regexp.MustCompile(`(?i)\s*\+\s*(?:1(?:è|e)?re\s+partie|guests?)$|\s*\(\s*release\s+party\s*\)`)
 )
 
-// cleanTitle strips status words from a listing's title, reporting « complet », then mentions
+// cleanTitle strips status words from a listing's title, reporting « complet » and the
+// notice (store.Cancelled before store.Postponed), then mentions
 // that are not artists and trailing separators (« Suite Habana – »). Entities are decoded already.
-func cleanTitle(s string) (string, bool) {
+func cleanTitle(s string) (title string, full bool, notice string) {
 	s = strings.Join(strings.Fields(s), " ")
-	full := false
 	for {
 		m := statusPrefix.FindStringSubmatch(s)
 		if m == nil {
@@ -136,19 +135,17 @@ func cleanTitle(s string) (string, bool) {
 		if m == nil {
 			break
 		}
-		full = full || strings.Contains(strings.ToLower(m[0]), "complet")
+		switch status := strings.ToLower(m[0]); {
+		case strings.Contains(status, "complet"):
+			full = true
+		case strings.Contains(status, "annul"):
+			notice = store.Cancelled
+		default:
+			notice = cmp.Or(notice, store.Postponed)
+		}
 		s = strings.Replace(s, m[0], "", 1)
 	}
-	return strings.TrimRight(notArtist.ReplaceAllString(s, ""), " •·|–-"), full
-}
-
-// listingDate reads a French date (prefill.FrenchDateNear), or a range « Du … au … » whose start counts.
-func listingDate(s, today string) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if rest, ok := strings.CutPrefix(strings.ToLower(s), "du "); ok {
-		s, _, _ = strings.Cut(rest, " au ")
-	}
-	return prefill.FrenchDateNear(s, today)
+	return strings.TrimRight(notArtist.ReplaceAllString(s, ""), " •·|–-"), full, notice
 }
 
 // accents restores the accents of genre words that listings write in capitals without them.
@@ -210,8 +207,9 @@ func (v *Venue) event(l listed) (store.Event, bool) {
 	if c.Venue == "" { // another hall Lenient refused: the venue's own, the hall's address with it
 		c.Venue, c.Address = v.Name, ""
 	}
+	c.VenueNotice = l.notice
 	id, ok := store.CleanSourceID(l.id)
-	return store.Event{SourceID: id, Concert: c}, ok && c.Artist != "" && c.Date != ""
+	return store.Event{SourceID: id, Show: l.show, Concert: c}, ok && c.Artist != "" && c.Date != ""
 }
 
 // ticketLink is the listing's ticket link if it points to the venue or a ticketing site it
