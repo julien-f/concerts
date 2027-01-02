@@ -40,8 +40,9 @@ func eventPages(items []listed, today string) []store.EventPage {
 
 // checkMissing reads the page of up to maxChecks upcoming imports whose id is not among listed, a listing read
 // whole, and notes as gone those whose page is (404, 410) or gives dates, none of them the one the venue last
-// gave. Any other failure, or a page off the venue's site, tells nothing. It returns the counts, and errBusy to
-// leave the venue for this run.
+// gave. Any other failure, or a page off the venue's site, tells nothing. A 429 or 503 is the last request to
+// the venue in this run: the site may ask to slow down, or that page alone be broken, so the venue is not down. It
+// returns the counts.
 func (f *fetcher) checkMissing(ctx context.Context, st *store.Store, v *Venue, listed []string, today string,
 	now func() time.Time, log *slog.Logger,
 ) (missing, checked, gone int, err error) {
@@ -65,9 +66,7 @@ func (f *fetcher) checkMissing(ctx context.Context, st *store.Store, v *Venue, l
 		if ctx.Err() != nil { // the venue's time is up: the listing still applies
 			return missing, checked, gone, nil
 		}
-		if errors.Is(err, errBusy) {
-			return missing, checked, gone, err
-		}
+		busy := errors.Is(err, errBusy)
 		checked++
 		left := errors.Is(err, errGone)
 		switch {
@@ -83,6 +82,9 @@ func (f *fetcher) checkMissing(ctx context.Context, st *store.Store, v *Venue, l
 		}
 		if n > 0 {
 			gone++
+		}
+		if busy {
+			break
 		}
 	}
 	return missing, checked, gone, nil

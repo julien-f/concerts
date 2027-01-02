@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"concerts/internal/store"
 )
@@ -175,9 +176,23 @@ func TestSyncMissingTurns(t *testing.T) {
 			t.Fatalf("run %d: %v, %d pages read in all, want %d\n%s", run+1, err, len(read), want, logs)
 		}
 		env.site.pages["/l"] = stays
+		*env.now = env.now.Add(time.Hour)
 	}
 	if !slices.Equal(read[maxChecks:maxChecks+2], []string{"/e/m5", "/e/m6"}) {
 		t.Errorf("read %q: the second run must start with those the first left", read)
+	}
+
+	// One answering 503 is the last request of its run, after the event pages, and counts as checked; the venue is not down.
+	v[0].Details = true
+	env.site.pages["/l"] += "n|New|2026-12-21||/e/n\n"
+	env.site.pages["/e/n"] = eventPage("2026-12-21T19:30:00+01:00")
+	env.site.status["www.example.com/e/m3"] = http.StatusServiceUnavailable
+	for run, want := range [][]string{{"/e/n", "/e/s", "/e/m3"}, {"/e/m4", "/e/m0", "/e/m1", "/e/m2", "/e/m5"}} {
+		read = nil
+		if logs, err := env.sync(v); err != nil || !slices.Equal(read, want) {
+			t.Errorf("busy page, run %d: %v, read %q, want %q\n%s", run+1, err, read, want, logs)
+		}
+		*env.now = env.now.Add(time.Hour)
 	}
 }
 

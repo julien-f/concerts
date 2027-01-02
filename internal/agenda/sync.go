@@ -149,8 +149,8 @@ func (v *Venue) host() string {
 // to keep of its items, once imported. A listing without any dated item, past ones included, or
 // whose upcoming items all fail validation, is an error: the page changed. One listing only past
 // items (a venue between seasons that keeps them, as Austra Rocks) is not. The pages of imports missing
-// from a listing read whole come before the event pages (checkMissing), but where it shrank, an error
-// (store.ListingSize): its events are still imported.
+// from a listing read whole come after the event pages (checkMissing), so that none of them can cost those;
+// none is read where it shrank, an error (store.ListingSize): its events are still imported.
 func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today string, now func() time.Time,
 	budget *int, log *slog.Logger,
 ) (events []store.Event, whole []string, kept []store.EventPage, err error) {
@@ -166,23 +166,27 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 	}
 	past := len(items) - len(upcoming)
 	upcoming = upcoming[:min(len(upcoming), maxEvents)]
-	var missing, checked, gone int
+	check := false
 	if err == nil && dated && len(items)-past == len(upcoming) {
 		whole = ids(items)
 		var was int
 		var shrunk bool
-		switch was, shrunk, err = st.ListingSize(context.WithoutCancel(ctx), v.Key, len(upcoming), today); {
-		case shrunk: // the missing may be the parser's fault: no page checked
+		if was, shrunk, err = st.ListingSize(context.WithoutCancel(ctx), v.Key, len(upcoming), today); shrunk {
 			err = fmt.Errorf("%d upcoming events, %d before: %w", len(upcoming), was, errShrunk)
-		case err == nil:
-			missing, checked, gone, err = f.checkMissing(ctx, st, v, whole, today, now, log)
 		}
+		check = err == nil // shrunk, the missing may be the parser's fault: no page checked
 	}
 	fetched, undated, left := 0, 0, 0
 	if v.Details && !errors.Is(err, errBusy) && ctx.Err() == nil {
 		var derr error
 		fetched, undated, left, derr = f.details(ctx, st, v, upcoming, now, budget, log)
 		err = errors.Join(err, derr)
+	}
+	var missing, checked, gone int
+	if check && !errors.Is(err, errBusy) {
+		var merr error
+		missing, checked, gone, merr = f.checkMissing(ctx, st, v, whole, today, now, log)
+		err = errors.Join(err, merr)
 	}
 	for _, l := range upcoming {
 		if l.onSale < today { // kept from an earlier read: past, no longer news, as prefill drops it
