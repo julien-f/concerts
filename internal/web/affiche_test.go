@@ -81,7 +81,7 @@ func TestAfficheViews(t *testing.T) {
 		{"mine", "/mine", "", nil},
 		{"affiche", "/listings", "5,1,2,3,4", []string{
 			"<title>À l'affiche · g · Sorties</title>", `<h2 class="visually-hidden">À l'affiche</h2>`,
-			"Notre liste et les annonces des salles suivies. Réponds à une annonce pour l'ajouter à notre liste.",
+			`Réponds à une annonce pour l'ajouter à notre liste. <a href="` + g + `/help#screens">À quoi sert chaque écran</a></p>`,
 			tab(g+"/listings", "À l'affiche", true),
 			`<nav class="picker-filter" aria-label="Annoncé par">`,
 			`<li><a href="` + g + `/listings?venue=salle-b">salle-b</a></li>`,

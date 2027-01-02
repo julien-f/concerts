@@ -65,12 +65,13 @@ func TestListEmptyMessages(t *testing.T) {
 	ts := newTestServer(t) // 2026-06-01
 	b, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
+	screens := ` <a href="` + g + `/help#screens">À quoi sert chaque écran</a>`
 	_, body := b.get(t, g)
-	assertContains(t, body, "Aucune sortie pour l'instant. Ajoute la première\u202f!")
+	assertContains(t, body, "Aucune sortie pour l'instant. Ajoute la première\u202f!"+screens)
 	b.postRedirect(t, g+"/concerts", concertValues("Passé", "2026-05-01", "", "V", "", ""))
 	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Ancien", Date: "2026-05-02", Venue: "Salle A"})
 	for _, tc := range []struct{ query, want string }{
-		{"", "Aucune sortie à venir. Ajoute la prochaine\u202f!"},
+		{"", "Aucune sortie à venir. Ajoute la prochaine\u202f!" + screens},
 		{"/mine", "Touche « J'y vais » ou « Ça m'intéresse » sur une sortie : elle apparaîtra ici. <a href=\"" + g + "/help\">Comment ça marche</a>"},
 		{"/listings", "Rien à l'affiche pour l'instant."},
 		{"/listings?new=1", "Rien de nouveau cette semaine."},
