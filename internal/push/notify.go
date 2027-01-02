@@ -454,13 +454,22 @@ func sentences(parts []string) string {
 }
 
 // describeChange phrases a change, as notifications show it: « Tom a modifié Pomme : jeu. 8 janv. (20 h,
-// La Cigale) »; without an author (the sync, or a member since deleted), « Changement pour Pomme : … ».
+// La Cigale) »; without an author (the sync, or a member since deleted), « Changement pour Pomme : … »; its
+// venue's notices, « Pomme est annulé (jeu. 8 janv., 20 h, La Cigale) ».
 func describeChange(c store.Change) string {
 	when := validate.FrDate(c.Date) + " (" + c.Venue + ")"
 	if c.Time != "" {
 		when = validate.FrDate(c.Date) + " (" + validate.FrTime(c.Time) + ", " + c.Venue + ")"
 	}
 	switch {
+	case c.Kind == store.Cancelled:
+		return c.Artist + " est annulé (" + strings.Replace(when, " (", ", ", 1)
+	case c.Kind == store.Postponed && c.Rescheduled:
+		return c.Artist + " est reporté au " + when
+	case c.Kind == store.Postponed:
+		return c.Artist + " est reporté" + nnbsp + ": vérifie la date"
+	case c.Kind == store.Withdrawn:
+		return c.Artist + " est finalement maintenu" + nnbsp + ": " + when
 	case c.Kind == store.Deleted && c.Member == "":
 		return "Sortie supprimée" + nnbsp + ": " + c.Artist
 	case c.Kind == store.Deleted:
@@ -519,13 +528,20 @@ func Describe(e store.PushEvent) string {
 	return e.Member + " a ajouté " + e.Artist
 }
 
-// concertList names each concert with its time and venue: « Pomme (20 h, La Cigale), Zaz (La Source) ».
+// concertList names each concert with its time and venue: « Pomme (20 h, La Cigale), Zaz (La Source) », and
+// its venue's notice when its date is in doubt.
 func concertList(es []store.PushEvent) string {
 	concerts := make([]string, len(es))
 	for i, e := range es {
 		where := e.Venue
 		if e.Time != "" {
 			where = validate.FrTime(e.Time) + ", " + where
+		}
+		switch {
+		case e.VenueNotice == store.Postponed && !e.Rescheduled:
+			where += nnbsp + "; reporté, vérifie la date"
+		case e.VenueNotice == store.Gone:
+			where += nnbsp + "; la salle ne l'annonce plus, vérifie auprès d'elle"
 		}
 		concerts[i] = e.Artist + " (" + where + ")"
 	}
