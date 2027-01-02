@@ -318,7 +318,7 @@ func TestRefreshConcert(t *testing.T) {
 				"Reelax ne laisse rien lire : complète à la main.", `aria-describedby="prefill-msg" autofocus>Relire la billetterie`}, nil},
 			// A venue page naming its Shotgun event: the page kept, to be read again.
 			{"L'Ampérage link kept, not Shotgun's", concertValues("Mine", "2026-12-18", "", "V", amperageEvent, ""), []string{
-				"Heure, Prix.", `id="ticket_url" name="ticket_url" type="url" value="` + amperageEvent + `"`}, nil},
+				"Heure, Prix, Description.", `id="ticket_url" name="ticket_url" type="url" value="` + amperageEvent + `"`}, nil},
 		}
 		for _, tt := range tests {
 			t.Run(id+": "+tt.name, func(t *testing.T) {

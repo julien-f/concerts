@@ -269,7 +269,7 @@ func fromEvent(ev map[string]any, now time.Time, summaries ...string) Result {
 	res.Price = price(ev["offers"])
 	res.SoldOut = soldOut(ev["offers"])
 	res.Genre = genre(ev["genre"])
-	desc := prose(str(ev["description"]))
+	desc := Prose(str(ev["description"]))
 	for _, s := range summaries {
 		desc = breaksFrom(desc, s)
 	}
@@ -367,8 +367,8 @@ func unglue(s string) string {
 	return b.String()
 }
 
-// prose makes a JSON-LD description plain text: markup read as HTML, line feeds for CR, then clean.
-func prose(s string) string {
+// Prose makes a description (JSON-LD's, MC2's API's) plain text: markup read as HTML, line feeds for CR, then clean.
+func Prose(s string) string {
 	return clean(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(markupText(s)))
 }
 

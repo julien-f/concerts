@@ -95,11 +95,11 @@ func TestParsers(t *testing.T) {
 				"61424 | Último helecho | 2026-11-19 20:00 | MC2, 4 rue Paul Claudel, 38100 Grenoble | https://www.mc2grenoble.fr/spectacle/ultimo-helecho/ | 34 € | genre Danse",
 				"61602 | Jouer la lumière | 2026-12-06 11:00 | MC2, 4 rue Paul Claudel, 38100 Grenoble | https://www.mc2grenoble.fr/spectacle/jouer-la-lumiere/ | 13 €",
 				"61604 | Symphonie africaine | 2026-12-19 20:00 | MC2, 4 rue Paul Claudel, 38100 Grenoble | https://www.mc2grenoble.fr/spectacle/symphonie-africaine/ | 45 € | genre Jazz",
-				"10026980 | Stephan Eicher – Seul en scène | 2027-01-20 20:00 | MC2, 4 rue Paul Claudel, 38100 Grenoble | https://www.mc2grenoble.fr/spectacle/stephan-eicher-seul-en-scene/2027-01-20/ | 46 € | genre Musique, Théâtre",
+				"10026980 | Stephan Eicher – Seul en scène | 2027-01-20 20:00 | MC2, 4 rue Paul Claudel, 38100 Grenoble | https://www.mc2grenoble.fr/spectacle/stephan-eicher-seul-en-scene/2027-01-20/ | 46 € | genre Musique, Théâtre | description Dans ce seul en scène musical mis en scène par François Gremaud, Stephan Eicher se raconte autrement.",
 				"10026981 | Stephan Eicher – Seul en scène | 2027-01-21 20:00 | MC2, 4 rue Paul Claudel, 38100 Grenoble | https://www.mc2grenoble.fr/spectacle/stephan-eicher-seul-en-scene/2027-01-21/ | 46 € | genre Musique, Théâtre",
 				// Edited in: a venue of `[]` (as a tour gives), no venue key, a venue of a wrong
 				// field type: kept, without the compiled address.
-				"10030001 | Nova Test en tournée | 2027-02-01 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/tournee-en-isere/ | 20 €",
+				"10030001 | Nova Test en tournée | 2027-02-01 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/tournee-en-isere/ | 20 € | description L’ensemble Nova Test joue « Tirol ». Puis une tournée.",
 				"10030002 | Les Hiboux | 2027-02-02 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/les-hiboux/ | 20 €",
 				"10030003 | Faith in Test | 2027-02-03 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/faith-in-test/ | 20 €",
 				// Edited in, outside halls: named, with an entity; without street; marked up, without

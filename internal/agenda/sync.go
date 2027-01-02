@@ -337,7 +337,7 @@ func (f *fetcher) hop(ctx context.Context, v *Venue, res prefill.Result, now fun
 }
 
 // fill sets what the listing left empty from what its event's page gave: the listing, read
-// every run, wins (no listing gives a description or an on-sale date today). An address only
+// every run, wins (none gives an on-sale date today). An address only
 // for another hall or an event elsewhere: the venue's own is Venue.Address.
 func fill(l *listed, d store.EventDetail) {
 	l.time = cmp.Or(l.time, d.Time)

@@ -14,6 +14,7 @@ import (
 	"golang.org/x/net/html/atom"
 
 	"concerts/internal/prefill"
+	"concerts/internal/validate"
 )
 
 // euroGlued is « 42€ »: written « 42 € » as the form shows prices.
@@ -77,6 +78,7 @@ func mc2(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, erro
 			StartDate  string          `json:"start_date"` // local wall clock, « 2026-11-19 20:00:00 »
 			AllDay     bool            `json:"all_day"`
 			Cost       string          `json:"cost"`
+			About      string          `json:"description"` // HTML: paragraphs, a teaser's player
 			Categories []mc2Category   `json:"categories"`
 			Venue      json.RawMessage `json:"venue"`
 		} `json:"events"`
@@ -109,6 +111,7 @@ func mc2(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, erro
 		}
 		l.artist, l.full = cleanTitle(html.UnescapeString(e.Title))
 		l.price = euroGlued.ReplaceAllString(html.UnescapeString(e.Cost), "$1 €")
+		l.description = validate.FitParagraphs(prefill.Prose(e.About), validate.MaxDescriptionRunes)
 		l.genre = genre(labels...)
 		// One odd venue must not fail the page: elsewhere, without the compiled address.
 		var hall mc2Venue

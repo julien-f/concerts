@@ -106,15 +106,20 @@ func amperageTime(s string) string {
 }
 
 // amperage reads L'Ampérage's info column: `date-heure` (« 18 déc 2026 », then amperageTime's),
-// `tarif`, the Shotgun button; the artist from the h1, the title being « L'Ampérage — Artist ».
+// `tarif`, the Shotgun button; the artist from the h1, the title being « L'Ampérage — Artist »;
+// the description between the h1 and that column.
 func amperage(p page) Result {
 	var res Result
-	for _, t := range p.texts {
+	about := 0
+	for i, t := range p.texts {
 		switch {
 		case t.heading && res.Artist == "":
-			res.Artist = t.s
+			res.Artist, about = t.s, i+1
 		case hasClass(t, "date-heure") && res.Date == "":
 			res.Date = FrenchDate(t.s)
+			if about > 0 && res.Description == "" {
+				res.Description = joinBlocks(p.texts[about:i], func(text) bool { return false })
+			}
 		case hasClass(t, "date-heure") && res.Time == "":
 			res.Time = amperageTime(t.s)
 		case hasClass(t, "tarif") && res.Price == "":
@@ -132,7 +137,7 @@ func amperage(p page) Result {
 // the listing loses, else the line « Date : », both without year (the first paragraph's is missing
 // on some pages); the first time of the line « Horaires : », else the one after a « | » in the
 // first text after « Partager sur facebook » (« Vendredi 11 décembre 2026 | 22h – 6h | … », never
-// in a bill after « – »); the paragraph « Prix : »; the Shotgun button.
+// in a bill after « – »); the paragraph « Prix : »; the Shotgun button; austraAbout.
 func austraRocks(p page) Result {
 	texts := p.texts
 	day := ""
@@ -154,8 +159,38 @@ func austraRocks(p page) Result {
 			res.Time = FrenchTime(after)
 		}
 	}
-	res.TicketURL = shotgunLink(p)
+	res.TicketURL, res.Description = shotgunLink(p), austraAbout(texts)
 	return res
+}
+
+// austraPractical is the heading of the practical lines (date, place, prices), after the description.
+var austraPractical = regexp.MustCompile(`(?i)^info(?:rmation)?s pratiques`)
+
+// austraAbout reads the paragraphs from the date block and the share link (`picto`), in either
+// order, to the practical lines, else to the ticket button (`darkwhite`, as the share link is),
+// without the first one when it repeats the date: « Vendredi 15 janvier – Nasty Night #8 », then its hours.
+func austraAbout(texts []text) string {
+	start, end := 0, 0
+	for i, t := range texts {
+		if hasClass(t, "event-locality") || hasClass(t, "picto") {
+			start = i + 1
+		} else if start > 0 && (austraPractical.MatchString(t.s) || hasClass(t, "darkwhite")) {
+			end = i
+			break
+		}
+	}
+	if start >= end {
+		return ""
+	}
+	texts = texts[start:end]
+	if day, _, _ := strings.Cut(strings.ToLower(texts[0].s), " "); slices.Contains(frenchDays, day) {
+		next := slices.IndexFunc(texts[1:], func(t text) bool { return t.para })
+		if next < 0 {
+			return ""
+		}
+		texts = texts[next+1:]
+	}
+	return joinBlocks(texts, func(text) bool { return false })
 }
 
 // labelled returns what follows « <label> : » to its paragraph's end, one string per line; nil if none.

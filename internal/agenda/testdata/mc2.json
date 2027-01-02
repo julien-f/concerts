@@ -172,6 +172,7 @@
    "start_date": "2027-01-20 20:00:00",
    "end_date": "2027-01-20 20:00:00",
    "timezone": "Europe/Paris",
+   "description": "<p>Dans ce seul en scène musical mis en scène par François Gremaud, Stephan Eicher se raconte autrement.</p>",
    "cost": "46€",
    "categories": [
     {
@@ -248,6 +249,7 @@
    "start_date": "2027-02-01 20:00:00",
    "end_date": "2027-02-01 22:00:00",
    "timezone": "Europe/Paris",
+   "description": "<p>L&rsquo;ensemble <em>Nova Test</em> joue « Tirol ».</p>\n<p>Puis une tournée.</p>\n<p><iframe loading=\"lazy\" title=\"TEASER Nova Test\" src=\"https://www.youtube.com/embed/x\"></iframe></p>",
    "cost": "20€",
    "categories": [
     {
