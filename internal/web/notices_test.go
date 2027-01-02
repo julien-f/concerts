@@ -58,3 +58,54 @@ func TestNoticeAsks(t *testing.T) {
 		})
 	}
 }
+
+// Where a notice shows, and what a cancelled outing no longer offers: to buy, « Complet », who goes (public card).
+func TestNoticeShown(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		notice, hint string
+		sells        bool
+	}{
+		{store.Cancelled, "", false},
+		{store.Postponed, "Reporté\u202f: vérifie la date auprès de la salle.", true},
+		{store.Gone, "La salle ne l&#39;annonce plus à cette date\u202f: vérifie auprès d&#39;elle.", true},
+	} {
+		t.Run(tt.notice, func(t *testing.T) {
+			t.Parallel()
+			ts := newTestServer(t) // 2026-06-01
+			lea, secret := ts.member(t, "Léa")
+			g := "/g/" + secret
+			ts.importInto(t, secret, "salle-a",
+				store.Concert{Artist: "Pomme", Date: "2026-06-05", Venue: "V", TicketURL: "https://tickets.example/p", SoldOut: true},
+				store.Concert{Artist: "Zaz", Date: "2026-06-05", Venue: "V"})
+			lea.postRedirect(t, g+"/concerts/2/status", url.Values{"status": {"going"}})
+			ts.exec(t, "UPDATE concerts SET notice = ?, notice_date = date WHERE id = 1", tt.notice)
+			_, listings := lea.get(t, g+"/listings") // « À l'affiche », until answered
+			lea.postRedirect(t, g+"/concerts/1/status", url.Values{"status": {"interested"}})
+			label, page := noticeLabel(tt.notice), ts.concertURL(t, secret, 1)
+			tag := `<span class="tag">` + label + `</span>`
+			_, list := lea.get(t, g)
+			_, member := lea.get(t, page)
+			_, public := ts.browser(t).get(t, page)
+			assertContains(t, listings, tag)
+			assertContains(t, list, tag)
+			assertContains(t, member, tag, `data-share-text="`+label+` · Pomme, `)
+			assertContains(t, public, tag, `<meta property="og:title" content="`+label+` · Pomme">`)
+			for name, body := range map[string]string{"listings": listings, "list": list, "concert page": member, "public card": public} {
+				if got := strings.Contains(body, "https://tickets.example/p"); got != tt.sells {
+					t.Errorf("%s: ticket link %v, want %v", name, got, tt.sells)
+				}
+				if got := strings.Contains(body, ">Complet</span>"); got != tt.sells {
+					t.Errorf("%s: « Complet » %v, want %v", name, got, tt.sells)
+				}
+				if tt.hint != "" && name != "list" && name != "listings" {
+					assertContains(t, body, tt.hint)
+				}
+			}
+			_, other := lea.get(t, ts.concertURL(t, secret, 2))
+			if got := strings.Contains(other, "Même jour"); got != tt.sells {
+				t.Errorf("« Même jour » names it: %v, want %v", got, tt.sells)
+			}
+		})
+	}
+}

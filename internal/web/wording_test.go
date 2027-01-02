@@ -15,7 +15,8 @@ import (
 var (
 	concertWord      = regexp.MustCompile(`(?i)\bconcerts?\b`)
 	masculineWording = regexp.MustCompile(`\bPassés\b|\b(ajouté|annoncé|modifié) par\b`)
-	wordingAllowed   = strings.NewReplacer("Ciné concert", "", "Ciné-concert", "", "Récit-concert", "", "Un ticket de concert", "")
+	wordingAllowed   = strings.NewReplacer("Ciné concert", "", "Ciné-concert", "", "Récit-concert", "", "Un ticket de concert", "",
+		"Plus annoncé par la salle", "") // the tag: the venue's words, like « Annulé »
 	// Attributes a member reads or hears; value but on hidden inputs.
 	readAttrs = map[string]bool{"alt": true, "title": true, "aria-label": true, "placeholder": true, "content": true, "value": true}
 )

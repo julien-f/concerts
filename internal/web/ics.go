@@ -57,7 +57,7 @@ func eventPage(base string, c store.Concert) string { return base + "/c/" + c.To
 
 // vevent is c's VEVENT, unfolded. Its only link to the site is c's public page under base: the secret
 // must not reach a calendar provider. Times are UTC, so it needs no VTIMEZONE. summaryPrefix starts the
-// SUMMARY; transparent marks the event as free time.
+// SUMMARY; transparent marks the event as free time, which a cancelled one always is.
 func vevent(groupID int64, base string, c store.Concert, stamp time.Time, summaryPrefix string, transparent bool) []string {
 	lines := []string{
 		"BEGIN:VEVENT",
@@ -72,9 +72,9 @@ func vevent(groupID int64, base string, c store.Concert, stamp time.Time, summar
 		lines = append(lines, "DTSTART:"+start, "DTEND:"+end)
 	}
 	// URL for Apple's calendars, which show it; DESCRIPTION repeats it for the others.
-	lines = append(lines, "SUMMARY:"+icsEscape.Replace(summaryPrefix+c.Artist), "LOCATION:"+icsEscape.Replace(eventLocation(c)),
+	lines = append(lines, "SUMMARY:"+icsEscape.Replace(summaryPrefix+noticedTitle(c)), "LOCATION:"+icsEscape.Replace(eventLocation(c)),
 		"URL:"+eventPage(base, c), "DESCRIPTION:"+icsEscape.Replace(eventDetails(base, c)))
-	if transparent {
+	if transparent || c.VenueNotice == store.Cancelled {
 		lines = append(lines, "TRANSP:TRANSPARENT")
 	}
 	return append(lines, "END:VEVENT")
@@ -88,10 +88,10 @@ func eventLocation(c store.Concert) string {
 	return c.Venue + ", " + c.Address
 }
 
-// eventDetails is the event's description: its page under base, then its ticket link if any.
+// eventDetails is the event's description: its page under base, then its ticket link if any, unless cancelled.
 func eventDetails(base string, c store.Concert) string {
 	d := "Sur le site : " + eventPage(base, c)
-	if c.TicketURL != "" {
+	if c.TicketURL != "" && c.VenueNotice != store.Cancelled {
 		d += "\nBillets : " + c.TicketURL
 	}
 	return d
@@ -118,7 +118,7 @@ func ics(groupID int64, base string, c store.Concert, stamp time.Time) string {
 // event holds, never a group link.
 func googleAgenda(base string, c store.Concert) string {
 	start, end, _ := eventTimes(c)
-	v := url.Values{"action": {"TEMPLATE"}, "text": {c.Artist}, "dates": {start + "/" + end}, "location": {eventLocation(c)},
+	v := url.Values{"action": {"TEMPLATE"}, "text": {noticedTitle(c)}, "dates": {start + "/" + end}, "location": {eventLocation(c)},
 		"details": {eventDetails(base, c)}}
 	return "https://calendar.google.com/calendar/render?" + v.Encode()
 }

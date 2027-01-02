@@ -301,7 +301,9 @@ func newStatusBlock(gr *groupRequest, roster map[int64]person, c store.Concert, 
 		}
 		return b
 	}
-	b.SameDay = sameDays(gr, c, mine.Status)
+	if !cancelled {
+		b.SameDay = sameDays(gr, c, mine.Status)
+	}
 	for _, l := range statusLabels {
 		status.Buttons = append(status.Buttons, statusButton{Status: l.Value, Label: l.Button, Icon: l.Value, Pressed: l.Value == mine.Status})
 	}
