@@ -324,10 +324,17 @@ func dateIn(s string) string {
 // for an event over two days: the start.
 var belleDate = regexp.MustCompile(`^(?:Du )?(\d\d\.\d\d\.\d\d) / (.+)$`)
 
+// FaceB is La Belle Électrique's second hall, and FaceBAddress its address as the form stores it
+// (its event pages' « Où ? », checked 2027-01-02).
+const (
+	FaceB        = "La Face B"
+	FaceBAddress = "42 boulevard Clemenceau, 38100 Grenoble"
+)
+
 // belleElectrique reads the first date and time (`date-xl`, or `date-m` for an event over two
 // days; related events after it have both), the price between it and « Billetterie » (not the
-// hero tag before it, nor related events after), the artist blocks after « Billetterie », and
-// the billetterie link, else, sold out, the Reelax one.
+// hero tag before it, nor related events after), the artist blocks after « Billetterie »,
+// the billetterie link, else, sold out, the Reelax one, and the hall when it is FaceB.
 func belleElectrique(p page) Result {
 	res := Result{TicketURL: cmp.Or(ticketLink(p), reelaxLink(p))}
 	texts := p.texts
@@ -361,11 +368,19 @@ func belleElectrique(p page) Result {
 		}
 	}
 	res.Description = belleAbout(texts[i+1:])
+	if w := belleWhere(texts); w >= 0 && w+1 < len(texts) && strings.EqualFold(texts[w+1].s, FaceB) {
+		res.Venue, res.Address = FaceB, FaceBAddress
+	}
 	return res
 }
 
 // soldOutTitle is La Belle Électrique's title of a sold-out event: « COMPLET • Pomme ».
 var soldOutTitle = regexp.MustCompile(`(?i)^complet[ \x{a0}\x{202f}]*[•·]`)
+
+// belleWhere is the index of the heading « Où ? », which the hall follows; -1 if none.
+func belleWhere(texts []text) int {
+	return slices.IndexFunc(texts, func(t text) bool { return t.heading && strings.Join(strings.Fields(t.s), "") == "Où?" })
+}
 
 // belleAbout reads the artist blocks (heading, paragraphs) from the first heading after
 // « Billetterie » (not the organiser's line before it) to « Où ? », without photo credits or
@@ -377,7 +392,7 @@ func belleAbout(texts []text) string {
 	}
 	texts = texts[b+1:]
 	start := slices.IndexFunc(texts, func(t text) bool { return t.heading })
-	end := slices.IndexFunc(texts, func(t text) bool { return t.heading && strings.Join(strings.Fields(t.s), "") == "Où?" })
+	end := belleWhere(texts)
 	if start < 0 || end < start {
 		return ""
 	}
