@@ -313,8 +313,9 @@ func (s *server) view(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 			}
 		}
 	}
+	next := nextOuting(cs, statuses, today, p.Affiche)
 	if gr.Welcome {
-		gr.NextOuting = nextOuting(cs, statuses, today, p.Affiche)
+		gr.NextOuting = next
 	}
 	isNew := store.NewImports(cs, s.now()) // likewise
 	var upcoming, past []store.Concert
@@ -418,7 +419,7 @@ func (s *server) view(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 		}
 	}
 	if !p.Affiche && r.Method == http.MethodGet { // a HEAD shows nothing, so counts for nothing
-		if err := s.showTip(r.Context(), p, today, nextOuting(cs, statuses, today, false) == ""); err != nil {
+		if err := s.showTip(r.Context(), p, today, next == ""); err != nil {
 			s.fail(w, r, err)
 			return
 		}
