@@ -18,6 +18,10 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 ## Under way
 
+### RPO followed by group 1
+
+**Under way:** decided 2027-01-02, waits for the deploy of slice 63. Then `scripts/admin follow-venue 1 rpo`, and `scripts/admin sync` until `event_pages_left=0` for `rpo` (4 runs on a copy; until then some of its 39 concerts show the town as their hall). A week later, read `scripts/admin logs week` for notices set wrongly and failed sources.
+
 ### Accounts, the group link as an invitation
 
 **Under way:** slice 43 shipped ([ADR 0017](decisions/0017-accounts-bound-to-the-browser.md)). Left for slice 44 ([plan](plans/accounts.md) while it lasts), deployed about two weeks after 43:
