@@ -5,3 +5,6 @@ const display = `${installed ? "appli installée" : "navigateur"}, ${innerWidth}
 document.getElementById("display").value = display;
 document.getElementById("display-shown").textContent = display;
 for (const id of ["display-label", "display-shown"]) document.getElementById(id).hidden = false;
+try {
+  sessionStorage.setItem("feedback", "opened"); // for replies.js
+} catch {} // storage off or full
