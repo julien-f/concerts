@@ -255,6 +255,8 @@ func TestSyncShrunk(t *testing.T) {
 		{"8 to 3", []int{8, 3}, "ok, -"},
 		{"20 to 10", []int{20, 10}, "ok, -"},
 		{"for good", []int{81, 20, 20, 20, 20, -1, 20, 20, 20, 20, 9}, "ok, shrunk, -, -, -, -, -, -, -, -, shrunk"},
+		{"after an outage", []int{81, -1, -1, -1, -1, -1, -1, -1, -1, 20, 20, 81}, "ok, -, down, -, -, -, -, -, -, shrunk, -, recovered"},
+		{"twice", []int{81, 20, 81, 81, 81, 81, 81, 81, 81, 20}, "ok, shrunk, recovered, -, -, -, -, -, -, shrunk"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()

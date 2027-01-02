@@ -533,7 +533,7 @@ sources  (key PK,  -- a venue key, 'sync' for the run itself, 'backup' for the n
           state CHECK IN ('ok','failing'), kind NULL,  -- down, parser, event_pages, shrunk, stale, failed
           since NULL, failures DEFAULT 0, last_ok NULL,  -- failures: runs in a row
           told DEFAULT 'ok', told_kind NULL,  -- the state and kind the operator was last told
-          upcoming NULL, upcoming_on NULL)  -- upcoming events of the last listing that had not shrunk, its Paris date
+          upcoming NULL, shrunk_on NULL)  -- upcoming events of the last listing that had not shrunk; Paris date of the first shrunken one since
 operator (id PK CHECK (id = 1), account_id → accounts,  -- who gets the source alerts
           test_asked NULL, tried NULL, tried_sent, tried_failed, tried_test)  -- the test asked; notify's last attempt (slice 50)
 -- members also: own_push_kinds NULL (NULL: the account's kinds, as an unclaimed member gets the default; '' « Rien pour ce groupe »; slice 52), seen_on NULL (Paris date of the last visit),

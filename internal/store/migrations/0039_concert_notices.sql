@@ -19,7 +19,7 @@ CREATE TABLE event_pages (
     PRIMARY KEY (source, source_id)
 ) STRICT, WITHOUT ROWID;
 
--- The upcoming events of the source's last listing judged whole, and its Paris date: one far shorter
--- is an alert (shrunk).
+-- The upcoming events of the source's last listing judged whole: one far shorter is an alert (shrunk) for
+-- a week from shrunk_on, the Paris date of the first such listing, NULL if the last had not shrunk.
 ALTER TABLE sources ADD COLUMN upcoming INTEGER;
-ALTER TABLE sources ADD COLUMN upcoming_on TEXT;
+ALTER TABLE sources ADD COLUMN shrunk_on TEXT;

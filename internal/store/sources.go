@@ -73,22 +73,24 @@ func (s *Store) SourceResult(ctx context.Context, key, kind string) error {
 }
 
 // ListingSize reports whether source key's listing, read without error today with n upcoming events, shrank
-// (SourceShrunk): under half of the last one that had not, was, kept while it lasts. After shrinkDays, n is
-// the new level, accepted without a recovery told. Call it before SourceResult.
+// (SourceShrunk): under half of the last one that had not, was, kept while it lasts. shrinkDays after the first
+// such listing, n is the new level, accepted without a recovery told. Call it before SourceResult.
 func (s *Store) ListingSize(ctx context.Context, key string, n int, today string) (was int, shrunk bool, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT coalesce(upcoming, 0), coalesce(date(upcoming_on, ?), '') >= ? FROM sources WHERE key = ?`,
-		fmt.Sprintf("+%d days", shrinkDays), today, key).Scan(&was, &shrunk)
+	var waiting bool // less than shrinkDays since the first shrunken listing, this one if none
+	err = s.db.QueryRowContext(ctx, `SELECT coalesce(upcoming, 0), date(coalesce(shrunk_on, ?1), ?2) > ?1 FROM sources WHERE key = ?3`,
+		today, fmt.Sprintf("+%d days", shrinkDays), key).Scan(&was, &waiting)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, false, err
 	}
 	under := was >= shrinkFrom && 2*n < was
-	if shrunk = shrunk && under; shrunk {
-		return was, true, nil
+	if under && waiting {
+		_, err = s.db.ExecContext(ctx, "UPDATE sources SET shrunk_on = coalesce(shrunk_on, ?) WHERE key = ?", today, key)
+		return was, err == nil, err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO sources (key, state, since, upcoming, upcoming_on) VALUES (?1, 'ok', ?2, ?3, ?4)
-		ON CONFLICT (key) DO UPDATE SET upcoming = excluded.upcoming, upcoming_on = excluded.upcoming_on,
-			told = iif(?5 AND told_kind = 'shrunk', 'ok', told), told_kind = iif(?5 AND told_kind = 'shrunk', NULL, told_kind)`,
-		key, s.timestamp(), n, today, under)
+	_, err = s.db.ExecContext(ctx, `INSERT INTO sources (key, state, since, upcoming) VALUES (?1, 'ok', ?2, ?3)
+		ON CONFLICT (key) DO UPDATE SET upcoming = excluded.upcoming, shrunk_on = NULL,
+			told = iif(?4 AND told_kind = 'shrunk', 'ok', told), told_kind = iif(?4 AND told_kind = 'shrunk', NULL, told_kind)`,
+		key, s.timestamp(), n, under)
 	return was, false, err
 }
 

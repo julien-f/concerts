@@ -15,7 +15,7 @@ Status: accepted (2027-01-02). Supersedes « a cancelled concert stays until a m
 - **Same concert, other id**: one missing row and one new event matching each other alone (same bill and day; for RPO the same show) are one: the row takes the id, so its answers stay.
 - **Asked**: nothing of a cancelled concert (reminders, « Tu y vas ? », ratings), nor how one was that was postponed without a new date.
 - **Told**, to those who answered, in the 10:00 run ([ADR 0019](0019-notifications-act-or-inform.md)): cancelled and postponed, and a cancellation withdrawn to those told of it. « Plus annoncé » is not.
-- **A listing under half of its last good size**, from 10 events, is an alert ([ADR 0018](0018-source-alerts-by-push.md), `shrunk`) and has no page checked: a broken parser must not call concerts gone. The new size is accepted after 7 days.
+- **A listing under half of its last good size**, from 10 events, is an alert ([ADR 0018](0018-source-alerts-by-push.md), `shrunk`) and has no page checked: a broken parser must not call concerts gone. The new size is accepted 7 days after the first such listing: an outage before it does not count.
 
 ## Rejected
 
