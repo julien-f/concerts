@@ -111,7 +111,7 @@ func mc2(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, erro
 		}
 		l.artist, l.full, l.notice = cleanTitle(html.UnescapeString(e.Title))
 		l.price = euroGlued.ReplaceAllString(html.UnescapeString(e.Cost), "$1 €")
-		l.description = validate.FitParagraphs(prefill.Prose(e.About), validate.MaxDescriptionRunes)
+		l.description = validate.FitParagraphs(prefill.Prose(html.UnescapeString(e.About)), validate.MaxDescriptionRunes)
 		l.genre = genre(labels...)
 		// One odd venue must not fail the page: elsewhere, without the compiled address.
 		var hall mc2Venue

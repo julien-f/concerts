@@ -196,6 +196,7 @@ func TestProse(t *testing.T) {
 		{"Un duo\u2800ici", "Un duo ici"},
 		{"R&amp;B <3, sans balise", "R&amp;B <3, sans balise"},     // no markup: an entity left is text
 		{"<p>R&amp;B</p><p>Soul<br>Funk</p>", "R&B\n\nSoul\nFunk"}, // markup: HTML, entities decoded
+		{"<style>p { color: red }</style><script></script>Un <b>duo</b><script>x()</script>", "Un duo"},
 	}
 	for _, tt := range tests {
 		if got := Prose(tt.in); got != tt.want {

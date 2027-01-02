@@ -388,7 +388,7 @@ func markupText(s string) string {
 	var b strings.Builder
 	z := html.NewTokenizer(strings.NewReader(s))
 	for {
-		switch z.Next() {
+		switch tt := z.Next(); tt {
 		case html.ErrorToken:
 			return b.String()
 		case html.TextToken:
@@ -396,8 +396,12 @@ func markupText(s string) string {
 				b.Write(t)
 			}
 		case html.StartTagToken, html.EndTagToken, html.SelfClosingTagToken:
-			if name, _ := z.TagName(); slices.Contains(blockTags, string(name)) {
+			name, _ := z.TagName()
+			if slices.Contains(blockTags, string(name)) {
 				b.WriteByte('\n')
+			}
+			if tt == html.StartTagToken && (string(name) == "style" || string(name) == "script") {
+				z.Next() // its content, one text token, or its end tag
 			}
 		}
 	}

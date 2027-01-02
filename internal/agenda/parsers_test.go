@@ -106,7 +106,7 @@ func TestParsers(t *testing.T) {
 				// address; without a name (elsewhere).
 				"10030004 | Nova Test | 2027-02-04 20:00 | L’Odyssée, Eybens, 89 avenue Jean Jaurès, 38320 Eybens | https://www.mc2grenoble.fr/spectacle/nova-test-odyssee/ | 20 €",
 				"10030005 | Les Hiboux à Meylan | 2027-02-05 20:00 | L’Hexagone, Meylan, 38240 Meylan | https://www.mc2grenoble.fr/spectacle/les-hiboux-hexagone/ | 20 €",
-				"10030006 | Les Hiboux en tournée | 2027-02-06 20:00 | Tournée en Isère Création itinérante, | https://www.mc2grenoble.fr/spectacle/tournee-hiboux/ | 20 €",
+				"10030006 | Les Hiboux en tournée | 2027-02-06 20:00 | Tournée en Isère Création itinérante, | https://www.mc2grenoble.fr/spectacle/tournee-hiboux/ | 20 € | description Duo & quatuor, sans balise",
 				"10030007 | Faith in Test au musée | 2027-02-07 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/sans-nom/ | 20 €",
 				// Markup inside a word: no space added.
 				"10030008 | Nova Test encore | 2027-02-08 20:00 | L’Odyssée, Eybens, | https://www.mc2grenoble.fr/spectacle/nova-test-odyssee-2/ | 20 €",
