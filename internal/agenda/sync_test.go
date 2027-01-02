@@ -1159,22 +1159,31 @@ func TestSyncSourceRuns(t *testing.T) {
 	}
 }
 
-// TestSyncSourceCancelled: a cancelled run records the venues it read, not itself.
+// TestSyncSourceCancelled: a run cancelled while it reads a venue, or just after, records the venues before, not itself.
 func TestSyncSourceCancelled(t *testing.T) {
 	t.Parallel()
-	env := newSyncEnv(t, map[string]string{"/a": "a|A|2026-12-01|20:00|/e/a\n", "/b": "b|B|2026-12-02|20:00|/e/b\n"})
-	env.group("g", "a", "b")
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	env.site.before = func(r *http.Request) {
-		if r.URL.Path == "/b" {
+	for _, read := range []bool{false, true} {
+		env := newSyncEnv(t, map[string]string{"/a": "a|A|2026-12-01|20:00|/e/a\n", "/b": "b|B|2026-12-02|20:00|/e/b\n"})
+		env.group("g", "a", "b")
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		b := syncVenue("b", "/b", false, false)
+		b.parse = func(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.URL, error) {
 			cancel()
+			return pipeParser(page, body, today)
 		}
-	}
-	if _, err := env.run(ctx, []Venue{syncVenue("a", "/a", false, false), syncVenue("b", "/b", false, false)}); !errors.Is(err, context.Canceled) {
-		t.Errorf("Sync = %v, want context.Canceled", err)
-	}
-	if got := env.sources(t); got != "a ok  0" {
-		t.Errorf("sources = %q, want a's only", got)
+		if !read {
+			env.site.before = func(r *http.Request) {
+				if r.URL.Path == "/b" {
+					cancel()
+				}
+			}
+		}
+		if _, err := env.run(ctx, []Venue{syncVenue("a", "/a", false, false), b}); !errors.Is(err, context.Canceled) {
+			t.Errorf("listing read %v: Sync = %v, want context.Canceled", read, err)
+		}
+		if got := env.sources(t); got != "a ok  0" {
+			t.Errorf("listing read %v: sources = %q, want a's only", read, got)
+		}
 	}
 }

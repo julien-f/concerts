@@ -167,7 +167,8 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 	past := len(items) - len(upcoming)
 	upcoming = upcoming[:min(len(upcoming), maxEvents)]
 	check := false
-	if err == nil && dated && len(items)-past == len(upcoming) {
+	// Past the venue's deadline too, the listing being read, but a cancelled run keeps nothing of the venue.
+	if err == nil && dated && len(items)-past == len(upcoming) && !errors.Is(ctx.Err(), context.Canceled) {
 		whole = ids(items)
 		var was int
 		var shrunk bool
