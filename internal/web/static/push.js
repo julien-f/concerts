@@ -87,13 +87,12 @@ function enable() {
   subscribe().then(({ state, message }) => show(state, message));
 }
 
-// The offer after « J'y vais »: shown while this phone gets none of this group's notifications, on
-// at most 3 visits (no storage, no cap: no offer). Its parts: the offer, then what came once on.
+// The offer after « J'y vais » (partials.html), on at most 3 visits (no storage, no cap: no offer).
 let offerAllowed;
 
 function revealOffers() {
-  const offers = document.querySelectorAll("[data-push-offer][hidden]");
-  if (pushState !== "off" || !offers.length) return;
+  const offers = document.querySelectorAll(`[data-push-offer="${pushState}"][hidden]`);
+  if (!offers.length) return;
   try {
     if (offerAllowed === undefined) {
       const n = +localStorage.getItem("pushOffers");
@@ -113,7 +112,7 @@ function offer(tapped) {
   subscribe().then(({ state, message }) => {
     pushState = state;
     if (state === "on") {
-      for (const o of document.querySelectorAll("[data-push-offer]")) {
+      for (const o of document.querySelectorAll('[data-push-offer="off"]')) {
         o.firstChild.hidden = true;
         o.lastChild.hidden = false;
       }

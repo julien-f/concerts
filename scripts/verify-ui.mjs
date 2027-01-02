@@ -794,8 +794,8 @@ const screens = [
       await p.goto(`${groupURL}/settings`);
       await p.click("[data-push-off]");
       await p.waitForSelector('#push [role=status]:has-text("désactivées")');
-      // Blocked, iPhone Safari, or shown on 3 visits already: no offer.
-      for (const [stub, offers] of [["denied", null], ["ios", null], [null, "3"]]) {
+      // Blocked, or shown on 3 visits already, iPhone Safari too: no offer.
+      for (const [stub, offers] of [["denied", null], [null, "3"], ["ios", "3"]]) {
         await p.evaluate(([stub, offers]) => {
           if (stub) localStorage.setItem("pushStub", stub);
           if (offers) localStorage.setItem("pushOffers", offers);
@@ -803,8 +803,18 @@ const screens = [
         await p.goto(groupURL);
         await goingAgain(p);
         await p.evaluate(() => localStorage.removeItem("pushStub"));
-        if (await p.isVisible("#c1 [data-push-offer]")) return `an offer with ${stub ?? `${offers} showings`}`;
+        if (await p.isVisible("#c1 [data-push-offer]")) return `an offer with ${stub ?? "no stub"}, ${offers ?? 0} showings`;
       }
+      // iPhone Safari: how to install the app instead, heard too.
+      await p.evaluate(() => (localStorage.setItem("pushStub", "ios"), localStorage.removeItem("pushOffers")));
+      await p.goto(groupURL);
+      await goingAgain(p);
+      await p.evaluate(() => localStorage.removeItem("pushStub"));
+      if (!(await p.isVisible('#c1 [data-push-offer="ios"] a[href$="/help#install"]'))) return "no « Comment faire » on an iPhone";
+      if (await p.isVisible("#c1 [data-push-offer-on]")) return "« Activer » on an iPhone outside the app";
+      const ios = await p.textContent("#answer-status[role=status]");
+      if (!ios.includes("J'y vais.") || !ios.includes("Comment faire")) return `on an iPhone, the status region says « ${ios} »`;
+      await p.locator("#c1").screenshot({ path: `${shotsDir}/push-offer-ios.png`, animations: "disabled" });
       // Off and on in one visit: one showing; the status region holds the answer and the offer.
       await p.evaluate(() => localStorage.setItem("pushOffers", "0"));
       await p.goto(groupURL);
