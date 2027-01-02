@@ -40,7 +40,8 @@ func TestSyncMissing(t *testing.T) {
 		"other|OtherDate|2026-12-03|20:00|/e/other\n" +
 		"same|SameDate|2026-12-04|20:00|/e/same\n" +
 		"fixed|Corrected|2026-12-05|20:00|/e/fixed\n" +
-		"del|Deleted|2026-12-06|20:00|/e/del\n"
+		"del|Deleted|2026-12-06|20:00|/e/del\n" +
+		"today|Today|2026-11-18|20:00|/e/today\n" // a 404 too, but a site may drop the day's show
 	env := newSyncEnv(t, map[string]string{"/l": listing,
 		"/e/two":   eventPage("2026-11-30T20:00:00+01:00") + "<p>et aussi mercredi 2 décembre 2026 à 20 h</p>",
 		"/e/other": eventPage("2026-12-13T20:00:00+01:00"),
@@ -79,7 +80,7 @@ func TestSyncMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 	kept, err := env.st.Concerts(ctx, left)
-	if err != nil || len(kept) != 7 {
+	if err != nil || len(kept) != 8 {
 		t.Fatalf("the other group: %d rows, %v", len(kept), err)
 	}
 	for _, c := range kept {
