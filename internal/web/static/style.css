@@ -164,6 +164,7 @@ button { cursor: pointer; }
   background: var(--paper); border: 1px solid var(--muted);
 }
 .banner p { margin: 0; }
+main:has([data-push-offer]:not([hidden])) > form.banner { display: none; }
 
 /* One style of small caps in ink, widely spaced: a stub's weekday and month (its day and hour set apart), month
    headings, the facts' and the diff's labels. */

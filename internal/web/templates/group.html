@@ -18,6 +18,17 @@
 <p>{{if and .DeletedByID (ne .DeletedByID $.Me.ID)}}{{.DeletedBy}} a supprimé {{.Artist}}{{else}}Sortie supprimée pour tout le groupe : {{.Artist}}{{end}}.</p>
 <form method="post" action="{{$.Base}}/concerts/{{.ID}}/restore"><button class="button secondary">Annuler la suppression</button></form>
 </div>{{end}}
+{{- /* No live region: a tip can wait. « Fermer » deletes it by htmx, tip.js moving the focus; style.css hides it while
+     push.js's offer shows. */}}
+{{with .Tip}}<form class="banner" method="post" action="{{$.Base}}/tips/{{.Key}}">
+<p>{{.Text}}</p>
+<input type="hidden" name="back" value="{{$.Tab}}">
+{{with $.Genre.Key}}<input type="hidden" name="genre" value="{{.}}">
+{{end -}}
+<p class="actions"><button class="button secondary">{{.Action}}</button>
+<button class="button secondary" name="close" value="1" data-hx-post="{{$.Base}}/tips/{{.Key}}" data-hx-target="closest form" data-hx-swap="delete">Fermer<span class="visually-hidden"> l'astuce</span></button></p>
+<script src="{{static "tip.js"}}" defer></script>
+</form>{{end}}
 {{if .Affiche}}
 <h2 class="visually-hidden">À l'affiche</h2>
 {{- /* « nouveaux » toggles its filter, shown while on even at 0 so one can leave it; then genres and venues. */}}

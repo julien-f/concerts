@@ -219,6 +219,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	mux.HandleFunc("GET /g/{secret}/feedback", s.inGroup(requireMe(s.feedback)))
 	mux.HandleFunc("POST /g/{secret}/feedback", s.inGroup(requireMe(s.sendFeedback)))
 	mux.HandleFunc("POST /g/{secret}/feedback/{id}/delete", s.inGroup(requireMe(s.deleteFeedback)))
+	mux.HandleFunc("POST /g/{secret}/tips/{tip}", s.inGroup(requireMe(s.endTip)))
 	mux.HandleFunc("POST /g/{secret}/logout", s.inGroup(requireMe(toSettings(http.StatusSeeOther)))) // « Ce n'est pas moi », before accounts: stale tabs
 	mux.HandleFunc("GET /g/{secret}/device", s.inGroup(toSettings(http.StatusMovedPermanently)))
 	mux.HandleFunc("POST /g/{secret}/device/code", s.inGroup(requireMe(s.deviceCode)))

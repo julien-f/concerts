@@ -260,7 +260,7 @@ func TestStatusPeople(t *testing.T) {
 	assertLacks(t, body, `<use href="#i-interested"/></svg>Intéresse`)
 }
 
-// TestPushOffer: after « J'y vais » on an upcoming outing, push.js may offer the eve's reminder;
+// TestPushOffer: after « J'y vais » on an upcoming outing, push.js may offer the eve's reminder, or how to install the app on an iPhone;
 // once on, the offer says which of the member's kinds come.
 func TestPushOffer(t *testing.T) {
 	t.Parallel()
@@ -332,9 +332,10 @@ func TestPushOffer(t *testing.T) {
 		if tt.want == "" {
 			assertLacks(t, body, "data-push-offer")
 		} else {
-			assertContains(t, body, `<p class="note" data-push-offer data-said="Te rappeler la veille`,
+			assertContains(t, body, `<p class="note" data-push-offer="off" data-said="Te rappeler la veille`,
 				`hidden><span>Te rappeler la veille`+"\u202f"+`? <button type="button" class="link" data-push-offer-on>Activer<span class="visually-hidden"> les notifications</span></button></span>`,
-				`<span hidden>`+tt.want+` <a href="`+g+`/settings#push">Choisir quoi recevoir</a></span></p>`)
+				`<span hidden>`+tt.want+` <a href="`+g+`/settings#push">Choisir quoi recevoir</a></span></p>`,
+				`l'appli installée. <a href="`+g+`/help#install">Comment faire</a></p>`)
 		}
 		if tt.kinds != nil {
 			lea.postRedirect(t, g+"/push/kinds", url.Values{"scope": {"account"}, "kind": {"added", "activity"}})

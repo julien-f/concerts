@@ -70,6 +70,7 @@ type homePage struct {
 	Deleted   *store.Concert // banner « Sortie supprimée » with « Annuler la suppression »
 	Others    []knownGroup   // « Autres groupes » under the group name
 	Ask       *statusBlock   // « Alors, Pomme hier ? »: my newest unrated « J'y vais » of the last askDays days
+	Tip       *tip           // one feature to discover, when nothing else is atop the list (showTip)
 
 	Latest string // week.Latest, for the « Quoi de neuf » tab's dot
 }
@@ -150,6 +151,21 @@ func viewFamilies(ks kinds, keep func(family) bool) []family {
 // added by a member, or imported from a venue and answered by someone.
 func visible(c store.Concert, statuses []store.Status) bool {
 	return c.Source == "" || len(statuses) > 0
+}
+
+// nextOuting is the outing the welcome banner asks for, « première » or « prochaine », when the list (under
+// affiche, « À l'affiche ») has none to come, cancelled ones aside, else "". The genre filter doesn't count.
+func nextOuting(cs []store.Concert, statuses map[int64][]store.Status, today string, affiche bool) string {
+	next := "première"
+	for _, c := range cs {
+		switch listed := visible(c, statuses[c.ID]); {
+		case c.Date >= today && c.VenueNotice != store.Cancelled && (listed || affiche):
+			return ""
+		case listed:
+			next = "prochaine"
+		}
+	}
+	return next
 }
 
 // outings loads what a list of cards needs: the group's concerts by date, their statuses by concert id, the members.
@@ -297,6 +313,10 @@ func (s *server) view(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 			}
 		}
 	}
+	next := nextOuting(cs, statuses, today, p.Affiche)
+	if gr.Welcome {
+		gr.NextOuting = next
+	}
 	isNew := store.NewImports(cs, s.now()) // likewise
 	var upcoming, past []store.Concert
 	for _, c := range cs {
@@ -394,6 +414,12 @@ func (s *server) view(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 		case err == nil && c.Deleted:
 			p.Deleted, p.Notice = &c, "Sortie supprimée"
 		case err != nil && !errors.Is(err, store.ErrNotFound):
+			s.fail(w, r, err)
+			return
+		}
+	}
+	if !p.Affiche && r.Method == http.MethodGet { // a HEAD shows nothing, so counts for nothing
+		if err := s.showTip(r.Context(), p, today, next == ""); err != nil {
 			s.fail(w, r, err)
 			return
 		}
