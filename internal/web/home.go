@@ -153,12 +153,12 @@ func visible(c store.Concert, statuses []store.Status) bool {
 }
 
 // nextOuting is the outing the welcome banner asks for, « première » or « prochaine », when the list (under
-// affiche, « À l'affiche ») has none to come, else "". The genre filter doesn't count.
+// affiche, « À l'affiche ») has none to come, cancelled ones aside, else "". The genre filter doesn't count.
 func nextOuting(cs []store.Concert, statuses map[int64][]store.Status, today string, affiche bool) string {
 	next := "première"
 	for _, c := range cs {
 		switch listed := visible(c, statuses[c.ID]); {
-		case c.Date >= today && (listed || affiche):
+		case c.Date >= today && c.VenueNotice != store.Cancelled && (listed || affiche):
 			return ""
 		case listed:
 			next = "prochaine"

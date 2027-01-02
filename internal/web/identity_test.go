@@ -608,6 +608,13 @@ func TestWelcome(t *testing.T) {
 	assertContains(t, body, "Ajoute la prochaine sortie")
 	_, body = lea.get(t, g+"/listings?"+welcomeQuery)
 	assertContains(t, body, "Touche «")
+	// Answered, so listed, then cancelled: still none to come, there either.
+	lea.postRedirect(t, g+"/concerts/2/status", url.Values{"status": {"going"}})
+	ts.exec(t, "UPDATE concerts SET notice = 'cancelled' WHERE id = 2")
+	for _, view := range []string{"", "/listings"} {
+		_, body = lea.get(t, g+view+"?"+welcomeQuery)
+		assertContains(t, body, "Ajoute la prochaine sortie")
+	}
 	lea.postRedirect(t, g+"/concerts", validConcert())
 	_, body = lea.get(t, g+"?"+welcomeQuery)
 	assertContains(t, body, "Touche «")
