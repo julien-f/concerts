@@ -73,6 +73,7 @@ Partial failures:
 ## Pace
 
 - Two agents, a worktree each, side by side, both merged into `sources-pass`: `sources-parsers` (1 to 7, 14, 16; migration 0038), then `sources-notices` (8 to 13, 17, 18; migration 0039). Shared files: `sync.go`, `cleanTitle`, `concerts.go`, in different functions.
+- Another branch series (`feedback`, `welcome-tips`, `short-help`) also adds migrations from 0038 and takes ADR 0022 and slices 60 to 62: just before landing, renumber the migrations to the next free numbers on `main` (no gap allowed) and fix their mentions; a slice here starts at 63.
 
 ## Dropped
 
