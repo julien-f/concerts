@@ -297,12 +297,13 @@ func (s *Store) answers(ctx context.Context, where string, groupID, memberID int
 }
 
 // Answered lists the group's live concerts dated from to to (Paris dates, both included) that
-// memberID answered status, by date then time; with unrated, only those memberID hasn't rated.
+// memberID answered status, by date then time, none cancelled; with unrated, only those memberID hasn't
+// rated, none postponed without a new date: it did not take place then.
 func (s *Store) Answered(ctx context.Context, groupID, memberID int64, from, to, status string, unrated bool) ([]PushEvent, error) {
 	return queryAll(ctx, s.db, pushEventFields, pushEventSelect+`'', s.status, '', coalesce(s.answered_at, c.created_at)
 		FROM statuses s JOIN concerts c ON c.id = s.concert_id
 		WHERE c.group_id = ? AND c.deleted_at IS NULL AND c.date >= ? AND c.date <= ? AND s.member_id = ? AND s.status = ?
-			AND (NOT ? OR s.rating IS NULL)
+			AND c.notice IS NOT 'cancelled' AND (NOT ? OR s.rating IS NULL AND NOT `+stillPostponed+`)
 		ORDER BY c.date, c.time IS NOT NULL, c.time, c.id`, groupID, from, to, memberID, status, unrated)
 }
 

@@ -27,7 +27,7 @@ const (
 	Spare4 = "spare4"
 )
 
-// ErrNotRateable is returned when a rating targets a concert that is not past or that the
+// ErrNotRateable is returned when a rating targets a concert that is not past, was cancelled or that the
 // member did not answer « J'y vais ».
 var ErrNotRateable = errors.New("not rateable")
 
@@ -99,7 +99,8 @@ func (s *Store) SetStatus(ctx context.Context, groupID, concertID, memberID int6
 func (s *Store) SetRating(ctx context.Context, groupID, concertID, memberID int64, rating, today string) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE statuses SET rating = nullif(?5, '')
 		WHERE concert_id = ?1 AND member_id = ?2 AND status = 'going' AND EXISTS (
-			SELECT 1 FROM concerts c WHERE c.id = statuses.concert_id AND c.group_id = ?3 AND c.deleted_at IS NULL AND c.date < ?4)
+			SELECT 1 FROM concerts c WHERE c.id = statuses.concert_id AND c.group_id = ?3 AND c.deleted_at IS NULL AND c.date < ?4
+				AND c.notice IS NOT 'cancelled')
 		AND EXISTS (SELECT 1 FROM members m WHERE m.id = statuses.member_id AND m.group_id = ?3)`,
 		concertID, memberID, groupID, today, rating)
 	if err != nil {

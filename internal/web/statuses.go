@@ -274,17 +274,18 @@ func statusLines(roster map[int64]person, statuses []store.Status, me int64, upc
 // newStatusBlock builds the block: statusLines, and for an identified member, their buttons. Upcoming:
 // status buttons. Past: one status button, « J'y étais » (going), then rating buttons for a member who
 // went. Upcoming, on the concert page, a member going gets spare places buttons. « Quoi de neuf » (back
-// "news") shows the buttons only, asking « Tu y vas ? ». roster is nil on « Quoi de neuf ».
+// "news") shows the buttons only, asking « Tu y vas ? ». Cancelled: nobody went, so past, it asks nothing. roster is nil on « Quoi de neuf ».
 func newStatusBlock(gr *groupRequest, roster map[int64]person, c store.Concert, statuses []store.Status, back string, upcoming bool) statusBlock {
 	b := statusBlock{Base: gr.Base, ConcertID: c.ID, Artist: c.Artist, Back: back}
+	cancelled := c.VenueNotice == store.Cancelled
 	if back != "news" {
 		var me int64
 		if gr.Me != nil {
 			me = gr.Me.ID
 		}
-		b.Lines = statusLines(roster, statuses, me, upcoming)
+		b.Lines = statusLines(roster, statuses, me, upcoming || cancelled)
 	}
-	if gr.Me == nil {
+	if gr.Me == nil || cancelled && !upcoming {
 		return b
 	}
 	mine := answerOf(statuses, gr.Me.ID)
@@ -560,7 +561,7 @@ func (s *server) setStatus(w http.ResponseWriter, r *http.Request, gr *groupRequ
 			notes = append(notes, "Places en trop retirées.")
 		}
 		// The eve's reminder, for an upcoming outing.
-		if status == store.Going && c.Date > s.today() && slices.Contains(gr.Me.PushKinds, push.KindTodo) {
+		if status == store.Going && c.VenueNotice != store.Cancelled && c.Date > s.today() && slices.Contains(gr.Me.PushKinds, push.KindTodo) {
 			b.OfferPush = pushDone(gr.Me.PushKinds)
 		}
 		b.Note = strings.TrimSpace(strings.Join(notes, " "))
