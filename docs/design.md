@@ -78,6 +78,8 @@ Mobile first (390 px), one column, max 40 rem wide. From 48 rem (computers, and 
 ```
 ┌──────────────────────────────┐
 │ Rejoindre Les copains        │  h1
+│ Vois qui va à quelle sortie, │  what the app is for; not on
+│ réponds, propose les tiennes.│  « Tu es bien Léa ? »
 │ Ce lien est une invitation : │  hint
 │ garde-le entre vous.         │
 │ Ton nom est dans la liste ?  │  names never claimed only;

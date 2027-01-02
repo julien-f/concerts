@@ -18,6 +18,7 @@
 <a class="button secondary block" href="{{$.Base}}{{with $.Next}}?next={{.}}{{end}}">Non, revenir à la liste</a>
 </form>
 {{- else}}
+<p>Vois qui va à quelle sortie, réponds, propose les tiennes.</p>
 <p class="hint">Ce lien est une invitation : garde-le entre vous.</p>
 {{if .CodeFirst}}{{template "code" .}}{{end}}
 {{if .Members}}
