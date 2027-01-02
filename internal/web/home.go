@@ -70,6 +70,7 @@ type homePage struct {
 	Deleted   *store.Concert // banner « Sortie supprimée » with « Annuler la suppression »
 	Others    []knownGroup   // « Autres groupes » under the group name
 	Ask       *statusBlock   // « Alors, Pomme hier ? »: my newest unrated « J'y vais » of the last askDays days
+	Tip       *tip           // one feature to discover, when nothing else is atop the list (showTip)
 
 	Latest string // week.Latest, for the « Quoi de neuf » tab's dot
 }
@@ -412,6 +413,12 @@ func (s *server) view(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 		case err == nil && c.Deleted:
 			p.Deleted, p.Notice = &c, "Sortie supprimée"
 		case err != nil && !errors.Is(err, store.ErrNotFound):
+			s.fail(w, r, err)
+			return
+		}
+	}
+	if !p.Affiche && r.Method == http.MethodGet { // a HEAD shows nothing, so counts for nothing
+		if err := s.showTip(r.Context(), p, today, nextOuting(cs, statuses, today, false) == ""); err != nil {
 			s.fail(w, r, err)
 			return
 		}

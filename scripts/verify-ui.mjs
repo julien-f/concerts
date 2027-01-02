@@ -223,13 +223,13 @@ const concertHead = async (p) => {
   await p.emulateMedia({ forcedColors: "none" });
   return kept ? null : "in forced colors the head's date column has no border";
 };
-// goingAgain clears « J'y vais » on the first card, then gives it again, each time until push.js saw the swap.
-const goingAgain = async (p) => {
+// goingAgain clears « J'y vais » (by default the first card's), then gives it again, each time until push.js saw the swap.
+const goingAgain = async (p, button = "#c1-going") => {
   for (const pressed of ["false", "true"]) {
     const loaded = p.evaluate(() => new Promise((r) => document.addEventListener("htmx:load", r, { once: true })));
-    await p.click("#c1-going");
+    await p.click(button);
     await loaded;
-    await p.waitForSelector(`#c1-going[aria-pressed="${pressed}"]`);
+    await p.waitForSelector(`${button}[aria-pressed="${pressed}"]`);
   }
 };
 let askID; // set by the rate-ask-reload screen's go: the ask's concert
@@ -562,6 +562,37 @@ const screens = [
       await phone.close();
       await p.goto(`${groupURL}/news`);
       return paulDot ? null : "no dot for the next member on this phone";
+    },
+  },
+  // A tip, on the other group's list, which has no ask: two « J'y vais » to come, no calendar feed yet. The offer
+  // after « J'y vais » hides it.
+  {
+    name: "tip",
+    go: (p) => p.goto(otherURL),
+    check: async (p) => {
+      const tip = 'form.banner:has-text("Mets tes sorties dans ton agenda")';
+      if (!(await p.isVisible(tip))) return "no tip";
+      await goingAgain(p, '.card [name="status"][id$="-going"]');
+      if (!(await p.waitForSelector("[data-push-offer]:visible", { timeout: 2000 }).catch(() => null))) return "no offer after « J'y vais »";
+      if (await p.isVisible(tip)) return "the tip stays with the offer";
+      await p.evaluate(() => localStorage.removeItem("pushOffers"));
+      await p.goto(otherURL);
+      return (await p.isVisible(tip)) ? null : "the tip does not come back the same day";
+    },
+  },
+  // Closed from the keyboard: gone, also at the next visit, the focus on the list.
+  {
+    name: "tip-closed",
+    go: async (p) => {
+      await p.focus('form.banner [name="close"]');
+      await p.keyboard.press("Enter");
+      await p.waitForSelector("form.banner", { state: "detached" });
+      return null;
+    },
+    check: async (p) => {
+      if (!(await focusOn(p, "concerts"))) return "the focus is not on the list";
+      await p.goto(otherURL);
+      return (await p.$("form.banner")) ? "the tip is back" : null;
     },
   },
   // « Mon agenda » on « Réglages »: off at first (the demo seeds no feed), on here; the feed answers,
@@ -2341,10 +2372,26 @@ for (const s of screens) {
 
 // Page weight: everything a list loads with an empty cache, each body gzip -9'd, for a member picked in a context
 // of its own (the screens above may have dropped cookies): the group page, and its longest views (past all open,
-// « À l'affiche » with every import, a search matching most of it).
-const state = { cookies: leaCookies, origins: [] };
-for (const [name, url] of [["group page", groupURL], ["past=all", `${groupURL}?past=all`], ["affiche", `${groupURL}/listings`], ["search", `${groupURL}/search?q=l`]]) {
-  const fresh = await browser.newContext({ storageState: state });
+// « À l'affiche » with every import, a search matching most of it); and Sam's, with a tip where Léa has the ask.
+const sam = await browser.newContext();
+{
+  const out = execFileSync(new URL("../bin/concerts", import.meta.url).pathname, ["device-code", "1", "Sam"], {
+    env: { ...process.env, CONCERTS_DB: demoDB },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const p = await sam.newPage();
+  await p.goto(groupURL);
+  await p.fill("#code", /^code (\d{3} \d{3})/m.exec(out.toString())[1]);
+  await submit(p, 'button:has-text("Valider le code")');
+  if (!(await p.$("form.banner"))) {
+    console.log("page weight (tip): Sam has no tip");
+    failures++;
+  }
+}
+const samCookies = await sam.cookies();
+await sam.close();
+for (const [name, url, cookies = leaCookies] of [["group page", groupURL], ["tip", groupURL, samCookies], ["past=all", `${groupURL}?past=all`], ["affiche", `${groupURL}/listings`], ["search", `${groupURL}/search?q=l`]]) {
+  const fresh = await browser.newContext({ storageState: { cookies, origins: [] } });
   const weightPage = await fresh.newPage();
   const sizes = {};
   const pending = [];

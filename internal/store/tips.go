@@ -1,6 +1,9 @@
 package store
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // MaxTipDays is how many days a tip is shown before it ends by itself.
 const MaxTipDays = 5
@@ -78,4 +81,30 @@ func (s *Store) EndTip(ctx context.Context, accountID int64, tip, outcome, on st
 	_, err := s.db.ExecContext(ctx, "UPDATE tips SET ended_on = ?, outcome = ? WHERE account_id = ? AND tip = ? AND ended_on IS NULL",
 		on, outcome, accountID, tip)
 	return err
+}
+
+// TipFacts is what an account did already, in all its groups but the two counts Here: which tips it needs.
+type TipFacts struct {
+	Since       time.Time // its creation
+	Answers     int       // ever
+	AnswersHere int       // in the group asked about
+	ImportsHere int       // of those, to outings a venue announced
+	Going       int       // « J'y vais » to live outings dated today or later, not cancelled
+	Added       bool      // an outing, ever
+	Feed        bool      // a calendar feed
+}
+
+// TipFacts returns accountID's TipFacts on today (a Paris date), groupID being « here ».
+func (s *Store) TipFacts(ctx context.Context, accountID, groupID int64, today string) (TipFacts, error) {
+	var f TipFacts
+	err := s.db.QueryRowContext(ctx, `SELECT (SELECT created_at FROM accounts WHERE id = ?1),
+			count(*), count(*) FILTER (WHERE c.group_id = ?2), count(*) FILTER (WHERE c.group_id = ?2 AND c.source IS NOT NULL),
+			count(*) FILTER (WHERE st.status = 'going' AND c.date >= ?3 AND c.deleted_at IS NULL AND c.notice IS NOT 'cancelled'),
+			EXISTS (SELECT 1 FROM members a JOIN concerts o ON o.created_by = a.id WHERE a.account_id = ?1),
+			EXISTS (SELECT 1 FROM members WHERE account_id = ?1 AND feed_token IS NOT NULL)
+		FROM members m JOIN concerts c ON c.group_id = m.group_id
+		JOIN statuses st ON st.concert_id = c.id AND st.member_id = m.id
+		WHERE m.account_id = ?1`, accountID, groupID, today).
+		Scan(timestampScanner{&f.Since}, &f.Answers, &f.AnswersHere, &f.ImportsHere, &f.Going, &f.Added, &f.Feed)
+	return f, err
 }
