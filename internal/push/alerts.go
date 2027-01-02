@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"strconv"
 	"time"
 
 	"concerts/internal/agenda"
@@ -28,7 +29,7 @@ const TestAlert = "Essai" + nnbsp + ": les alertes arrivent sur cet appareil"
 // StatusPage, and marks them told once a browser got it (Sent; a rejection is retried), recording
 // the attempt for StatusPage. Night too: the operator wants to know at once.
 // Without an operator, or a browser of theirs, nothing is sent and the alerts wait, logged once per run.
-func alertOperator(ctx context.Context, st *store.Store, s *Sender, down map[string]bool, log *slog.Logger,
+func alertOperator(ctx context.Context, st *store.Store, s *Sender, now time.Time, down map[string]bool, log *slog.Logger,
 ) (sent, gone, failed int, err error) {
 	alerts, err := st.PendingAlerts(ctx)
 	if err != nil {
@@ -74,7 +75,7 @@ func alertOperator(ctx context.Context, st *store.Store, s *Sender, down map[str
 		text = next
 	}
 	alerts = alerts[:n]
-	sent, gone, failed, err = sendOperator(ctx, st, s, subs, Payload{Title: AlertTitle, Body: cut(text, maxBody), URL: StatusPage}, down, log)
+	sent, gone, failed, err = sendOperator(ctx, st, s, subs, Payload{Title: AlertTitle, Body: cut(text, maxBody), URL: alertURL(now)}, down, log)
 	if err != nil {
 		return sent, gone, failed, err
 	}
@@ -92,6 +93,11 @@ func alertOperator(ctx context.Context, st *store.Store, s *Sender, down map[str
 		}
 	}
 	return sent, gone, failed, nil
+}
+
+// alertURL is StatusPage with the run's time, which the page ignores: as feedbackURL, no page already open has this URL.
+func alertURL(now time.Time) string {
+	return StatusPage + "?alert=" + strconv.FormatInt(now.Unix(), 10)
 }
 
 // sendOperator sends p to subs, the operator's browsers, and deletes those gone; down holds the hosts that timed

@@ -54,7 +54,7 @@ const nnbsp = "\xe2\x80\xaf"
 type Payload struct {
 	Title string `json:"title"`
 	Body  string `json:"body"`
-	URL   string `json:"url"` // path on this site: the concert, /n/<group id> for the group page (+ News, NewAtVenues or Feedback), or StatusPage (feedbackURL for messages)
+	URL   string `json:"url"` // path on this site: the concert, /n/<group id> for the group page (+ News, NewAtVenues or Feedback), or StatusPage (alertURL, feedbackURL)
 }
 
 // Notify sends each subscription, in one message, what happened in its group since the last run:
@@ -66,7 +66,7 @@ type Payload struct {
 func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log *slog.Logger) error {
 	start := s.Now()
 	down := map[string]bool{} // hosts that timed out this run
-	opSent, opGone, opFailed, err := alertOperator(ctx, st, s, down, log)
+	opSent, opGone, opFailed, err := alertOperator(ctx, st, s, now, down, log)
 	if err != nil {
 		return err
 	}

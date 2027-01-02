@@ -142,7 +142,12 @@ func (e *notifyEnv) run() []string {
 	var got []string
 	for _, p := range e.received {
 		if p.Title == AlertTitle {
-			got = append(got, "[alerte] "+p.Body+" → "+p.URL)
+			// The run's time: the service worker would show a page already open at the same URL without reloading it.
+			page, ok := strings.CutSuffix(p.URL, fmt.Sprintf("?alert=%d", e.now.Unix()))
+			if !ok {
+				e.t.Errorf("alert URL %q, want the run's time in it", p.URL)
+			}
+			got = append(got, "[alerte] "+p.Body+" → "+page)
 			continue
 		}
 		if p.Title == FeedbackTitle {
