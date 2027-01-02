@@ -105,17 +105,22 @@ func TestRenameImports(t *testing.T) {
 		name          string
 		before, after []Event
 		delete        bool // a member deleted the first row
+		edit          bool // a member gave it a price, before
 		want          int
 		date          string // the first row's, after the sync
 		rows          int    // live ones
 	}{
-		{"a new slug", []Event{ev("a", "A", later), ev("b", "B", later)}, []Event{ev("a-2", "A + C", later), ev("b", "B", later)}, false, 1, later, 2},
-		{"a deleted row stays so", []Event{ev("a", "A", later)}, []Event{ev("a-2", "A", later)}, true, 1, later, 0},
-		{"another day is another concert", []Event{ev("a", "A", later)}, []Event{ev("a-2", "A", "2026-07-02")}, false, 0, later, 2},
-		{"two missing rows", []Event{ev("a", "A", later), ev("b", "A", later)}, []Event{ev("c", "A", later)}, false, 0, later, 3},
-		{"two new events", []Event{ev("a", "A", later)}, []Event{ev("b", "A", later), ev("c", "A", later)}, false, 0, later, 3},
-		{"a tour's moved date", []Event{tour(later), tour("2026-09-01")}, []Event{tour("2026-07-09"), tour("2026-09-01")}, false, 1, "2026-07-09", 2},
-		{"another show", []Event{tour(later)}, []Event{{SourceID: "13-x " + later, Show: "13-x", Concert: ev("", "Lavilliers", later).Concert}}, false, 0, later, 2},
+		{"a new slug", []Event{ev("a", "A", later), ev("b", "B", later)}, []Event{ev("a-2", "A + C", later), ev("b", "B", later)}, false, false, 1, later, 2},
+		{"a deleted row stays so", []Event{ev("a", "A", later)}, []Event{ev("a-2", "A", later)}, true, false, 1, later, 0},
+		{"another day is another concert", []Event{ev("a", "A", later)}, []Event{ev("a-2", "A", "2026-07-02")}, false, false, 0, later, 2},
+		{"two missing rows", []Event{ev("a", "A", later), ev("b", "A", later)}, []Event{ev("c", "A", later)}, false, false, 0, later, 3},
+		{"two new events", []Event{ev("a", "A", later)}, []Event{ev("b", "A", later), ev("c", "A", later)}, false, false, 0, later, 3},
+		{"a tour's moved date", []Event{tour(later), tour("2026-09-01")}, []Event{tour("2026-07-09"), tour("2026-09-01")}, false, false, 1, "2026-07-09", 2},
+		{"an edited row, its date kept", []Event{tour(later)}, []Event{tour("2026-07-09")}, false, true, 0, later, 2},
+		{"an edited row, its doubt kept", []Event{tour(later), tour("2026-08-01")}, []Event{tour("2026-07-09")}, false, true, 0, later, 3},
+		{"an edited row, the same day", []Event{ev("a", "A", later)}, []Event{ev("a-2", "A", later)}, false, true, 1, later, 1},
+		{"an edited row, deleted", []Event{tour(later)}, []Event{tour("2026-07-09")}, true, true, 1, later, 0},
+		{"another show", []Event{tour(later)}, []Event{{SourceID: "13-x " + later, Show: "13-x", Concert: ev("", "Lavilliers", later).Concert}}, false, false, 0, later, 2},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -126,6 +131,11 @@ func TestRenameImports(t *testing.T) {
 			id := importedID(t, s, g, "src", tt.before[0].SourceID)
 			if err := s.SetStatus(ctx, g, id, m, Going); err != nil {
 				t.Fatal(err)
+			}
+			if tt.edit {
+				c := tt.before[0].Concert
+				c.Price = "10 €"
+				mustUpdate(t, s, g, m, id, c)
 			}
 			if tt.delete {
 				if err := s.DeleteConcert(ctx, g, m, id); err != nil {
