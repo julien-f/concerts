@@ -82,6 +82,10 @@
 <summary><span>Son message précédent, le {{storedTime .PreviousAt}}</span></summary>
 {{range lines .Previous}}<p>{{.}}</p>
 {{end}}</details>
+{{end}}
+{{- if and .Answer (eq .State "new")}}<div class="reply"><p><b>Ta réponse</b></p>
+{{range lines .Answer}}<p>{{.}}</p>
+{{end}}</div>
 {{end}}<form method="post" action="/status/feedback/{{.ID}}" class="stack feedback">
 <fieldset><legend>État</legend>
 <label class="check"><input type="radio" name="state" value="new"{{if eq .Form "new"}} checked{{end}}>{{feedbackState "new"}}</label>
@@ -91,7 +95,7 @@
 <div class="field">
 <label for="answer-{{.ID}}">Réponse</label>
 <p id="answer-{{.ID}}-hint" class="hint">Facultative avec « Fait » et « Pas retenu ».</p>
-<textarea id="answer-{{.ID}}" name="answer" rows="3" maxlength="{{.Max}}"{{if .Error}} aria-invalid="true" autofocus{{end}} aria-describedby="{{if .Error}}answer-{{.ID}}-error {{end}}answer-{{.ID}}-hint">{{.Answer}}</textarea>
+<textarea id="answer-{{.ID}}" name="answer" rows="3" maxlength="{{.Max}}"{{if .Error}} aria-invalid="true" autofocus{{end}} aria-describedby="{{if .Error}}answer-{{.ID}}-error {{end}}answer-{{.ID}}-hint">{{.Text}}</textarea>
 {{with .Error}}<p id="answer-{{$.ID}}-error" class="error">{{.}}</p>{{end}}
 </div>
 <button class="button block">Répondre<span class="visually-hidden"> à {{.Author}}, message du {{storedTime .CreatedAt}}</span></button>

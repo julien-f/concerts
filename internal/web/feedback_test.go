@@ -239,7 +239,7 @@ func TestAnswerFeedback(t *testing.T) {
 	if resp := answer("new", "Par ville ? Comme sur https://x.test/g/"+e.secret); location(t, resp) != "/status#messages" {
 		t.Errorf("answered: to %s", resp.Header.Get("Location"))
 	}
-	assertOrder(t, e.status(t), "Une idée · Tom", "<b>Répondu</b>", "<dd>"+display+"</dd>", "https://x.test/g/…</textarea>", "Un problème · Tom")
+	assertOrder(t, e.status(t), "Une idée · Tom", "<b>Répondu</b>", "<dd>"+display+"</dd>", "<b>Ta réponse</b>", "https://x.test/g/…</p>", "></textarea>", "Un problème · Tom")
 	_, body = tom.get(t, page)
 	assertOrder(t, body, "Une idée", "<b>Reçu</b>", "<p>Un filtre</p>", "<p>Par ville ? Comme sur https://x.test/g/…</p>", "Un problème")
 	assertLacks(t, body, e.secret+"</p>")
@@ -265,6 +265,8 @@ func TestAnswerFeedback(t *testing.T) {
 	_, body = tom.get(t, page)
 	assertContains(t, body, "<b>Pas retenu</b>")
 	assertOrder(t, e.status(t), "Un problème · Tom", "Derniers messages clos", "Une idée · Tom", "<b>Pas retenu</b>", "Alertes")
+	answer("declined", "Trop cher")
+	assertContains(t, e.status(t), ">Trop cher</textarea>") // refilled, to correct it
 
 	tom.postRedirect(t, page+"/1/delete", nil)
 	if resp, body := e.lea.post(t, "/status/feedback/1", url.Values{"state": {"done"}}); resp.StatusCode != http.StatusNotFound {

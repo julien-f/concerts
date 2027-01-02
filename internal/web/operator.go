@@ -41,6 +41,7 @@ type operatorMessage struct {
 	Attached []attached
 	Max      int
 	Form     string // the state checked in the form
+	Text     string // the answer in the form: what was refused, or a closed message's, to correct it
 	Error    string // its answer is refused, and kept in the form
 }
 
@@ -196,8 +197,11 @@ func (s *server) messages(r *http.Request, p *statusPage, refused *refusedAnswer
 		if f.Display != "" {
 			m.Attached = append(m.Attached, attached{"Affichage", f.Display})
 		}
+		if f.State != store.FeedbackNew { // an open one's was a question: not the next answer
+			m.Text = f.Answer
+		}
 		if refused != nil && refused.id == f.ID {
-			m.Form, m.Answer = refused.state, refused.answer
+			m.Form, m.Text = refused.state, refused.answer
 			m.Error = fmt.Sprintf("Écris une réponse, %d caractères au plus.", maxAnswerRunes)
 			p.Notice = "Erreur"
 		}

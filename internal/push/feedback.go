@@ -1,7 +1,6 @@
 package push
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -24,7 +23,7 @@ const FeedbackPage = StatusPage + messagesAnchor
 // maxExcerpt bounds a message's start in a notification, in bytes.
 const maxExcerpt = 200
 
-// maxReply bounds the operator's answer in its author's notification, in bytes: about 100 characters, so it never
+// maxReply bounds the message's state and the operator's answer in its author's notification, in bytes: about 100 characters, so it never
 // pushes a reminder past maxBody.
 const maxReply = 110
 
@@ -79,13 +78,16 @@ func describeFeedback(fs []store.Feedback) string {
 	return cut(strconv.Itoa(len(fs))+" messages"+nnbsp+": "+strings.Join(names, ", "), maxBody)
 }
 
-// describeReplies tells a member the operator's answer to their message, or its state without a text.
+// describeReplies tells a member the operator's answer to their message, after its state once closed.
 func describeReplies(fs []store.Feedback) string {
 	if len(fs) > 1 {
 		return strconv.Itoa(len(fs)) + " réponses à tes messages"
 	}
-	text := cut(strings.Join(strings.Fields(fs[0].Answer), " "), maxReply)
-	return "Réponse à ton message" + nnbsp + ": " + cmp.Or(text, FeedbackState(fs[0].State))
+	parts := []string{strings.Join(strings.Fields(fs[0].Answer), " ")}
+	if state := fs[0].State; state != store.FeedbackNew {
+		parts = []string{FeedbackState(state), parts[0]}
+	}
+	return "Réponse à ton message" + nnbsp + ": " + cut(sentences(parts), maxReply)
 }
 
 // FeedbackState is a message's state in the app's words, the pages' too.

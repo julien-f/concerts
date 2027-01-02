@@ -130,11 +130,11 @@ func TestNotifyReplies(t *testing.T) {
 	id := e.concert(e.lea, "Pomme", "2027-03-02")
 	e.answer(e.lea, id, store.Going)
 	reply("2027-03-01 10:10", 1, store.FeedbackDone, strings.Repeat("é", 300)+" fin.")
-	want(t, "with a reminder", e.run(), "Demain"+nnbsp+": Pomme (La Source). "+start+strings.Repeat("é", 53)+"… → /c/"+e.token(id))
+	want(t, "with a reminder", e.run(), "Demain"+nnbsp+": Pomme (La Source). "+start+"Fait. "+strings.Repeat("é", 50)+"… → /c/"+e.token(id))
 	e.concert(e.tom, "Zaz", "2027-04-02")
 	e.concert(e.tom, "Air", "2027-04-03")
 	reply("2027-03-01 10:20", 1, store.FeedbackDone, "C'est corrigé.")
-	want(t, "with news", e.run(), start+"C'est corrigé. Tom a ajouté Zaz et Air"+page+News)
+	want(t, "with news", e.run(), start+"Fait. C'est corrigé. Tom a ajouté Zaz et Air"+page+News)
 
 	reply("2027-03-01 10:30", 1, store.FeedbackDone, "Vu")
 	fs, err := e.st.AccountFeedback(e.ctx, e.group, m.AccountID)
@@ -152,7 +152,7 @@ func TestNotifyReplies(t *testing.T) {
 	e.now = e.now.Add(time.Minute)
 	reply("2027-03-01 10:40", 1, store.FeedbackDone, "Encore")
 	// The new one's first daily run brings the reminder too.
-	want(t, "both devices", e.run(), start+"Encore"+page+"/feedback", "Demain"+nnbsp+": Pomme (La Source). "+start+"Encore → /c/"+e.token(id))
+	want(t, "both devices", e.run(), start+"Fait. Encore"+page+"/feedback", "Demain"+nnbsp+": Pomme (La Source). "+start+"Fait. Encore → /c/"+e.token(id))
 
 	e.kinds()
 	reply("2027-03-01 10:50", 1, store.FeedbackDone, "Rien")
