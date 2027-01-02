@@ -25,7 +25,10 @@ func (s *Store) PutEventPages(ctx context.Context, source string, events []Event
 	return tx.Commit()
 }
 
-// MissingEvents lists the source's upcoming events, live in some group and without a notice, whose id is not in
+// followed holds for a row of concerts whose group follows its venue: no sync would clear a notice on another's.
+const followed = "EXISTS (SELECT 1 FROM group_venues v WHERE v.group_id = concerts.group_id AND v.venue = concerts.source)"
+
+// MissingEvents lists the source's upcoming events, live in some group following it and without a notice, whose id is not in
 // listed, the least recently checked first: the date the source last gave, not the row's, which a member may have
 // corrected (a row so edited alone is left out), and the page. A row older than event_pages gives its own date and
 // ticket link, unless edited; once none is left (they are upcoming since before 2027-02), drop that fallback.
@@ -37,7 +40,7 @@ func (s *Store) MissingEvents(ctx context.Context, source string, listed []strin
 	return queryAll(ctx, s.db, func(e *EventPage) []any { return []any{&e.SourceID, &e.Date, &e.Page} },
 		`SELECT concerts.source_id, coalesce(p.date, concerts.date), coalesce(p.page, concerts.ticket_url, '')
 		FROM concerts LEFT JOIN event_pages p ON p.source = concerts.source AND p.source_id = concerts.source_id
-		WHERE concerts.source = ?1 AND concerts.deleted_at IS NULL AND concerts.notice IS NULL
+		WHERE concerts.source = ?1 AND concerts.deleted_at IS NULL AND concerts.notice IS NULL AND `+followed+`
 			AND concerts.date >= ?2 AND coalesce(p.date, concerts.date) >= ?2
 			AND (concerts.date IS p.date OR NOT `+edited+`)
 			AND concerts.source_id NOT IN (SELECT value FROM json_each(?3))
@@ -46,7 +49,7 @@ func (s *Store) MissingEvents(ctx context.Context, source string, listed []strin
 }
 
 // EventChecked records that e's page, missing from source's listing, was read or tried; gone gives its live
-// upcoming rows without a notice the notice Gone, but one a member edited and dated otherwise than e. It
+// upcoming rows without a notice, in the groups following source, the notice Gone, but one a member edited and dated otherwise than e. It
 // returns how many.
 func (s *Store) EventChecked(ctx context.Context, source string, e EventPage, gone bool, today string) (int64, error) {
 	now := s.timestamp()
@@ -55,7 +58,8 @@ func (s *Store) EventChecked(ctx context.Context, source string, e EventPage, go
 		return 0, err
 	}
 	res, err := s.db.ExecContext(ctx, `UPDATE concerts SET notice = 'gone', notice_at = ?, notice_date = date
-		WHERE source = ? AND source_id = ? AND deleted_at IS NULL AND notice IS NULL AND date >= ? AND (date = ? OR NOT `+edited+`)`,
+		WHERE source = ? AND source_id = ? AND deleted_at IS NULL AND notice IS NULL AND `+followed+`
+			AND date >= ? AND (date = ? OR NOT `+edited+`)`,
 		now, source, e.SourceID, today, e.Date)
 	if err != nil {
 		return 0, err
