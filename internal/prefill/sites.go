@@ -640,10 +640,9 @@ func rpo(p page) Result {
 	}
 	texts := p.texts
 	end := slices.IndexFunc(texts, func(t text) bool { return strings.HasPrefix(t.s, "Et aussi") })
-	if end < 0 {
-		return Result{}
+	if end >= 0 {
+		texts = texts[:end]
 	}
-	texts = texts[:end]
 	var dates []int
 	at := -1
 	for i, t := range texts {
@@ -675,7 +674,9 @@ func rpo(p page) Result {
 			res.Price = strings.Replace(price, "à partir", "À partir", 1)
 		}
 	}
-	res.Description = joinBlocks(texts[dates[len(dates)-1]+1:], func(t text) bool { return t.heading || rpoButton.MatchString(t.s) })
+	if end >= 0 { // else its end is unknown: other shows follow
+		res.Description = joinBlocks(texts[dates[len(dates)-1]+1:], func(t text) bool { return t.heading || rpoButton.MatchString(t.s) })
+	}
 	return res
 }
 

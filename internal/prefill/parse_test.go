@@ -173,6 +173,11 @@ func TestParseDate(t *testing.T) {
 	if got := ParseDate(strings.NewReader(fixture(t, "rpo.html")), "www.rpo.net", now, "2027-12-24"); got.Date == "" || got.Date == "2027-12-24" {
 		t.Errorf("a date not on the page: %+v, want another one", got)
 	}
+	page := strings.ReplaceAll(fixture(t, "rpo.html"), "Et aussi", "À voir") // no end to the description: none
+	want := Result{Artist: "NOVA TEST", Date: "2027-01-29", Time: "20:00", Venue: "Le Summum", Address: "Grenoble", Price: "À partir de 39 €"}
+	if got := ParseDate(strings.NewReader(page), "www.rpo.net", now, want.Date); !reflect.DeepEqual(got, want) {
+		t.Errorf("without « Et aussi »: %+v\nwant %+v", got, want)
+	}
 	// « Jeudi 21 janvier », without year: the one wanted, though more than 10 months ahead of the clock.
 	for date, want := range map[string]string{"": "2027-01-21", "2028-01-21": "2028-01-21", "2028-01-22": "2027-01-21"} {
 		if got := ParseDate(strings.NewReader(fixture(t, "lilyade-noyear.html")), "www.lilyade.fr", now, date); got.Date != want {
