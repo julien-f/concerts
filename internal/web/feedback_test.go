@@ -144,7 +144,8 @@ func TestFeedbackContext(t *testing.T) {
 	}
 }
 
-// TestReportError: a member's 500 page leads to the form, unless the form itself failed; the database may be down.
+// TestReportError: a member's 500 page leads to the form, or to the contact link alone when the form itself failed;
+// the database may be down.
 func TestReportError(t *testing.T) {
 	t.Parallel()
 	const contact = "https://chat.example/x"
@@ -162,7 +163,7 @@ func TestReportError(t *testing.T) {
 	}{
 		{"a view", g + "/news", g + "/feedback?from=news", lea},
 		{"an outing", g + "/concerts/1/edit", g + "/feedback?from=edit&amp;concert=1", lea},
-		{"the form", g + "/feedback", "", lea},
+		{"the form", g + "/feedback", contact, lea},
 		{"the public link", card, "", lea},
 		{"the root", "/", "", lea},
 		{"the invitation", g, "", ts.browser(t)},
@@ -173,6 +174,11 @@ func TestReportError(t *testing.T) {
 		}
 		if tc.want == "" {
 			assertLacks(t, body, "Signaler", contact)
+			continue
+		}
+		if tc.want == contact {
+			assertContains(t, body, `Si ça continue, <a href="`+contact+`">écris-nous directement</a>`)
+			assertLacks(t, body, "Signaler")
 			continue
 		}
 		assertContains(t, body, `href="`+tc.want+`">Signaler ce problème</a>`, "Un peu plus tard si ça ne s'ouvre pas", `href="`+contact+`"`)

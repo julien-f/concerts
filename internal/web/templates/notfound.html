@@ -10,7 +10,8 @@
 {{end}}
 {{- with .Report}}<p><a class="button secondary block" href="{{.}}">Signaler ce problème</a></p>
 <p class="hint">Un peu plus tard si ça ne s'ouvre pas{{with contact}}, ou <a href="{{.}}">écris-nous directement</a>{{end}}.</p>
-{{end}}
+{{else}}{{if .FormFailed}}{{with contact}}<p class="hint">Si ça continue, <a href="{{.}}">écris-nous directement</a>.</p>
+{{end}}{{end}}{{end}}
 {{- with .Base}}<p><a class="button block" href="{{.}}">Revenir à notre liste</a></p>
 {{end}}
 {{- end}}

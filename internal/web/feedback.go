@@ -72,16 +72,19 @@ func (gr *groupRequest) FeedbackURL() string {
 	return u
 }
 
-// reportURL is the form's for a 500 on r, "" when it would not open: outside a group, for a browser without an
-// account, or when the form itself failed. From r alone, as the database may be what failed.
-func reportURL(r *http.Request) string {
+// reportURL is the form's for a 500 on r, "" outside a group or for a browser without an account; formFailed when
+// the form itself failed: it would not open. From r alone, as the database may be what failed.
+func reportURL(r *http.Request) (link string, formFailed bool) {
 	secret := r.PathValue("secret")
-	if _, err := r.Cookie(accountCookie); err != nil || secret == "" || strings.Contains(r.Pattern, "/feedback") {
-		return ""
+	if _, err := r.Cookie(accountCookie); err != nil || secret == "" {
+		return "", false
+	}
+	if strings.Contains(r.Pattern, "/feedback") {
+		return "", true
 	}
 	gr := &groupRequest{Base: "/g/" + url.PathEscape(secret)}
 	gr.cameFrom(r)
-	return gr.FeedbackURL()
+	return gr.FeedbackURL(), false
 }
 
 // feedbackDisplay is what feedback.js says of the display.

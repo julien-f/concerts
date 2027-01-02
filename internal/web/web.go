@@ -367,7 +367,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		} else {
 			p.Hint = "Reviens à la page précédente pour réessayer."
 		}
-		p.Report = reportURL(r)
+		p.Report, p.FormFailed = reportURL(r)
 		var buf bytes.Buffer
 		if s.pages["notfound"].ExecuteTemplate(&buf, "layout", p) == nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -416,6 +416,7 @@ type errorPage struct {
 	Hint        string // a paragraph of its own, after Text
 	Retry       string // the URL « Réessayer » loads again, "" for none
 	Report      string // the URL of « Signaler ce problème », "" for none
+	FormFailed  bool   // that form's own error: only the contact link is left
 }
 
 // errorPage renders title and text as a page with status; gr may be nil.
