@@ -15,8 +15,11 @@ import (
 // FeedbackTitle titles the notification of members' messages, apart from the source alerts'.
 const FeedbackTitle = "Sorties" + nnbsp + ": un message"
 
-// FeedbackPage is where the operator reads and answers the messages, on StatusPage.
-const FeedbackPage = StatusPage + "#messages"
+// messagesAnchor is where the operator reads and answers the messages, on StatusPage.
+const messagesAnchor = "#messages"
+
+// FeedbackPage is StatusPage at the messages.
+const FeedbackPage = StatusPage + messagesAnchor
 
 // maxExcerpt bounds a message's start in a notification, in bytes.
 const maxExcerpt = 200
@@ -45,7 +48,7 @@ func tellFeedback(ctx context.Context, st *store.Store, s *Sender, down map[stri
 		log.WarnContext(ctx, "members' messages pending, no operator (set-operator) or no push subscription of theirs", "messages", len(fs))
 		return 0, 0, 0, nil
 	}
-	sent, gone, failed, err = sendOperator(ctx, st, s, subs, Payload{Title: FeedbackTitle, Body: describeFeedback(fs), URL: FeedbackPage}, down, log)
+	sent, gone, failed, err = sendOperator(ctx, st, s, subs, Payload{Title: FeedbackTitle, Body: describeFeedback(fs), URL: feedbackURL(fs)}, down, log)
 	if err != nil || sent == 0 {
 		return sent, gone, failed, err
 	}
@@ -54,6 +57,12 @@ func tellFeedback(ctx context.Context, st *store.Store, s *Sender, down map[stri
 		ids[i] = f.ID
 	}
 	return sent, gone, failed, st.MarkFeedbackTold(ctx, ids)
+}
+
+// feedbackURL is FeedbackPage with the newest message's id, which the page ignores: the service worker shows an open
+// page of the same URL as it is, without the new messages.
+func feedbackURL(fs []store.Feedback) string {
+	return StatusPage + "?message=" + strconv.FormatInt(fs[len(fs)-1].ID, 10) + messagesAnchor
 }
 
 // describeFeedback is « Léa : » and the message's start, or « 3 messages : Léa, Tom ».

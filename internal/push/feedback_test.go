@@ -42,7 +42,8 @@ func (h *sendHook) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 // TestNotifyFeedback: the operator is told each unanswered message once, apart from the alerts and their
-// recorded attempts; after a refusal, or sent while the notification leaves, the next run tells it.
+// recorded attempts, at a URL no page opened before has; after a refusal, or sent while the notification leaves, the
+// next run tells it.
 func TestNotifyFeedback(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
@@ -60,8 +61,8 @@ func TestNotifyFeedback(t *testing.T) {
 	e.setStatus(http.StatusCreated)
 
 	e.sender.Client.Transport = &sendHook{e.sender.Client.Transport, func() { e.message(e.tom, strings.Repeat("é", 300)) }}
-	want(t, "retried", e.run(), "[message] Tom"+nnbsp+": Rien ne marche → /status#messages")
-	want(t, "sent meanwhile", e.run(), "[message] Tom"+nnbsp+": "+strings.Repeat("é", 98)+"… → /status#messages")
+	want(t, "retried", e.run(), "[message] Tom"+nnbsp+": Rien ne marche → /status?message=1#messages")
+	want(t, "sent meanwhile", e.run(), "[message] Tom"+nnbsp+": "+strings.Repeat("é", 98)+"… → /status?message=2#messages")
 	want(t, "told once", e.run())
 
 	e.message(e.tom, "Un")
@@ -69,7 +70,7 @@ func TestNotifyFeedback(t *testing.T) {
 	e.message(e.tom, "Trois")
 	e.source("mc2", store.SourceParser)
 	want(t, "several, beside an alert", e.run(), "[alerte] Le programme de MC2 a changé de forme"+nnbsp+": à corriger → /status",
-		"[message] 3 messages"+nnbsp+": Tom, Léa → /status#messages")
+		"[message] 3 messages"+nnbsp+": Tom, Léa → /status?message=5#messages")
 }
 
 // TestNotifyReplies: the operator's answer joins its author's next notification, alone or merged, once per device of
