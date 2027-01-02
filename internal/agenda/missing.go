@@ -27,16 +27,15 @@ func ids(items []listed) []string {
 	return out
 }
 
-// keepPages keeps the date and page of the upcoming items, to read once one leaves the listing (checkMissing).
-func keepPages(ctx context.Context, st *store.Store, v *Venue, items []listed, today string) error {
+// eventPages are the date and page of the upcoming items, to read once one leaves the listing (checkMissing).
+func eventPages(items []listed, today string) []store.EventPage {
 	var pages []store.EventPage
 	for _, l := range items {
 		if id, ok := store.CleanSourceID(l.id); ok && l.date >= today && l.page != "" {
 			pages = append(pages, store.EventPage{SourceID: id, Date: l.date, Page: l.page})
 		}
 	}
-	// Even past the venue's deadline: the listing was read.
-	return st.PutEventPages(context.WithoutCancel(ctx), v.Key, pages)
+	return pages
 }
 
 // checkMissing reads the page of up to maxChecks upcoming imports whose id is not among listed, a listing read

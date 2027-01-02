@@ -135,6 +135,20 @@ func TestSyncMissing(t *testing.T) {
 	if got := env.notices(t, g); len(got) != 0 || env.site.events != 4 {
 		t.Errorf("listed again: notices %v, %d pages read, want none and 4", got, env.site.events)
 	}
+	// Postponed to another date in one run: told on a row whose date no member changed, edited or not.
+	if cs, err = env.st.ConcertsOn(ctx, g, "2026-12-04"); err != nil || len(cs) != 1 {
+		t.Fatalf("SameDate: %d rows, %v", len(cs), err)
+	}
+	cs[0].Price = "10 €"
+	if _, err := env.st.UpdateConcert(ctx, g, m.ID, cs[0].ID, cs[0], "2026-11-18"); err != nil {
+		t.Fatal(err)
+	}
+	env.site.pages["/l"] = strings.NewReplacer("SameDate|2026-12-04", "REPORTÉ • SameDate|2026-12-14",
+		"Corrected|2026-12-05", "REPORTÉ • Corrected|2026-12-15").Replace(listing)
+	sync()
+	if got, want := env.notices(t, g), map[string]string{"SameDate": store.Postponed}; !maps.Equal(got, want) {
+		t.Errorf("postponed in one run: notices %v, want %v", got, want)
+	}
 }
 
 // At most maxChecks pages per run, the least recently checked first, and none off the venue's site.

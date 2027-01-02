@@ -66,6 +66,20 @@ func TestImportNotices(t *testing.T) {
 	wantNotice(t, s, g.ID, "owned", "")
 	wantNotice(t, s, g.ID, "edited", "")
 
+	// A date the member left as the venue gave it: postponed to another in one run, then cancelled there.
+	listed := func(date string) {
+		t.Helper()
+		if err := s.PutEventPages(context.Background(), "src", []EventPage{{"edited", date, "/b"}, {"redated", date, "/c"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, notice := range []string{Postponed, Cancelled} {
+		listed(map[string]string{Postponed: later, Cancelled: "2026-08-20"}[notice]) // the run before
+		sync(noticed("edited", "B", "2026-08-20", notice), noticed("redated", "C", "2026-08-20", notice))
+		wantNotice(t, s, g.ID, "edited", notice)
+		wantNotice(t, s, g.ID, "redated", "")
+	}
+
 	// Postponed: without a new date, then with one; in one run with its new date, rescheduled at once.
 	if sync(noticed("owned", "A", later, Postponed)); wantNotice(t, s, g.ID, "owned", Postponed).Rescheduled {
 		t.Error("postponed at its old date: rescheduled")

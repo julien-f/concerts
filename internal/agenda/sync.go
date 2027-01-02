@@ -75,7 +75,7 @@ func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Ve
 			continue
 		}
 		vctx, cancel := context.WithTimeout(ctx, cmp.Or(v.timeout, venueTimeout))
-		events, whole, err := f.read(vctx, st, v, today, now, &details, log)
+		events, whole, pages, err := f.read(vctx, st, v, today, now, &details, log)
 		cancel()
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -111,6 +111,10 @@ func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Ve
 				"moved", n.Moved, "duplicate", n.Duplicate, "kept", n.Kept, "full", n.Full, "past", n.Past, "bad_id", n.BadID,
 				"unfollowed", n.Unfollowed, "noticed", n.Noticed, "cancelled", n.Cancelled, "renamed", renamed)
 		}
+		// After every group: ApplyImports compares an edited row's date with the one kept before.
+		if err := st.PutEventPages(ctx, v.Key, pages); err != nil {
+			return err
+		}
 	}
 	if _, err := st.PruneEventDetails(ctx, today); err != nil {
 		return err
@@ -141,14 +145,15 @@ func (v *Venue) host() string {
 // what the listing lacks (time, price, ticket link, address, listening links, description,
 // on-sale date) comes from the event pages and the ticketing pages they name, read
 // once ever (store.EventDetail) within the run's budget. The events read are returned even
-// with an error; whole holds the ids of a listing read whole, every item's, else nil. A listing without any dated item, past ones included, or whose upcoming
-// items all fail validation, is an error: the page changed. One listing only past items (a
-// venue between seasons that keeps them, as Austra Rocks) is not. The pages of imports missing
+// with an error; whole holds the ids of a listing read whole, every item's, else nil; kept is what
+// to keep of its items, once imported. A listing without any dated item, past ones included, or
+// whose upcoming items all fail validation, is an error: the page changed. One listing only past
+// items (a venue between seasons that keeps them, as Austra Rocks) is not. The pages of imports missing
 // from a listing read whole come before the event pages (checkMissing), but where it shrank, an error
 // (store.ListingSize): its events are still imported.
 func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today string, now func() time.Time,
 	budget *int, log *slog.Logger,
-) (events []store.Event, whole []string, err error) {
+) (events []store.Event, whole []string, kept []store.EventPage, err error) {
 	start, before := now(), f.stats
 	items, pages, err := f.listing(ctx, v, today)
 	var upcoming []listed
@@ -161,7 +166,6 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 	}
 	past := len(items) - len(upcoming)
 	upcoming = upcoming[:min(len(upcoming), maxEvents)]
-	err = errors.Join(err, keepPages(ctx, st, v, items, today))
 	var missing, checked, gone int
 	if err == nil && dated && len(items)-past == len(upcoming) {
 		whole = ids(items)
@@ -194,7 +198,7 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 	log.InfoContext(ctx, "venue read", append([]any{"venue", v.Key, "host", v.host(), "pages", pages, "listed", len(items),
 		"past", past, "over_cap", len(items) - past - len(upcoming), "invalid", len(upcoming) - len(events), "event_pages", fetched,
 		"undated", undated, "event_pages_left", left, "missing", missing, "checked", checked, "gone", gone, "took", now().Sub(start)}, f.stats.sub(before).attrs()...)...)
-	return events, whole, err
+	return events, whole, eventPages(items, today), err
 }
 
 // details fills what the listing left empty from what the events' pages gave, reading the
