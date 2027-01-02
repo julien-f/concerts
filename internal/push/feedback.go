@@ -14,8 +14,8 @@ import (
 // FeedbackTitle titles the notification of members' messages, apart from the source alerts'.
 const FeedbackTitle = "Sorties" + nnbsp + ": un message"
 
-// feedbackPage is where the operator reads and answers the messages, on StatusPage.
-const feedbackPage = StatusPage + "#messages"
+// FeedbackPage is where the operator reads and answers the messages, on StatusPage.
+const FeedbackPage = StatusPage + "#messages"
 
 // maxExcerpt bounds a message's start in a notification, in bytes.
 const maxExcerpt = 200
@@ -37,7 +37,7 @@ func tellFeedback(ctx context.Context, st *store.Store, s *Sender, down map[stri
 		log.WarnContext(ctx, "members' messages pending, no operator (set-operator) or no push subscription of theirs", "messages", len(fs))
 		return 0, 0, 0, nil
 	}
-	sent, gone, failed, err = sendOperator(ctx, st, s, subs, Payload{Title: FeedbackTitle, Body: describeFeedback(fs), URL: feedbackPage}, down, log)
+	sent, gone, failed, err = sendOperator(ctx, st, s, subs, Payload{Title: FeedbackTitle, Body: describeFeedback(fs), URL: FeedbackPage}, down, log)
 	if err != nil || sent == 0 {
 		return sent, gone, failed, err
 	}
@@ -60,4 +60,15 @@ func describeFeedback(fs []store.Feedback) string {
 		}
 	}
 	return cut(strconv.Itoa(len(fs))+" messages"+nnbsp+": "+strings.Join(names, ", "), maxBody)
+}
+
+// FeedbackState is a message's state in the app's words, the pages' too.
+func FeedbackState(state string) string {
+	switch state {
+	case store.FeedbackDone:
+		return "Fait"
+	case store.FeedbackDeclined:
+		return "Pas retenu"
+	}
+	return "Reçu"
 }

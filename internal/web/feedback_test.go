@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -175,5 +176,94 @@ func TestReportError(t *testing.T) {
 			continue
 		}
 		assertContains(t, body, `href="`+tc.want+`">Signaler ce problème</a>`, "Un peu plus tard si ça ne s'ouvre pas", `href="`+contact+`"`)
+	}
+}
+
+// TestAnswerFeedback: the operator reads a message with its context and answers; its author sees state and answer.
+// A question keeps the browser's details, a closed message loses them; the same answer twice changes nothing.
+func TestAnswerFeedback(t *testing.T) {
+	t.Parallel()
+	e := newOperatorEnv(t)
+	tom := e.ts.browser(t)
+	tom.join(t, e.secret, "Tom")
+	page := "/g/" + e.secret + "/feedback"
+	assertContains(t, e.status(t), "Aucun message à traiter.")
+	tom.postRedirect(t, "/g/"+e.secret+"/concerts", validConcert())
+	tom.postRedirect(t, page, url.Values{"body": {"Avant"}})
+	const display = "navigateur, 390 × 844"
+	tom.postRedirect(t, page, url.Values{"kind": {"idea"}, "body": {"Un filtre"}, "from": {"concert"}, "concert": {"1"},
+		"error": {"2026-06-01T10:00:00Z GET /g/{secret}/news"}, "display": {display}})
+	assertOrder(t, e.status(t), `id="messages"`, "Une idée · Tom", "g · envoyé le 01/06 à 12\u00a0h", "<p>Un filtre</p>", "<dd>Page d&#39;une sortie</dd>",
+		"<dd>A, ", "GET /g/{secret}/news</dd>", "<dd>Go-http-client/1.1</dd>", "<dd>"+display+"</dd>", "Son message précédent", "<p>Avant</p>",
+		`value="new" checked>Reçu`, "Un problème · Tom")
+
+	answer := func(state, text string) *http.Response {
+		t.Helper()
+		resp, _ := e.lea.post(t, "/status/feedback/2", url.Values{"state": {state}, "answer": {text}})
+		return resp
+	}
+	// stored is what the answers change: state, answer, time, whether its author saw it, browser details.
+	stored := func() (f store.Feedback, seen bool) {
+		t.Helper()
+		db, err := sql.Open("sqlite", e.ts.dbPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = db.Close() }()
+		if err := db.QueryRow(`SELECT state, coalesce(answer, ''), coalesce(answered_at, ''), seen_at IS NOT NULL,
+			coalesce(user_agent, '') || coalesce(display, '') || coalesce(error, '') FROM feedback WHERE id = 2`).
+			Scan(&f.State, &f.Answer, &f.AnsweredAt, &seen, &f.UserAgent); err != nil {
+			t.Fatal(err)
+		}
+		return f, seen
+	}
+	// Refused: a question without text, an unknown state, a text too long, kept in the form.
+	long := strings.Repeat("é", maxAnswerRunes+1)
+	for _, x := range [][2]string{{"new", " "}, {"x", "Oui"}, {"done", long}} {
+		if resp := answer(x[0], x[1]); resp.StatusCode != http.StatusUnprocessableEntity {
+			t.Errorf("%s, %.10q: status = %d, want 422", x[0], x[1], resp.StatusCode)
+		}
+	}
+	_, body := e.lea.post(t, "/status/feedback/2", url.Values{"state": {"done"}, "answer": {long}})
+	assertOrder(t, body, "<title>Erreur", `value="done" checked>Fait`, ">"+long+"</textarea>", "Écris une réponse, 500 caractères au plus.")
+	if f, _ := stored(); f.AnsweredAt != "" {
+		t.Errorf("a refused answer stored: %+v", f)
+	}
+
+	if resp := answer("new", "Par ville ? Comme sur https://x.test/g/"+e.secret); location(t, resp) != "/status#messages" {
+		t.Errorf("answered: to %s", resp.Header.Get("Location"))
+	}
+	assertOrder(t, e.status(t), "Une idée · Tom", "<b>Répondu</b>", "<dd>"+display+"</dd>", "https://x.test/g/…</textarea>", "Un problème · Tom")
+	_, body = tom.get(t, page)
+	assertOrder(t, body, "Une idée", "<b>Reçu</b>", "<p>Un filtre</p>", "<p>Par ville ? Comme sur https://x.test/g/…</p>", "Un problème")
+	assertLacks(t, body, e.secret+"</p>")
+
+	// Each a minute after the one before, which its author has seen.
+	before, _ := stored()
+	for _, x := range []struct {
+		name, state, text string
+		same              bool
+	}{{"closed", "done", "C'est fait", false}, {"the same", "done", "C'est fait", true}, {"another, without text", "declined", "", false}} {
+		e.ts.exec(t, "UPDATE feedback SET seen_at = 'x' WHERE id = 2")
+		e.ts.clock.Advance(time.Minute)
+		answer(x.state, x.text)
+		f, seen := stored()
+		if f.State != x.state || f.Answer != x.text || f.UserAgent != "" {
+			t.Errorf("%s: stored %+v, want no browser details", x.name, f)
+		}
+		if seen != x.same || (f.AnsweredAt == before.AnsweredAt) != x.same {
+			t.Errorf("%s: seen %v, answered at %s after %s", x.name, seen, f.AnsweredAt, before.AnsweredAt)
+		}
+		before = f
+	}
+	_, body = tom.get(t, page)
+	assertContains(t, body, "<b>Pas retenu</b>")
+	assertOrder(t, e.status(t), "Un problème · Tom", "Derniers messages clos", "Une idée · Tom", "<b>Pas retenu</b>", "Alertes")
+
+	tom.postRedirect(t, page+"/1/delete", nil)
+	if resp, body := e.lea.post(t, "/status/feedback/1", url.Values{"state": {"done"}}); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("answering a deleted message: status = %d, want 404", resp.StatusCode)
+	} else {
+		assertContains(t, body, "Message introuvable")
 	}
 }

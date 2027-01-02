@@ -1695,6 +1695,24 @@ const screens = [
       return null;
     },
   },
+  // The message « feedback-sent » left, asked about: it stays, marked « Répondu », and its author reads the question.
+  {
+    name: "status-answered",
+    go: async (p) => {
+      await p.fill('.panel:has-text("Un filtre par ville.") textarea', "Une ville à la fois\u202f?");
+      return submit(p, '.panel:has-text("Un filtre par ville.") button:has-text("Répondre")');
+    },
+    check: async (p) => {
+      if (!(await p.isVisible('#messages ~ .panel:has-text("Un filtre par ville."):has-text("Répondu")'))) return "the message is not marked « Répondu »";
+      const author = await p.context().newPage();
+      try {
+        await author.goto(`${groupURL}/feedback`);
+        return (await author.isVisible('.reply:has-text("Une ville à la fois")')) ? null : "the author does not see the answer";
+      } finally {
+        await author.close();
+      }
+    },
+  },
   // The test alert asked: the page says it waits for notify, without the button. Another browser's POST gets
   // what any unknown path's POST gets.
   {

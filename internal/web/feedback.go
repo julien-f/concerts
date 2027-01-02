@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 
 const (
 	maxFeedbackRunes  = 2000 // a message to the operator
+	maxAnswerRunes    = 500  // the operator's
 	maxUserAgentRunes = 300
 )
 
@@ -162,12 +164,14 @@ func (s *server) attachedTo(f store.Feedback, c *store.Concert) []attached {
 			out = append(out, attached{label, value})
 		}
 	}
-	add("Page", feedbackPages[f.Route])
+	add("Page", cmp.Or(feedbackPages[f.Route], f.Route))
 	if c != nil {
 		add("Sortie", c.Artist+", "+s.when(*c))
 	}
 	if x, ok := s.parseError(f.Error); ok {
 		add("Erreur récente", dayTime(x.at)+", "+x.route)
+	} else {
+		add("Erreur récente", f.Error) // a route gone since
 	}
 	add("Navigateur", f.UserAgent)
 	add("Version de l'appli", f.Version)
@@ -208,7 +212,7 @@ func (s *server) sendFeedback(w http.ResponseWriter, r *http.Request, gr *groupR
 		f.Display = d
 	}
 	var ok bool
-	f.Body, ok = cleanMessage(r.PostForm.Get("body"))
+	f.Body, ok = cleanMessage(r.PostForm.Get("body"), maxFeedbackRunes)
 	if !ok {
 		p.Error = fmt.Sprintf("Écris ton message, %d caractères au plus.", maxFeedbackRunes)
 		s.renderFeedback(w, r, http.StatusUnprocessableEntity, p)
@@ -227,13 +231,13 @@ func (s *server) sendFeedback(w http.ResponseWriter, r *http.Request, gr *groupR
 }
 
 // cleanMessage is validate.Paragraphs without the characters it refuses: an emoji may hold some.
-func cleanMessage(v string) (string, bool) {
+func cleanMessage(v string, maxRunes int) (string, bool) {
 	return validate.Paragraphs(strings.Map(func(r rune) rune {
 		if r != '\n' && r != '\t' && prefill.Invisible(r) {
 			return -1
 		}
 		return r
-	}, v), maxFeedbackRunes)
+	}, v), maxRunes)
 }
 
 // deleteFeedback deletes one of my unanswered messages; one answered or deleted meanwhile, or not mine, only
@@ -253,17 +257,6 @@ func (s *server) deleteFeedback(w http.ResponseWriter, r *http.Request, gr *grou
 	default:
 		seeOther(w, r, gr.Base+"/feedback?deleted=1")
 	}
-}
-
-// feedbackState is a message's state as its author reads it.
-func feedbackState(state string) string {
-	switch state {
-	case store.FeedbackDone:
-		return "Fait"
-	case store.FeedbackDeclined:
-		return "Pas retenu"
-	}
-	return "Reçu"
 }
 
 // storedTime is a stored *_at time as « 16/12 à 14 h 15 », "" if unreadable.

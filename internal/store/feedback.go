@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
 )
 
@@ -49,11 +50,23 @@ type Feedback struct {
 	AnsweredAt string // UTC RFC 3339, "" while unanswered
 }
 
-// feedbackSelect selects a Feedback, scanned by feedbackFields; its WHERE follows.
-const feedbackSelect = `SELECT f.id, f.account_id, f.group_id, coalesce(m.name, 'ancien membre'), f.kind, f.body,
+// OperatorFeedback is a Feedback as the operator reads it.
+type OperatorFeedback struct {
+	Feedback
+	GroupName            string
+	Concert              Concert // ConcertID's artist, date and time only
+	Previous, PreviousAt string  // the body and time of its author's message before it, in any group
+}
+
+// feedbackColumns are a Feedback's, scanned by feedbackFields, with feedbackFrom's f and m.
+const feedbackColumns = `f.id, f.account_id, f.group_id, coalesce(m.name, 'ancien membre'), f.kind, f.body,
 		coalesce(f.route, ''), coalesce(f.concert_id, 0), coalesce(f.error, ''), coalesce(f.user_agent, ''),
-		coalesce(f.display, ''), coalesce(f.version, ''), f.created_at, f.state, coalesce(f.answer, ''), coalesce(f.answered_at, '')
-	FROM feedback f LEFT JOIN members m ON m.group_id = f.group_id AND m.account_id = f.account_id `
+		coalesce(f.display, ''), coalesce(f.version, ''), f.created_at, f.state, coalesce(f.answer, ''), coalesce(f.answered_at, '')`
+
+const feedbackFrom = ` FROM feedback f LEFT JOIN members m ON m.group_id = f.group_id AND m.account_id = f.account_id `
+
+// feedbackSelect selects a Feedback; its WHERE follows.
+const feedbackSelect = "SELECT " + feedbackColumns + feedbackFrom
 
 func feedbackFields(f *Feedback) []any {
 	return []any{&f.ID, &f.AccountID, &f.GroupID, &f.Author, &f.Kind, &f.Body, &f.Route, &f.ConcertID, &f.Error, &f.UserAgent,
@@ -105,8 +118,44 @@ func (s *Store) AccountFeedback(ctx context.Context, groupID, accountID int64) (
 }
 
 // OpenFeedback returns every group's messages in state FeedbackNew, newest first.
-func (s *Store) OpenFeedback(ctx context.Context) ([]Feedback, error) {
-	return queryAll(ctx, s.db, feedbackFields, feedbackSelect+"WHERE f.state = ? ORDER BY f.id DESC", FeedbackNew)
+func (s *Store) OpenFeedback(ctx context.Context) ([]OperatorFeedback, error) {
+	return s.operatorFeedback(ctx, "f.state = ? ORDER BY f.id DESC", FeedbackNew)
+}
+
+// ClosedFeedback returns every group's n last closed messages (neither state is FeedbackNew), last closed first.
+func (s *Store) ClosedFeedback(ctx context.Context, n int) ([]OperatorFeedback, error) {
+	return s.operatorFeedback(ctx, "f.state <> ? ORDER BY f.answered_at DESC, f.id DESC LIMIT ?", FeedbackNew, n)
+}
+
+func (s *Store) operatorFeedback(ctx context.Context, where string, args ...any) ([]OperatorFeedback, error) {
+	return queryAll(ctx, s.db, func(f *OperatorFeedback) []any {
+		return append(feedbackFields(&f.Feedback), &f.GroupName, &f.Concert.Artist, &f.Concert.Date, &f.Concert.Time, &f.Previous, &f.PreviousAt)
+	}, "SELECT "+feedbackColumns+`, g.name, coalesce(c.artist, ''), coalesce(c.date, ''), coalesce(c.time, ''),
+		coalesce(p.body, ''), coalesce(p.created_at, '')`+feedbackFrom+`JOIN groups g ON g.id = f.group_id
+		LEFT JOIN concerts c ON c.id = f.concert_id
+		LEFT JOIN feedback p ON p.id = (SELECT max(id) FROM feedback WHERE account_id = f.account_id AND id < f.id)
+		WHERE `+where, args...)
+}
+
+// AnswerFeedback sets the message's state and answer ("" for none), its group links without their secret, to be
+// shown to its author as new; the same ones again change nothing. Closed, it loses what only served the
+// diagnosis: the browser, its display and the error. ErrNotFound if its author deleted it.
+func (s *Store) AnswerFeedback(ctx context.Context, id int64, state, answer string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE feedback SET state = ?1, answer = nullif(?2, ''), answered_at = ?3, seen_at = NULL,
+			user_agent = CASE ?1 WHEN ?4 THEN user_agent END, display = CASE ?1 WHEN ?4 THEN display END, error = CASE ?1 WHEN ?4 THEN error END
+		WHERE id = ?5 AND (answered_at IS NULL OR state <> ?1 OR coalesce(answer, '') <> ?2)`,
+		state, scrubSecrets(answer), s.timestamp(), FeedbackNew, id)
+	if err != nil {
+		return err
+	}
+	if err := mustAffect(res); !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	var same bool
+	if err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM feedback WHERE id = ?)", id).Scan(&same); err != nil || same {
+		return err
+	}
+	return ErrNotFound
 }
 
 // UntoldFeedback returns every group's unanswered messages the operator was not notified of, oldest first.

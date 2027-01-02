@@ -30,7 +30,22 @@ type statusPage struct {
 	Errors      string // the server's own errors since it started
 	Version     string // the build's commit, "" if unknown
 	Groups      []knownGroup
+	Messages    []operatorMessage // those open, newest first
+	Closed      []operatorMessage // the last ones closed
+	ClosedOpen  bool              // one of Closed was refused its answer
 }
+
+// operatorMessage is a member's message with its answer's form.
+type operatorMessage struct {
+	store.OperatorFeedback
+	Attached []attached
+	Max      int
+	Form     string // the state checked in the form
+	Error    string // its answer is refused, and kept in the form
+}
+
+// maxClosedFeedback is how many closed messages the page keeps, folded.
+const maxClosedFeedback = 20
 
 // failingSource is a failing source in the alerts' words, with what to do.
 type failingSource struct {
@@ -51,6 +66,11 @@ func (s *server) operatorStatus(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r, nil)
 		return
 	}
+	s.renderStatus(w, r, d, http.StatusOK, nil)
+}
+
+// renderStatus shows the page to d, the operator's; refused is the answer the form sent, nil without.
+func (s *server) renderStatus(w http.ResponseWriter, r *http.Request, d *store.Device, status int, refused *refusedAnswer) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Vary", "Cookie")
 	ctx := r.Context()
@@ -144,7 +164,88 @@ func (s *server) operatorStatus(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, "operator", p)
+	if err := s.messages(r, p, refused); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, status, "operator", p)
+}
+
+// refusedAnswer is an answer not stored, for the message id.
+type refusedAnswer struct {
+	id            int64
+	state, answer string
+}
+
+// messages fills the members' messages, refused kept in its message's form.
+func (s *server) messages(r *http.Request, p *statusPage, refused *refusedAnswer) error {
+	open, err := s.store.OpenFeedback(r.Context())
+	if err != nil {
+		return err
+	}
+	closed, err := s.store.ClosedFeedback(r.Context(), maxClosedFeedback)
+	if err != nil {
+		return err
+	}
+	item := func(f store.OperatorFeedback) operatorMessage {
+		var c *store.Concert
+		if f.ConcertID != 0 {
+			c = &f.Concert
+		}
+		m := operatorMessage{OperatorFeedback: f, Attached: s.attachedTo(f.Feedback, c), Max: maxAnswerRunes, Form: f.State}
+		if f.Display != "" {
+			m.Attached = append(m.Attached, attached{"Affichage", f.Display})
+		}
+		if refused != nil && refused.id == f.ID {
+			m.Form, m.Answer = refused.state, refused.answer
+			m.Error = fmt.Sprintf("Écris une réponse, %d caractères au plus.", maxAnswerRunes)
+			p.Notice = "Erreur"
+		}
+		return m
+	}
+	for _, f := range open {
+		p.Messages = append(p.Messages, item(f))
+	}
+	for _, f := range closed {
+		m := item(f)
+		p.Closed, p.ClosedOpen = append(p.Closed, m), p.ClosedOpen || m.Error != ""
+	}
+	return nil
+}
+
+// answerFeedback answers a member's message, from the operator's browsers only.
+func (s *server) answerFeedback(w http.ResponseWriter, r *http.Request) {
+	d := s.operatorPost(w, r)
+	if d == nil || !parseForm(w, r) {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		s.notFound(w, r, nil)
+		return
+	}
+	state := r.PostForm.Get("state")
+	answer, ok := cleanMessage(r.PostForm.Get("answer"), maxAnswerRunes)
+	switch state {
+	case store.FeedbackNew:
+	case store.FeedbackDone, store.FeedbackDeclined:
+		ok = ok || answer == ""
+	default:
+		ok = false
+	}
+	if !ok {
+		s.renderStatus(w, r, d, http.StatusUnprocessableEntity, &refusedAnswer{id, state, answer})
+		return
+	}
+	err = s.store.AnswerFeedback(r.Context(), id, state, answer)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		s.errorPage(w, r, nil, http.StatusNotFound, "Message introuvable", "La personne qui l'a envoyé l'a supprimé.")
+	case err != nil:
+		s.fail(w, r, err)
+	default:
+		seeOther(w, r, push.FeedbackPage)
+	}
 }
 
 // operatorDevice returns the browser's device when its account is the operator's, else nil. It only
@@ -286,17 +387,24 @@ func (s *server) members(r *http.Request, p *statusPage) error {
 	return nil
 }
 
-// askTest asks notify for a test alert, from the operator's browsers only; any other gets what the
-// mux answers a POST to an unknown path, and nothing is written.
-func (s *server) askTest(w http.ResponseWriter, r *http.Request) {
+// operatorPost is operatorDevice for a POST: any other browser gets what the mux answers a POST to an
+// unknown path, and nothing is written. nil once answered.
+func (s *server) operatorPost(w http.ResponseWriter, r *http.Request) *store.Device {
 	d, err := s.operatorDevice(r)
-	if err != nil {
+	switch {
+	case err != nil:
 		s.fail(w, r, err)
-		return
-	}
-	if d == nil {
+		return nil
+	case d == nil:
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+	}
+	return d
+}
+
+// askTest asks notify for a test alert, from the operator's browsers only.
+func (s *server) askTest(w http.ResponseWriter, r *http.Request) {
+	if s.operatorPost(w, r) == nil {
 		return
 	}
 	if err := s.store.AskTestAlert(r.Context()); err != nil {
