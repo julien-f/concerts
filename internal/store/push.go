@@ -339,8 +339,8 @@ type Change struct {
 }
 
 // Changes lists what others did in (from, to] to the group's concerts dated today or later that memberID
-// answered, oldest first: with bySync, the sync's moves and the venue's notices, once for both in
-// (from, to], and withdrawals of a cancellation up to from; else members' moves, deletions of concerts still
+// answered, oldest first: with bySync, the sync's moves and the venue's notices, once for both from
+// one sync, and withdrawals of a cancellation up to from; else members' moves, deletions of concerts still
 // deleted, and restores of a deletion up to from, which a member was thus told. Unlike its neighbours, it
 // reads deleted rows; a concert moved then deleted is listed as deleted only.
 func (s *Store) Changes(ctx context.Context, groupID, memberID int64, from, to time.Time, today string, bySync bool) ([]Change, error) {
@@ -355,9 +355,9 @@ func (s *Store) Changes(ctx context.Context, groupID, memberID int64, from, to t
 			noticed   = "c.notice IN ('cancelled', 'postponed')"
 			withdrawn = "c.notice IS NULL AND c.withdrawn_from <= ?4"
 		)
-		// The notice's words give the new date: not told as a move too.
-		q += " AND NOT coalesce(" + noticed + " AND c.notice_at > ?4 AND c.notice_at <= ?5, 0)" +
-			" AND NOT coalesce(" + withdrawn + " AND c.withdrawn_at > ?4 AND c.withdrawn_at <= ?5, 0)" +
+		// The notice's words give the date set by the same sync (ApplyImports): not told as a move too.
+		q += " AND NOT coalesce(" + noticed + " AND c.notice_at = c.moved_at, 0)" +
+			" AND NOT coalesce(" + withdrawn + " AND c.withdrawn_at = c.moved_at, 0)" +
 			" UNION ALL " + sel("c.notice_at", "c.notice", "NULL") + "AND c.deleted_at IS NULL AND " + noticed +
 			" UNION ALL " + sel("c.withdrawn_at", "'"+Withdrawn+"'", "NULL") + "AND c.deleted_at IS NULL AND " + withdrawn
 	} else { // imports never delete nor restore

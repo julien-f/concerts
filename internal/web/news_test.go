@@ -271,10 +271,20 @@ func TestNewsChanges(t *testing.T) {
 	ts.clock.Advance(time.Minute)
 	air.Date, air.VenueNotice = "2026-07-08", store.Postponed
 	ts.importInto(t, secret, "salle-a", air)
+	later := store.Concert{Artist: "Date plus tard", Date: "2026-07-09", Venue: "Salle A"} // the new date in a later sync
+	ts.importInto(t, secret, "salle-a", later)                                             // 7
+	lea.postRedirect(t, g+"/concerts/7/status", url.Values{"status": {"going"}, "back": {"list"}})
+	ts.clock.Advance(time.Minute)
+	later.VenueNotice = store.Postponed
+	ts.importInto(t, secret, "salle-a", later)
+	ts.clock.Advance(time.Minute)
+	later.Date = "2026-07-10"
+	ts.importInto(t, secret, "salle-a", later)
 
 	_, body := lea.get(t, g+"/news")
 	_, week, _ := strings.Cut(body, "Cette semaine</h2>")
 	if got, want := strings.Join(newsBlocks(week), " | "), strings.Join([]string{
+		"Date plus tard: modifiée · reportée · aujourd&#39;hui",
 		"Report: reportée · aujourd&#39;hui",
 		"Neuf: modifiée · aujourd&#39;hui",
 		"Zaz: supprimée par Tom · aujourd&#39;hui",
@@ -283,7 +293,7 @@ func TestNewsChanges(t *testing.T) {
 		t.Errorf("Cette semaine = %q, want %q", got, want)
 	}
 	assertContains(t, week, `<h3>`+newDot+`<a href="`+g+`?deleted=2">Zaz</a></h3>`, `<p class="meta">mer. 1 juil. · 22`+nbsp+`h, V</p>`)
-	assertContains(t, body, `data-latest="2026-06-01T20:06:00Z"`)
+	assertContains(t, body, `data-latest="2026-06-01T20:08:00Z"`)
 }
 
 func TestNewsAffiche(t *testing.T) {
