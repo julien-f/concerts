@@ -446,6 +446,12 @@ func TestSyncShotgunLink(t *testing.T) {
 	}
 }
 
+// rpoCard is a card of RPO's agenda, in Grenoble.
+func rpoCard(show, artist, date string) string {
+	return `<a class="uk-card" href="/spectacles/` + show + `"><img alt="` + artist + `"><h3 class="el-title">Grenoble</h3>` +
+		`<div class="el-meta">Ven.<span>,</span> ` + date + `</div></a>`
+}
+
 // TestSyncTourPage: RPO's listing gives a town per date; the show's page, read once for its two
 // dates, gives each its hall, time and price. A date L'ilyade already announces with a link to that
 // page is the same concert.
@@ -455,13 +461,9 @@ func TestSyncTourPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	card := func(show, artist, date string) string {
-		return `<a class="uk-card" href="/spectacles/` + show + `"><img alt="` + artist + `"><h3 class="el-title">Grenoble</h3>` +
-			`<div class="el-meta">Ven.<span>,</span> ` + date + `</div></a>`
-	}
 	env := newSyncEnv(t, map[string]string{
-		"/agenda": card("nova-test", "NOVA TEST", "29 Janvier 2027") + card("nova-test", "NOVA TEST", "21 Octobre 2027") +
-			card("hiboux", "LES HIBOUX", "05 Mars 2027"),
+		"/agenda": rpoCard("nova-test", "NOVA TEST", "29 Janvier 2027") + rpoCard("nova-test", "NOVA TEST", "21 Octobre 2027") +
+			rpoCard("hiboux", "LES HIBOUX", "05 Mars 2027"),
 		"/spectacles/nova-test": string(page),
 		"/spectacles/hiboux":    strings.ReplaceAll(string(page), "21 Octobre", "05 Mars"),
 	})

@@ -11,7 +11,7 @@ import (
 func TestEventDates(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
-	show, err := os.ReadFile("testdata/rpo-dates.html")
+	show, err := os.ReadFile("testdata/rpo.html")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func TestEventDates(t *testing.T) {
 		name, host, body string
 		want             []string
 	}{
-		{"every date of a tour", "www.rpo.net", string(show), []string{"2027-01-29", "2027-06-04", "2027-10-21", "2027-12-15"}},
+		{"every date of a tour", "www.rpo.net", string(show), []string{"2027-01-29", "2027-05-01", "2027-06-04", "2027-10-21"}},
 		{"days and periods", "x.example", "<p>25, 26 et 27 mars</p><p>du 1er au 3 avril 2027</p><p>le 05/06/2027</p>",
 			[]string{"2027-03-25", "2027-03-26", "2027-03-27", "2027-04-01", "2027-04-02", "2027-04-03", "2027-06-05"}},
 		{"a site rule finding no date", "www.la-belle-electrique.com", "<p>le 05/06/2027</p>", nil},

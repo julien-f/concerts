@@ -137,17 +137,13 @@ func TestSyncMissingTurns(t *testing.T) {
 // that concert moved, one dropped while the tour goes on is gone.
 func TestSyncTourDates(t *testing.T) {
 	t.Parallel()
-	show, err := os.ReadFile("../prefill/testdata/rpo-dates.html") // 29 January, 21 October 2027 in Grenoble
+	show, err := os.ReadFile("../prefill/testdata/rpo.html") // 29 January, 21 October 2027 in Grenoble
 	if err != nil {
 		t.Fatal(err)
 	}
-	card := func(show, artist, date string) string {
-		return `<a class="uk-card" href="/spectacles/` + show + `"><img alt="` + artist + `"><h3 class="el-title">Grenoble</h3>` +
-			`<div class="el-meta">Ven.<span>,</span> ` + date + `</div></a>`
-	}
-	lavilliers := func(date string) string { return card("1-lavilliers", "Lavilliers", date) }
-	ninho := card("2-ninho", "Ninho", "12 Février 2027")
-	dropped := card("1-lavilliers", "Lavilliers + Nova", "20 Mars 2027") // not on the page
+	lavilliers := func(date string) string { return rpoCard("1-lavilliers", "Lavilliers", date) }
+	ninho := rpoCard("2-ninho", "Ninho", "12 Février 2027")
+	dropped := rpoCard("1-lavilliers", "Lavilliers + Nova", "20 Mars 2027") // not on the page
 	env := newSyncEnv(t, map[string]string{"/agenda": dropped + ninho + lavilliers("29 Janvier 2027") + lavilliers("20 Octobre 2027"),
 		"/spectacles/1-lavilliers": string(show)})
 	g := env.group("g", "rpo")
