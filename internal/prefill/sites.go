@@ -449,12 +449,34 @@ const (
 	FaceBAddress = "42 boulevard Clemenceau, 38100 Grenoble"
 )
 
+// belleNotArtist are the title parts of La Belle Électrique that name no artist.
+var belleNotArtist = regexp.MustCompile(`(?i)^(?:la face b|apéromix|release party)$`)
+
+// belleDay is a last title part that means nothing alone: « Inauguration … La Face B • Jour 1 ».
+var belleDay = regexp.MustCompile(`(?i)^jour \d+$`)
+
+// BelleArtist is the artist of a title of parts joined by « • »: the last one (« Face B Live •
+// Milena »), without those naming none (« Release Party • Holy Bones • La Face B »); the whole
+// title when it ends with a day's number or nothing is left.
+func BelleArtist(title string) string {
+	artist := title
+	for p := range strings.SplitSeq(title, " • ") {
+		if !belleNotArtist.MatchString(p) {
+			artist = p
+		}
+	}
+	if belleDay.MatchString(artist) {
+		return title
+	}
+	return artist
+}
+
 // belleElectrique reads the first date and time (`date-xl`, or `date-m` for an event over two
 // days; related events after it have both), the price between it and « Billetterie » (not the
 // hero tag before it, nor related events after), the artist blocks after « Billetterie »,
-// the billetterie link, else, sold out, the Reelax one, and the hall when it is FaceB.
+// the billetterie link, else, sold out, the Reelax one, the title's BelleArtist, and the hall when it is FaceB.
 func belleElectrique(p page) Result {
-	res := Result{TicketURL: cmp.Or(ticketLink(p), reelaxLink(p))}
+	res := Result{Artist: BelleArtist(titleArtist(p)), TicketURL: cmp.Or(ticketLink(p), reelaxLink(p))}
 	texts := p.texts
 	var m []string
 	i := slices.IndexFunc(texts, func(t text) bool {

@@ -160,7 +160,7 @@ func belle(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, er
 			l.id, _ = strings.CutPrefix(u.Path, "/fr/agenda/")
 		}
 		l.artist, l.full, l.notice = cleanTitle(text(first(card, tag(atom.H2, atom.H3))))
-		l.artist, _, _ = strings.Cut(belleArtist(l.artist), " | ") // « Skip The Use | Love & Anxiety Tour »
+		l.artist, _, _ = strings.Cut(prefill.BelleArtist(l.artist), " | ") // « Skip The Use | Love & Anxiety Tour »
 		// « 19.11.26 / 20h », or « Du 05.02.27 / 20h au 06.02.27 / 1h »: the start.
 		when := strings.TrimPrefix(text(first(card, func(n *html.Node) bool {
 			return slices.ContainsFunc(classes(n), func(c string) bool { return strings.HasPrefix(c, "date-") })
@@ -207,28 +207,6 @@ func belle(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, er
 		}
 	}
 	return items, next, nil
-}
-
-// belleNotArtist are the title parts of La Belle Électrique that name no artist.
-var belleNotArtist = regexp.MustCompile(`(?i)^(?:la face b|apéromix|release party)$`)
-
-// belleDay is a last title part that means nothing alone: « Inauguration … La Face B • Jour 1 ».
-var belleDay = regexp.MustCompile(`(?i)^jour \d+$`)
-
-// belleArtist is the artist of a title of parts joined by « • »: the last one (« Face B Live •
-// Milena »), without those naming none (« Release Party • Holy Bones • La Face B »); the whole
-// title when it ends with a day's number or nothing is left.
-func belleArtist(title string) string {
-	artist := title
-	for p := range strings.SplitSeq(title, " • ") {
-		if !belleNotArtist.MatchString(p) {
-			artist = p
-		}
-	}
-	if belleDay.MatchString(artist) {
-		return title
-	}
-	return artist
 }
 
 // lilyade reads L'ilyade's Elementor loop: music items only, info items date (often

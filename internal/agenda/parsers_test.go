@@ -292,24 +292,6 @@ func TestCleanTitle(t *testing.T) {
 	}
 }
 
-func TestBelleArtist(t *testing.T) {
-	t.Parallel()
-	for in, want := range map[string]string{
-		"Pomme":                     "Pomme",
-		"Face B Live • Milena":      "Milena",
-		"Apéromix • Maldito Latino": "Maldito Latino",
-		"Release Party • Holy Bones • La Face B":       "Holy Bones",
-		"RELEASE PARTY • Lwanbe • LA FACE B":           "Lwanbe",
-		"Inauguration … La Face B • Jour 1":            "Inauguration … La Face B • Jour 1",
-		"La Face B • Release Party":                    "La Face B • Release Party", // nothing left
-		"La Face B • Lowland Brothers + Alice Russell": "Lowland Brothers + Alice Russell",
-	} {
-		if got := belleArtist(in); got != want {
-			t.Errorf("belleArtist(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestCleanTitleNotice(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{

@@ -298,6 +298,24 @@ func TestPrice(t *testing.T) {
 	}
 }
 
+func TestBelleArtist(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"Pomme":                     "Pomme",
+		"Face B Live • Milena":      "Milena",
+		"Apéromix • Maldito Latino": "Maldito Latino",
+		"Release Party • Holy Bones • La Face B":       "Holy Bones",
+		"RELEASE PARTY • Lwanbe • LA FACE B":           "Lwanbe",
+		"Inauguration … La Face B • Jour 1":            "Inauguration … La Face B • Jour 1",
+		"La Face B • Release Party":                    "La Face B • Release Party", // nothing left
+		"La Face B • Lowland Brothers + Alice Russell": "Lowland Brothers + Alice Russell",
+	} {
+		if got := BelleArtist(in); got != want {
+			t.Errorf("BelleArtist(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestParseSiteRules(t *testing.T) {
 	t.Parallel()
 	lilyade := func(t *testing.T, old, repl string) string {
