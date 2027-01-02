@@ -34,9 +34,9 @@ Ideas not scheduled, grouped by what starts them, most worth doing first within 
 
 ### Navigation, « Comment ça marche », welcome and tips
 
-**When:** a month after the deploy of slices 60–62 (reports, welcome and tips, shorter help; slices 55–57, the tab bar and « Comment ça marche », merged 2026-12-22):
+**When:** 2027-02-02, a month after the deploy of slices 60 and 61 (62 follows; reports, welcome and tips, shorter help; slices 55–57, the tab bar and « Comment ça marche », merged 2026-12-22):
 - The owner tells the group once on WhatsApp that the name moved into the gear, with the link to « Comment ça marche » (`/g/<secret>/help`).
-- Compare `scripts/later-figures <deploy date>` with the figures before it, on 2027-01-02 since 2026-12-02: 5 of 6 new members answered an outing; 4 members added one by hand; 3 of 14 past « J'y vais » rated; 5 of 20 members with notifications; 1 calendar feed.
+- Compare `scripts/later-figures 2027-01-02` with the figures before it, on 2027-01-02 since 2026-12-02: 5 of 6 new members answered an outing; 4 members added one by hand; 3 of 14 past « J'y vais » rated; 5 of 20 members with notifications; 1 calendar feed.
 - Remove a tip neither followed nor used by anyone by then.
 
 ## Ready

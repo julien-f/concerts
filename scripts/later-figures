@@ -41,7 +41,6 @@ UNION ALL SELECT 'members with a calendar feed', (SELECT count(*) FROM members W
 UNION ALL SELECT 'upcoming events / imported', (SELECT count(*) FROM up) || ' / ' || (SELECT count(*) FROM imp)
 UNION ALL SELECT 'upcoming imports without address', (SELECT count(*) FROM imp WHERE coalesce(address, '') = '')
 UNION ALL SELECT 'upcoming sold out', (SELECT count(*) FROM up WHERE sold_out);
--- Last, apart: these tables come with slices 60 and 61, so before their deploy only this one fails.
 SELECT 'messages received / answered' AS figure, count(*) || ' / ' || count(answered_at) AS value FROM feedback
 UNION ALL SELECT 'tip ' || tip || ': ' || coalesce(outcome, 'under way'), count(*) FROM tips GROUP BY tip, outcome;
 EOF
