@@ -18,9 +18,11 @@ run:
 	CONCERTS_BASE_URL=http://localhost:8080 go run ./cmd/concerts serve
 
 # GORACE skips the race detector's 1 s pause at each test binary's exit (see CLAUDE.md Pitfalls).
+# SQLite, C translated to Go, is left out of the race detector: two thirds of the time. Only this package, which
+# has no generic code: with all of modernc.org, the linker may keep its copy of sync.Map's, and false races show.
 test:
 	@command -v gcc >/dev/null || { echo "gcc is required by -race"; exit 1; }
-	GORACE="$${GORACE:+$$GORACE }atexit_sleep_ms=0" go test -race ./...
+	GORACE="$${GORACE:+$$GORACE }atexit_sleep_ms=0" go test -race -gcflags=modernc.org/sqlite/lib=-race=false ./...
 
 lint: $(GOLANGCI_LINT)
 	$(GOLANGCI_LINT) run
