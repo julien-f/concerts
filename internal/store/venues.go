@@ -138,8 +138,12 @@ func (s *Store) PutEventDetail(ctx context.Context, source, sourceID string, d E
 	return err
 }
 
-// PruneEventDetails deletes what was kept of events dated before today; it returns how many.
+// PruneEventDetails deletes what was kept of events dated before today, their pages' addresses included; it
+// returns how many details.
 func (s *Store) PruneEventDetails(ctx context.Context, today string) (int64, error) {
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM event_pages WHERE date < ?", today); err != nil {
+		return 0, err
+	}
 	res, err := s.db.ExecContext(ctx, "DELETE FROM event_details WHERE date < ?", today)
 	if err != nil {
 		return 0, err

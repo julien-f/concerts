@@ -133,7 +133,8 @@ func (v *Venue) host() string {
 // once ever (store.EventDetail) within the run's budget. The events read are returned even
 // with an error. A listing without any dated item, past ones included, or whose upcoming
 // items all fail validation, is an error: the page changed. One listing only past items (a
-// venue between seasons that keeps them, as Austra Rocks) is not.
+// venue between seasons that keeps them, as Austra Rocks) is not. The pages of imports missing
+// from a listing read whole come before the event pages (checkMissing).
 func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today string, now func() time.Time,
 	budget *int, log *slog.Logger,
 ) ([]store.Event, error) {
@@ -149,6 +150,11 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 	}
 	past := len(items) - len(upcoming)
 	upcoming = upcoming[:min(len(upcoming), maxEvents)]
+	err = errors.Join(err, keepPages(ctx, st, v, items, today))
+	var missing, checked, gone int
+	if err == nil && dated && len(items)-past == len(upcoming) {
+		missing, checked, gone, err = f.checkMissing(ctx, st, v, ids(items), today, now, log)
+	}
 	fetched, undated, left := 0, 0, 0
 	if v.Details && !errors.Is(err, errBusy) && ctx.Err() == nil {
 		var derr error
@@ -169,7 +175,7 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 	}
 	log.InfoContext(ctx, "venue read", append([]any{"venue", v.Key, "host", v.host(), "pages", pages, "listed", len(items),
 		"past", past, "over_cap", len(items) - past - len(upcoming), "invalid", len(upcoming) - len(events), "event_pages", fetched,
-		"undated", undated, "event_pages_left", left, "took", now().Sub(start)}, f.stats.sub(before).attrs()...)...)
+		"undated", undated, "event_pages_left", left, "missing", missing, "checked", checked, "gone", gone, "took", now().Sub(start)}, f.stats.sub(before).attrs()...)...)
 	return events, err
 }
 
