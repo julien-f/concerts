@@ -7,8 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+
+	"concerts/internal/store"
 )
 
 // TestHelpPage: « Comment ça marche » states where the member is, feature by feature.
@@ -30,9 +33,11 @@ func TestHelpPage(t *testing.T) {
 	assertContains(t, body, `<a class="button secondary" href="`+g+`/search">Chercher une sortie</a>`)
 	// push.js, on every member page, takes #push for « Réglages »' notifications box.
 	assertLacks(t, body, `id="push"`)
-	if got := strings.Join(headings(body), " | "); got != "Installer l'appli | Répondre | Chercher une sortie | Être prévenu | Mon agenda | Places en trop | Donner son avis | Ajouter une sortie | Partager | Autres appareils | Une idée, un bug"+nnbsp+"?" {
+	if got := strings.Join(headings(body), " | "); got != "Les écrans | Installer l'appli | Répondre | Chercher une sortie | Être prévenu | Mon agenda | Places en trop | Donner son avis | Ajouter une sortie | Partager | Autres appareils | Une idée, un bug"+nnbsp+"?" {
 		t.Errorf("headings = %q", got)
 	}
+	// The group has no « À l'affiche »: no word of it.
+	assertLacks(t, body, `/listings"`)
 	assertOrder(t, body, "<strong>Pas encore de réponse à une sortie à venir.</strong>", "<strong>Pas encore activées.</strong>",
 		"<strong>Pas encore d'adresse d'agenda.</strong>", "<strong>Aucune sortie n'attend ton avis.</strong>",
 		"<strong>Tu utilises l'appli sur 1 appareil.</strong>")
@@ -95,7 +100,9 @@ func TestHelpLinks(t *testing.T) {
 	ts := newTestServer(t)
 	lea, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
+	ts.importInto(t, secret, "salle-a", store.Concert{Artist: "Annoncé", Date: "2026-07-01", Venue: "Salle A"})
 	_, body := lea.get(t, g+"/help")
+	assertContains(t, body, `<a href="`+g+`/listings">À l'affiche</a>`)
 	links := hrefAttr.FindAllStringSubmatch(mainPart.FindString(body), -1)
 	if len(links) < 2*len(headings(body)) {
 		t.Fatalf("%d links, want at least two per section", len(links))
@@ -104,12 +111,22 @@ func TestHelpLinks(t *testing.T) {
 	if n, want := strings.Count(body, `<a class="self" href="#`), len(headings(body)); n != want {
 		t.Errorf("%d headings link to themselves, want all %d", n, want)
 	}
+	// The table of contents: every section, in order.
+	_, toc, _ := strings.Cut(body, `aria-label="Sommaire">`)
+	toc, _, _ = strings.Cut(toc, "</div>")
+	var entries []string
+	for _, m := range regexp.MustCompile(`<a href="#\w+">([^<]*)</a>`).FindAllStringSubmatch(toc, -1) {
+		entries = append(entries, m[1])
+	}
+	if !slices.Equal(entries, headings(body)) {
+		t.Errorf("table of contents = %q, want the headings %q", entries, headings(body))
+	}
 	for _, m := range links {
 		u, err := url.Parse(html.UnescapeString(m[1]))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if u.Path == "" { // a heading's link to itself
+		if u.Path == "" { // a heading's link to itself, or the table of contents'
 			if !strings.Contains(body, `id="`+u.Fragment+`"><a class="self" href="#`+u.Fragment+`">`) {
 				t.Errorf("%s: no heading of the page links to itself there", u)
 			}

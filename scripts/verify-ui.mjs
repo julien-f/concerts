@@ -1690,7 +1690,7 @@ const screens = [
     go: (p) => submit(p, 'a:has-text("Se déconnecter de cet appareil")'),
     check: async (p) => ((await p.isVisible('p:has-text("C\'est ton seul appareil")')) ? null : "no last-device warning"),
   },
-  // « Comment ça marche », from « Réglages »' « Aide »: one panel per feature, the browser-tab line shown here.
+  // « Comment ça marche », from « Réglages »' « Aide »: the screens then one panel per feature, the browser-tab line shown here.
   {
     name: "help",
     go: async (p) => {
@@ -1699,7 +1699,7 @@ const screens = [
     },
     check: async (p) => {
       if (!(await p.$('h1:text-is("Comment ça marche")'))) return "« Aide » does not lead to « Comment ça marche »";
-      if ((await p.$$("main section.panel")).length !== 11) return "want 11 sections";
+      if ((await p.$$("main section.panel")).length !== 12) return "want 12 sections";
       return (await p.isVisible(".in-browser")) ? null : "« Tu lis ceci dans le navigateur » hidden in a browser tab";
     },
   },
