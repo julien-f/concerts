@@ -145,6 +145,10 @@ func (e *notifyEnv) run() []string {
 			got = append(got, "[alerte] "+p.Body+" → "+p.URL)
 			continue
 		}
+		if p.Title == FeedbackTitle {
+			got = append(got, "[message] "+p.Body+" → "+p.URL)
+			continue
+		}
 		if p.Title != "Potes" {
 			e.t.Errorf("payload %+v", p)
 		}

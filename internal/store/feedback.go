@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"regexp"
 )
 
@@ -31,7 +32,7 @@ type Feedback struct {
 	ID        int64
 	AccountID int64
 	GroupID   int64
-	Author    string // their name in the group, « ancien membre » once they left it (set by OpenFeedback only)
+	Author    string // their name in the group, « ancien membre » once they left it
 	Kind      string // FeedbackBug or FeedbackIdea
 	Body      string
 
@@ -106,6 +107,21 @@ func (s *Store) AccountFeedback(ctx context.Context, groupID, accountID int64) (
 // OpenFeedback returns every group's messages in state FeedbackNew, newest first.
 func (s *Store) OpenFeedback(ctx context.Context) ([]Feedback, error) {
 	return queryAll(ctx, s.db, feedbackFields, feedbackSelect+"WHERE f.state = ? ORDER BY f.id DESC", FeedbackNew)
+}
+
+// UntoldFeedback returns every group's unanswered messages the operator was not notified of, oldest first.
+func (s *Store) UntoldFeedback(ctx context.Context) ([]Feedback, error) {
+	return queryAll(ctx, s.db, feedbackFields, feedbackSelect+"WHERE f.answered_at IS NULL AND f.told_at IS NULL ORDER BY f.id")
+}
+
+// MarkFeedbackTold records that the operator was notified of the messages ids.
+func (s *Store) MarkFeedbackTold(ctx context.Context, ids []int64) error {
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, "UPDATE feedback SET told_at = ? WHERE id IN (SELECT value FROM json_each(?))", s.timestamp(), string(list))
+	return err
 }
 
 // DeleteFeedback deletes a message the account sent from the group while it is unanswered, else ErrNotFound.

@@ -60,9 +60,9 @@ type Payload struct {
 // Notify sends each subscription, in one message, what happened in its group since the last run:
 // at once, from its cursor, spare places and members' changes (« À faire »), and in « Tout de suite »
 // the « Pour info » news; once a day from dailyAt, over the day's fixed window, the reminders, the
-// sync's changes, the venues' news and in « Résumé » the other news. The operator's source alerts go
-// first, on their own (alertOperator). It fails on a database error or when every send failed; one
-// failed subscription is only logged.
+// sync's changes, the venues' news and in « Résumé » the other news. The operator's source alerts, then the
+// members' messages to them, go first, on their own (alertOperator, tellFeedback). It fails on a database
+// error or when every send failed; one failed subscription is only logged.
 func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log *slog.Logger) error {
 	start := s.Now()
 	down := map[string]bool{} // hosts that timed out this run
@@ -70,8 +70,13 @@ func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log 
 	if err != nil {
 		return err
 	}
+	fbSent, fbGone, fbFailed, err := tellFeedback(ctx, st, s, down, log)
+	if err != nil {
+		return err
+	}
+	opSent, opGone, opFailed = opSent+fbSent, opGone+fbGone, opFailed+fbFailed
 	var sent, gone, failed int         // members' browsers alone, recorded for /status
-	subs, err := st.Subscriptions(ctx) // after the alerts, which delete the subscriptions gone
+	subs, err := st.Subscriptions(ctx) // after the operator's messages, which delete the subscriptions gone
 	if err != nil {
 		return err
 	}
