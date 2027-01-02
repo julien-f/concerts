@@ -591,7 +591,7 @@ func TestParseSiteRules(t *testing.T) {
 		{"venue page only", "https://shotgun.live/fr/venues/l-amperage-le-stud", ""},
 		{"relative link ignored", "/events/x-1", ""},
 		{"look-alike host", "https://shotgun.live.evil.example/events/x-1", ""},
-		{"http", "http://shotgun.live/events/x-1", ""},
+		{"http, stored as https", "http://shotgun.live/events/x-1", "https://shotgun.live/events/x-1"},
 	} {
 		tests = append(tests, struct {
 			name, host string

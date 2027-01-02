@@ -25,9 +25,9 @@ var siteRules = map[string]func(page) Result{
 
 func hasClass(t text, c string) bool { return slices.Contains(strings.Fields(t.class), c) }
 
-// shotgunEvent is a Shotgun event link: optional www and language, then the slug; not a
-// venue's or organiser's page.
-var shotgunEvent = regexp.MustCompile(`^https://(?:www\.)?shotgun\.live/(?:[a-z]{2}(?:-[a-z]{2})?/)?events/([a-z0-9-]{1,200})/?(?:[?#].*)?$`)
+// shotgunEvent is a Shotgun event link, over http on some Austra Rocks pages: optional www and
+// language, then the slug; not a venue's or organiser's page.
+var shotgunEvent = regexp.MustCompile(`^https?://(?:www\.)?shotgun\.live/(?:[a-z]{2}(?:-[a-z]{2})?/)?events/([a-z0-9-]{1,200})/?(?:[?#].*)?$`)
 
 // shotgunLink is a page's Shotgun event link. Never read (Unreadable): kept as the ticket link.
 func shotgunLink(p page) string { return singleLink(p, shotgunEvent, "https://shotgun.live/events/") }
