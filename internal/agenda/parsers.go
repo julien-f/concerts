@@ -255,7 +255,7 @@ func lilyade(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.U
 			s := text(n)
 			switch {
 			case l.date == "":
-				l.date = listingDate(s, today)
+				l.date = prefill.FrenchDateNear(s, today)
 			case l.time == "" && l.venue == "":
 				l.time = prefill.FrenchTime(s)
 			}
@@ -342,7 +342,7 @@ func austraRocks(page *neturl.URL, body []byte, today string) ([]listed, []*netu
 		if day := text(first(it, class("event-booking"))); slices.Contains(classes(it), "close") {
 			l.date = prefill.PastFrenchDate(day, today)
 		} else {
-			l.date = listingDate(day, today)
+			l.date = prefill.FrenchDateNear(day, today)
 		}
 		items = append(items, l)
 	}
@@ -379,7 +379,7 @@ func laSource(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.
 		l.artist, l.full, l.notice = cleanTitle(text(title))
 		l.genre = genre(tags...)
 		if lines := all(card, class("ls-ev-line")); len(lines) > 0 {
-			l.date = listingDate(text(lines[0]), today)
+			l.date = prefill.FrenchDateNear(text(lines[0]), today)
 		}
 		items = append(items, l)
 	}
@@ -455,7 +455,7 @@ func rpo(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.URL, 
 		l := listed{page: link(page, card), venue: town}
 		// « Dim.<span>,</span> 04 Avril 2027 »: FrenchDate knows no abbreviated weekday.
 		_, d, _ := strings.Cut(text(first(card, class("el-meta"))), ",")
-		l.date = listingDate(d, today)
+		l.date = prefill.FrenchDateNear(d, today)
 		l.id, l.show = show+" "+l.date, show
 		l.artist, l.full, l.notice = cleanTitle(attr(first(card, tag(atom.Img)), "alt"))
 		items = append(items, l)

@@ -173,6 +173,12 @@ func TestParseDate(t *testing.T) {
 	if got := ParseDate(strings.NewReader(fixture(t, "rpo.html")), "www.rpo.net", now, "2027-12-24"); got.Date == "" || got.Date == "2027-12-24" {
 		t.Errorf("a date not on the page: %+v, want another one", got)
 	}
+	// « Jeudi 21 janvier », without year: the one wanted, though more than 10 months ahead of the clock.
+	for date, want := range map[string]string{"": "2027-01-21", "2028-01-21": "2028-01-21", "2028-01-22": "2027-01-21"} {
+		if got := ParseDate(strings.NewReader(fixture(t, "lilyade-noyear.html")), "www.lilyade.fr", now, date); got.Date != want {
+			t.Errorf("no year, %q wanted: %q, want %q", date, got.Date, want)
+		}
+	}
 }
 
 // TestProse: a JSON-LD description comes out as text the form accepts, words kept apart.
@@ -637,6 +643,10 @@ func TestFrenchDateNear(t *testing.T) {
 		"Samedi 18 décembre":     "2026-12-18", // a Friday: venues get weekdays wrong, the date wins
 		"31 février":             "",
 		"bientôt":                "",
+		// A range: its start.
+		"Du 18 novembre au 09 décembre":  "2026-11-18",
+		"Du 13 mai 2027 au 02 juin 2027": "2027-05-13",
+		"du  21 janvier au 3 février":    "2027-01-21",
 	} {
 		if got := FrenchDateNear(s, today); got != want {
 			t.Errorf("FrenchDateNear(%q) = %q, want %q", s, got, want)

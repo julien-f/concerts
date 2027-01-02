@@ -12,7 +12,6 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
-	"concerts/internal/prefill"
 	"concerts/internal/store"
 	"concerts/internal/validate"
 )
@@ -147,15 +146,6 @@ func cleanTitle(s string) (title string, full bool, notice string) {
 		s = strings.Replace(s, m[0], "", 1)
 	}
 	return strings.TrimRight(notArtist.ReplaceAllString(s, ""), " •·|–-"), full, notice
-}
-
-// listingDate reads a French date (prefill.FrenchDateNear), or a range « Du … au … » whose start counts.
-func listingDate(s, today string) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if rest, ok := strings.CutPrefix(strings.ToLower(s), "du "); ok {
-		s, _, _ = strings.Cut(rest, " au ")
-	}
-	return prefill.FrenchDateNear(s, today)
 }
 
 // accents restores the accents of genre words that listings write in capitals without them.

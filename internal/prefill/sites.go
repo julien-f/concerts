@@ -151,7 +151,7 @@ func austraRocks(p page) Result {
 	} else if lines := labelled(texts, "Date"); len(lines) > 0 {
 		day = lines[0]
 	}
-	res := Result{Date: FrenchDateNear(day, p.now.Format(time.DateOnly)), Venue: "Austra Rocks"}
+	res := Result{Date: p.dateNear(day), Venue: "Austra Rocks"}
 	if res.Date == "" {
 		return Result{}
 	}
@@ -528,13 +528,12 @@ func lilyade(p page) Result {
 			items = append(items, t.s)
 		}
 	}
-	date := func(s string) string { return FrenchDateNear(s, p.now.Format(time.DateOnly)) }
-	isDate := func(s string) bool { return date(s) != "" }
+	isDate := func(s string) bool { return p.dateNear(s) != "" }
 	i := slices.IndexFunc(items, isDate)
 	if i < 0 {
 		return Result{}
 	}
-	res := Result{Date: date(items[i]), Description: lilyadeAbout(p.texts)}
+	res := Result{Date: p.dateNear(items[i]), Description: lilyadeAbout(p.texts)}
 	var lo, hi float64
 	for _, l := range joinLines(section(p.texts, "Tarifs")) {
 		for tier := range strings.SplitSeq(lilyadeTier.ReplaceAllString(l, "\n$1"), "\n") {
@@ -814,9 +813,12 @@ func FrenchDate(s string) string {
 
 // FrenchDateNear reads « [weekday] D month [YYYY] » (FrenchDate). Without a year it is the next
 // such day from today (YYYY-MM-DD), unless that is more than 10 months ahead: a past item still
-// listed, so the year before. The weekday is not checked: venues get it wrong (L'ilyade's
-// « Samedi 18 décembre » 2026, a Friday).
+// listed, so the year before. A range « Du … au … » gives its start. The weekday is not checked:
+// venues get it wrong (L'ilyade's « Samedi 18 décembre » 2026, a Friday).
 func FrenchDateNear(s, today string) string {
+	if rest, ok := strings.CutPrefix(strings.Join(strings.Fields(strings.ToLower(s)), " "), "du "); ok {
+		s, _, _ = strings.Cut(rest, " au ")
+	}
 	if d := FrenchDate(s); d != "" {
 		return d
 	}
@@ -835,6 +837,15 @@ func FrenchDateNear(s, today string) string {
 		return d
 	}
 	return ""
+}
+
+// dateNear is FrenchDateNear from today, or the wanted date when the text can be it: the same day
+// more than 10 months ahead would be read as a past one.
+func (p page) dateNear(s string) string {
+	if p.date != "" && FrenchDateNear(s, p.date) == p.date {
+		return p.date
+	}
+	return FrenchDateNear(s, p.now.Format(time.DateOnly))
 }
 
 // PastFrenchDate reads « [weekday] D month » of an item its page marks as past: the last such

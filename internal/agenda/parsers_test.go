@@ -327,24 +327,6 @@ func TestCleanTitleNotice(t *testing.T) {
 	}
 }
 
-func TestListingDate(t *testing.T) {
-	t.Parallel()
-	for in, want := range map[string]string{
-		"Jeudi 19 novembre 2026":         "2026-11-19",
-		"19 novembre 2026":               "2026-11-19",
-		"Mercredi 18 novembre":           "2026-11-18", // today
-		"Mardi 17 novembre":              "2026-11-17", // yesterday, still listed: past, not next year
-		"Du 18 novembre au 09 décembre":  "2026-11-18",
-		"Du 13 mai 2027 au 02 juin 2027": "2027-05-13",
-		"du  21 janvier au 3 février":    "2027-01-21",
-		"bientôt":                        "",
-	} {
-		if got := listingDate(in, fixtureToday); got != want {
-			t.Errorf("listingDate(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestEvent(t *testing.T) {
 	t.Parallel()
 	v := &Venue{Name: "La Salle", Site: []string{"www.example.com"}, Ticketing: []string{"billetweb.fr"}}
