@@ -101,6 +101,7 @@ func (s *Store) ApplyImports(ctx context.Context, groupID int64, source string, 
 		groupID, today).Scan(&upcoming); err != nil {
 		return n, err
 	}
+	now := s.timestamp() // one for all: Changes tells by it a move from the notice set with it
 	for _, e := range events {
 		id, ok := CleanSourceID(e.SourceID)
 		switch {
@@ -140,7 +141,7 @@ func (s *Store) ApplyImports(ctx context.Context, groupID int64, source string, 
 			if inserted != 0 {
 				n.Inserted++
 				upcoming++
-				if _, err := s.setNotice(ctx, tx, inserted, e); err != nil {
+				if _, err := setNotice(ctx, tx, inserted, e, now); err != nil {
 					return n, err
 				}
 			}
@@ -148,7 +149,7 @@ func (s *Store) ApplyImports(ctx context.Context, groupID int64, source string, 
 			return n, err
 		case deleted || frozen:
 			n.Kept++
-			noticed, err := s.setNotice(ctx, tx, rowID, e)
+			noticed, err := setNotice(ctx, tx, rowID, e, now)
 			if err != nil {
 				return n, err
 			}
@@ -159,14 +160,14 @@ func (s *Store) ApplyImports(ctx context.Context, groupID int64, source string, 
 				n.Full++
 				continue
 			}
-			noticed, err := s.setNotice(ctx, tx, rowID, e) // first: it reads the date before the move
+			noticed, err := setNotice(ctx, tx, rowID, e, now) // first: it reads the date before the move
 			if err != nil {
 				return n, err
 			}
 			n.Noticed += noticed
 			res, err := tx.ExecContext(ctx, "UPDATE concerts SET "+setOthers+", genre = "+importGenre+", "+setMovedBySync+`
 				WHERE id = ? AND deleted_at IS NULL AND NOT `+edited+` AND (`+othersDiffer+` OR genre IS NOT `+importGenre+`)`,
-				slices.Concat(others(e.Concert), []any{e.Genre, e.Genre}, movedBySync(e.Concert, s.timestamp()), []any{rowID}, others(e.Concert), []any{e.Genre, e.Genre})...)
+				slices.Concat(others(e.Concert), []any{e.Genre, e.Genre}, movedBySync(e.Concert, now), []any{rowID}, others(e.Concert), []any{e.Genre, e.Genre})...)
 			if err != nil {
 				return n, err
 			}
@@ -186,15 +187,18 @@ func (s *Store) ApplyImports(ctx context.Context, groupID int64, source string, 
 	return n, commitWithin(ctx, tx, groupID, today)
 }
 
-// setNotice gives the live row id the notice of e, which its venue lists: "" clears any. A row a member
-// edited gets none while dated otherwise than e: it may be right about another date. It returns the rows changed.
-func (s *Store) setNotice(ctx context.Context, tx *sql.Tx, id int64, e Event) (int, error) {
+// setNotice gives the live row id the notice of e, which its venue lists, in a sync at now: "" clears any. A row
+// whose date a member changed is left alone unless e is at that date: it may be right about another one. Changed
+// means neither the date the venue last gave (event_pages, replaced after the imports) nor the row's when it got
+// its notice. An edited row loses its notice only to an event at its date. It returns the rows changed.
+func setNotice(ctx context.Context, tx *sql.Tx, id int64, e Event, now string) (int, error) {
 	res, err := tx.ExecContext(ctx, `UPDATE concerts SET
 			withdrawn_at = iif(notice = 'cancelled' AND ?1 = '', ?2, withdrawn_at),
 			withdrawn_from = iif(notice = 'cancelled' AND ?1 = '', notice_at, withdrawn_from),
 			notice = nullif(?1, ''), notice_at = iif(?1 = '', NULL, ?2), notice_date = iif(?1 = '', NULL, date)
-		WHERE id = ?3 AND deleted_at IS NULL AND notice IS NOT nullif(?1, '') AND (?1 = '' OR date = ?4 OR NOT `+edited+`)`,
-		e.VenueNotice, s.timestamp(), id, e.Date)
+		WHERE id = ?3 AND deleted_at IS NULL AND notice IS NOT nullif(?1, '') AND (NOT `+edited+` OR date = ?4 OR ?1 <> '' AND
+			(date = notice_date OR date = (SELECT p.date FROM event_pages p WHERE p.source = concerts.source AND p.source_id = concerts.source_id)))`,
+		e.VenueNotice, now, id, e.Date)
 	if err != nil {
 		return 0, err
 	}
@@ -209,14 +213,15 @@ const importGenre = `CASE WHEN EXISTS (SELECT 1 FROM concert_revisions r WHERE r
 
 // hasBill reports whether the group has a concert on c's date, live or deleted, from another
 // source or added by hand, with the same bill or the same ticket link: a source's own rows are
-// its other shows that day.
+// its other shows that day. A live one cancelled or gone is no such concert: this may be where it moved.
 func hasBill(ctx context.Context, tx *sql.Tx, groupID int64, source string, c Concert) (bool, error) {
 	cs, err := concertsOn(ctx, tx, groupID, c.Date)
 	if err != nil {
 		return false, err
 	}
 	for _, o := range cs {
-		if o.Source != source && (SameBill(o.Artist, c.Artist) || (c.TicketURL != "" && o.TicketURL == c.TicketURL)) {
+		off := !o.Deleted && (o.VenueNotice == Cancelled || o.VenueNotice == Gone)
+		if o.Source != source && !off && (SameBill(o.Artist, c.Artist) || (c.TicketURL != "" && o.TicketURL == c.TicketURL)) {
 			return true, nil
 		}
 	}

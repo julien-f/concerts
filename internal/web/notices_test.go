@@ -106,6 +106,18 @@ func TestNoticeShown(t *testing.T) {
 			if got := strings.Contains(other, "Même jour"); got != tt.sells {
 				t.Errorf("« Même jour » names it: %v, want %v", got, tt.sells)
 			}
+			// Dated otherwise by a member since: « gone » was about the old date only.
+			ts.exec(t, "UPDATE concerts SET date = '2026-06-06' WHERE id = 1")
+			_, member = lea.get(t, page)
+			_, public = ts.browser(t).get(t, page)
+			for name, body := range map[string]string{"concert page": member, "public card": public} {
+				if got := strings.Contains(body, label); got != (tt.notice != store.Gone) {
+					t.Errorf("%s, dated otherwise: the notice shows: %v", name, got)
+				}
+				if tt.hint != "" && strings.Contains(body, tt.hint) {
+					t.Errorf("%s, dated otherwise: still %q", name, tt.hint)
+				}
+			}
 		})
 	}
 }

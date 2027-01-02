@@ -67,7 +67,10 @@ func TestNotifyNoticeReminders(t *testing.T) {
 	e.exec("UPDATE push_subscriptions SET daily_on = NULL")
 	want(t, "gone", e.run(), "Demain\u202f: Pomme (La Source\u202f; la salle ne l'annonce plus, vérifie auprès d'elle). "+
 		"Dans 7 jours\u202f: Zaz (La Source\u202f; la salle ne l'annonce plus, vérifie auprès d'elle). Tu y vas\u202f? → /n/1")
-	e.exec("UPDATE concerts SET notice = 'postponed'")
+	e.exec("UPDATE concerts SET notice_date = '2027-02-01'")
+	e.exec("UPDATE push_subscriptions SET daily_on = NULL")
+	want(t, "gone from another date", e.run(), "Demain\u202f: Pomme (La Source). Dans 7 jours\u202f: Zaz (La Source). Tu y vas\u202f? → /n/1")
+	e.exec("UPDATE concerts SET notice = 'postponed', notice_date = date")
 	e.at("2027-03-09 10:05")
 	want(t, "postponed, the day after", e.run())
 	e.exec("UPDATE concerts SET notice_date = '2027-02-01', date = '2027-03-09' WHERE artist = 'Air'")
