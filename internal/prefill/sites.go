@@ -224,19 +224,26 @@ func labelled(texts []text, label string) []string {
 }
 
 // soldOutTier marks the amount before it as no longer on sale: « Early 10 € (complet) ».
-var soldOutTier = regexp.MustCompile(`(?i)^ ?\(complet\)`)
+var soldOutTier = regexp.MustCompile(`(?i)^ *\(complet\)`)
+
+// feesNote is a note after an amount: « + frais », « (+ frais de loc.) », « (+1,50 € de frais) ».
+var feesNote = regexp.MustCompile(`(?i)\([^()]*frais[^()]*\)|\+[ \x{a0}\x{202f}]?frais`)
+
+// notEntry names an amount that is not one person's entry: with a drink (« Entrée + 1 Soft »), a
+// pass for several people, the cloakroom.
+var notEntry = regexp.MustCompile(`(?i)\+|pass|vestiaire`)
 
 // austraPrice is the range of the amounts of « Early 8 € – Regular 10 € », one or several per
-// line, each named by what precedes it: not those sold out, sold with a drink (« Entrée + 1 Soft »)
-// or a pass for several people.
+// line, each named by what precedes it, a feesNote aside: neither sold out nor notEntry.
 func austraPrice(lines []string) string {
 	var lo, hi float64
 	for _, l := range lines {
+		l = feesNote.ReplaceAllString(l, "")
 		end := 0
 		for _, m := range tierAmount.FindAllStringSubmatchIndex(l, -1) {
-			name := strings.ToLower(l[end:m[0]])
+			name := l[end:m[0]]
 			end = m[1]
-			if !soldOutTier.MatchString(l[end:]) && !strings.Contains(name, "+") && !strings.Contains(name, "pass") {
+			if !soldOutTier.MatchString(l[end:]) && !notEntry.MatchString(name) {
 				lo, hi = widen(lo, hi, amount(l[max(m[2], 0):max(m[3], 0)])) // the lower bound, if any
 				lo, hi = widen(lo, hi, amount(l[m[4]:m[5]]))
 			}

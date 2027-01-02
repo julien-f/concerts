@@ -528,6 +528,8 @@ func TestParseSiteRules(t *testing.T) {
 	for _, tt := range []struct{ host, prices, want string }{
 		{"www.lilyade.fr", "de 8 à 12 €", "8–12 €"},
 		{"www.austrarocks.com", "Early 10-12 € – Sur place 15 €", "10–15 €"},
+		{"www.austrarocks.com", "Early 8 € + frais – Regular 10 € (+ frais de loc.) – Late 12 €<br>Vestiaire : 2 €", "8–12 €"},
+		{"www.austrarocks.com", "Early 8 € (+ 1,50 € de frais) (complet) – Regular 10 € – Entrée + 1 soft 14 €", "10 €"},
 	} {
 		page, want := `<div class="event-booking">Vendredi 11 décembre</div><p>Prix : `+tt.prices, Result{Date: "2026-12-11", Venue: "Austra Rocks", Price: tt.want}
 		if tt.host == "www.lilyade.fr" {
