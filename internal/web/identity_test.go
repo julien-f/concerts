@@ -581,12 +581,12 @@ func TestStart(t *testing.T) {
 	}
 }
 
-// TestWelcome: the banner saying the name is now this browser's shows once, after the migration or the join
-// that created its account; not after a code sign-in, a join from an existing account, nor on the next visit.
+// TestWelcome: the banner saying what to do first and that the name is now this browser's shows once, after the
+// migration or the join that created its account; not after a code sign-in, a join from an existing account, nor on the next visit.
 func TestWelcome(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
-	const banner = "Ton nom est maintenant réservé à cet appareil : personne d'autre"
+	const banner = "Ton nom est réservé à cet appareil. Ailleurs"
 	secret := ts.newGroup(t, "g")
 	g := "/g/" + secret
 	free := ts.addMember(t, secret, "Libre")
@@ -598,9 +598,19 @@ func TestWelcome(t *testing.T) {
 		t.Errorf("join: Location = %q, want the page asked for with the banner", got)
 	}
 	_, body := lea.get(t, location(t, resp))
-	assertContains(t, body, "<title>Ton nom est réservé – ", banner, "touche Réglages (la roue en haut) puis", `href="`+g+`/settings">Réglages</a>`)
+	assertContains(t, body, "<title>Bienvenue – ", banner, "Bienvenue, Léa\u202f! Touche «\u202fJ'y vais\u202f» ou «\u202fÇa m'intéresse\u202f» sur une sortie\u202f: le groupe voit ta réponse.")
 	_, body = ts.browser(t).postRedirect(t, g+"/join", url.Values{"member_id": {fmt.Sprint(free.ID)}})
-	assertContains(t, body, banner)
+	assertContains(t, body, banner, "Bienvenue, Libre\u202f! Ajoute la première sortie\u202f: le groupe pourra y répondre.")
+	// Nothing to come but an import nobody answered, which « À l'affiche » alone shows.
+	lea.postRedirect(t, g+"/concerts", concertValues("Past", "2026-05-31", "", "V", "", ""))
+	ts.importInto(t, secret, "labobine", store.Concert{Artist: "Import", Date: "2026-06-20", Venue: "La Bobine"})
+	_, body = lea.get(t, g+"?"+welcomeQuery)
+	assertContains(t, body, "Ajoute la prochaine sortie")
+	_, body = lea.get(t, g+"/listings?"+welcomeQuery)
+	assertContains(t, body, "Touche «")
+	lea.postRedirect(t, g+"/concerts", validConcert())
+	_, body = lea.get(t, g+"?"+welcomeQuery)
+	assertContains(t, body, "Touche «")
 	// The next visit, from the bare link: no banner.
 	_, body = lea.get(t, g)
 	assertLacks(t, body, banner)

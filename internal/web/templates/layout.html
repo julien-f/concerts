@@ -31,8 +31,9 @@
 <main>
 {{- /* After the migration or join that created the account; see Welcome. */}}
 {{if .Welcome}}<div class="banner" role="status">
-<p>Ton nom est maintenant réservé à cet appareil : personne d'autre ne peut répondre à ta place. Pour ouvrir l'appli ailleurs (ordinateur, app sur l'écran d'accueil), touche Réglages (la roue en haut) puis « Ajouter un appareil ».</p>
-<p class="actions"><a class="button secondary" href="{{.Base}}/settings">Réglages</a>
+<p>Bienvenue, {{.Me.Name}} ! {{with .NextOuting}}Ajoute la {{.}} sortie : le groupe pourra y répondre.{{else}}Touche « J'y vais » ou « Ça m'intéresse » sur une sortie : le groupe voit ta réponse.{{end}}</p>
+<p class="hint">Ton nom est réservé à cet appareil. Ailleurs : Réglages, « Ajouter un appareil ».</p>
+<p class="actions"><a class="button secondary" href="{{.Base}}/help">Comment ça marche</a>
 <a class="button secondary" href="{{.Base}}/help#install">Installer l'appli</a></p>
 </div>{{end}}
 {{- with .Replies}}

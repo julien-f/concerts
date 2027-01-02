@@ -37,9 +37,11 @@ type groupRequest struct {
 	Base   string // "/g/<secret>", prefix of every link in the group
 	Me     *store.Member
 	Notice string // <title> prefix (banner or « Erreur »), heard after a no-JS redirect
-	// Welcome: the banner saying the name is now this browser's, once, after the migration or the join that
-	// created its account (welcomeQuery on the page joining leads to).
+	// Welcome: the banner saying what to do first and that the name is now this browser's, once, after the
+	// migration or the join that created its account (welcomeQuery on the page joining leads to).
 	Welcome bool
+	// NextOuting: Welcome asks to add the « première » or « prochaine » outing, there being none to come (view).
+	NextOuting string
 	// Tab: the tab bar's current view ("list", "listings", "mine" or "news"), "" on other pages.
 	Tab string
 	// AfficheLink: « À l'affiche » has anything (store.HasAffiche), so its tab shows; members only.
@@ -69,7 +71,7 @@ const welcomeQuery = "account=new"
 // welcome sets gr's Welcome banner, and its <title> prefix, when due.
 func (gr *groupRequest) welcome(r *http.Request, id identity) {
 	if gr.Me != nil && r.Method == http.MethodGet && (id.migrated || r.URL.Query().Get("account") == "new") {
-		gr.Welcome, gr.Notice = true, "Ton nom est réservé"
+		gr.Welcome, gr.Notice = true, "Bienvenue"
 	}
 }
 

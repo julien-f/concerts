@@ -243,7 +243,7 @@ let deviceCode; // set by the device-code screen: the code shown, for the invita
 let codeCache; // set by the device-code screen's go: the code page's Cache-Control
 const screens = [
   // Léa joins the second group first, so the list shows « Autres groupes »: the join creates her account, the banner
-  // says so once.
+  // welcomes her once.
   {
     name: "welcome",
     go: async (p) => {
@@ -258,7 +258,7 @@ const screens = [
       return r;
     },
     check: async (p) =>
-      (await p.isVisible('.banner:has-text("réservé à cet appareil") a[href$="/settings"]')) ? null : "no banner after the join",
+      (await p.isVisible('.banner:has-text("Bienvenue, Léa"):has-text("réservé à cet appareil") a[href$="/help"]')) ? null : "no banner after the join",
   },
   // Then this group's invitation.
   {

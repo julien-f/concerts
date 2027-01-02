@@ -152,6 +152,21 @@ func visible(c store.Concert, statuses []store.Status) bool {
 	return c.Source == "" || len(statuses) > 0
 }
 
+// nextOuting is the outing the welcome banner asks for, « première » or « prochaine », when the list (under
+// affiche, « À l'affiche ») has none to come, else "". The genre filter doesn't count.
+func nextOuting(cs []store.Concert, statuses map[int64][]store.Status, today string, affiche bool) string {
+	next := "première"
+	for _, c := range cs {
+		switch listed := visible(c, statuses[c.ID]); {
+		case c.Date >= today && (listed || affiche):
+			return ""
+		case listed:
+			next = "prochaine"
+		}
+	}
+	return next
+}
+
 // outings loads what a list of cards needs: the group's concerts by date, their statuses by concert id, the members.
 func (s *server) outings(ctx context.Context, groupID int64) ([]store.Concert, map[int64][]store.Status, map[int64]person, error) {
 	cs, err := s.store.Concerts(ctx, groupID)
@@ -296,6 +311,9 @@ func (s *server) view(w http.ResponseWriter, r *http.Request, gr *groupRequest, 
 				break
 			}
 		}
+	}
+	if gr.Welcome {
+		gr.NextOuting = nextOuting(cs, statuses, today, p.Affiche)
 	}
 	isNew := store.NewImports(cs, s.now()) // likewise
 	var upcoming, past []store.Concert

@@ -66,14 +66,15 @@ func TestHelpPage(t *testing.T) {
 	}
 }
 
-// TestHelpEntries: the welcome banner leads to installing, the empty « Mes sorties » to the page.
+// TestHelpEntries: the welcome banner leads to the page and to installing, the empty « Mes sorties » to the page.
 func TestHelpEntries(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
 	lea, secret := ts.member(t, "Léa")
 	g := "/g/" + secret
 	_, body := lea.get(t, g+"?"+welcomeQuery)
-	assertContains(t, body, `<a class="button secondary" href="`+g+`/help#install">Installer l'appli</a>`)
+	assertContains(t, body, `<a class="button secondary" href="`+g+`/help">Comment ça marche</a>`,
+		`<a class="button secondary" href="`+g+`/help#install">Installer l'appli</a>`)
 	_, body = lea.get(t, g+"/mine")
 	assertContains(t, body, `apparaîtra ici. <a href="`+g+`/help">Comment ça marche</a></p>`)
 }
