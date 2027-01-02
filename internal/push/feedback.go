@@ -1,6 +1,7 @@
 package push
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -19,6 +20,13 @@ const FeedbackPage = StatusPage + "#messages"
 
 // maxExcerpt bounds a message's start in a notification, in bytes.
 const maxExcerpt = 200
+
+// maxReply bounds the operator's answer in its author's notification, in bytes: about 100 characters, so it never
+// pushes a reminder past maxBody.
+const maxReply = 110
+
+// Feedback is « Une idée, un bug ? », under the group page and /n/<group id>: a notification of an answer alone opens it.
+const Feedback = "/feedback"
 
 // tellFeedback tells the operator's browsers, in one message, the members' messages neither answered nor told
 // yet, and marks them told once a browser got it. Apart from alertOperator, whose recorded attempts mean the
@@ -60,6 +68,15 @@ func describeFeedback(fs []store.Feedback) string {
 		}
 	}
 	return cut(strconv.Itoa(len(fs))+" messages"+nnbsp+": "+strings.Join(names, ", "), maxBody)
+}
+
+// describeReplies tells a member the operator's answer to their message, or its state without a text.
+func describeReplies(fs []store.Feedback) string {
+	if len(fs) > 1 {
+		return strconv.Itoa(len(fs)) + " réponses à tes messages"
+	}
+	text := cut(strings.Join(strings.Fields(fs[0].Answer), " "), maxReply)
+	return "Réponse à ton message" + nnbsp + ": " + cmp.Or(text, FeedbackState(fs[0].State))
 }
 
 // FeedbackState is a message's state in the app's words, the pages' too.

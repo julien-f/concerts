@@ -409,6 +409,9 @@ func (s *server) showConcertPage(w http.ResponseWriter, r *http.Request, gr *gro
 	if gr.Me != nil {
 		p.MyAgenda = gr.Base + "/settings#agenda"
 		p.HasFeed = gr.Me.FeedToken != ""
+		if !s.newReplies(w, r, gr) {
+			return
+		}
 	}
 	q := r.URL.Query()
 	var rev string

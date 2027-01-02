@@ -125,6 +125,16 @@ func (s *server) feedback(w http.ResponseWriter, r *http.Request, gr *groupReque
 	s.renderFeedback(w, r, http.StatusOK, p)
 }
 
+// newReplies finds the operator's answers I have not seen, for the banner; false once it answered the error.
+func (s *server) newReplies(w http.ResponseWriter, r *http.Request, gr *groupRequest) bool {
+	var err error
+	if gr.Replies, err = s.store.UnseenAnswers(r.Context(), gr.Group.ID, gr.Me.ID, time.Time{}, s.now()); err != nil {
+		s.fail(w, r, err)
+		return false
+	}
+	return true
+}
+
 // newFeedbackPage is the page for a problem, with its context: v's page and outing (the link's query, or the form
 // posting them back), each dropped unless known, then the browser and the version, never read from v.
 func (s *server) newFeedbackPage(r *http.Request, gr *groupRequest, v url.Values) (*feedbackPage, error) {
@@ -190,6 +200,11 @@ func (s *server) renderFeedback(w http.ResponseWriter, r *http.Request, status i
 	p.Max, p.Attached = maxFeedbackRunes, s.attachedTo(p.Feedback, p.Concert)
 	if p.Error != "" || p.Full {
 		p.Notice = "Erreur"
+	}
+	if r.Method == http.MethodGet { // not on HEAD, which shows nothing; a failure only leaves a stale banner
+		if err := s.store.MarkAnswersSeen(r.Context(), p.Messages); err != nil {
+			s.log.WarnContext(r.Context(), "answers seen", "err", err)
+		}
 	}
 	s.render(w, r, status, "feedback", p)
 }

@@ -1706,8 +1706,15 @@ const screens = [
       if (!(await p.isVisible('#messages ~ .panel:has-text("Un filtre par ville."):has-text("Répondu")'))) return "the message is not marked « Répondu »";
       const author = await p.context().newPage();
       try {
-        await author.goto(`${groupURL}/feedback`);
-        return (await author.isVisible('.reply:has-text("Une ville à la fois")')) ? null : "the author does not see the answer";
+        // The banner leads to the answer, and is gone once back, though the browser kept the page.
+        await author.goto(groupURL);
+        if (!(await author.isVisible('.banner:has-text("Réponse à ton message\u202f: Reçu.")'))) return "no banner for the answer";
+        await submit(author, '.banner a:has-text("Voir")');
+        if (!(await author.isVisible('.reply:has-text("Une ville à la fois")'))) return "the author does not see the answer";
+        await author.click('a.back:has-text("Retour")');
+        await author.waitForURL(groupURL);
+        await author.waitForSelector('.banner:has-text("Réponse à ton message")', { state: "detached" });
+        return null;
       } finally {
         await author.close();
       }

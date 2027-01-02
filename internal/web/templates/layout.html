@@ -35,6 +35,12 @@
 <p class="actions"><a class="button secondary" href="{{.Base}}/settings">Réglages</a>
 <a class="button secondary" href="{{.Base}}/help#install">Installer l'appli</a></p>
 </div>{{end}}
+{{- with .Replies}}
+<div class="banner">
+<p>{{if eq (len .) 1}}Réponse à ton message : {{feedbackState (index . 0).State}}{{else}}{{len .}} réponses à tes messages{{end}}.</p>
+<a class="button secondary" href="{{$.Base}}/feedback#messages">Voir<span class="visually-hidden"> la réponse</span></a>
+<script src="{{static "replies.js"}}" defer></script>
+</div>{{end}}
 {{template "content" .}}
 </main>
 {{- /* Members only. */}}

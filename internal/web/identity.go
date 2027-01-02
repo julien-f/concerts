@@ -44,6 +44,8 @@ type groupRequest struct {
 	Tab string
 	// AfficheLink: « À l'affiche » has anything (store.HasAffiche), so its tab shows; members only.
 	AfficheLink bool
+	// Replies: my messages whose answer I have not seen, for the banner leading to it (newReplies).
+	Replies []store.Feedback
 
 	from      string                // the page, a name of feedbackPages, "" on others (FeedbackURL)
 	concert   string                // its outing's id, "" if none

@@ -273,3 +273,51 @@ func TestAnswerFeedback(t *testing.T) {
 		assertContains(t, body, "Message introuvable")
 	}
 }
+
+// TestAnswerBanner: an answer shows a banner to its author alone, in the group the message was sent from, until a GET
+// of the feedback page shows it; another answer brings it back.
+func TestAnswerBanner(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	lea, secret := ts.member(t, "Léa")
+	g := "/g/" + secret
+	lea.postRedirect(t, g+"/concerts", validConcert())
+	views := []string{g, g + "/mine", g + "/listings", g + "/news", ts.concertURL(t, secret, 1)}
+	tom := ts.browser(t)
+	tom.join(t, secret, "Tom")
+	shown := func(step string, b *browser, text string) {
+		t.Helper()
+		for _, v := range views {
+			_, body := b.get(t, v)
+			if got := strings.Contains(body, `href="`+g+`/feedback#messages">Voir<`); got != (text != "") || !strings.Contains(body, text) {
+				t.Errorf("%s: %s: banner %v, want %q", step, v, got, text)
+			}
+		}
+	}
+	answer := func(id int64, state, text string) {
+		t.Helper()
+		if err := ts.store.AnswerFeedback(context.Background(), id, state, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, body := range []string{"Un", "Deux"} {
+		lea.postRedirect(t, g+"/feedback", url.Values{"body": {body}})
+	}
+	shown("unanswered", lea, "")
+	answer(1, store.FeedbackNew, "Où ?")
+	shown("a question", lea, "Réponse à ton message\u202f: Reçu.")
+	shown("another member", tom, "")
+	tom.get(t, g+"/feedback")
+	head, err := http.NewRequest(http.MethodHead, ts.URL+g+"/feedback", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lea.do(t, head)
+	answer(2, store.FeedbackDone, "")
+	shown("two", lea, "2 réponses à tes messages.")
+	lea.get(t, g+"/feedback")
+	shown("seen", lea, "")
+	ts.clock.Advance(time.Second)
+	answer(1, store.FeedbackDeclined, "")
+	shown("answered again", lea, "Réponse à ton message\u202f: Pas retenu.")
+}

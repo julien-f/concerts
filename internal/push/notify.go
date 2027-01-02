@@ -58,11 +58,11 @@ type Payload struct {
 }
 
 // Notify sends each subscription, in one message, what happened in its group since the last run:
-// at once, from its cursor, spare places and members' changes (« À faire »), and in « Tout de suite »
-// the « Pour info » news; once a day from dailyAt, over the day's fixed window, the reminders, the
-// sync's changes, the venues' news and in « Résumé » the other news. The operator's source alerts, then the
-// members' messages to them, go first, on their own (alertOperator, tellFeedback). It fails on a database
-// error or when every send failed; one failed subscription is only logged.
+// at once, from its cursor, spare places and members' changes (« À faire »), the operator's answers to the
+// member's messages, and in « Tout de suite » the « Pour info » news; once a day from dailyAt, over the day's
+// fixed window, the reminders, the sync's changes, the venues' news and in « Résumé » the other news. The
+// operator's source alerts, then the members' messages to them, go first, on their own (alertOperator,
+// tellFeedback). It fails on a database error or when every send failed; one failed subscription is only logged.
 func Notify(ctx context.Context, st *store.Store, s *Sender, now time.Time, log *slog.Logger) error {
 	start := s.Now()
 	down := map[string]bool{} // hosts that timed out this run
@@ -215,14 +215,19 @@ type message struct {
 	reminders  []store.PushEvent // « J'y vais » tomorrow
 	interested []store.PushEvent // « Ça m'intéresse » in interestedAhead days
 	after      []store.PushEvent // unrated « J'y vais » yesterday
+	replies    []store.Feedback  // the member's messages the operator answered
 }
 
 // atOnce collects the events in (from, to] sent at once: spare places and members' changes to a concert
-// the member goes to (« À faire »); in « Tout de suite », the news and changes to one they're interested in.
+// the member goes to (« À faire »), the operator's answers not seen yet; in « Tout de suite », the news and changes to one they're interested in.
 func (m *message) atOnce(ctx context.Context, st *store.Store, sub store.Subscription, from, to time.Time, today string) (err error) {
 	has := func(k string) bool { return slices.Contains(sub.Kinds, k) }
 	if has(KindTodo) {
 		if m.tickets, err = st.Tickets(ctx, sub.GroupID, sub.MemberID, from, to, today, true); err != nil {
+			return err
+		}
+		// Not a kind of its own: whoever wrote waits for the answer, unless « Rien pour ce groupe ».
+		if m.replies, err = st.UnseenAnswers(ctx, sub.GroupID, sub.MemberID, from, to); err != nil {
 			return err
 		}
 	}
@@ -324,12 +329,12 @@ func (m *message) news(ctx context.Context, st *store.Store, sub store.Subscript
 }
 
 func (m *message) empty() bool {
-	return len(m.changes)+len(m.added)+len(m.answers)+len(m.affiche)+len(m.tickets)+len(m.reminders)+len(m.interested)+len(m.after) == 0
+	return len(m.changes)+len(m.added)+len(m.answers)+len(m.affiche)+len(m.tickets)+len(m.reminders)+len(m.interested)+len(m.after)+len(m.replies) == 0
 }
 
-// payload merges the events into one notification: the changes first, then the reminders, then each
-// news kind's event, or its count when several. Tickets, rare and the most actionable, come first among
-// the news and are all named.
+// payload merges the events into one notification: the changes first, then the reminders, the operator's
+// answer, then each news kind's event, or its count when several. Tickets, rare and the most actionable,
+// come first among the news and are all named.
 func (m *message) payload(group string) Payload {
 	// A first answer already told as the concert entering « Notre liste » is not told twice; spare places
 	// tell their member's « J'y vais » too.
@@ -393,6 +398,9 @@ func (m *message) payload(group string) Payload {
 		}
 		parts = append(parts, "Alors, "+FrList(artists)+" hier"+nnbsp+"?")
 	}
+	if len(m.replies) > 0 {
+		parts = append(parts, describeReplies(m.replies))
+	}
 	if body != "" {
 		parts = append(parts, body)
 	}
@@ -431,6 +439,8 @@ func (m *message) payload(group string) Payload {
 		for _, id := range deleted {
 			url += "?deleted=" + strconv.FormatInt(id, 10)
 		}
+	case len(tokens)+len(deleted)+len(m.affiche) == 0: // the replies alone
+		url += Feedback
 	case len(tokens)+len(deleted) == 0:
 		url += NewAtVenues
 	// Reminders only stay on the main screen: « Quoi de neuf » lists none of them.
@@ -440,14 +450,14 @@ func (m *message) payload(group string) Payload {
 	return Payload{Title: group, Body: body, URL: url}
 }
 
-// sentences joins parts as sentences: a period after each but one ending in « ? », then a space.
+// sentences joins parts as sentences: a period after each that ends without punctuation, then a space.
 func sentences(parts []string) string {
 	var body string
 	for _, part := range parts {
 		if part == "" {
 			continue
 		}
-		if body != "" && !strings.HasSuffix(body, "?") {
+		if last, _ := utf8.DecodeLastRuneInString(body); body != "" && !strings.ContainsRune(".!?…", last) {
 			body += "."
 		}
 		if body != "" {

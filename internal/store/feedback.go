@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"time"
 )
 
 // MaxAccountFeedback and MaxGroupFeedback bound the unanswered messages, so a leaked link cannot flood the
@@ -48,6 +49,7 @@ type Feedback struct {
 	State      string
 	Answer     string
 	AnsweredAt string // UTC RFC 3339, "" while unanswered
+	Seen       bool   // its author was shown this answer
 }
 
 // OperatorFeedback is a Feedback as the operator reads it.
@@ -61,7 +63,8 @@ type OperatorFeedback struct {
 // feedbackColumns are a Feedback's, scanned by feedbackFields, with feedbackFrom's f and m.
 const feedbackColumns = `f.id, f.account_id, f.group_id, coalesce(m.name, 'ancien membre'), f.kind, f.body,
 		coalesce(f.route, ''), coalesce(f.concert_id, 0), coalesce(f.error, ''), coalesce(f.user_agent, ''),
-		coalesce(f.display, ''), coalesce(f.version, ''), f.created_at, f.state, coalesce(f.answer, ''), coalesce(f.answered_at, '')`
+		coalesce(f.display, ''), coalesce(f.version, ''), f.created_at, f.state, coalesce(f.answer, ''), coalesce(f.answered_at, ''),
+		f.seen_at IS NOT NULL`
 
 const feedbackFrom = ` FROM feedback f LEFT JOIN members m ON m.group_id = f.group_id AND m.account_id = f.account_id `
 
@@ -70,7 +73,7 @@ const feedbackSelect = "SELECT " + feedbackColumns + feedbackFrom
 
 func feedbackFields(f *Feedback) []any {
 	return []any{&f.ID, &f.AccountID, &f.GroupID, &f.Author, &f.Kind, &f.Body, &f.Route, &f.ConcertID, &f.Error, &f.UserAgent,
-		&f.Display, &f.Version, &f.CreatedAt, &f.State, &f.Answer, &f.AnsweredAt}
+		&f.Display, &f.Version, &f.CreatedAt, &f.State, &f.Answer, &f.AnsweredAt, &f.Seen}
 }
 
 // groupLink matches a group link up to its secret, also percent-encoded inside another link (wa.me's).
@@ -156,6 +159,26 @@ func (s *Store) AnswerFeedback(ctx context.Context, id int64, state, answer stri
 		return err
 	}
 	return ErrNotFound
+}
+
+// UnseenAnswers returns the messages the member sent from the group whose answer, given in (from, to], they have not
+// been shown, oldest answer first.
+func (s *Store) UnseenAnswers(ctx context.Context, groupID, memberID int64, from, to time.Time) ([]Feedback, error) {
+	return queryAll(ctx, s.db, feedbackFields, feedbackSelect+`WHERE f.group_id = ? AND m.id = ? AND f.seen_at IS NULL
+		AND f.answered_at > ? AND f.answered_at <= ? ORDER BY f.answered_at, f.id`, groupID, memberID, utc(from), utc(to))
+}
+
+// MarkAnswersSeen records that their author was shown the answers of fs, each unless another came since.
+func (s *Store) MarkAnswersSeen(ctx context.Context, fs []Feedback) error {
+	for _, f := range fs {
+		if f.AnsweredAt == "" || f.Seen {
+			continue
+		}
+		if _, err := s.db.ExecContext(ctx, "UPDATE feedback SET seen_at = ? WHERE id = ? AND answered_at = ?", s.timestamp(), f.ID, f.AnsweredAt); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // UntoldFeedback returns every group's unanswered messages the operator was not notified of, oldest first.

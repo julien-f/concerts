@@ -50,6 +50,9 @@ func (s *server) news(w http.ResponseWriter, r *http.Request, gr *groupRequest) 
 	today := validate.Today(now)
 	date := func(days int) string { return paris.AddDate(0, 0, days).Format(time.DateOnly) }
 	gr.Tab = "news"
+	if !s.newReplies(w, r, gr) {
+		return
+	}
 	p := &newsPage{groupRequest: gr}
 
 	soon, err := s.store.Answered(ctx, gr.Group.ID, gr.Me.ID, date(1), date(newsDays), store.Interested, false)
