@@ -107,6 +107,10 @@ func TestParseFixtures(t *testing.T) {
 			Venue: "Austra Rocks", TicketURL: "https://shotgun.live/events/nova-test-winter-edition-austra-rocks"}},
 		{"austrarocks-noyear.html", "www.austrarocks.com", Result{Artist: "Les Hiboux + Nova Test + 8h du matin", Date: "2026-12-09",
 			Venue: "Austra Rocks", TicketURL: "https://shotgun.live/events/les-hiboux-nova-test"}},
+		{"austrarocks-tiers.html", "www.austrarocks.com", Result{Artist: "Nova Night #8", Date: "2027-01-15", Time: "20:00", Price: "16,01 €",
+			Venue: "Austra Rocks", TicketURL: "https://shotgun.live/events/nova-night-8"}},
+		{"austrarocks-lines.html", "www.austrarocks.com", Result{Artist: "Test Rave", Date: "2027-01-20", Time: "19:00", Price: "11–15 €",
+			Venue: "Austra Rocks"}},
 		// Listening links, as the venues serve them (trimmed from live pages, 2026-12-04): the artists'
 		// channels, and tarteaucitron's players held until consent; La Source embeds a clip.
 		{"belle-electrique-listen.html", "www.la-belle-electrique.com", Result{Artist: "Nova Test live + Les Hiboux",

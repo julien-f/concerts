@@ -44,10 +44,11 @@ type page struct {
 }
 
 // text is a visible text node; class is the innermost open element's, cleared by any end tag.
-// block: a block tag (paragraph, line break, heading…) came between it and the previous text.
+// block: a block tag (paragraph, line break, heading…) came between it and the previous text;
+// para: one other than a line break.
 type text struct {
-	s, class       string
-	heading, block bool
+	s, class             string
+	heading, block, para bool
 }
 
 var blockTags = []string{"p", "br", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6"}
@@ -63,7 +64,12 @@ func scan(r io.Reader, withTexts bool) page {
 	p := page{meta: map[string]string{}}
 	z := html.NewTokenizer(r)
 	var class string
-	var block bool
+	var block, para bool
+	boundary := func(tag string) {
+		if slices.Contains(blockTags, tag) {
+			block, para = true, para || tag != "br"
+		}
+	}
 	var headings, hidden int // open h1–h6; open svg or template, whose text and title are not the page's
 	depth := func(tag string) *int {
 		switch tag {
@@ -83,19 +89,19 @@ func scan(r io.Reader, withTexts bool) page {
 				continue
 			}
 			if s := clean(string(z.Text())); s != "" {
-				p.texts = append(p.texts, text{s: s, class: class, heading: headings > 0, block: block})
-				block = false
+				p.texts = append(p.texts, text{s: s, class: class, heading: headings > 0, block: block, para: para})
+				block, para = false, false
 			}
 		case html.EndTagToken:
 			class = ""
 			name, _ := z.TagName()
-			block = block || slices.Contains(blockTags, string(name))
+			boundary(string(name))
 			if d := depth(string(name)); d != nil {
 				*d = max(*d-1, 0)
 			}
 		case html.StartTagToken, html.SelfClosingTagToken:
 			t := z.Token()
-			block = block || slices.Contains(blockTags, t.Data)
+			boundary(t.Data)
 			if !slices.Contains(voidTags, t.Data) { // HTML ignores the slash of <span/>: it opens the element
 				class = ""
 				for _, a := range t.Attr {

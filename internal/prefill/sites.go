@@ -128,27 +128,80 @@ func amperage(p page) Result {
 	return res
 }
 
-// austraRocks reads the date block (`event-booking`, « Mercredi 9 decembre », no year: the
-// first paragraph's year is not read, it is missing on some pages), the time in the first text
-// after « Partager sur facebook » after a « | » (« Vendredi 11 décembre 2026 | 22h – 6h | … »,
-// never in a bill after « – »), and the Shotgun button.
+// austraRocks reads the date block (`event-booking`, « Mercredi 9 decembre »), which an event off
+// the listing loses, else the line « Date : », both without year (the first paragraph's is missing
+// on some pages); the first time of the line « Horaires : », else the one after a « | » in the
+// first text after « Partager sur facebook » (« Vendredi 11 décembre 2026 | 22h – 6h | … », never
+// in a bill after « – »); the paragraph « Prix : »; the Shotgun button.
 func austraRocks(p page) Result {
 	texts := p.texts
-	i := slices.IndexFunc(texts, func(t text) bool { return hasClass(t, "event-booking") })
-	if i < 0 {
-		return Result{}
+	day := ""
+	if i := slices.IndexFunc(texts, func(t text) bool { return hasClass(t, "event-booking") }); i >= 0 {
+		day = texts[i].s
+	} else if lines := labelled(texts, "Date"); len(lines) > 0 {
+		day = lines[0]
 	}
-	res := Result{Date: FrenchDateNear(texts[i].s, p.now.Format(time.DateOnly)), Venue: "Austra Rocks"}
+	res := Result{Date: FrenchDateNear(day, p.now.Format(time.DateOnly)), Venue: "Austra Rocks"}
 	if res.Date == "" {
 		return Result{}
 	}
-	if j := slices.IndexFunc(texts, func(t text) bool { return strings.EqualFold(t.s, "Partager sur facebook") }); j >= 0 && j+1 < len(texts) {
+	if lines := labelled(texts, "Horaires"); len(lines) > 0 {
+		res.Time = FrenchTime(lines[0])
+	}
+	res.Price = austraPrice(labelled(texts, "Prix"))
+	if j := slices.IndexFunc(texts, func(t text) bool { return strings.EqualFold(t.s, "Partager sur facebook") }); res.Time == "" && j >= 0 && j+1 < len(texts) {
 		if _, after, ok := strings.Cut(texts[j+1].s, "|"); ok {
 			res.Time = FrenchTime(after)
 		}
 	}
 	res.TicketURL = shotgunLink(p)
 	return res
+}
+
+// labelled returns what follows « <label> : » to its paragraph's end, one string per line; nil if none.
+func labelled(texts []text, label string) []string {
+	for i, t := range texts {
+		if _, ok := strings.CutPrefix(t.s, label); !ok {
+			continue
+		}
+		var lines []string
+		for j, t := range texts[i:] {
+			if j > 0 && t.para {
+				break
+			}
+			if j == 0 || t.block {
+				lines = append(lines, t.s)
+			} else {
+				lines[len(lines)-1] += " " + t.s
+			}
+		}
+		if first, ok := strings.CutPrefix(strings.TrimSpace(lines[0][len(label):]), ":"); ok {
+			lines[0] = strings.TrimSpace(first)
+			return lines
+		}
+	}
+	return nil
+}
+
+// soldOutTier marks the amount before it as no longer on sale: « Early 10 € (complet) ».
+var soldOutTier = regexp.MustCompile(`(?i)^ ?\(complet\)`)
+
+// austraPrice is the range of the amounts of « Early 8 € – Regular 10 € », one or several per
+// line, each named by what precedes it: not those sold out, sold with a drink (« Entrée + 1 Soft »)
+// or a pass for several people.
+func austraPrice(lines []string) string {
+	var lo, hi float64
+	for _, l := range lines {
+		end := 0
+		for _, m := range euroAmountBefore.FindAllStringSubmatchIndex(l, -1) {
+			name := strings.ToLower(l[end:m[0]])
+			end = m[1]
+			if !soldOutTier.MatchString(l[end:]) && !strings.Contains(name, "+") && !strings.Contains(name, "pass") {
+				lo, hi = widen(lo, hi, amount(l[m[2]:m[3]]))
+			}
+		}
+	}
+	return formatPrice(lo, hi)
 }
 
 // laSourceTarif is the price band before the amounts: « Tarif D : », « Tarif E ».
