@@ -107,7 +107,7 @@ func mc2(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, erro
 		if !e.AllDay && len(hms) >= 5 {
 			l.time = hms[:5]
 		}
-		l.artist, l.full = cleanTitle(html.UnescapeString(e.Title))
+		l.artist, l.full, l.notice = cleanTitle(html.UnescapeString(e.Title))
 		l.price = euroGlued.ReplaceAllString(html.UnescapeString(e.Cost), "$1 €")
 		l.genre = genre(labels...)
 		// One odd venue must not fail the page: elsewhere, without the compiled address.
@@ -156,7 +156,7 @@ func belle(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, er
 		if u, err := neturl.Parse(l.page); err == nil {
 			l.id, _ = strings.CutPrefix(u.Path, "/fr/agenda/")
 		}
-		l.artist, l.full = cleanTitle(text(first(card, tag(atom.H2, atom.H3))))
+		l.artist, l.full, l.notice = cleanTitle(text(first(card, tag(atom.H2, atom.H3))))
 		// « Face B Live • Milena », « Skip The Use | Love & Anxiety Tour »: the artist is between.
 		if _, after, ok := cutLast(l.artist, " • "); ok {
 			l.artist = after
@@ -232,7 +232,7 @@ func lilyade(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.U
 		}
 		l := listed{id: classPrefix(it, "post-"), page: link(page, first(title, tag(atom.A))),
 			ticket: link(page, first(it, class("elementor-button")))}
-		l.artist, l.full = cleanTitle(text(title))
+		l.artist, l.full, l.notice = cleanTitle(text(title))
 		infos := all(it, class("elementor-icon-list-text"))
 		for i, n := range infos {
 			s := text(n)
@@ -280,7 +280,7 @@ func amperage(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL,
 				continue
 			}
 			l := listed{id: attr(it, "data-event-id"), page: link(page, first(it, class("btn-link")))}
-			l.artist, l.full = cleanTitle(text(first(it, class("artistes"))))
+			l.artist, l.full, l.notice = cleanTitle(text(first(it, class("artistes"))))
 			if f := strings.Fields(text(first(it, class("date")))); len(f) == 3 {
 				l.date = prefill.FrenchDate(f[1] + " " + f[2] + " " + year)
 			}
@@ -321,7 +321,7 @@ func austraRocks(page *neturl.URL, body []byte, today string) ([]listed, []*netu
 			continue
 		}
 		l.id = m[1]
-		l.artist, l.full = cleanTitle(title)
+		l.artist, l.full, l.notice = cleanTitle(title)
 		if day := text(first(it, class("event-booking"))); slices.Contains(classes(it), "close") {
 			l.date = prefill.PastFrenchDate(day, today)
 		} else {
@@ -359,7 +359,7 @@ func laSource(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.
 			p, _ := strings.CutPrefix(u.Path, "/event/")
 			l.id = strings.Trim(p, "/")
 		}
-		l.artist, l.full = cleanTitle(text(title))
+		l.artist, l.full, l.notice = cleanTitle(text(title))
 		l.genre = genre(tags...)
 		if lines := all(card, class("ls-ev-line")); len(lines) > 0 {
 			l.date = listingDate(text(lines[0]), today)
@@ -389,7 +389,7 @@ func retourDeScene(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl
 		if micro {
 			l.genre = "Micro-live"
 		}
-		l.artist, l.full = cleanTitle(text(first(it, class("entry-title"))))
+		l.artist, l.full, l.notice = cleanTitle(text(first(it, class("entry-title"))))
 		if micro {
 			l.artist = microPrefix.ReplaceAllString(l.artist, "") // the genre says it
 		}
@@ -440,7 +440,7 @@ func rpo(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.URL, 
 		_, d, _ := strings.Cut(text(first(card, class("el-meta"))), ",")
 		l.date = listingDate(d, today)
 		l.id = show + " " + l.date
-		l.artist, l.full = cleanTitle(attr(first(card, tag(atom.Img)), "alt"))
+		l.artist, l.full, l.notice = cleanTitle(attr(first(card, tag(atom.Img)), "alt"))
 		items = append(items, l)
 	}
 	return items, nil, nil

@@ -133,6 +133,7 @@ type listed struct {
 	elsewhere             bool   // off the venue's premises, or nowhere: no compiled address
 	page, ticket          string // the event's page on the venue's site; a ticket link or ""
 	full                  bool   // « Complet »
+	notice                string // store.Cancelled, store.Postponed or ""
 	genre                 string // genre(…) of the listing's labels
 	listen                string // store.Concert.Listen, from the event's page
 	description, onSale   string // from the event pages only: cut to fit, a YYYY-MM-DD date

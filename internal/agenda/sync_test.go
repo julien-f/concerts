@@ -36,7 +36,7 @@ func pipeParser(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.UR
 			return nil, nil, err
 		}
 		l := listed{id: f[0], date: f[2], time: f[3], page: u.String()}
-		l.artist, l.full = cleanTitle(f[1])
+		l.artist, l.full, l.notice = cleanTitle(f[1])
 		items = append(items, l)
 	}
 	return items, nil, nil

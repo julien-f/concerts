@@ -99,7 +99,7 @@ func Sync(ctx context.Context, st *store.Store, client *http.Client, venues []Ve
 			}
 			log.InfoContext(ctx, "imported", "venue", v.Key, "group", g, "inserted", n.Inserted, "updated", n.Updated,
 				"moved", n.Moved, "duplicate", n.Duplicate, "kept", n.Kept, "full", n.Full, "past", n.Past, "bad_id", n.BadID,
-				"unfollowed", n.Unfollowed)
+				"unfollowed", n.Unfollowed, "noticed", n.Noticed, "cancelled", n.Cancelled)
 		}
 	}
 	if _, err := st.PruneEventDetails(ctx, today); err != nil {

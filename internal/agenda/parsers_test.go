@@ -279,9 +279,26 @@ func TestCleanTitle(t *testing.T) {
 		"Avaland (Release Party) + Lionsoul + Scale Of Alkan": {"Avaland + Lionsoul + Scale Of Alkan", false},
 		"Guest + Partie":                                      {"Guest + Partie", false},
 	} {
-		s, full := cleanTitle(in)
+		s, full, _ := cleanTitle(in)
 		if s != want.s || full != want.full {
 			t.Errorf("cleanTitle(%q) = %q, %v; want %q, %v", in, s, full, want.s, want.full)
+		}
+	}
+}
+
+func TestCleanTitleNotice(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"REPORTÉ · Zaoui + Nava": store.Postponed, // La Belle Électrique, 2027-01-02
+		"X (REPORTE)":            store.Postponed,
+		"ANNULÉ • COMPLET • X":   store.Cancelled,
+		"ANNULÉE - X":            store.Cancelled,
+		"REPORTÉ • X (ANNULÉ)":   store.Cancelled,
+		"COMPLET • X":            "",
+		"Les Reportés":           "",
+	} {
+		if _, _, got := cleanTitle(in); got != want {
+			t.Errorf("cleanTitle(%q): notice %q, want %q", in, got, want)
 		}
 	}
 }
