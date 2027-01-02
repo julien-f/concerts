@@ -137,9 +137,9 @@ func (s *Store) ApplyImports(ctx context.Context, groupID int64, source string, 
 				n.Full++
 				continue
 			}
-			res, err := tx.ExecContext(ctx, "UPDATE concerts SET "+setOthers+", genre = "+importGenre+", "+setMoved+`
+			res, err := tx.ExecContext(ctx, "UPDATE concerts SET "+setOthers+", genre = "+importGenre+", "+setMovedBySync+`
 				WHERE id = ? AND deleted_at IS NULL AND NOT `+edited+` AND (`+othersDiffer+` OR genre IS NOT `+importGenre+`)`,
-				slices.Concat(others(e.Concert), []any{e.Genre, e.Genre}, moved(e.Concert, s.timestamp(), 0), []any{rowID}, others(e.Concert), []any{e.Genre, e.Genre})...)
+				slices.Concat(others(e.Concert), []any{e.Genre, e.Genre}, movedBySync(e.Concert, s.timestamp()), []any{rowID}, others(e.Concert), []any{e.Genre, e.Genre})...)
 			if err != nil {
 				return n, err
 			}
