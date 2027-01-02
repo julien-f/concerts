@@ -115,9 +115,9 @@ func link(page *neturl.URL, n *html.Node) string {
 }
 
 var (
-	// A status opens or closes a title: « COMPLET • X », « X (COMPLET) », « X \ COMPLET / ».
+	// A status opens or closes a title: « COMPLET • X », « X (COMPLET) », « X \ COMPLET / », « X / Complet ».
 	statusPrefix = regexp.MustCompile(`(?i)^(complet|annul[ée]e?|report[ée]e?)\s*[•·:|–-]\s*`)
-	statusSuffix = regexp.MustCompile(`(?i)\s*(?:\(\s*(complet|annul[ée]e?|report[ée]e?)\s*\)|\\\s*(complet|annul[ée]e?|report[ée]e?)\s*/)$`)
+	statusSuffix = regexp.MustCompile(`(?i)\s*(?:\(\s*(complet|annul[ée]e?|report[ée]e?)\s*\)|\\\s*(complet|annul[ée]e?|report[ée]e?)\s*/|/\s*(complet|annul[ée]e?|report[ée]e?))$`)
 	// Mentions that are not artists, which « Écouter » would search: « X + 1ère partie »,
 	// « X + Guest », « Avaland (Release Party) + Lionsoul ».
 	notArtist = regexp.MustCompile(`(?i)\s*\+\s*(?:1(?:è|e)?re\s+partie|guests?)$|\s*\(\s*release\s+party\s*\)`)

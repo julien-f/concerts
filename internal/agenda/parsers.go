@@ -14,6 +14,7 @@ import (
 	"golang.org/x/net/html/atom"
 
 	"concerts/internal/prefill"
+	"concerts/internal/validate"
 )
 
 // euroGlued is « 42€ »: written « 42 € » as the form shows prices.
@@ -77,6 +78,7 @@ func mc2(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, erro
 			StartDate  string          `json:"start_date"` // local wall clock, « 2026-11-19 20:00:00 »
 			AllDay     bool            `json:"all_day"`
 			Cost       string          `json:"cost"`
+			About      string          `json:"description"` // HTML: paragraphs, a teaser's player
 			Categories []mc2Category   `json:"categories"`
 			Venue      json.RawMessage `json:"venue"`
 		} `json:"events"`
@@ -109,6 +111,7 @@ func mc2(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, erro
 		}
 		l.artist, l.full = cleanTitle(html.UnescapeString(e.Title))
 		l.price = euroGlued.ReplaceAllString(html.UnescapeString(e.Cost), "$1 €")
+		l.description = validate.FitParagraphs(prefill.Prose(e.About), validate.MaxDescriptionRunes)
 		l.genre = genre(labels...)
 		// One odd venue must not fail the page: elsewhere, without the compiled address.
 		var hall mc2Venue
@@ -157,11 +160,7 @@ func belle(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, er
 			l.id, _ = strings.CutPrefix(u.Path, "/fr/agenda/")
 		}
 		l.artist, l.full = cleanTitle(text(first(card, tag(atom.H2, atom.H3))))
-		// « Face B Live • Milena », « Skip The Use | Love & Anxiety Tour »: the artist is between.
-		if _, after, ok := cutLast(l.artist, " • "); ok {
-			l.artist = after
-		}
-		l.artist, _, _ = strings.Cut(l.artist, " | ")
+		l.artist, _, _ = strings.Cut(belleArtist(l.artist), " | ") // « Skip The Use | Love & Anxiety Tour »
 		// « 19.11.26 / 20h », or « Du 05.02.27 / 20h au 06.02.27 / 1h »: the start.
 		when := strings.TrimPrefix(text(first(card, func(n *html.Node) bool {
 			return slices.ContainsFunc(classes(n), func(c string) bool { return strings.HasPrefix(c, "date-") })
@@ -187,11 +186,14 @@ func belle(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, er
 				}
 			}
 		}
-		// Another hall than the house's (La Face B, La Correspondance, 2026-12-07): elsewhere, the
-		// event page's address if any.
+		// Its second hall is named; another than the house's (La Correspondance, 2026-12-07) is
+		// elsewhere, the event page's address if any.
 		name, _, _ := strings.Cut(strings.ReplaceAll(hall, "·", "•"), "•")
 		name = strings.TrimSpace(name)
-		l.elsewhere = name != "" && !strings.EqualFold(name, "Grande Salle")
+		if strings.EqualFold(name, prefill.FaceB) {
+			l.venue, l.address = prefill.FaceB, prefill.FaceBAddress
+		}
+		l.elsewhere = name != "" && l.venue == "" && !strings.EqualFold(name, "Grande Salle")
 		if k := strings.ToLower(kind); k == "concert" || k == "gratuit" {
 			kind = ""
 		}
@@ -207,11 +209,26 @@ func belle(page *neturl.URL, body []byte, _ string) ([]listed, []*neturl.URL, er
 	return items, next, nil
 }
 
-func cutLast(s, sep string) (before, after string, found bool) {
-	if i := strings.LastIndex(s, sep); i >= 0 {
-		return s[:i], s[i+len(sep):], true
+// belleNotArtist are the title parts of La Belle Électrique that name no artist.
+var belleNotArtist = regexp.MustCompile(`(?i)^(?:la face b|apéromix|release party)$`)
+
+// belleDay is a last title part that means nothing alone: « Inauguration … La Face B • Jour 1 ».
+var belleDay = regexp.MustCompile(`(?i)^jour \d+$`)
+
+// belleArtist is the artist of a title of parts joined by « • »: the last one (« Face B Live •
+// Milena »), without those naming none (« Release Party • Holy Bones • La Face B »); the whole
+// title when it ends with a day's number or nothing is left.
+func belleArtist(title string) string {
+	artist := title
+	for p := range strings.SplitSeq(title, " • ") {
+		if !belleNotArtist.MatchString(p) {
+			artist = p
+		}
 	}
-	return s, "", false
+	if belleDay.MatchString(artist) {
+		return title
+	}
+	return artist
 }
 
 // lilyade reads L'ilyade's Elementor loop: music items only, info items date (often
@@ -420,7 +437,7 @@ var grenobleArea = map[string]bool{
 }
 
 // rpo reads the promoter's concert cards, in the Grenoble area only. A card gives the artist,
-// town and date, neither hall nor time: the town stands for the hall. Its link is the show's
+// town and date, neither hall nor time: the town stands for the hall until the show's page is read. Its link is the show's
 // page, shared by every date of a tour, so the date joins it in the id; a card without one
 // (no page yet) is left for a later run.
 func rpo(page *neturl.URL, body []byte, today string) ([]listed, []*neturl.URL, error) {

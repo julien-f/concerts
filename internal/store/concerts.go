@@ -230,18 +230,25 @@ func (s *Store) UpdateConcert(ctx context.Context, groupID, memberID, id int64, 
 	return revID, commitWithin(ctx, tx, groupID, today)
 }
 
-// setMoved, taking moved(c, at, memberID), records a move at by memberID (0: the sync) in an UPDATE of
-// concerts setting c's fields: when c's date, time or venue differ from the row's, which SET still reads.
+// setMoved, taking moved(c, at, memberID), records a member's move at by memberID in an UPDATE of
+// concerts setting c's fields: when c's date, time or venue differ from the row's, which SET still
+// reads. setMovedBySync, taking movedBySync(c, at), is the sync's, which fills what it lacked
+// without a move: an empty time, or a town replaced by its hall (the town is then the address).
 const (
-	moves    = "(date IS NOT ? OR time IS NOT nullif(?, '') OR venue IS NOT ?)"
-	setMoved = "moved_at = CASE WHEN " + moves + " THEN ? ELSE moved_at END, " +
-		"moved_by = CASE WHEN " + moves + " THEN nullif(?, 0) ELSE moved_by END, " +
-		"moved_by_sync = CASE WHEN " + moves + " THEN ? ELSE moved_by_sync END"
+	moves          = "(date IS NOT ? OR time IS NOT nullif(?, '') OR venue IS NOT ?)"
+	setMoved       = "moved_at = iif(" + moves + ", ?, moved_at), moved_by = iif(" + moves + ", ?, moved_by), moved_by_sync = iif(" + moves + ", 0, moved_by_sync)"
+	syncMoves      = "(date IS NOT ? OR time <> ? OR venue NOT IN (?, ?))"
+	setMovedBySync = "moved_at = iif(" + syncMoves + ", ?, moved_at), moved_by = iif(" + syncMoves + ", NULL, moved_by), moved_by_sync = iif(" + syncMoves + ", 1, moved_by_sync)"
 )
 
 func moved(c Concert, at string, memberID int64) []any {
 	where := []any{c.Date, c.Time, c.Venue}
-	return slices.Concat(where, []any{at}, where, []any{memberID}, where, []any{memberID == 0})
+	return slices.Concat(where, []any{at}, where, []any{memberID}, where)
+}
+
+func movedBySync(c Concert, at string) []any {
+	where := []any{c.Date, c.Time, c.Venue, c.Address}
+	return slices.Concat(where, []any{at}, where, where)
 }
 
 // ErrHasGenre is returned by SetGenre for a concert that already has a genre.

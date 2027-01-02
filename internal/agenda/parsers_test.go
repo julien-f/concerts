@@ -95,11 +95,11 @@ func TestParsers(t *testing.T) {
 				"61424 | Último helecho | 2026-11-19 20:00 | MC2, 4 rue Paul Claudel, 38100 Grenoble | https://www.mc2grenoble.fr/spectacle/ultimo-helecho/ | 34 € | genre Danse",
 				"61602 | Jouer la lumière | 2026-12-06 11:00 | MC2, 4 rue Paul Claudel, 38100 Grenoble | https://www.mc2grenoble.fr/spectacle/jouer-la-lumiere/ | 13 €",
 				"61604 | Symphonie africaine | 2026-12-19 20:00 | MC2, 4 rue Paul Claudel, 38100 Grenoble | https://www.mc2grenoble.fr/spectacle/symphonie-africaine/ | 45 € | genre Jazz",
-				"10026980 | Stephan Eicher – Seul en scène | 2027-01-20 20:00 | MC2, 4 rue Paul Claudel, 38100 Grenoble | https://www.mc2grenoble.fr/spectacle/stephan-eicher-seul-en-scene/2027-01-20/ | 46 € | genre Musique, Théâtre",
+				"10026980 | Stephan Eicher – Seul en scène | 2027-01-20 20:00 | MC2, 4 rue Paul Claudel, 38100 Grenoble | https://www.mc2grenoble.fr/spectacle/stephan-eicher-seul-en-scene/2027-01-20/ | 46 € | genre Musique, Théâtre | description Dans ce seul en scène musical mis en scène par François Gremaud, Stephan Eicher se raconte autrement.",
 				"10026981 | Stephan Eicher – Seul en scène | 2027-01-21 20:00 | MC2, 4 rue Paul Claudel, 38100 Grenoble | https://www.mc2grenoble.fr/spectacle/stephan-eicher-seul-en-scene/2027-01-21/ | 46 € | genre Musique, Théâtre",
 				// Edited in: a venue of `[]` (as a tour gives), no venue key, a venue of a wrong
 				// field type: kept, without the compiled address.
-				"10030001 | Nova Test en tournée | 2027-02-01 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/tournee-en-isere/ | 20 €",
+				"10030001 | Nova Test en tournée | 2027-02-01 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/tournee-en-isere/ | 20 € | description L’ensemble Nova Test joue « Tirol ». Puis une tournée.",
 				"10030002 | Les Hiboux | 2027-02-02 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/les-hiboux/ | 20 €",
 				"10030003 | Faith in Test | 2027-02-03 20:00 | MC2, | https://www.mc2grenoble.fr/spectacle/faith-in-test/ | 20 €",
 				// Edited in, outside halls: named, with an entity; without street; marked up, without
@@ -114,18 +114,23 @@ func TestParsers(t *testing.T) {
 		},
 		{
 			// Visit and training left out; « COMPLET • », « REPORTÉ • » and series names stripped.
-			// La Face B is another hall: without the compiled address.
+			// La Face B is the venue's second hall, with its own address.
 			venue: "belle-electrique", file: "belle-electrique.html", page: "https://www.la-belle-electrique.com/fr/programmation",
 			want: []string{
 				"the-inspector-cluzo | The Inspector Cluzo + Grant Haua | 2026-11-18 20:00 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/the-inspector-cluzo | | genre Rock",
 				"sniper | Sniper + Kenz | 2026-11-19 20:00 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/sniper | | genre Rap | complet",
-				"face-b-live-milena | Milena | 2026-11-19 20:30 | La Belle Électrique, | https://www.la-belle-electrique.com/fr/agenda/face-b-live-milena | | genre Pop, Folk",
+				"face-b-live-milena | Milena | 2026-11-19 20:30 | La Face B, 42 boulevard Clemenceau, 38100 Grenoble | https://www.la-belle-electrique.com/fr/agenda/face-b-live-milena | | genre Pop, Folk",
 				"les-femmes-sen-melent-jasmine-not-jafar-op16-goupile-2026 | Jasmine Not Jafar + Goupile + OP.16 | 2026-11-21 20:00 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/les-femmes-sen-melent-jasmine-not-jafar-op16-goupile-2026 | | genre Électro",
-				"aperomix-non-binary-beats | Non-Binary Beats + Pat'Soucis | 2026-11-24 20:00 | La Belle Électrique, | https://www.la-belle-electrique.com/fr/agenda/aperomix-non-binary-beats | | genre Reggaeton, Shatta, Tekno, DJ sets",
-				"face-b-festival-dolce-cinema | Soirée d'ouverture - Festival Dolce Cinema | 2026-11-26 20:30 | La Belle Électrique, | https://www.la-belle-electrique.com/fr/agenda/face-b-festival-dolce-cinema | | genre Récit polyphonique méditerranéen",
+				"aperomix-non-binary-beats | Non-Binary Beats + Pat'Soucis | 2026-11-24 20:00 | La Face B, 42 boulevard Clemenceau, 38100 Grenoble | https://www.la-belle-electrique.com/fr/agenda/aperomix-non-binary-beats | | genre Reggaeton, Shatta, Tekno, DJ sets",
+				"face-b-festival-dolce-cinema | Soirée d'ouverture - Festival Dolce Cinema | 2026-11-26 20:30 | La Face B, 42 boulevard Clemenceau, 38100 Grenoble | https://www.la-belle-electrique.com/fr/agenda/face-b-festival-dolce-cinema | | genre Récit polyphonique méditerranéen",
 				"kadavar | Kadavar + Scott Hepple and the Sun Band | 2026-12-01 20:00 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/kadavar | | genre Rock",
 				// No genre line: the h4 holds the hall only.
 				"lou-sonata-3 | Lou ! Sonata 3 - Concert Dessiné | 2027-05-14 20:00 | La Belle Électrique, 12 esplanade Andry Farcy, 38000 Grenoble | https://www.la-belle-electrique.com/fr/agenda/lou-sonata-3 |",
+				// 2027-01-02: title parts naming no artist, « Jour 1 » kept with its title, « LA FACE B ».
+				"aperomix-maldito-latino | Maldito Latino | 2027-01-05 20:00 | La Face B, 42 boulevard Clemenceau, 38100 Grenoble | https://www.la-belle-electrique.com/fr/agenda/aperomix-maldito-latino | | genre Reggaeton, Cumbia, Funk, DJ sets",
+				"inauguration-salle-de-concert-la-face-b-jour-1 | Inauguration salle de concert La Face B • Jour 1 | 2027-01-08 19:00 | La Face B, 42 boulevard Clemenceau, 38100 Grenoble | https://www.la-belle-electrique.com/fr/agenda/inauguration-salle-de-concert-la-face-b-jour-1 | | genre Électro, Punk, Cumbia, Musiques du monde",
+				"la-face-b-holy-bones | Holy Bones | 2027-03-05 20:00 | La Face B, 42 boulevard Clemenceau, 38100 Grenoble | https://www.la-belle-electrique.com/fr/agenda/la-face-b-holy-bones | | genre Rock",
+				"la-face-b-mac-gyver-shp | MAC GYVER SHP + MARIUS + JOLIE PERSPECTIVE | 2027-02-06 20:00 | La Face B, 42 boulevard Clemenceau, 38100 Grenoble | https://www.la-belle-electrique.com/fr/agenda/la-face-b-mac-gyver-shp | | genre Dub, Électro",
 			},
 			next: []string{"https://www.la-belle-electrique.com/fr/programmation?from=2027-02"},
 		},
@@ -246,7 +251,7 @@ func TestBellePages(t *testing.T) {
 	v.Listings = []string{"https://www.example.com/fr/programmation"}
 	s := &sleeps{}
 	items, pages, err := newFetcher(client, s).listing(context.Background(), &v, fixtureToday)
-	if err != nil || pages != 2 || len(items) != 11 || len(requests) != 2 || !slices.Equal(s.d, []time.Duration{v.Delay}) {
+	if err != nil || pages != 2 || len(items) != 15 || len(requests) != 2 || !slices.Equal(s.d, []time.Duration{v.Delay}) {
 		t.Errorf("listing = %d items, %d pages, %v; requests %v, sleeps %v", len(items), pages, err, requests, s.d)
 	}
 }
@@ -263,6 +268,7 @@ func TestCleanTitle(t *testing.T) {
 		"ANNULÉ - Izïa":                                       {"Izïa", false},
 		"BEN PLG (COMPLET)":                                   {"BEN PLG", true},
 		"Le TRUC  \\  COMPLET /":                              {"Le TRUC", true},
+		"Le TRUC / Complet":                                   {"Le TRUC", true},
 		"REPORTÉ • X (COMPLET)":                               {"X", true},
 		"Suite Habana –":                                      {"Suite Habana", false},
 		"Completement Fou":                                    {"Completement Fou", false},
@@ -282,6 +288,24 @@ func TestCleanTitle(t *testing.T) {
 		s, full := cleanTitle(in)
 		if s != want.s || full != want.full {
 			t.Errorf("cleanTitle(%q) = %q, %v; want %q, %v", in, s, full, want.s, want.full)
+		}
+	}
+}
+
+func TestBelleArtist(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"Pomme":                     "Pomme",
+		"Face B Live • Milena":      "Milena",
+		"Apéromix • Maldito Latino": "Maldito Latino",
+		"Release Party • Holy Bones • La Face B":       "Holy Bones",
+		"RELEASE PARTY • Lwanbe • LA FACE B":           "Lwanbe",
+		"Inauguration … La Face B • Jour 1":            "Inauguration … La Face B • Jour 1",
+		"La Face B • Release Party":                    "La Face B • Release Party", // nothing left
+		"La Face B • Lowland Brothers + Alice Russell": "Lowland Brothers + Alice Russell",
+	} {
+		if got := belleArtist(in); got != want {
+			t.Errorf("belleArtist(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
@@ -478,7 +502,7 @@ func TestVenues(t *testing.T) {
 	// The sync reads the ticketing page an event page names only on the venue's site: each event
 	// page fixture of a Details venue gives a link Site covers, if any.
 	eventPages := map[string]string{"belle-electrique": "belle-electrique-site.html", "la-source": "lasource.html",
-		"retour-de-scene": "retourdescene.html", "amperage": "amperage.html", "austra-rocks": "austrarocks.html"}
+		"retour-de-scene": "retourdescene.html", "amperage": "amperage.html", "austra-rocks": "austrarocks.html", "lilyade": "lilyade-noyear.html", "rpo": "rpo.html"}
 	for _, v := range Venues {
 		if !v.Details {
 			continue

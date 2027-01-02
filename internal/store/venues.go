@@ -92,6 +92,7 @@ func (s *Store) Venues(ctx context.Context, groupID int64) ([]string, error) {
 // migration 0019, or its ticketing page not reached (migration 0014's meaning is superseded).
 type EventDetail struct {
 	Date, Time, Price, TicketURL, Address, Description, OnSaleDate string
+	Venue                                                          string // the hall, for a listing that gives the town only
 	Listen                                                         string // as store.Concert's
 	ReadAt                                                         time.Time
 }
@@ -106,8 +107,8 @@ func (s *Store) EventDetail(ctx context.Context, source, sourceID string) (Event
 	var readAt sql.NullString
 	err := s.db.QueryRowContext(ctx, `SELECT date, coalesce(time, ''), coalesce(price, ''), coalesce(ticket_url, ''),
 		coalesce(address, ''), coalesce(description, ''), coalesce(on_sale_date, ''), coalesce(listen, ''),
-		read_at FROM event_details WHERE source = ? AND source_id = ?`,
-		source, id).Scan(&d.Date, &d.Time, &d.Price, &d.TicketURL, &d.Address, &d.Description, &d.OnSaleDate, &d.Listen, &readAt)
+		coalesce(venue, ''), read_at FROM event_details WHERE source = ? AND source_id = ?`,
+		source, id).Scan(&d.Date, &d.Time, &d.Price, &d.TicketURL, &d.Address, &d.Description, &d.OnSaleDate, &d.Listen, &d.Venue, &readAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return EventDetail{}, ErrNotFound
 	}
@@ -129,12 +130,12 @@ func (s *Store) PutEventDetail(ctx context.Context, source, sourceID string, d E
 		readAt = nil
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO event_details
-		(source, source_id, date, time, price, ticket_url, address, description, on_sale_date, listen, read_at)
-		VALUES (?, ?, ?, nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), ?)
+		(source, source_id, date, time, price, ticket_url, address, description, on_sale_date, listen, venue, read_at)
+		VALUES (?, ?, ?, nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), ?)
 		ON CONFLICT DO UPDATE SET date = excluded.date, time = excluded.time, price = excluded.price,
 			ticket_url = excluded.ticket_url, address = excluded.address, description = excluded.description,
-			on_sale_date = excluded.on_sale_date, listen = excluded.listen, read_at = excluded.read_at`,
-		source, id, d.Date, d.Time, d.Price, d.TicketURL, d.Address, d.Description, d.OnSaleDate, d.Listen, readAt)
+			on_sale_date = excluded.on_sale_date, listen = excluded.listen, venue = excluded.venue, read_at = excluded.read_at`,
+		source, id, d.Date, d.Time, d.Price, d.TicketURL, d.Address, d.Description, d.OnSaleDate, d.Listen, d.Venue, readAt)
 	return err
 }
 

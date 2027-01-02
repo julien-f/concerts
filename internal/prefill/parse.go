@@ -41,13 +41,15 @@ type page struct {
 	links  []string // a[href] values, only for hosts with a site rule
 	listen []Link
 	now    time.Time // Europe/Paris, for site rules reading dates without a year
+	date   string    // the event wanted (YYYY-MM-DD) from a page giving several, "" if unknown
 }
 
 // text is a visible text node; class is the innermost open element's, cleared by any end tag.
-// block: a block tag (paragraph, line break, heading…) came between it and the previous text.
+// block: a block tag (paragraph, line break, heading…) came between it and the previous text;
+// para: one other than a line break.
 type text struct {
-	s, class       string
-	heading, block bool
+	s, class             string
+	heading, block, para bool
 }
 
 var blockTags = []string{"p", "br", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6"}
@@ -63,7 +65,12 @@ func scan(r io.Reader, withTexts bool) page {
 	p := page{meta: map[string]string{}}
 	z := html.NewTokenizer(r)
 	var class string
-	var block bool
+	var block, para bool
+	boundary := func(tag string) {
+		if slices.Contains(blockTags, tag) {
+			block, para = true, para || tag != "br"
+		}
+	}
 	var headings, hidden int // open h1–h6; open svg or template, whose text and title are not the page's
 	depth := func(tag string) *int {
 		switch tag {
@@ -83,19 +90,19 @@ func scan(r io.Reader, withTexts bool) page {
 				continue
 			}
 			if s := clean(string(z.Text())); s != "" {
-				p.texts = append(p.texts, text{s: s, class: class, heading: headings > 0, block: block})
-				block = false
+				p.texts = append(p.texts, text{s: s, class: class, heading: headings > 0, block: block, para: para})
+				block, para = false, false
 			}
 		case html.EndTagToken:
 			class = ""
 			name, _ := z.TagName()
-			block = block || slices.Contains(blockTags, string(name))
+			boundary(string(name))
 			if d := depth(string(name)); d != nil {
 				*d = max(*d-1, 0)
 			}
 		case html.StartTagToken, html.SelfClosingTagToken:
 			t := z.Token()
-			block = block || slices.Contains(blockTags, t.Data)
+			boundary(t.Data)
 			if !slices.Contains(voidTags, t.Data) { // HTML ignores the slash of <span/>: it opens the element
 				class = ""
 				for _, a := range t.Attr {
@@ -157,10 +164,13 @@ func scan(r io.Reader, withTexts bool) page {
 }
 
 // Parse extracts a Result from a page of host; now is in Europe/Paris and drops past on-sale dates.
-func Parse(r io.Reader, host string, now time.Time) Result {
+func Parse(r io.Reader, host string, now time.Time) Result { return ParseDate(r, host, now, "") }
+
+// ParseDate is Parse for the event of date (YYYY-MM-DD), on a page that may give several (RPO's).
+func ParseDate(r io.Reader, host string, now time.Time, date string) Result {
 	rule := siteRule(host)
 	p := scan(r, rule != nil)
-	p.now = now
+	p.now, p.date = now, date
 	var res Result
 	if ev := findEvent(p.ldJSON); ev != nil {
 		res = fromEvent(ev, now, clean(p.meta["description"]), clean(p.meta["og:description"]))
@@ -263,7 +273,7 @@ func fromEvent(ev map[string]any, now time.Time, summaries ...string) Result {
 	res.Price = price(ev["offers"])
 	res.SoldOut = soldOut(ev["offers"])
 	res.Genre = genre(ev["genre"])
-	desc := prose(str(ev["description"]))
+	desc := Prose(str(ev["description"]))
 	for _, s := range summaries {
 		desc = breaksFrom(desc, s)
 	}
@@ -361,8 +371,8 @@ func unglue(s string) string {
 	return b.String()
 }
 
-// prose makes a JSON-LD description plain text: markup read as HTML, line feeds for CR, then clean.
-func prose(s string) string {
+// Prose makes a description (JSON-LD's, MC2's API's) plain text: markup read as HTML, line feeds for CR, then clean.
+func Prose(s string) string {
 	return clean(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(markupText(s)))
 }
 

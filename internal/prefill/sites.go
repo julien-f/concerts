@@ -20,6 +20,7 @@ var siteRules = map[string]func(page) Result{
 	"lasource-fontaine.fr":    laSource,
 	"lilyade.fr":              lilyade,
 	"retourdescene.net":       retourDeScene,
+	"rpo.net":                 rpo,
 }
 
 func hasClass(t text, c string) bool { return slices.Contains(strings.Fields(t.class), c) }
@@ -83,20 +84,45 @@ func amperagePrice(s string) string {
 	return formatPrice(lo, hi)
 }
 
-// amperage reads L'Ampérage's info column: `date-heure` (« 18 déc 2026 », then « 23:00 – 04:00 »),
-// `tarif`, the Shotgun button; the artist from the h1, the title being « L'Ampérage — Artist ».
+// amperageStart is the start of a « 23:00 – 04:00 » or « 11:00 pm – 05:00 » range: the site writes either.
+var amperageStart = regexp.MustCompile(`(?i)^(\d{1,2}):([0-5]\d)(?: ?([ap])m\b)?`)
+
+// amperageTime reads a `date-heure` range's start, as HH:MM; "" if none.
+func amperageTime(s string) string {
+	m := amperageStart.FindStringSubmatch(s)
+	if m == nil {
+		return ""
+	}
+	h, _ := strconv.Atoi(m[1])
+	switch half := strings.ToLower(m[3]); {
+	case half == "p" && h < 12:
+		h += 12
+	case half == "a" && h == 12:
+		h = 0
+	}
+	if h > 23 {
+		return ""
+	}
+	return fmt.Sprintf("%02d:%s", h, m[2])
+}
+
+// amperage reads L'Ampérage's info column: `date-heure` (« 18 déc 2026 », then amperageTime's),
+// `tarif`, the Shotgun button; the artist from the h1, the title being « L'Ampérage — Artist »;
+// the description between the h1 and that column.
 func amperage(p page) Result {
 	var res Result
-	for _, t := range p.texts {
+	about := 0
+	for i, t := range p.texts {
 		switch {
 		case t.heading && res.Artist == "":
-			res.Artist = t.s
+			res.Artist, about = t.s, i+1
 		case hasClass(t, "date-heure") && res.Date == "":
 			res.Date = FrenchDate(t.s)
-		case hasClass(t, "date-heure") && res.Time == "":
-			if m := clockTime.FindStringSubmatch(t.s); m != nil {
-				res.Time = m[1] + ":" + m[2]
+			if about > 0 && res.Description == "" {
+				res.Description = joinBlocks(p.texts[about:i], func(text) bool { return false })
 			}
+		case hasClass(t, "date-heure") && res.Time == "":
+			res.Time = amperageTime(t.s)
 		case hasClass(t, "tarif") && res.Price == "":
 			res.Price = amperagePrice(t.s)
 		}
@@ -108,27 +134,110 @@ func amperage(p page) Result {
 	return res
 }
 
-// austraRocks reads the date block (`event-booking`, « Mercredi 9 decembre », no year: the
-// first paragraph's year is not read, it is missing on some pages), the time in the first text
-// after « Partager sur facebook » after a « | » (« Vendredi 11 décembre 2026 | 22h – 6h | … »,
-// never in a bill after « – »), and the Shotgun button.
+// austraRocks reads the date block (`event-booking`, « Mercredi 9 decembre »), which an event off
+// the listing loses, else the line « Date : », both without year (the first paragraph's is missing
+// on some pages); the first time of the line « Horaires : », else the one after a « | » in the
+// first text after « Partager sur facebook » (« Vendredi 11 décembre 2026 | 22h – 6h | … », never
+// in a bill after « – »); the paragraph « Prix : »; the Shotgun button; austraAbout.
 func austraRocks(p page) Result {
 	texts := p.texts
-	i := slices.IndexFunc(texts, func(t text) bool { return hasClass(t, "event-booking") })
-	if i < 0 {
-		return Result{}
+	day := ""
+	if i := slices.IndexFunc(texts, func(t text) bool { return hasClass(t, "event-booking") }); i >= 0 {
+		day = texts[i].s
+	} else if lines := labelled(texts, "Date"); len(lines) > 0 {
+		day = lines[0]
 	}
-	res := Result{Date: FrenchDateNear(texts[i].s, p.now.Format(time.DateOnly)), Venue: "Austra Rocks"}
+	res := Result{Date: FrenchDateNear(day, p.now.Format(time.DateOnly)), Venue: "Austra Rocks"}
 	if res.Date == "" {
 		return Result{}
 	}
-	if j := slices.IndexFunc(texts, func(t text) bool { return strings.EqualFold(t.s, "Partager sur facebook") }); j >= 0 && j+1 < len(texts) {
+	if lines := labelled(texts, "Horaires"); len(lines) > 0 {
+		res.Time = FrenchTime(lines[0])
+	}
+	res.Price = austraPrice(labelled(texts, "Prix"))
+	if j := slices.IndexFunc(texts, func(t text) bool { return strings.EqualFold(t.s, "Partager sur facebook") }); res.Time == "" && j >= 0 && j+1 < len(texts) {
 		if _, after, ok := strings.Cut(texts[j+1].s, "|"); ok {
 			res.Time = FrenchTime(after)
 		}
 	}
-	res.TicketURL = shotgunLink(p)
+	res.TicketURL, res.Description = shotgunLink(p), austraAbout(texts)
 	return res
+}
+
+// austraPractical is the heading of the practical lines (date, place, prices), after the description.
+var austraPractical = regexp.MustCompile(`(?i)^info(?:rmation)?s pratiques`)
+
+// austraAbout reads the paragraphs from the date block and the share link (`picto`), in either
+// order, to the practical lines, else to the ticket button (`darkwhite`, as the share link is),
+// without the first one when it repeats the date: « Vendredi 15 janvier – Nasty Night #8 », then its hours.
+func austraAbout(texts []text) string {
+	start, end := 0, 0
+	for i, t := range texts {
+		if hasClass(t, "event-locality") || hasClass(t, "picto") {
+			start = i + 1
+		} else if start > 0 && (austraPractical.MatchString(t.s) || hasClass(t, "darkwhite")) {
+			end = i
+			break
+		}
+	}
+	if start >= end {
+		return ""
+	}
+	texts = texts[start:end]
+	if day, _, _ := strings.Cut(strings.ToLower(texts[0].s), " "); slices.Contains(frenchDays, day) {
+		next := slices.IndexFunc(texts[1:], func(t text) bool { return t.para })
+		if next < 0 {
+			return ""
+		}
+		texts = texts[next+1:]
+	}
+	return joinBlocks(texts, func(text) bool { return false })
+}
+
+// labelled returns what follows « <label> : » to its paragraph's end, one string per line; nil if none.
+func labelled(texts []text, label string) []string {
+	for i, t := range texts {
+		if _, ok := strings.CutPrefix(t.s, label); !ok {
+			continue
+		}
+		var lines []string
+		for j, t := range texts[i:] {
+			if j > 0 && t.para {
+				break
+			}
+			if j == 0 || t.block {
+				lines = append(lines, t.s)
+			} else {
+				lines[len(lines)-1] += " " + t.s
+			}
+		}
+		if first, ok := strings.CutPrefix(strings.TrimSpace(lines[0][len(label):]), ":"); ok {
+			lines[0] = strings.TrimSpace(first)
+			return lines
+		}
+	}
+	return nil
+}
+
+// soldOutTier marks the amount before it as no longer on sale: « Early 10 € (complet) ».
+var soldOutTier = regexp.MustCompile(`(?i)^ ?\(complet\)`)
+
+// austraPrice is the range of the amounts of « Early 8 € – Regular 10 € », one or several per
+// line, each named by what precedes it: not those sold out, sold with a drink (« Entrée + 1 Soft »)
+// or a pass for several people.
+func austraPrice(lines []string) string {
+	var lo, hi float64
+	for _, l := range lines {
+		end := 0
+		for _, m := range euroAmountBefore.FindAllStringSubmatchIndex(l, -1) {
+			name := strings.ToLower(l[end:m[0]])
+			end = m[1]
+			if !soldOutTier.MatchString(l[end:]) && !strings.Contains(name, "+") && !strings.Contains(name, "pass") {
+				lo, hi = widen(lo, hi, amount(l[m[2]:m[3]]))
+			}
+		}
+	}
+	return formatPrice(lo, hi)
 }
 
 // laSourceTarif is the price band before the amounts: « Tarif D : », « Tarif E ».
@@ -304,10 +413,17 @@ func dateIn(s string) string {
 // for an event over two days: the start.
 var belleDate = regexp.MustCompile(`^(?:Du )?(\d\d\.\d\d\.\d\d) / (.+)$`)
 
+// FaceB is La Belle Électrique's second hall, and FaceBAddress its address as the form stores it
+// (its event pages' « Où ? », checked 2027-01-02).
+const (
+	FaceB        = "La Face B"
+	FaceBAddress = "42 boulevard Clemenceau, 38100 Grenoble"
+)
+
 // belleElectrique reads the first date and time (`date-xl`, or `date-m` for an event over two
 // days; related events after it have both), the price between it and « Billetterie » (not the
-// hero tag before it, nor related events after), the artist blocks after « Billetterie », and
-// the billetterie link, else, sold out, the Reelax one.
+// hero tag before it, nor related events after), the artist blocks after « Billetterie »,
+// the billetterie link, else, sold out, the Reelax one, and the hall when it is FaceB.
 func belleElectrique(p page) Result {
 	res := Result{TicketURL: cmp.Or(ticketLink(p), reelaxLink(p))}
 	texts := p.texts
@@ -341,11 +457,19 @@ func belleElectrique(p page) Result {
 		}
 	}
 	res.Description = belleAbout(texts[i+1:])
+	if w := belleWhere(texts); w >= 0 && w+1 < len(texts) && strings.EqualFold(texts[w+1].s, FaceB) {
+		res.Venue, res.Address = FaceB, FaceBAddress
+	}
 	return res
 }
 
 // soldOutTitle is La Belle Électrique's title of a sold-out event: « COMPLET • Pomme ».
 var soldOutTitle = regexp.MustCompile(`(?i)^complet[ \x{a0}\x{202f}]*[•·]`)
+
+// belleWhere is the index of the heading « Où ? », which the hall follows; -1 if none.
+func belleWhere(texts []text) int {
+	return slices.IndexFunc(texts, func(t text) bool { return t.heading && strings.Join(strings.Fields(t.s), "") == "Où?" })
+}
 
 // belleAbout reads the artist blocks (heading, paragraphs) from the first heading after
 // « Billetterie » (not the organiser's line before it) to « Où ? », without photo credits or
@@ -357,7 +481,7 @@ func belleAbout(texts []text) string {
 	}
 	texts = texts[b+1:]
 	start := slices.IndexFunc(texts, func(t text) bool { return t.heading })
-	end := slices.IndexFunc(texts, func(t text) bool { return t.heading && strings.Join(strings.Fields(t.s), "") == "Où?" })
+	end := belleWhere(texts)
 	if start < 0 || end < start {
 		return ""
 	}
@@ -371,11 +495,12 @@ func belleAbout(texts []text) string {
 	return joinBlocks(texts[start:end], skip)
 }
 
-// lilyade reads the info items date, time, venue, city: the footer address is the hall's, not the event's.
+// lilyade reads the info items date (often without year), time, venue, city (the footer address is
+// the hall's, not the event's), the amounts under « Tarifs » but a subscriber's, and lilyadeAbout.
 func lilyade(p page) Result {
 	var items []string
 	for _, t := range p.texts {
-		if t.heading && strings.EqualFold(t.s, "À découvrir également") {
+		if t.heading && strings.EqualFold(t.s, "À découvrir également") || strings.HasPrefix(t.s, "Suivez notre parcours") {
 			// Other events follow, with their own dates. If this heading is reworded and the main
 			// date is missing, a related event's date is read: accepted, the user checks the form.
 			break
@@ -384,12 +509,23 @@ func lilyade(p page) Result {
 			items = append(items, t.s)
 		}
 	}
-	isDate := func(s string) bool { return FrenchDate(s) != "" }
+	date := func(s string) string { return FrenchDateNear(s, p.now.Format(time.DateOnly)) }
+	isDate := func(s string) bool { return date(s) != "" }
 	i := slices.IndexFunc(items, isDate)
 	if i < 0 {
 		return Result{}
 	}
-	res := Result{Date: FrenchDate(items[i])}
+	res := Result{Date: date(items[i]), Description: lilyadeAbout(p.texts)}
+	var lo, hi float64
+	for _, s := range section(p.texts, "Tarifs") {
+		if strings.Contains(strings.ToLower(s), "abonn") {
+			continue
+		}
+		for _, m := range lilyadeAmount.FindAllStringSubmatch(s, -1) {
+			lo, hi = widen(lo, hi, amount(m[1]))
+		}
+	}
+	res.Price = formatPrice(lo, hi)
 	block := items[i+1:]
 	if j := slices.IndexFunc(block, isDate); j >= 0 {
 		block = block[:j] // the next date starts the desktop copy of the same items
@@ -404,6 +540,27 @@ func lilyade(p page) Result {
 		res.Address = block[2]
 	}
 	return res
+}
+
+// lilyadeAmount is an amount under « Tarifs », typed by hand: « 18€ », « 29 e », « 20 euros ».
+var lilyadeAmount = regexp.MustCompile(`(\d+(?:[.,]\d\d?)?)(?:[ \x{a0}\x{202f}]?(?:€|euros?\b)|[ \x{a0}\x{202f}]e\b)`)
+
+// lilyadeAbout reads what follows the first info item, the kind (« Musique »), up to the folded
+// details (« Distribution »), a button or the date, without the page's headings: the subtitle comes twice.
+func lilyadeAbout(texts []text) string {
+	item := func(t text) bool { return hasClass(t, "elementor-post-info__item--type-custom") }
+	start := slices.IndexFunc(texts, item)
+	if start < 0 {
+		return ""
+	}
+	texts = texts[start+1:]
+	end := slices.IndexFunc(texts, func(t text) bool {
+		return item(t) || hasClass(t, "e-n-accordion-item-title-text") || hasClass(t, "elementor-button-text")
+	})
+	if end < 0 {
+		return ""
+	}
+	return joinBlocks(texts[:end], func(t text) bool { return hasClass(t, "elementor-heading-title") })
 }
 
 var (
@@ -442,6 +599,62 @@ func retourDeScene(p page) Result {
 		}
 	}
 	res.Price, res.Description = retourDeSceneAbout(texts)
+	return res
+}
+
+// rpoButton is a date's button: its class is lost, its icon closing before the text.
+var rpoButton = regexp.MustCompile(`(?i)^(?:réservez|complet)\b`)
+
+// rpo reads a show's page, which lists every date of its tour: « Vendredi 29 Janvier 2027 à 20:00 »
+// (`el-meta`), « Grenoble – Le Summum », then the button « Réservez à partir de 39 € » (or
+// « Réservez »), and last the description they share, up to « Et aussi… ». The date wanted (page.date)
+// is read, else the first when it is the only one: a pasted link does not tell which. The town is
+// the address. The booking link is left out: the sync does not keep one off the venue's site.
+func rpo(p page) Result {
+	date := func(t text) string {
+		if !hasClass(t, "el-meta") {
+			return ""
+		}
+		return dateIn(t.s)
+	}
+	texts := p.texts
+	end := slices.IndexFunc(texts, func(t text) bool { return strings.HasPrefix(t.s, "Et aussi") })
+	if end < 0 {
+		return Result{}
+	}
+	texts = texts[:end]
+	var dates []int
+	at := -1
+	for i, t := range texts {
+		if d := date(t); d != "" {
+			if at < 0 && d == p.date {
+				at = len(dates)
+			}
+			dates = append(dates, i)
+		}
+	}
+	if len(dates) == 0 || at < 0 && p.date == "" && len(dates) > 1 {
+		return Result{}
+	}
+	at = max(at, 0) // not on the page: another date, which the caller sees
+	day := texts[dates[at]]
+	res := Result{Date: date(day)}
+	if m := clockTime.FindStringSubmatch(day.s); m != nil {
+		res.Time = m[1] + ":" + m[2]
+	}
+	line := texts[dates[at]+1:]
+	if at+1 < len(dates) {
+		line = texts[dates[at]+1 : dates[at+1]]
+	}
+	if len(line) > 0 && line[0].heading {
+		res.Address, res.Venue, _ = strings.Cut(line[0].s, " – ")
+	}
+	if len(line) > 1 {
+		if price, ok := strings.CutPrefix(line[1].s, "Réservez "); ok && strings.HasSuffix(price, "€") {
+			res.Price = strings.Replace(price, "à partir", "À partir", 1)
+		}
+	}
+	res.Description = joinBlocks(texts[dates[len(dates)-1]+1:], func(t text) bool { return t.heading || rpoButton.MatchString(t.s) })
 	return res
 }
 

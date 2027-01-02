@@ -444,6 +444,58 @@ func TestSyncShotgunLink(t *testing.T) {
 	}
 }
 
+// TestSyncTourPage: RPO's listing gives a town per date; the show's page, read once for its two
+// dates, gives each its hall, time and price. A date L'ilyade already announces with a link to that
+// page is the same concert.
+func TestSyncTourPage(t *testing.T) {
+	t.Parallel()
+	page, err := os.ReadFile("../prefill/testdata/rpo.html") // 29 Janvier and 21 Octobre 2027 in Grenoble
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := func(show, artist, date string) string {
+		return `<a class="uk-card" href="/spectacles/` + show + `"><img alt="` + artist + `"><h3 class="el-title">Grenoble</h3>` +
+			`<div class="el-meta">Ven.<span>,</span> ` + date + `</div></a>`
+	}
+	env := newSyncEnv(t, map[string]string{
+		"/agenda": card("nova-test", "NOVA TEST", "29 Janvier 2027") + card("nova-test", "NOVA TEST", "21 Octobre 2027") +
+			card("hiboux", "LES HIBOUX", "05 Mars 2027"),
+		"/spectacles/nova-test": string(page),
+		"/spectacles/hiboux":    strings.ReplaceAll(string(page), "21 Octobre", "05 Mars"),
+	})
+	g := env.group("g", "rpo", "lilyade")
+	ctx := context.Background()
+	if _, err := env.st.ApplyImports(ctx, g, "lilyade", []store.Event{{SourceID: "1", Concert: store.Concert{
+		Artist: "60e Déferlante", Date: "2027-03-05", Venue: "L'ilyade", TicketURL: "https://www.rpo.net/spectacles/hiboux"}}}, "2026-11-18"); err != nil {
+		t.Fatal(err)
+	}
+	v := *venue(t, "rpo")
+	v.Listings = []string{"https://www.rpo.net/agenda"}
+	if logs, err := env.sync([]Venue{v}); err != nil || env.site.listings["/spectacles/nova-test"] != 1 {
+		t.Fatalf("Sync = %v, show page read %d times, want 1\n%s", err, env.site.listings["/spectacles/nova-test"], logs)
+	}
+	cs, err := env.st.Concerts(ctx, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range cs {
+		got = append(got, strings.Join([]string{c.Artist, c.Date, c.Time, c.Venue, c.Address, c.Price, c.TicketURL}, "|"))
+	}
+	want := []string{
+		"NOVA TEST|2027-01-29|20:00|Le Summum|Grenoble|À partir de 39 €|https://www.rpo.net/spectacles/nova-test",
+		"60e Déferlante|2027-03-05||L'ilyade|||https://www.rpo.net/spectacles/hiboux",
+		"NOVA TEST|2027-10-21|19:30|Palais des Sports|Grenoble||https://www.rpo.net/spectacles/nova-test",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("concerts:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// Kept: the next run reads no page and changes nothing.
+	if logs, err := env.sync([]Venue{v}); err != nil || env.site.listings["/spectacles/nova-test"] != 1 || !strings.Contains(logs, "updated=0") {
+		t.Errorf("second Sync = %v\n%s", err, logs)
+	}
+}
+
 // TestSyncResaleLink: a sold-out event page's Reelax link, allowed by the real venue's Ticketing,
 // is kept as the ticket link without a request, with the page's description; a page for another
 // date gives neither.
