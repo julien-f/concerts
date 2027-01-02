@@ -31,10 +31,11 @@ const (
 var (
 	errParser  = errors.New("has the page changed?")                            // store.SourceParser: the listing
 	errUndated = errors.New("no date on any event page: has the page changed?") // store.SourceEventPages
+	errShrunk  = errors.New("has the page changed, or is the season over?")     // store.SourceShrunk
 )
 
 // sourceKind is the alert kind of a read's error, "" for none; several joined: the parser's
-// first, then the event pages', then a fetch's.
+// first, then the event pages', the listing's size, then a fetch's.
 func sourceKind(err error) string {
 	switch {
 	case err == nil:
@@ -43,6 +44,8 @@ func sourceKind(err error) string {
 		return store.SourceParser
 	case errors.Is(err, errUndated):
 		return store.SourceEventPages
+	case errors.Is(err, errShrunk):
+		return store.SourceShrunk
 	}
 	return store.SourceDown
 }
@@ -141,7 +144,8 @@ func (v *Venue) host() string {
 // with an error; whole holds the ids of a listing read whole, every item's, else nil. A listing without any dated item, past ones included, or whose upcoming
 // items all fail validation, is an error: the page changed. One listing only past items (a
 // venue between seasons that keeps them, as Austra Rocks) is not. The pages of imports missing
-// from a listing read whole come before the event pages (checkMissing).
+// from a listing read whole come before the event pages (checkMissing), but where it shrank, an error
+// (store.ListingSize): its events are still imported.
 func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today string, now func() time.Time,
 	budget *int, log *slog.Logger,
 ) (events []store.Event, whole []string, err error) {
@@ -161,7 +165,14 @@ func (f *fetcher) read(ctx context.Context, st *store.Store, v *Venue, today str
 	var missing, checked, gone int
 	if err == nil && dated && len(items)-past == len(upcoming) {
 		whole = ids(items)
-		missing, checked, gone, err = f.checkMissing(ctx, st, v, whole, today, now, log)
+		var was int
+		var shrunk bool
+		switch was, shrunk, err = st.ListingSize(context.WithoutCancel(ctx), v.Key, len(upcoming), today); {
+		case shrunk: // the missing may be the parser's fault: no page checked
+			err = fmt.Errorf("%d upcoming events, %d before: %w", len(upcoming), was, errShrunk)
+		case err == nil:
+			missing, checked, gone, err = f.checkMissing(ctx, st, v, whole, today, now, log)
+		}
 	}
 	fetched, undated, left := 0, 0, 0
 	if v.Details && !errors.Is(err, errBusy) && ctx.Err() == nil {

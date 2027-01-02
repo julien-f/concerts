@@ -180,3 +180,63 @@ func TestSyncTourDates(t *testing.T) {
 		}
 	}
 }
+
+// A listing down to under half of its events is a broken parser until someone looked: told at once, no event
+// called gone for it, then the new level after a week, without « rétabli ».
+func TestSyncShrunk(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for _, tt := range []struct {
+		name string
+		runs []int  // the listing's events, a run a day; -1: the site is down
+		want string // the alerts told, a run each
+	}{
+		{"81 to 20, back", []int{81, 20, 20, 81}, "ok, shrunk, -, recovered"},
+		{"81 to 60", []int{81, 60, 29, 30}, "ok, -, shrunk, recovered"},
+		{"8 to 3", []int{8, 3}, "ok, -"},
+		{"20 to 10", []int{20, 10}, "ok, -"},
+		{"for good", []int{81, 20, 20, 20, 20, -1, 20, 20, 20, 20, 9}, "ok, shrunk, -, -, -, -, -, -, -, -, shrunk"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env := newSyncEnv(t, map[string]string{})
+			env.group("g", "l")
+			var got []string
+			for _, n := range tt.runs {
+				env.site.pages["/l"] = ""
+				if n < 0 {
+					delete(env.site.pages, "/l")
+				}
+				for i := range n {
+					env.site.pages["/l"] += fmt.Sprintf("m%d|M%d|2026-12-%02d|20:00|/e/m%d\n", i, i, i%28+1, i)
+				}
+				before := env.site.events
+				logs, _ := env.sync([]Venue{syncVenue("l", "/l", false, false)})
+				as, err := env.st.PendingAlerts(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				told := "-"
+				for _, a := range as {
+					if told = a.Kind; a.State == "ok" {
+						told = "recovered"
+					}
+					if err := env.st.MarkTold(ctx, a); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if len(got) == 0 {
+					told = "ok"
+				}
+				got = append(got, told)
+				if told == store.SourceShrunk && env.site.events != before {
+					t.Errorf("run %d: %d event pages read, want none\n%s", len(got), env.site.events-before, logs)
+				}
+				*env.now = env.now.AddDate(0, 0, 1)
+			}
+			if got := strings.Join(got, ", "); got != tt.want {
+				t.Errorf("alerts %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
