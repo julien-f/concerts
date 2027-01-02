@@ -117,9 +117,10 @@ The header's gear leads here (slice 56), current there; the former `…/device` 
 
 ### Comment ça marche (`/g/<secret>/help`)
 
-Slice 57; links the group's manifest, as its install steps add the app from here. Linked from « Réglages » (« Aide »), the footer, the account banner (the page, and its `#install`) and the empty « Mes sorties ». One panel per feature, each saying what it does, then the member's own state in bold, then links to where it is done: never a copy of its controls (a second copy to keep in step). Each heading links to its own section (`#install`, `#notifications`…), styled as a heading, so a long press copies the section's link to send. In order:
+Slices 57 and 62; links the group's manifest, as its install steps add the app from here. Linked from « Réglages » (« Aide »), the footer, the account banner (the page, and its `#install`) and the empty « Mes sorties ». A table of contents (`nav` « Sommaire », a link per section), the screens, then one panel per feature, each saying in two sentences at most what it does (the install steps alone are longer), then the member's own state in bold, then links to where it is done: never a copy of its controls (a second copy to keep in step). Each heading links to its own section (`#install`, `#notifications`…), styled as a heading, so a long press copies the section's link to send. In order:
 
-- « Installer l'appli » first, since on iPhone notifications need the installed app: iPhone (Safari, Partager, « Sur l'écran d'accueil ») and Android (the browser's menu, « Installer » or « Ajouter à l'écran d'accueil »), no menu glyphs; then a code from « Ajouter un appareil » if the app asks the name. Its only state, « Tu lis ceci dans le navigateur », shows under `@media (display-mode: browser)` alone: a browser tab can't tell whether the app is installed elsewhere.
+- « Les écrans » (`#screens`): one line per tab, linked; « À l'affiche », only when the group has it, is our list plus every announcement of the followed venues, an answer adding one to our list.
+- « Installer l'appli » first of the features, since on iPhone notifications need the installed app: iPhone (Safari, Partager, « Sur l'écran d'accueil ») and Android (the browser's menu, « Installer » or « Ajouter à l'écran d'accueil »), no menu glyphs; then a code from « Ajouter un appareil » if the app asks the name. Its only state, « Tu lis ceci dans le navigateur », shows under `@media (display-mode: browser)` alone: a browser tab can't tell whether the app is installed elsewhere.
 - « Répondre »: my answers to upcoming outings counted; answers are seen by the group.
 - « Chercher une sortie »: the magnifier (slice 58).
 - « Être prévenu »: « Activées sur N appareils » or « Pas encore activées », from my push subscriptions in this group counted by device (one from before accounts alone; the server can't tell which device is reading).
@@ -764,6 +765,7 @@ One slice per branch, fast-forwarded when it is one commit, else merged with `--
 59. **Même jour**: an outing's card and page name my other outings that day, across my groups.
 60. **Une idée, un bug ?** (`/feedback`): a member's message in one sentence, its context attached, told to the operator, who answers on `/status`; the author sees the answer ([ADR 0022](decisions/0022-reports-in-the-app.md), migration 0038).
 61. **Welcome and tips**: the invitation says what the app is for, the account banner leads with answering an outing, the offer after « J'y vais » tells an iPhone outside the installed app how to get reminders, and a tip at a time atop the lists leads to a feature not used yet (`/tips`, migration 0041).
+62. **Shorter help**: « Comment ça marche » opens with a table of contents and « Les écrans », which tells « Notre liste » from « À l'affiche »; each panel cut to two sentences.
 63. **Venue's notices**: an import cancelled, postponed or no longer announced says so, and the first two are told to those who answered.
 
 Also in v1: `make install`, `make deploy`, `make rollback` ([operations.md](operations.md)).
