@@ -159,22 +159,24 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 		s.version = buildVersion(info)
 	}
 	s.pages, err = parsePages(template.FuncMap{
-		"static":       static.url,
-		"abs":          s.abs,
-		"stub":         stubOf,
-		"familyClass":  familyClass,
-		"ticketDate":   s.ticketDate,
-		"when":         s.when,
-		"frdate":       s.frDate,
-		"frtime":       validate.FrTime,
-		"datetime":     datetime,
-		"lines":        lines,
-		"venue":        s.venue,
-		"contact":      func() string { return s.contact },
-		"pushKey":      func() string { return s.pushKey },
-		"pushKinds":    pushKinds,
-		"pushQuiet":    pushQuiet,
-		"googleAgenda": func(c store.Concert) string { return googleAgenda(s.baseURL, c) },
+		"static":        static.url,
+		"abs":           s.abs,
+		"stub":          stubOf,
+		"familyClass":   familyClass,
+		"ticketDate":    s.ticketDate,
+		"when":          s.when,
+		"frdate":        s.frDate,
+		"frtime":        validate.FrTime,
+		"datetime":      datetime,
+		"lines":         lines,
+		"venue":         s.venue,
+		"contact":       func() string { return s.contact },
+		"pushKey":       func() string { return s.pushKey },
+		"pushKinds":     pushKinds,
+		"pushQuiet":     pushQuiet,
+		"feedbackState": feedbackState,
+		"storedTime":    storedTime,
+		"googleAgenda":  func(c store.Concert) string { return googleAgenda(s.baseURL, c) },
 	})
 	if err != nil {
 		return nil, err
@@ -205,6 +207,9 @@ func New(st *store.Store, log *slog.Logger, cfg Config) (http.Handler, error) {
 	mux.HandleFunc("POST /g/{secret}/join/code", s.inGroup(s.joinCode))
 	mux.HandleFunc("GET /g/{secret}/settings", s.inGroup(requireMe(s.settings)))
 	mux.HandleFunc("GET /g/{secret}/help", s.inGroup(requireMe(s.help)))
+	mux.HandleFunc("GET /g/{secret}/feedback", s.inGroup(requireMe(s.feedback)))
+	mux.HandleFunc("POST /g/{secret}/feedback", s.inGroup(requireMe(s.sendFeedback)))
+	mux.HandleFunc("POST /g/{secret}/feedback/{id}/delete", s.inGroup(requireMe(s.deleteFeedback)))
 	mux.HandleFunc("POST /g/{secret}/logout", s.inGroup(requireMe(toSettings(http.StatusSeeOther)))) // « Ce n'est pas moi », before accounts: stale tabs
 	mux.HandleFunc("GET /g/{secret}/device", s.inGroup(toSettings(http.StatusMovedPermanently)))
 	mux.HandleFunc("POST /g/{secret}/device/code", s.inGroup(requireMe(s.deviceCode)))

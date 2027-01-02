@@ -1645,6 +1645,30 @@ const screens = [
       return (await p.isVisible(".in-browser")) ? null : "« Tu lis ceci dans le navigateur » hidden in a browser tab";
     },
   },
+  // « Une idée, un bug ? », empty: the hint follows the choice, and the field is described by the one shown.
+  {
+    name: "feedback",
+    go: (p) => p.goto(`${groupURL}/feedback`),
+    check: async (p) => {
+      const hints = () => p.$$eval("#body-hint p", (ps) => ps.filter((e) => e.checkVisibility()).map((e) => e.className).join());
+      if ((await hints()) !== "for-bug") return `a problem's hint: ${await hints()}`;
+      await p.check('input[value="idea"]');
+      if ((await hints()) !== "for-idea") return `an idea's hint: ${await hints()}`;
+      return (await p.$("h2")) ? "messages before any was sent" : null;
+    },
+  },
+  // Sent: the thanks, then the message with its state, a long link not widening the page.
+  {
+    name: "feedback-sent",
+    go: async (p) => {
+      await p.fill("#body", `Un filtre par ville.\n\nComme sur https://example.com/${"filtre-par-ville-".repeat(6)}`);
+      return submit(p, 'button:text-is("Envoyer")');
+    },
+    check: async (p) => {
+      if (!(await p.isVisible('.banner:has-text("Merci")'))) return "no thanks once sent";
+      return (await p.isVisible('.panel:has(h3:text-is("Une idée")):has-text("Reçu")')) ? null : "the message sent is not listed";
+    },
+  },
   // The operator's status page, from « Réglages »: the failing venue first, the rest on one line. Another
   // browser gets the unknown path's page.
   {
