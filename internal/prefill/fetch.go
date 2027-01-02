@@ -1,6 +1,7 @@
 package prefill
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -16,6 +17,9 @@ import (
 	"syscall"
 	"time"
 )
+
+// userAgent is honest: no browser's.
+const userAgent = "concerts (link preview)"
 
 // maxPage caps what is read of a page, body included (site rules read visible text).
 const maxPage = 1 << 20
@@ -145,7 +149,7 @@ const readTimeout = 10 * time.Second
 // its ticketing page (Result.TicketURL) on a hopHosts host, it reads that one instead: one hop, kept only if it gives a date; else hopErr says why, and res is the first page's,
 // without TicketURL. An Unreadable link is never requested: pasted, err wraps ErrUnreadable (ErrResale for a Resale one);
 // named by the page, it stays TicketURL without a hop, as a Resale one or one off hopHosts does. Errors are for logs and name the host
-// only: the URL may hold tokens, or even a group secret pasted by mistake.
+// only (hopErr also says why a billetterie's API did not tell if it is sold out, apiSoldOut): the URL may hold tokens, or even a group secret pasted by mistake.
 func Fetch(ctx context.Context, client *http.Client, url string, now time.Time) (res Result, hopErr, err error) {
 	switch {
 	case Unreadable(url):
@@ -155,14 +159,14 @@ func Fetch(ctx context.Context, client *http.Client, url string, now time.Time) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
-	res, _, err = fetch(ctx, client, url, now)
+	res, _, apiErr, err := fetch(ctx, client, url, now)
 	if err != nil {
 		return Result{}, nil, hostOnly(url, err)
 	}
 	if !onHosts(res.TicketURL, hopHosts) {
-		return res, nil, nil
+		return res, apiErr, nil
 	}
-	ticket, host, err := fetch(ctx, client, res.TicketURL, now)
+	ticket, host, apiErr, err := fetch(ctx, client, res.TicketURL, now)
 	if err == nil {
 		ticket, err = Hop(res, ticket, host)
 	}
@@ -170,7 +174,7 @@ func Fetch(ctx context.Context, client *http.Client, url string, now time.Time) 
 		hopErr, res.TicketURL = hostOnly(res.TicketURL, err), ""
 		return res, hopErr, nil
 	}
-	return ticket, nil, nil
+	return ticket, apiErr, nil
 }
 
 // Hop merges a venue page's result with that of the ticketing page it names (page.TicketURL),
@@ -218,26 +222,36 @@ func hostname(url string) string {
 	return u.Hostname()
 }
 
-// fetch reads and parses one page; host is the final one, after redirects.
-func fetch(ctx context.Context, client *http.Client, url string, now time.Time) (res Result, host string, err error) {
+// fetch reads and parses one page, asking a billetterie's API if it is sold out (apiErr: why it
+// did not tell); host is the final one, after redirects.
+func fetch(ctx context.Context, client *http.Client, url string, now time.Time) (res Result, host string, apiErr, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return Result{}, "", err
+		return Result{}, "", nil, err
 	}
 	// Honest and cookie-less; no Referer either, since the request starts here.
-	req.Header.Set("User-Agent", "concerts (link preview)")
+	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Accept", "text/html")
 	resp, err := client.Do(req)
 	if err != nil {
-		return Result{}, "", err
+		return Result{}, "", nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return Result{}, "", fmt.Errorf("status %d", resp.StatusCode)
+		return Result{}, "", nil, fmt.Errorf("status %d", resp.StatusCode)
 	}
 	if mt, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); mt != "text/html" && mt != "application/xhtml+xml" {
-		return Result{}, "", fmt.Errorf("content type %q", mt)
+		return Result{}, "", nil, fmt.Errorf("content type %q", mt)
 	}
 	host = resp.Request.URL.Hostname()
-	return Parse(io.LimitReader(resp.Body, maxPage), host, now), host, nil
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxPage)) // cut short: what came is parsed
+	res = Parse(bytes.NewReader(body), host, now)
+	if final := resp.Request.URL; res.Date != "" && onHosts(final.String(), hopHosts) {
+		soldOut, err := apiSoldOut(ctx, client, final, body)
+		if err != nil {
+			apiErr = hostOnly(final.String(), fmt.Errorf("sold-out API: %w", err))
+		}
+		res.SoldOut = cmp.Or(soldOut, res.SoldOut)
+	}
+	return res, host, apiErr, nil
 }

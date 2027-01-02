@@ -198,7 +198,7 @@ func TestPrefill(t *testing.T) {
 	}
 	// The failed hop is logged, with the host only.
 	logs := ts.logs.String()
-	assertContains(t, logs, `msg="prefill hop failed" err="fetch from billetterie.la-belle-electrique.com: status 404"`)
+	assertContains(t, logs, `msg="prefill incomplete" err="fetch from billetterie.la-belle-electrique.com: status 404"`)
 	if strings.Contains(logs, "session") {
 		t.Errorf("the log holds the billetterie URL:\n%s", logs)
 	}

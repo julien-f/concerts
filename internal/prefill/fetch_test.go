@@ -170,7 +170,7 @@ func TestFetchHop(t *testing.T) {
 			_, _ = w.Write([]byte(ticket))
 		}, Result{Artist: "Collectif Exemple : Soirée Test", Date: "2027-04-23", Time: "20:00",
 			Venue: "La Salle Électrique Exemple", Address: "12, esplanade Exemple, 38000 Grenoble", Price: "26–29 €",
-			Description: "Nova Test\nUne soirée, cinq figures du collectif.\nL'une d’elles chante. Elle revient avec un album. LivePuis un bis.", TicketURL: agenda}, ""},
+			Description: "Nova Test\nUne soirée, cinq figures du collectif.\nL'une d’elles chante. Elle revient avec un album. LivePuis un bis.", TicketURL: agenda}, "no event id or token"},
 		{"billetterie missing", http.NotFound, venueOnly, "status 404"},
 		{"no date there", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<title>Billetterie</title>")) },
 			venueOnly, "no event date"},
@@ -261,9 +261,9 @@ func TestFetchHopLaSource(t *testing.T) {
 		resp.Request = r
 		return resp, nil
 	})}
-	res, hopErr, err := Fetch(context.Background(), client, "https://lasource-fontaine.fr/event/nova-test/", now)
-	if err != nil || hopErr != nil || res.Date != "2027-04-23" || res.TicketURL != agenda {
-		t.Fatalf("Fetch = %+v, %v, %v; want the billetterie's event and link", res, hopErr, err)
+	res, _, err := Fetch(context.Background(), client, "https://lasource-fontaine.fr/event/nova-test/", now)
+	if err != nil || res.Date != "2027-04-23" || res.TicketURL != agenda {
+		t.Fatalf("Fetch = %+v, %v; want the billetterie's event and link", res, err)
 	}
 }
 
@@ -296,11 +296,11 @@ func TestFetchHopListen(t *testing.T) {
 		resp.Request = r
 		return resp, nil
 	})}
-	res, hopErr, err := Fetch(context.Background(), client, "https://lasource-fontaine.fr/event/nova-test/", now)
+	res, _, err := Fetch(context.Background(), client, "https://lasource-fontaine.fr/event/nova-test/", now)
 	want := []Link{{"https://www.youtube.com/channel/UCexe3iro9fSnuZLjsX4TNfw", false}, {"https://www.youtube.com/watch?v=TDZJEh6wxd8", true},
 		{"https://soundcloud.com/novatest", false}, {"https://www.youtube.com/@billetterie", false}}
-	if err != nil || hopErr != nil || res.TicketURL != agenda || !reflect.DeepEqual(res.Listen, want) {
-		t.Fatalf("Fetch = %+v, %v, %v\nwant Listen %v", res.Listen, hopErr, err, want)
+	if err != nil || res.TicketURL != agenda || !reflect.DeepEqual(res.Listen, want) {
+		t.Fatalf("Fetch = %+v, %v\nwant Listen %v", res.Listen, err, want)
 	}
 }
 

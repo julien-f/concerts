@@ -85,7 +85,7 @@ func (s *server) prefill(r *http.Request, gr *groupRequest, u string) (c store.C
 	defer release()
 	res, hopErr, err := prefill.Fetch(r.Context(), s.fetch, u, s.now().In(validate.Paris))
 	if hopErr != nil { // host only, as err, see prefill.Fetch
-		s.log.InfoContext(r.Context(), "prefill hop failed", "err", hopErr)
+		s.log.InfoContext(r.Context(), "prefill incomplete", "err", hopErr)
 	}
 	switch { // redirected there
 	case errors.Is(err, prefill.ErrUnreadable):

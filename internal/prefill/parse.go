@@ -165,7 +165,7 @@ func Parse(r io.Reader, host string, now time.Time) Result {
 	if ev := findEvent(p.ldJSON); ev != nil {
 		res = fromEvent(ev, now, clean(p.meta["description"]), clean(p.meta["og:description"]))
 		if onHosts("https://"+host, hopHosts) && res.SoldOut != nil && !*res.SoldOut {
-			res.SoldOut = nil // these billetteries say InStock even once sold out (seen 2027-01-02)
+			res.SoldOut = nil // these billetteries say InStock even once sold out: see apiSoldOut
 		}
 	}
 	// A date from JSON-LD means an event was found: do not mix in another source.
